@@ -3,12 +3,19 @@ import {
 	type Resource,
 } from "@xolace/backend/convex/lib/crisisResources";
 import { describe, expect, it } from "vitest";
-import { closedOf, stopsIn, threadState } from "./chat-model";
+import {
+	canBlockIn,
+	closedIn,
+	closedOf,
+	stopsIn,
+	threadState,
+} from "./chat-model";
 import {
 	ACCEPTED,
 	at,
 	CHECKED,
 	card,
+	ENDED,
 	IN_CRISIS,
 	LEFT_RESTING,
 	MESSAGES,
@@ -18,7 +25,7 @@ import {
 	THREAD,
 	TIPS,
 } from "./dev/fixtures";
-import type { TimelineItem } from "./item-text";
+import { itemText, type TimelineItem } from "./item-text";
 import type { TimelineRow } from "./thread/timeline/rows";
 
 const LIVE = { live: true };
@@ -458,5 +465,42 @@ describe("a chat that rests, comes back and ends", () => {
 		).toEqual([]);
 		expect(stopsIn({ ...theirs, composer: { state: "blocked" } })).toEqual([]);
 		expect(stopsIn(THREAD)).toEqual([]);
+	});
+
+	it("tells the one who blocked that they did, and the other only that it ended", () => {
+		const over = {
+			...THREAD,
+			composer: { state: "ended" as const },
+			status: "closed" as const,
+		};
+		expect(closedIn({ ...over, youBlocked: true })).toEqual({
+			ended: true,
+			text: "You can still read it.",
+			title: "You blocked River",
+		});
+		expect(closedIn(over)).toEqual(closedOf(over.composer));
+	});
+
+	it("names nobody where it ended by a block, on the timeline and in the list", () => {
+		const [ended] = ENDED as [TimelineItem];
+		expect(itemText(ended, "River")).toBe("River ended this chat");
+		const unnamed = {
+			...ended,
+			event: { kind: "ended" as const, unnamed: true },
+		};
+		expect(itemText(unnamed, "River")).toBe("This chat has ended");
+	});
+
+	it("offers Block to both, wherever the chat stands, until they have", () => {
+		expect(canBlockIn(THREAD)).toBe(true);
+		const over = {
+			...THREAD,
+			composer: { state: "ended" as const },
+			role: "xolacer" as const,
+			status: "closed" as const,
+		};
+		expect(canBlockIn(over)).toBe(true);
+		expect(canBlockIn({ ...over, youBlocked: true })).toBe(false);
+		expect(canBlockIn({ ...THREAD, kind: "announcements" })).toBe(false);
 	});
 });

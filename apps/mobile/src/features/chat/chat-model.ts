@@ -42,7 +42,11 @@ export interface Closed {
 export type ThreadState =
 	| Waiting
 	/** Not a conversation this person can open. */
-	| { phase: "gone" }
+	| {
+			/** It was here until now: what they hadn't sent in it, if anything. */
+			left?: string;
+			phase: "gone";
+	  }
 	| {
 			avatarUrl?: string;
 			/** Why there is no composer. Absent while they can send. */
@@ -123,6 +127,21 @@ export function closedOf(
 	}
 }
 
+/** The same of a whole chat: only the one who blocked the other is told of a block. */
+export function closedIn(
+	{ composer, counterpart, youBlocked }: Thread,
+	refused?: string
+): Closed | undefined {
+	const closed = closedOf(composer, refused);
+	return closed?.ended && youBlocked
+		? { ...closed, title: COPY.composer.blocked(nameOf(counterpart)) }
+		: closed;
+}
+
+/** Either person can block the other, wherever the chat stands, and once. */
+export const canBlockIn = ({ kind, youBlocked }: Thread) =>
+	kind === "xolacer_chat" && !youBlocked;
+
 /** What the Xolacer can do to it for both. Nothing of a chat that this phone kept before it knew. */
 export function stopsIn({ composer, role, status }: Thread): Stop[] {
 	if (role !== "xolacer" || closedOf(composer)?.ended) {
@@ -144,21 +163,27 @@ export function threadState(
 	now: Date,
 	{
 		hasNewer = false,
+		left,
 		offline = false,
 		refused,
-	}: { hasNewer?: boolean; offline?: boolean; refused?: string } = {}
+	}: {
+		hasNewer?: boolean;
+		left?: string;
+		offline?: boolean;
+		refused?: string;
+	} = {}
 ): ThreadState {
 	if (status && !status.live) {
 		return { phase: "holding" };
 	}
 	if (thread === null) {
-		return { phase: "gone" };
+		return { phase: "gone", ...(left !== undefined && { left }) };
 	}
 	if (!(thread && items)) {
 		return { phase: "loading" };
 	}
 	const name = nameOf(thread.counterpart);
-	const closed = closedOf(thread.composer, refused);
+	const closed = closedIn(thread, refused);
 	return {
 		avatarUrl: thread.counterpart?.avatarUrl,
 		closed,

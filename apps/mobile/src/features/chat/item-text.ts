@@ -23,6 +23,9 @@ export function itemText(item: ServerItem, otherName: string): string {
 	if (item.event?.quiet) {
 		return COPY.event.quiet;
 	}
+	if (item.event?.unnamed) {
+		return COPY.event.unnamed;
+	}
 	const kind = item.event?.kind;
 	if (!(kind && Object.hasOwn(COPY.event, kind))) {
 		return item.fallbackText;

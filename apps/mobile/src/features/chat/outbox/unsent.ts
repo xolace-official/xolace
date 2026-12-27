@@ -5,7 +5,7 @@ import type { Thread } from "../chat-model";
 import type { TimelineItem } from "../item-text";
 import { placed } from "../thread/place";
 import type { Refusal } from "../thread/refusal";
-import { type Draft, isEmpty, NO_DRAFT } from "./drafts";
+import { type Draft, isEmpty, NO_DRAFT, unsentWords } from "./drafts";
 import {
 	added,
 	again,
@@ -30,6 +30,11 @@ import { readUnsent, writeUnsent } from "./unsent-db";
 export interface OnlyHere extends Unsent {
 	/** They have been through the intro (`intro/`). The server may still be to hear it. */
 	introSeen: boolean;
+	/**
+	 * By chat that was taken from them, what they hadn't sent there, for the screen it is open on:
+	 * that can hear of it later than `forgetChat`. In memory only.
+	 */
+	taken: ReadonlyMap<string, string>;
 }
 
 /** The part of it that is about their messages. */
@@ -60,6 +65,7 @@ const unsent = chatPart<OnlyHere>({
 		introSeen: false,
 		outbox: new Map(),
 		reads: new Map(),
+		taken: new Map(),
 	},
 	read: readUnsent,
 	write: writeUnsent,
@@ -227,3 +233,51 @@ export const changeDraft = (
 		}
 		return { ...kept, drafts };
 	});
+
+/** The ids of the chats that this phone keeps words of theirs for, as one text. */
+export const useChatsWrittenIn = () =>
+	unsent.use(({ drafts, outbox }) =>
+		[
+			...new Set([
+				...drafts.keys(),
+				...[...outbox.values()].map(({ conversationId }) => conversationId),
+			]),
+		].join(" ")
+	);
+
+/** Every word of theirs that the chat doesn't have: messages, edits, then what they are writing. */
+const wordsIn = (id: string) =>
+	[
+		...[...unsent.now().outbox.values()]
+			.filter(({ conversationId }) => conversationId === id)
+			.map(({ text }) => text),
+		...Object.values(draftIn(id).sentEdits ?? {}).map(({ text }) => text),
+		unsentWords(draftIn(id)),
+	]
+		.filter(Boolean)
+		.join("\n\n");
+
+/** The same for a chat that was just taken from them, whether or not this phone still keeps it. */
+export const unsentIn = (id: string) =>
+	wordsIn(id) || (unsent.now().taken.get(id) ?? "");
+
+/**
+ * The chat isn't theirs any more, so nothing of it can be sent, or be found to delete. How far
+ * they read in it goes by itself, as the server refuses it (`use-read-points.ts`).
+ */
+export function forgetChat(mine: number, id: string) {
+	const words = unsentIn(id);
+	unsent.change(mine, (kept) => {
+		const drafts = new Map(kept.drafts);
+		drafts.delete(id);
+		const theirs = [...kept.outbox.values()]
+			.filter(({ conversationId }) => conversationId === id)
+			.map(({ clientId }) => clientId);
+		return {
+			...kept,
+			drafts,
+			outbox: without(kept.outbox, theirs),
+			taken: new Map(kept.taken).set(id, words),
+		};
+	});
+}

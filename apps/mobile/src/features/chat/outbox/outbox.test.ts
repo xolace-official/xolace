@@ -359,11 +359,17 @@ describe("a message the server refuses", () => {
 		expect(fates(thread)).toEqual([["one", TAP_TO_SEND]]);
 	});
 
-	it("goes for good when its chat is no longer there to show it in", async () => {
+	it("goes for good, unannounced, with a chat that isn't theirs any more", async () => {
 		const { app, thread } = await wroteOffline("one");
 		refuse("one", "chat_not_found");
 		await app.comesBack(thread);
-		expect(fates(thread)).toEqual([]);
+		expect(phone.announce).not.toHaveBeenCalled();
+		// Until the server says so of the chat itself, which the open thread copies it from.
+		expect((await app.onlyHere()).otherWords).toBe(true);
+		const { river, ...others } = server.chats;
+		server.chats = others;
+		await app.update();
+		expect(await app.onlyHere()).toEqual({ otherWords: false, unsent: 0 });
 	});
 
 	it("holds up no other chat", async () => {

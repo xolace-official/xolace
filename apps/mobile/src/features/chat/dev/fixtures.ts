@@ -113,6 +113,15 @@ export const RESTED: TimelineItem[] = [
 	...MESSAGES,
 ];
 export const ENDED: TimelineItem[] = [event(9, "ended", false), ...RESTED];
+/** Ended by a block, which names nobody. */
+export const BLOCKED: TimelineItem[] = [
+	{
+		...event(9, "ended", false),
+		event: { kind: "ended", unnamed: true },
+		fallbackText: "This chat has ended",
+	},
+	...MESSAGES,
+];
 
 /** Asked again in a chat that had rested. */
 export const ASKED_AGAIN: TimelineItem[] = [

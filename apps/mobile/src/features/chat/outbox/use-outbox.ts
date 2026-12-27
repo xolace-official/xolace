@@ -1,4 +1,5 @@
 import { api } from "@xolace/backend/api";
+import { ERROR_CODES } from "@xolace/backend/shared";
 import { type ReactMutation, useMutation, useQuery } from "convex/react";
 import { usePostHog } from "posthog-react-native";
 import { useEffect } from "react";
@@ -170,7 +171,8 @@ async function deliver(
 		if ("unquoted" in after) {
 			dropQuote(mine, clientId);
 		} else if ("gone" in after) {
-			deleteUnsent(mine, clientId);
+			// Kept until then, for them to copy if they have the chat open.
+			markRefused(mine, clientId, { reason: ERROR_CODES.chatEnded });
 		} else if (markRefused(mine, clientId, after.refusal)) {
 			const { reason } = after.refusal;
 			announce(COPY.notSent.spoken(reasonText(after.refusal)));

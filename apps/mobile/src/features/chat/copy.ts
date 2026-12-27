@@ -17,7 +17,8 @@ export const COPY = {
 	/** What someone does with a chat. */
 	acts: {
 		archive: "Archive",
-		/** For both people. Only the Xolacer has these two. */
+		block: "Block",
+		/** For both people. Only the Xolacer has this and Rest. */
 		end: "End this chat",
 		mute: "Mute",
 		/** Inside Mute. */
@@ -47,6 +48,32 @@ export const COPY = {
 		spoken: (count: string) =>
 			count === "1" ? "Archived, 1 chat" : `Archived, ${count} chats`,
 		title: "Archived",
+	},
+	/** Asked before a block. What they are told of who can still read depends on their side. */
+	block: {
+		body: (
+			name: string,
+			{ ended, role }: { ended: boolean; role: "seeker" | "xolacer" }
+		) => {
+			const it = ended ? "this chat" : "it";
+			const reads =
+				role === "seeker"
+					? `${name} won't be able to open ${it} any more, but you can still read it.`
+					: `You can both still read ${it}.`;
+			return [
+				...(ended ? [] : ["This ends the chat for good."]),
+				reads,
+				"Neither of you can start another.",
+				`${name} isn't told that you blocked them.`,
+				"You can't undo this.",
+				...(role === "xolacer" && !ended
+					? ['If you only want to finish, choose "End this chat" instead.']
+					: []),
+			].join(" ");
+		},
+		cancel: "Cancel",
+		confirm: "Block",
+		title: (name: string) => `Block ${name}?`,
 	},
 	blocked: {
 		delete: "Delete",
@@ -96,6 +123,8 @@ export const COPY = {
 		},
 	},
 	composer: {
+		/** The same, to the one who blocked the other. Only they are told. */
+		blocked: (name: string) => `You blocked ${name}`,
 		cancelEdit: "Cancel edit",
 		closed: "You can't send messages here.",
 		editing: "Edit message",
@@ -172,9 +201,17 @@ export const COPY = {
 		/** Nobody rested it: nothing was said for two weeks. */
 		quiet: "This chat went quiet, so it's resting",
 		rested: said("rested this chat"),
+		/** It ended, and nobody is told by whom. */
+		unnamed: "This chat has ended",
 	},
 	gone: {
 		body: "It may have been closed, or it isn't yours to open.",
+		/** One they had open, or on this phone. It never says why it went. */
+		left: {
+			body: "It has closed, and it's gone from your chats.",
+			copy: "Copy unsent words",
+			title: "This chat is no longer available",
+		},
 		title: "This chat isn't here",
 	},
 	header: {

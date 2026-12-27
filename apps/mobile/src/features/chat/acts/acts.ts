@@ -10,11 +10,13 @@ export type MuteFor = (typeof MUTES)[number];
 /** What the Xolacer does to the chat for both, and both are told. */
 export type Stop = "end" | "rest";
 
-/** What someone does with a chat. But for `Stop`, in their own list: nobody else is told. */
+/** What someone does with a chat. But for `Stop` and a block, only in their own list. */
 export type Act =
 	| MuteFor
 	| Stop
 	| "archive"
+	/** It ends for both, for good. Nobody is told who did it. */
+	| "block"
 	| "read"
 	| "unarchive"
 	/** Reads one that is unread only because they marked it so. */
@@ -25,6 +27,8 @@ export type Act =
 /** What a menu of acts is for. `reading` is a row's: inside the chat they are reading it. */
 export interface ActsOn {
 	archived: boolean;
+	/** The thread's. */
+	canBlock?: boolean;
 	muted: boolean;
 	reading?: { unread?: Unread };
 	/** The thread's, for its Xolacer. */
@@ -54,10 +58,20 @@ export const canDo = (act: Act, connected: boolean) =>
 export function flatActs(chat: ActsOn): Act[] {
 	const mutes: readonly Act[] = chat.muted ? ["unmute"] : MUTES;
 	const reads: Act[] = chat.reading ? [readAct(chat.reading)] : [];
-	return [...reads, ...mutes, archiveAct(chat), ...(chat.stops ?? [])];
+	return [
+		...reads,
+		...mutes,
+		archiveAct(chat),
+		...(chat.canBlock ? ["block" as const] : []),
+		...(chat.stops ?? []),
+	];
 }
 
 const isStop = (act: Act): act is Stop => act === "end" || act === "rest";
+
+/** For good, and for both. */
+export const isDanger = (act: Act): act is "block" | "end" =>
+	act === "block" || act === "end";
 
 const LABEL: Record<Act, string> = { ...COPY.acts, ...COPY.acts.whole };
 export const labelOf = (act: Act) => LABEL[act];
@@ -67,10 +81,11 @@ export const menuOf = (acts: Act[], connected: boolean): AppMenuItem<Act>[] => {
 	const first = acts.find((act) => !canDo(act, connected));
 	const firstStop = acts.find(isStop);
 	return acts.map((act) => ({
-		danger: act === "end",
+		danger: isDanger(act),
 		description: act === first ? NEEDS_CONNECTION : undefined,
 		disabled: !canDo(act, connected),
-		divider: act === firstStop,
+		// So that nobody who means to end the chat blocks someone.
+		divider: act === "block" || act === firstStop,
 		key: act,
 		label: labelOf(act),
 	}));
@@ -80,6 +95,7 @@ export const menuOf = (acts: Act[], connected: boolean): AppMenuItem<Act>[] => {
 export const ACT_ICON = {
 	always: { android: "notifications_off", ios: "bell.slash" },
 	archive: { android: "archive", ios: "archivebox" },
+	block: { android: "block", ios: "hand.raised" },
 	end: { android: "cancel", ios: "xmark.circle" },
 	read: { android: "mark_chat_read", ios: "message" },
 	rest: { android: "bedtime", ios: "moon.zzz" },
@@ -98,7 +114,7 @@ export const MUTED_ICON = {
 } as const;
 export type IconAct = keyof typeof ACT_ICON;
 /** Those a row's buttons can be. */
-export type RowAct = Exclude<IconAct, Stop>;
+export type RowAct = Exclude<IconAct, Stop | "block">;
 
 /** The acts to a screen reader, which can't swipe a row, nor hold it. */
 export const spokenActs = (chat: ActsOn, onAct: (act: Act) => void) => ({

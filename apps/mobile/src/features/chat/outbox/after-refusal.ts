@@ -8,7 +8,7 @@ import type { UnsentMessage } from "./queue";
 export type After =
 	/** It is out of the way, and the next one goes. */
 	| { refusal: Refusal }
-	/** So does the next one, and nobody could see this one: its chat isn't there to open. */
+	/** So does the next one. Its chat isn't theirs any more, and takes it along (`forgetChat`). */
 	| { gone: true }
 	/** The same one goes again at once, without what it quotes: the message itself isn't lost. */
 	| { unquoted: true }

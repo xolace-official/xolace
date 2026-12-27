@@ -8,7 +8,7 @@ import { Holding } from "../holding";
 import { ThreadHeader } from "./header/thread-header";
 import { type MessageMenuState, useMessageMenu } from "./menu/use-message-menu";
 import { OpenThread } from "./open-thread";
-import { useThreadScreen } from "./thread-data";
+import { type ThreadScreenData, useThreadScreen } from "./thread-data";
 import type { TimelineRow } from "./timeline/rows";
 
 const NO_ROWS: TimelineRow[] = [];
@@ -23,7 +23,7 @@ export function ThreadScreen() {
 	);
 	return (
 		<View className="flex-1 bg-background">
-			{body(state, messageMenu, actions.openHelp)}
+			{body(state, messageMenu, actions)}
 			<ThreadHeader behindMenu={messageMenu.menu !== null} who={ready} />
 		</View>
 	);
@@ -32,11 +32,11 @@ export function ThreadScreen() {
 function body(
 	state: ThreadState,
 	messageMenu: MessageMenuState,
-	onHelp: () => void
+	{ copy, openHelp }: Pick<ThreadScreenData["actions"], "copy" | "openHelp">
 ): ReactNode {
 	switch (state.phase) {
 		case "holding":
-			return <Holding onHelp={onHelp} />;
+			return <Holding onHelp={openHelp} />;
 		case "loading":
 			return (
 				<View className="flex-1 justify-center">
@@ -48,10 +48,31 @@ function body(
 		case "gone":
 			return (
 				<View className="flex-1 justify-center">
-					<EmptyState body={COPY.gone.body} title={COPY.gone.title} />
+					<Gone left={state.left} onCopy={copy} />
 				</View>
 			);
 		default:
 			return <OpenThread messageMenu={messageMenu} thread={state} />;
 	}
+}
+
+function Gone({
+	left,
+	onCopy,
+}: {
+	left?: string;
+	onCopy: (text: string) => void;
+}) {
+	const { body: why, title } = left === undefined ? COPY.gone : COPY.gone.left;
+	return (
+		<EmptyState
+			action={
+				left
+					? { label: COPY.gone.left.copy, onPress: () => onCopy(left) }
+					: undefined
+			}
+			body={why}
+			title={title}
+		/>
+	);
 }

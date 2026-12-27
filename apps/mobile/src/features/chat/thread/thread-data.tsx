@@ -32,7 +32,7 @@ export type ThreadScreenState = ThreadState & {
 	/** Why what needs the server can't be done now. */
 	needs?: string;
 	/** What they did with this chat in their own list. Not here until it is known. */
-	own?: Pick<ActsOn, "archived" | "muted" | "stops">;
+	own?: Pick<ActsOn, "archived" | "canBlock" | "muted" | "stops">;
 	/** What the timeline shows. */
 	part: Part;
 	/** They have asked for the chat back, and the server is still to answer. */

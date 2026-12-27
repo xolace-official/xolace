@@ -16,6 +16,7 @@ import {
 	replaceChat,
 } from "./chat-cache";
 import { useChatGeneration } from "./chat-store";
+import { useForgetGone } from "./use-forget-gone";
 
 // useQueries hands back a refusal as an Error instead of throwing it: this runs outside
 // every screen, and the server refuses for a moment while someone signs out.
@@ -36,6 +37,7 @@ export function useCatchUp() {
 	const inbox: InboxRow[] | Error | undefined = useQueries(
 		live ? INBOX : NONE
 	).inbox;
+	useForgetGone(live && !(inbox instanceof Error) ? inbox : undefined);
 	// biome-ignore lint/plugin/no-unreasoned-effect: writes the server's answers to the chat database, and asks for the chats that are behind.
 	useEffect(() => {
 		if (live === false) {

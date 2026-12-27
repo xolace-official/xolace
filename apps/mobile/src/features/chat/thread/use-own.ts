@@ -3,7 +3,7 @@ import { useQuery } from "convex/react";
 import type { Act } from "../acts/acts";
 import { useActs } from "../acts/use-acts";
 import { useCachedInbox } from "../cache/chat-cache";
-import { isMuted, stopsIn, type Thread } from "../chat-model";
+import { canBlockIn, isMuted, stopsIn, type Thread } from "../chat-model";
 import type { TimelineItem } from "../item-text";
 
 /**
@@ -42,6 +42,7 @@ export function useOwn(
 		connected,
 		own: known && {
 			archived: known.archived,
+			canBlock: thread ? canBlockIn(thread) : false,
 			muted: isMuted(known, new Date(now)),
 			stops: thread ? stopsIn(thread) : [],
 		},

@@ -25,6 +25,8 @@ const phone = vi.hoisted(() => ({
 	acted: [] as Array<{ args: unknown; name: string }>,
 	/** What they were asked, with its buttons. */
 	alert: vi.fn(),
+	/** What a screen reader was given to say. */
+	announce: vi.fn(),
 	/** What PostHog was told. */
 	capture: vi.fn(),
 	/** The app's open database connections. */
@@ -119,10 +121,14 @@ const server = vi.hoisted(() => ({
 		| undefined,
 	/** Archiving waits here for its answer while it is set. */
 	stateAnswer: undefined as Promise<unknown> | undefined,
+	/** Asking for a chat fails. */
+	threadFails: false,
 	/** By chat: how many of theirs the server says are unread. */
 	unread: {} as Record<string, number>,
 	/** Mutations Convex holds until Xolace can be reached. */
 	waiting: [] as Array<() => void>,
+	/** Each hears of any news, as `watchQuery` does outside React. */
+	watching: new Set<() => void>(),
 }));
 
 /** `useQuery` throws one, and `useQueries` hands it back. */
@@ -232,6 +238,9 @@ function answer(query: unknown, args: unknown) {
 		case "requests":
 			return requestsNow(args);
 		case "thread":
+			if (server.threadFails) {
+				throw REFUSAL;
+			}
 			return chat?.thread ?? null;
 		default:
 			return;
@@ -351,6 +360,29 @@ vi.mock("convex/react", async () => {
 				}
 			});
 		},
+		watchQuery: (query: unknown, args: unknown) => ({
+			localQueryResult: () => answer(query, args),
+			onUpdate: (tell: () => void) => {
+				const now = () => {
+					try {
+						return JSON.stringify(answer(query, args));
+					} catch {
+						return "refused";
+					}
+				};
+				let last = now();
+				// Only of a change, so not of an answer that was there before.
+				const heard = () => {
+					const next = now();
+					if (next !== last) {
+						last = next;
+						tell();
+					}
+				};
+				server.watching.add(heard);
+				return () => server.watching.delete(heard);
+			},
+		}),
 	};
 	return {
 		useConvex: () => client,
@@ -593,7 +625,7 @@ vi.mock("posthog-react-native", () => ({
 }));
 vi.mock("@/components/shared/toast", () => ({ toast: vi.fn() }));
 vi.mock("@/lib/haptics", () => ({ tap: phone.tap }));
-vi.mock("@/lib/announce", () => ({ announce: vi.fn() }));
+vi.mock("@/lib/announce", () => ({ announce: phone.announce }));
 vi.mock("@/lib/connection/use-connection", () => ({
 	useCantReachXolace: () => !server.online && phone.notices === "all",
 	useConnected: () =>
@@ -700,6 +732,7 @@ export async function launch(userId: string | null | undefined) {
 			for (const screen of [host, ...screens]) {
 				screen?.rerender(null);
 			}
+			toWatchers();
 			await settle();
 		},
 		connect: async () => (await mounted(() => useChatList())).result().state,
@@ -752,10 +785,16 @@ export async function launch(userId: string | null | undefined) {
 		/** The server's news reaches what is mounted. */
 		update: async () => {
 			host?.rerender(null);
+			toWatchers();
 			await settle();
 		},
 	};
 }
+const toWatchers = () => {
+	for (const heard of [...server.watching]) {
+		heard();
+	}
+};
 export type App = Awaited<ReturnType<typeof launch>>;
 
 export async function textsIn(app: App, id: string) {
@@ -861,6 +900,8 @@ beforeEach(() => {
 	server.optimistic = [];
 	server.stateAnswer = undefined;
 	server.introFails = false;
+	server.threadFails = false;
+	server.watching.clear();
 	server.introLate = false;
 	server.losesAnswers = false;
 	server.refuse = undefined;

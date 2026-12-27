@@ -41,6 +41,7 @@ import type { Reach } from "./timeline/card-row";
 import { useArrivals } from "./use-arrivals";
 import type { MountedList } from "./use-at-newest";
 import { useEdits, withEdits } from "./use-edits";
+import { useGone } from "./use-gone";
 import { useItems } from "./use-items";
 import { useJump } from "./use-jump";
 import { useLifecycle } from "./use-lifecycle";
@@ -92,6 +93,7 @@ export function useThread(
 	const opening = useChatsOpening();
 	const known = answer === undefined ? cached?.thread : answer;
 	const thread = opening ? undefined : known;
+	const left = useGone(linkId, thread);
 	const outbox = useOutboxMessages();
 	const writingIn = thread?.conversationId ?? "";
 	const newest = shown?.[0]?.place;
@@ -219,7 +221,12 @@ export function useThread(
 				withEdits(withAsked(showing.items, asked), sentEdits),
 				showing.outgoing,
 				now,
-				{ hasNewer: showing.hasNewer, offline, refused: lifecycle.refused }
+				{
+					hasNewer: showing.hasNewer,
+					left,
+					offline,
+					refused: lifecycle.refused,
+				}
 			),
 			connected: canAct,
 			connection: connectionText(reach),

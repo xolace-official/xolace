@@ -31,6 +31,7 @@ export async function readUnsent(db: ChatDb, owner: string): Promise<OnlyHere> {
 		reads: new Map(
 			[...reads].map(([id, point]) => [id, { ...point, queued: true }])
 		),
+		taken: new Map(),
 	};
 }
 
