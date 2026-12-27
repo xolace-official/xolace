@@ -1,5 +1,12 @@
 import { CHAT_MESSAGE_MAX_CHARS, ERROR_CODES } from "@xolace/backend/shared";
 
+/** A line of a card. */
+export interface Tip {
+	/** What a screen reader says instead, where the words are of something only seen. */
+	spoken?: string;
+	text: string;
+}
+
 export const COPY = {
 	/** What someone does with a chat in their own list. */
 	acts: {
@@ -49,9 +56,11 @@ export const COPY = {
 		/** Never says what the seeker was shown. */
 		guide: {
 			steps: [
-				"Stay with them and listen, before you try to fix anything.",
-				"Ask plainly if they're safe right now.",
-				"If they're in danger, ask them to call their local emergency number. Get help now, at the top of the chat, has people to call.",
+				{ text: "Stay with them and listen, before you try to fix anything." },
+				{ text: "Ask plainly if they're safe right now." },
+				{
+					text: "If they're in danger, ask them to call their local emergency number. Get help now, at the top of the chat, has people to call.",
+				},
 			],
 			title: "They may be in crisis",
 		},
@@ -63,10 +72,16 @@ export const COPY = {
 		},
 		/** The first thing a seeker sees in a chat with a Xolacer. */
 		tips: {
-			steps: (name: string) => [
-				`${name} is a trained peer, not a therapist.`,
-				"Keep your full name, number, socials and address to yourself.",
-				"Get help now is always at the top of this chat.",
+			steps: (name: string): Tip[] => [
+				{ text: `${name} is a trained peer, not a therapist.` },
+				{
+					text: "Keep your full name, number, socials and address to yourself.",
+				},
+				{
+					spoken:
+						"Need help now? Tap the Get help now button at the top, any time.",
+					text: "Need help now? Tap the red lifebuoy at the top, any time.",
+				},
 			],
 			title: "Before you start",
 		},
@@ -296,11 +311,17 @@ export const COPY = {
 		spoken: (count: string) => `Requests, ${count} waiting`,
 		status: "New request",
 		tips: {
-			harm: "If they mention harm, tap Get help now. You don't have to carry it alone.",
-			listen:
-				"You're a peer, not a therapist. Listen first; you don't need to fix it.",
-			private:
-				"Keep it on Xolace. Never share your number, socials or where you are.",
+			harm: {
+				spoken:
+					"If they mention harm, tap the Get help now button in the chat. You don't have to carry it alone.",
+				text: "If they mention harm, tap the red lifebuoy in the chat. You don't have to carry it alone.",
+			},
+			listen: {
+				text: "You're a peer, not a therapist. Listen first; you don't need to fix it.",
+			},
+			private: {
+				text: "Keep it on Xolace. Never share your number, socials or where you are.",
+			},
 			title: "Before you say yes",
 		},
 		title: (name: string) => `${name} would like to talk`,

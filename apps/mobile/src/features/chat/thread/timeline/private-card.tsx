@@ -7,7 +7,7 @@ import { GlassButton } from "@/components/shared/glass-button";
 import { Icon, type IconName } from "@/components/shared/icon";
 import { cn } from "@/lib/cn";
 import { useTokenColor } from "@/lib/use-token-color";
-import { COPY } from "../../copy";
+import { COPY, type Tip } from "../../copy";
 import { useThreadScreen } from "../thread-data";
 import type { CardRow, CrisisLine } from "./card-row";
 
@@ -90,15 +90,15 @@ function Steps({
 	...frame
 }: {
 	icon?: IconName;
-	steps: readonly string[];
+	steps: readonly Tip[];
 	testID: string;
 	title: string;
 }) {
 	return (
 		<Frame {...frame}>
-			{steps.map((step) => (
-				<AppText key={step} variant="callout">
-					{step}
+			{steps.map(({ spoken, text }) => (
+				<AppText accessibilityLabel={spoken} key={text} variant="callout">
+					{text}
 				</AppText>
 			))}
 		</Frame>

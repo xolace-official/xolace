@@ -10,21 +10,21 @@ import { announce } from "@/lib/announce";
 import { cn } from "@/lib/cn";
 import { useHeaderOptions } from "@/lib/header-options";
 import { useTokenColor } from "@/lib/use-token-color";
-import { COPY } from "../copy";
+import { COPY, type Tip } from "../copy";
 import { PersonAvatar } from "../person-avatar";
 import { type RequestScreenData, useRequestScreen } from "./request-data";
 
 const AVATAR = 72;
 const IOS = process.env.EXPO_OS === "ios";
 const TEXT = COPY.requests;
-const TIPS = [
-	{ icon: { android: "hearing", ios: "ear" }, text: TEXT.tips.listen },
-	{ icon: { android: "lock", ios: "lock.shield" }, text: TEXT.tips.private },
+const TIPS: ({ icon: IconName } & Tip)[] = [
+	{ icon: { android: "hearing", ios: "ear" }, ...TEXT.tips.listen },
+	{ icon: { android: "lock", ios: "lock.shield" }, ...TEXT.tips.private },
 	{
 		icon: { android: "medical_services", ios: "cross.case" },
-		text: TEXT.tips.harm,
+		...TEXT.tips.harm,
 	},
-] as const satisfies readonly { icon: IconName; text: string }[];
+];
 
 /** A request to a Xolacer, over whatever they were on: who asks, and their answer. */
 export function RequestScreen() {
@@ -99,12 +99,16 @@ function Tips() {
 			<AppText accessibilityRole="header" variant="subhead" weight="semibold">
 				{TEXT.tips.title}
 			</AppText>
-			{TIPS.map(({ icon, text }) => (
+			{TIPS.map(({ icon, spoken, text }) => (
 				<View className="flex-row gap-3" key={text}>
 					<View className="w-6 items-center pt-0.5">
 						<Icon color={accent} name={icon} size={18} />
 					</View>
-					<AppText className="flex-1" variant="callout">
+					<AppText
+						accessibilityLabel={spoken}
+						className="flex-1"
+						variant="callout"
+					>
 						{text}
 					</AppText>
 				</View>

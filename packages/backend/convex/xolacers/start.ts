@@ -12,7 +12,7 @@ const EVENTS = {
 	asked_again: "This chat is open again",
 } as const;
 const SAFETY_TIPS =
-	"Xolacers are trained peers, not therapists. Keep your full name, number, socials and address to yourself. Get help now is always at the top of the chat.";
+	"Xolacers are trained peers, not therapists. Keep your full name, number, socials and address to yourself. Need help now? Tap Get help now, the red lifebuoy at the top, any time.";
 
 /**
  * Opens a Xolacer chat's one conversation at an accept (ADR 0015): made at the first, with a
