@@ -228,9 +228,13 @@ it("doesn't bring back a chat that the seeker had archived, once its Xolacer blo
 });
 
 describe("a crisis, once the seeker blocked the Xolacer", () => {
-	it.each(["seeker", "xolacer"] as const)(
-		"still reaches staff from the %s's words",
-		async (side) => {
+	it.each([
+		["seeker", "resources_shown"],
+		// The chat went before their help card could.
+		["xolacer", "help_card_not_shown"],
+	] as const)(
+		"still reaches staff from the %s's words, with what they were shown",
+		async (side, actionTaken) => {
 			openai.decisions.answers = { crisis: 0.93, self_harm: 0.9 };
 			const chat = await openChat();
 			await send(chat[side], chat, "It's tonight");
@@ -243,7 +247,12 @@ describe("a crisis, once the seeker blocked the Xolacer", () => {
 					ctx.db.query("escalation_events").collect()
 				)
 			).toMatchObject([
-				{ emotionalProfileId: chat[side].profileId, source: "chat" },
+				{
+					actionTaken,
+					emotionalProfileId: chat[side].profileId,
+					resourcesPresented: [],
+					source: "chat",
+				},
 			]);
 		}
 	);

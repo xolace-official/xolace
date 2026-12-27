@@ -82,6 +82,11 @@ export const send = internalAction({
 	returns: v.null(),
 });
 
+const NOT_SHOWN: StaffAlert["rows"][number] = [
+	"To do",
+	"This person was not shown the help card. Please follow up with them.",
+];
+
 function renderAlert(
 	eventId: Id<"escalation_events">,
 	event: Facts
@@ -92,6 +97,7 @@ function renderAlert(
 		lead: ["The safeguard raised an ", "escalation event"],
 		path: `/escalations/${eventId}`,
 		rows: [
+			...(event.actionTaken === "help_card_not_shown" ? [NOT_SHOWN] : []),
 			["From", source],
 			["Trigger", trigger],
 			["Confidence", event.triggerConfidence.toFixed(2)],
