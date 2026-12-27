@@ -15,6 +15,7 @@ import {
 import { renderHook } from "@/lib/test/mount-hook";
 import { ACCEPTED, at, card, message, NOW, THREAD } from "../dev/fixtures";
 import type { TimelineItem } from "../item-text";
+import { startEdit } from "../outbox/drafts";
 import { offersOf } from "./menu/offers";
 
 const phone = vi.hoisted(() => ({
@@ -945,6 +946,25 @@ describe("going to what a reply quotes", () => {
 		answers(thread, "item-8", BESIDE);
 		return { list: listOf(thread, false), thread };
 	};
+
+	it("takes a message out of the field when it is deleted elsewhere, up there too", () => {
+		const { thread } = upThere();
+		const [mine, ...others] = BESIDE;
+		const itemId = "item-9" as TimelineItem["itemId"];
+		act(() =>
+			thread
+				.result()
+				.actions.changeDraft((draft) =>
+					startEdit(draft, { itemId, text: "I used to", theyHaveIt: true })
+				)
+		);
+		expect(thread.result().state.editing).toBe(itemId);
+		answers(thread, "item-8", [
+			{ ...mine, parts: [], removed: "deleted" },
+			...others,
+		]);
+		expect(thread.result().state.editing).toBeUndefined();
+	});
 
 	it("marks one that is loaded, also offline", () => {
 		phone.offline = true;

@@ -60,14 +60,14 @@ export function useEdits(
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: drops from this phone the edits of what the server says is deleted, here or on another phone, and those it has.
 	useEffect(() => {
-		if (conversationId && newest) {
+		if (conversationId) {
 			const kept = draftIn(conversationId);
-			const next = caughtUp(kept, newest);
+			const next = caughtUp(kept, [...(newest ?? []), ...(onScreen ?? [])]);
 			if (next !== kept) {
 				changeDraft(mine, conversationId, () => next);
 			}
 		}
-	}, [conversationId, mine, newest]);
+	}, [conversationId, mine, newest, onScreen]);
 
 	/** As it is now, for a question they answer later. */
 	const connectedNow = useRef(connected);
