@@ -117,7 +117,7 @@ function Message({
 	const reply =
 		onReply && canReply && itemId ? () => onReply(itemId) : undefined;
 	const lit = marked && marked.itemId === itemId ? marked.id : undefined;
-	const bubble = useScreenReaderFocus<ViewInstance>(lit !== undefined);
+	const bubble = useScreenReaderFocus<ViewInstance>(lit ?? false);
 	const offers = offersOf(row, onReply !== undefined);
 	const openMenu = () =>
 		bubble.current?.measureInWindow((x, y, width, height) => {
