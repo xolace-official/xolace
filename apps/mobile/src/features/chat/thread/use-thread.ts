@@ -105,6 +105,13 @@ export function useThread(
 		loadOlder,
 	});
 	const { part, showing } = jump;
+	// Another part is another list. Until that is on screen there is none: the last one, still here
+	// for a moment, says nothing of where they are in this part.
+	const [listOf, setListOf] = useState(part.id);
+	if (listOf !== part.id) {
+		setListOf(part.id);
+		setList(null);
+	}
 	const { through, unseen } = useArrivals(
 		items,
 		loading,

@@ -1044,6 +1044,19 @@ describe("going to what a reply quotes", () => {
 		expect(textsOf(thread)).toEqual([...before, "And now?"]);
 	});
 
+	it("reads nothing as they leave the end of an old part for a loaded one", () => {
+		const { list, thread } = upThere();
+		comes(thread, message(31, false, "You there?", at(0, 21, 1)));
+		list.moveTo(true);
+		go(thread, theirs);
+		expect(part(thread).away).toBe(false);
+		expect(unseen(thread)).toBe(1);
+		expect(readThrough()).toEqual(["item-30"]);
+		listOf(thread, false).moveTo(true);
+		expect(unseen(thread)).toBe(0);
+		expect(readThrough()).toEqual(["item-30", "item-31"]);
+	});
+
 	it("goes on down past a help card of theirs, which nothing can be asked for around", () => {
 		server.items = [theirs];
 		const thread = open();
