@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Asked, menuLayout, spotAt } from "./menu-layout";
+import { type Asked, menuLayout, sixWith, spotAt } from "./menu-layout";
 
 /** An iPhone 17, with a message of yours halfway down. */
 const HALFWAY: Asked = {
@@ -118,5 +118,12 @@ describe("what the finger is on", () => {
 		expect(spotAt(greyed, strip.x + 20, strip.y + 20)).toBeNull();
 		const grid = menuLayout({ ...HALFWAY, picking: true });
 		expect(spotAt(grid, grid.panel.x + 20, grid.panel.y + 20)).toBeNull();
+	});
+});
+
+describe("the six in the strip", () => {
+	it("have my reaction among them, whatever it is, so that a tap takes it off", () => {
+		expect(sixWith("😮")).toEqual(["❤️", "👍", "😂", "😮", "😢", "🙏"]);
+		expect(sixWith("🔥")).toEqual(["❤️", "👍", "😂", "😮", "😢", "🔥"]);
 	});
 });

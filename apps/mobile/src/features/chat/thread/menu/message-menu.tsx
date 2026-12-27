@@ -18,7 +18,6 @@ import { useScheme } from "@/design/scheme";
 import { PLAY_AS_CHOSEN, spring } from "@/design/springs";
 import { BODY_MAX_SCALE } from "@/design/type";
 import { cn } from "@/lib/cn";
-import { useNeedsConnection } from "@/lib/connection/use-needs-connection";
 import { tap } from "@/lib/haptics";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { COPY } from "../../copy";
@@ -29,8 +28,8 @@ import {
 	aroundBubble,
 	BUBBLE_TOP,
 	menuLayout,
-	SIX,
 	type Spot,
+	sixWith,
 } from "./menu-layout";
 import type { Action } from "./offers";
 import { Panel } from "./panel";
@@ -61,14 +60,16 @@ export function MessageMenu({
 }) {
 	const {
 		actions: { react },
+		state: { needs: why },
 	} = useThreadScreen();
 	const reduced = useEffectiveReducedMotion();
 	const scheme = useScheme();
-	const why = useNeedsConnection();
 	const insets = useSafeAreaInsets();
 	const screen = useSafeAreaFrame();
 	const { fontScale } = useWindowDimensions();
-	const [picking, setPicking] = useState(false);
+	const [asksForAll, setAsksForAll] = useState(false);
+	// Without a connection the grid makes way for what still works.
+	const picking = asksForAll && why === undefined;
 	// The keyboard stays up under it, so there is nothing to bring back afterwards.
 	const [keyboard] = useState(() =>
 		KeyboardController.isVisible() ? KeyboardController.state().height : 0
@@ -96,6 +97,7 @@ export function MessageMenu({
 	useEffect(() => () => shown.set(null), [shown]);
 
 	const mine = row.reactions?.find((one) => one.mine)?.emoji;
+	const six = sixWith(mine);
 	const pick = (emoji: string) => {
 		onClose();
 		tap();
@@ -107,7 +109,7 @@ export function MessageMenu({
 		onClose();
 		onAct(action, row);
 	};
-	const more = () => setPicking((was) => !was);
+	const more = () => setAsksForAll((was) => !was);
 	const letGo = ({ index, zone }: Spot) => {
 		if (zone === "panel") {
 			const action = offers.actions[index];
@@ -116,7 +118,7 @@ export function MessageMenu({
 			}
 			return;
 		}
-		const emoji = SIX[index];
+		const emoji = six[index];
 		if (emoji) {
 			pick(emoji);
 		} else {
@@ -127,6 +129,8 @@ export function MessageMenu({
 		() => picked.get(),
 		(spot, before) => {
 			if (spot && spot !== before) {
+				// Or the next menu, opened without a finger, would take it for its own.
+				picked.set(null);
 				scheduleOnRN(letGo, spot);
 			}
 		}
@@ -195,6 +199,7 @@ export function MessageMenu({
 					mine={mine}
 					onMore={more}
 					onPick={pick}
+					six={six}
 					why={why}
 				/>
 				<Panel

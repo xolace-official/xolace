@@ -825,11 +825,12 @@ prototype is `prototype/chat-thread-feel` (`xolace://proto-thread?variant=blend`
   panel for the emoji grid. **Hold and slide:** the pressing finger can slide onto a
   reaction, the smiley or a row, with a haptic tick; release picks it; release on
   nothing leaves the menu open. Moving before the hold registers cancels it. The hit
-  boxes come from `parts/use-slide-pick.ts`'s layout math; change it with the layout.
+  boxes come from the layout itself (`thread/menu/menu-layout.ts`).
   Actions that need the server are greyed offline with "Needs a connection".
 - **Reactions:** in the bubble's corner; a new one pops on a spring after the menu closes
   (`ZoomIn.springify`, `ZoomOut`; ones already there don't animate). Respects Reduce
-  Motion.
+  Motion. Mine takes the last place in the strip when it isn't one of the six, so a tap takes it
+  off.
 - **Moderation and lifecycle states:** pending, blocked, not sent, removed by Xolace,
   deleted, the private cards (crisis resources, the Xolacer's guide, safety tips, a
   warning, a report outcome), the report sheet (reasons, an unticked Also block),

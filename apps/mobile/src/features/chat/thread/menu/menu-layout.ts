@@ -10,6 +10,12 @@ export interface Box {
 /** The six in the strip, in the order they stand. The smiley comes after them. */
 export const SIX = ["❤️", "👍", "😂", "😮", "😢", "🙏"] as const;
 
+/** The six, with my reaction in the last one's place when it is another: a tap takes it off. */
+export const sixWith = (mine?: string): string[] =>
+	!mine || SIX.some((emoji) => emoji === mine)
+		? [...SIX]
+		: [...SIX.slice(0, -1), mine];
+
 /** Something in the menu: an emoji or the smiley in the strip, or a row of the panel. */
 export interface Spot {
 	index: number;
@@ -56,7 +62,8 @@ export const SMILEY_GAP = 8;
 export const PANEL_PAD = 6;
 export const NOTE_HEIGHT = 20;
 const PANEL_WIDTH = 250;
-const GRID = { height: 280, width: 300 };
+/** The emoji grid's, over the composer too. */
+export const GRID = { height: 280, width: 300 };
 /** Between the strip, the bubble and the panel. */
 const GAP = 10;
 /** From the edges of the screen. */

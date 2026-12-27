@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { Linking, Platform } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { useConnected, useReach } from "@/lib/connection/use-connection";
+import { useNeedsConnection } from "@/lib/connection/use-needs-connection";
 import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { useLocalNow } from "@/lib/day-clock";
@@ -67,6 +68,7 @@ export function useThread(
 	const mine = useChatGeneration();
 	const reach = useReach();
 	const connected = useConnected();
+	const needs = useNeedsConnection();
 	const offline = reach === "offline";
 	const cantReach = saved || reach !== "reachable";
 	const status = useQuery(api.chat.reads.status, saved ? "skip" : {});
@@ -214,6 +216,7 @@ export function useThread(
 			finding: jump.finding,
 			list,
 			marked: jump.marked,
+			needs,
 			own,
 			part,
 			replyingTo: replyingTo(

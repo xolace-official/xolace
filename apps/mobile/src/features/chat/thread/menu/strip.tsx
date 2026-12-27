@@ -35,6 +35,7 @@ export function Strip({
 	mine,
 	onMore,
 	onPick,
+	six,
 	why,
 }: {
 	hover: SharedValue<Spot | null>;
@@ -43,6 +44,7 @@ export function Strip({
 	mine?: string;
 	onMore: () => void;
 	onPick: (emoji: string) => void;
+	six: string[];
 	/** Why none of it can be done now. */
 	why?: string;
 }) {
@@ -75,7 +77,7 @@ export function Strip({
 				style={{ paddingHorizontal: STRIP_PAD }}
 			>
 				<Surface radius={height / 2} />
-				{SIX.map((emoji, index) => (
+				{six.map((emoji, index) => (
 					<Pressable
 						accessibilityHint={why}
 						accessibilityLabel={

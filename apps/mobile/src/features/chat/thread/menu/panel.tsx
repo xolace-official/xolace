@@ -12,7 +12,7 @@ import { COPY } from "../../copy";
 import { EmojiGrid } from "../../emoji/emoji-grid";
 import { type MenuLayout, PANEL_PAD, type Spot } from "./menu-layout";
 import type { Action } from "./offers";
-import { comes, Surface } from "./surface";
+import { comes, PANEL_RADIUS, Surface } from "./surface";
 
 /** What each action is called and drawn as, here and to a screen reader on the message itself. */
 export const ACTIONS: Record<Action, { icon: IconName; label: string }> = {
@@ -26,7 +26,6 @@ export const ACTIONS: Record<Action, { icon: IconName; label: string }> = {
 	},
 };
 const COMES = comes(0.85);
-const RADIUS = 24;
 
 /** Under the message: what can be done with it, or the emoji grid in its place. */
 export function Panel({
@@ -63,9 +62,9 @@ export function Panel({
 			}}
 			{...COMES(reduced)}
 		>
-			<Surface radius={RADIUS} />
+			<Surface radius={PANEL_RADIUS} />
 			{picking ? (
-				<EmojiGrid onPick={onPick} radius={RADIUS} width={width} />
+				<EmojiGrid onPick={onPick} radius={PANEL_RADIUS} width={width} />
 			) : (
 				actions.map((action, index) => (
 					<Row

@@ -4,6 +4,7 @@ import { ZoomIn, ZoomOut } from "react-native-reanimated";
 import { shortFade } from "@/design/entering";
 import { useScheme } from "@/design/scheme";
 import { PLAY_AS_CHOSEN } from "@/design/springs";
+import { cn } from "@/lib/cn";
 import { SolidPill } from "../solid-pill";
 
 const GLASS = isLiquidGlassAvailable();
@@ -23,6 +24,9 @@ export const comes = (bounce: number) => {
 	});
 };
 
+/** Of the panel and the grid: `rounded-card`. */
+export const PANEL_RADIUS = 24;
+
 /** Behind a piece of the menu, not around it: glass would clip an emoji that swells. */
 export function Surface({ radius }: { radius: number }) {
 	const scheme = useScheme();
@@ -37,7 +41,12 @@ export function Surface({ radius }: { radius: number }) {
 		/>
 	) : (
 		<View className="absolute inset-0">
-			<SolidPill className={radius > 24 ? "flex-1 rounded-full" : "flex-1"} />
+			<SolidPill
+				className={cn(
+					"flex-1",
+					radius === PANEL_RADIUS ? "rounded-card" : "rounded-full"
+				)}
+			/>
 		</View>
 	);
 }

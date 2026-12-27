@@ -3,15 +3,17 @@ import Animated, {
 	type SharedValue,
 	useAnimatedStyle,
 } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { tap } from "@/lib/haptics";
+import { useKeyboardLift } from "@/lib/keyboard/use-keyboard-lift";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { COPY } from "../../copy";
 import { EmojiGrid } from "../../emoji/emoji-grid";
-import { comes, Surface } from "../menu/surface";
+import { headerHeight } from "../header/thread-header";
+import { GRID } from "../menu/menu-layout";
+import { comes, PANEL_RADIUS, Surface } from "../menu/surface";
 import { useClosing } from "../menu/use-closing";
 
-const SIZE = { height: 280, width: 300 };
-const RADIUS = 24;
 const COMES = comes(0.85);
 
 /**
@@ -30,7 +32,13 @@ export function EmojiPopover({
 }) {
 	const reduced = useEffectiveReducedMotion();
 	useClosing(onClose);
-	const sits = useAnimatedStyle(() => ({ bottom: above.get() }));
+	const { keyboard } = useKeyboardLift();
+	const header = headerHeight(useSafeAreaInsets().top);
+	// The keyboard lifts all of this, its top included, and the grid must stay below the header.
+	const sits = useAnimatedStyle(() => ({
+		bottom: above.get(),
+		paddingTop: header + keyboard.get(),
+	}));
 	return (
 		<Animated.View
 			className="absolute inset-x-0 top-0 items-end justify-end px-3"
@@ -43,17 +51,17 @@ export function EmojiPopover({
 				onPress={onClose}
 				testID="emoji-close"
 			/>
-			<Animated.View style={SIZE} {...COMES(reduced)}>
-				<Surface radius={RADIUS} />
+			<Animated.View className="shrink" style={GRID} {...COMES(reduced)}>
+				<Surface radius={PANEL_RADIUS} />
 				{/* What is under it here isn't blurred, and would show through the glass. */}
-				<View className="absolute inset-0 rounded-[24px] bg-background/90" />
+				<View className="absolute inset-0 rounded-card bg-background/90" />
 				<EmojiGrid
 					onPick={(emoji) => {
 						tap();
 						onPick(emoji);
 					}}
-					radius={RADIUS}
-					width={SIZE.width}
+					radius={PANEL_RADIUS}
+					width={GRID.width}
 				/>
 			</Animated.View>
 		</Animated.View>

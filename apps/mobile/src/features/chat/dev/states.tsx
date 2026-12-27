@@ -110,10 +110,12 @@ const thread =
 		around: Partial<
 			Pick<
 				ThreadScreenState,
+				| "connected"
 				| "connection"
 				| "cutShort"
 				| "editing"
 				| "elsewhere"
+				| "needs"
 				| "own"
 				| "part"
 				| "replyingTo"
@@ -301,6 +303,14 @@ export const devStates: readonly DevState[] = [
 		id: "thread-reactions",
 		Screen: thread(THREAD, REACTED),
 		title: "Reactions on both sides, on a big emoji, and two of the same",
+	},
+	{
+		id: "thread-cant-react",
+		Screen: thread(THREAD, REACTED, [], {
+			connected: false,
+			needs: "Needs a connection",
+		}),
+		title: "Without a connection: hold a message, and its reactions are greyed",
 	},
 	{
 		id: "thread-away",

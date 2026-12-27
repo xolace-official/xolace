@@ -27,6 +27,8 @@ export type ThreadScreenState = ThreadState & {
 	list: MountedList;
 	/** The message they have just gone to. */
 	marked?: Marked;
+	/** Why what needs the server can't be done now. */
+	needs?: string;
 	/** What they did with this chat in their own list. Not here until it is known. */
 	own?: Pick<ActsOn, "archived" | "muted">;
 	/** What the timeline shows. */
