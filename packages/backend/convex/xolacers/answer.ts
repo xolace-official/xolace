@@ -3,6 +3,7 @@ import type { MutationCtx } from "../_generated/server";
 import { statusOf } from "../chat/core/lifecycle";
 import { presentProfileIds } from "../presence";
 import { captureRequest } from "./analytics";
+import { restCore } from "./moves";
 import { notifyConversation } from "./notify";
 
 type Chat = Doc<"xolacer_conversations">;
@@ -24,24 +25,31 @@ export async function captureRequestAccepted(ctx: MutationCtx, chat: Chat) {
 }
 
 /**
- * Where a request that got no yes leaves the pair's row: closed, or resting again when the chat
- * they already have still is. The row and the core never say different things (ADR 0015).
+ * Where a request that got no yes leaves the pair's row: closed, or resting again when they
+ * already have a chat that hasn't ended. The row and the core never say different things
+ * (ADR 0015), so one that is open there comes to rest too.
  */
 export async function closeWaiting(
 	ctx: MutationCtx,
-	{ _id, conversationId }: Chat,
+	{ _id, conversationId, xolacerProfileId }: Chat,
 	why:
 		| { closedReason: "declined"; declinedAt: number }
 		| { closedReason: "expired" }
 ) {
-	const isResting =
-		conversationId && (await statusOf(ctx, conversationId)) === "resting";
+	const rests =
+		conversationId && (await statusOf(ctx, conversationId)) !== "closed";
 	await ctx.db.patch("xolacer_conversations", _id, {
 		...why,
 		requestExpiresAt: undefined,
 		status: "closed",
-		...(isResting && { closedReason: undefined, status: "resting" }),
+		...(rests && { closedReason: undefined, status: "resting" }),
 	});
+	if (rests) {
+		await restCore(ctx, conversationId, {
+			by: why.closedReason === "declined" ? xolacerProfileId : undefined,
+			now: Date.now(),
+		});
+	}
 }
 
 /** The Xolacer has said no to what was asked last. A row that rests again keeps only when. */

@@ -6,12 +6,7 @@ import {
 	type QueryCtx,
 } from "../_generated/server";
 import { requireAdult } from "../age/gate";
-import {
-	endConversation,
-	restConversation,
-	wakeConversation,
-} from "../chat/core/lifecycle";
-import { addEvent } from "../chat/core/timeline";
+import { endConversation } from "../chat/core/lifecycle";
 import { chatNotFound, requireMembership } from "../chat/live";
 import { requireResting } from "../chat/policy";
 import { declineCooldownUntil, isBlocked } from "../lib/conversationGating";
@@ -19,17 +14,17 @@ import { hasPremium } from "../lib/premium";
 import { ERROR_CODES } from "../lib/shared";
 import { declineWaiting } from "./answer";
 import { openLimitReached } from "./limits";
+import { restChat, say, wakeChat } from "./moves";
 import { getXolacerProfileByProfileId, xolacerAvailable } from "./read";
 import { canStillTalk, isXolacerNow, NOT_ASKED, refusal } from "./standing";
 
 /**
  * Resting, picking back up and ending a Xolacer chat (`docs/plan/chat-v1.md` §6). Each moves the
- * pair's own row and the conversation in the core together, and says so in the timeline. Done
- * twice, the second does nothing.
+ * pair's own row and the conversation in the core together (`moves.ts`), and says so in the
+ * timeline. Done twice, the second does nothing, unless the two had come to disagree.
  */
 
 type Row = Doc<"xolacer_conversations">;
-type ProfileId = Id<"emotional_profiles">;
 type ConversationId = Id<"chat_conversations">;
 
 const args = {
@@ -37,27 +32,6 @@ const args = {
 	clerkUserId: v.optional(v.string()),
 	conversationId: v.id("chat_conversations"),
 };
-
-/** What a build that doesn't know the event shows for it. */
-const SAID = {
-	ended: "This chat has ended",
-	picked_back_up: "This chat was picked back up",
-	rested: "This chat is resting",
-} as const;
-
-const say = (
-	ctx: MutationCtx,
-	conversationId: ConversationId,
-	kind: keyof typeof SAID,
-	now: number,
-	actorProfileId?: ProfileId
-) =>
-	addEvent(ctx, {
-		conversationId,
-		event: { actorProfileId, kind },
-		fallbackText: SAID[kind],
-		now,
-	});
 
 export const rowOf = (
 	ctx: QueryCtx,
@@ -67,21 +41,6 @@ export const rowOf = (
 		.query("xolacer_conversations")
 		.withIndex("by_conversation", (q) => q.eq("conversationId", conversationId))
 		.unique();
-
-/** Rests an open chat. With no `by`, it had gone quiet. */
-export async function restChat(
-	ctx: MutationCtx,
-	row: Row,
-	conversationId: ConversationId,
-	{ by, now }: { by?: ProfileId; now: number }
-) {
-	await ctx.db.patch("xolacer_conversations", row._id, {
-		restingReason: by ? "manual" : "quiet",
-		status: "resting",
-	});
-	await restConversation(ctx, conversationId);
-	await say(ctx, conversationId, "rested", now, by);
-}
 
 const over = () => refusal(ERROR_CODES.chatEnded, "This chat has ended.");
 
@@ -111,7 +70,7 @@ async function requireXolacers(
 
 /**
  * The Xolacer lets the chat rest: both can read it, and neither can write until one of them picks
- * it back up. A request waiting in one that rests already is answered with a no.
+ * it back up. A request waiting in it is answered with a no.
  */
 export const rest = mutation({
 	args,
@@ -124,10 +83,10 @@ export const rest = mutation({
 		if (status === "closed" || isBlocked(row.closedReason)) {
 			throw over();
 		}
-		if (status !== "resting") {
-			await restChat(ctx, row, conversationId, { by, now: Date.now() });
-		} else if (row.status === "requested") {
+		if (row.status === "requested") {
 			await declineWaiting(ctx, row);
+		} else if (!(status === "resting" && row.status === "resting")) {
+			await restChat(ctx, row, { by, now: Date.now() });
 		}
 		return null;
 	},
@@ -143,10 +102,11 @@ export const end = mutation({
 			conversationId,
 			clerkUserId
 		);
-		if (status === "closed") {
+		const isOver = status === "closed";
+		// A request can wait in one that ended. It is answered as one.
+		if (isOver && (row.status === "closed" || row.status === "requested")) {
 			return null;
 		}
-		const now = Date.now();
 		await ctx.db.patch("xolacer_conversations", row._id, {
 			// A block on Stream closed the row alone, and must stay one.
 			closedReason: isBlocked(row.closedReason) ? "blocked" : "xolacer_left",
@@ -154,8 +114,11 @@ export const end = mutation({
 			restingReason: undefined,
 			status: "closed",
 		});
-		await endConversation(ctx, conversationId, now);
-		await say(ctx, conversationId, "ended", now, by);
+		if (!isOver) {
+			const now = Date.now();
+			await endConversation(ctx, conversationId, now);
+			await say(ctx, conversationId, "ended", { by, now });
+		}
 		return null;
 	},
 	returns: v.null(),
@@ -243,7 +206,8 @@ export const pickBackUp = mutation({
 			throw chatNotFound();
 		}
 		const now = Date.now();
-		if (!(await requireResting(ctx, membership, now))) {
+		const isResting = await requireResting(ctx, membership, now);
+		if (!isResting && row.status === "open") {
 			return null;
 		}
 		const isSeeker = row.userProfileId === profile._id;
@@ -256,17 +220,14 @@ export const pickBackUp = mutation({
 				"This chat can't be picked back up now"
 			);
 		}
+		if (row.status === "open") {
+			// It would count against itself.
+			await ctx.db.patch("xolacer_conversations", row._id, {
+				status: "resting",
+			});
+		}
 		await requireSlots(ctx, row, profile);
-		await ctx.db.patch("xolacer_conversations", row._id, {
-			closedReason: undefined,
-			// The wait was for this Xolacer's yes, or it is over.
-			declinedAt: undefined,
-			requestExpiresAt: undefined,
-			restingReason: undefined,
-			status: "open",
-		});
-		await wakeConversation(ctx, conversationId);
-		await say(ctx, conversationId, "picked_back_up", now, profile._id);
+		await wakeChat(ctx, row, { by: profile._id, now });
 		return null;
 	},
 	returns: v.null(),

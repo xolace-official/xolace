@@ -13,6 +13,8 @@ import {
 } from "./_generated/server";
 import { awardAchievement } from "./achievements/award";
 import { requireAdult, seekerWhenUnknown } from "./age/gate";
+import { blockedBetween } from "./chat/core/blocks";
+import { lastItemAtOf } from "./chat/core/lifecycle";
 import { chatLive } from "./chat/live";
 import {
 	createXolacerChannel,
@@ -61,6 +63,7 @@ import { captureRequestAccepted, declineWaiting } from "./xolacers/answer";
 import { askStanding, openOrWaiting, sendRequest } from "./xolacers/ask";
 import { ensureCamperName } from "./xolacers/camperNames";
 import { openLimitReached } from "./xolacers/limits";
+import { restChat, wakeChat } from "./xolacers/moves";
 import {
 	generatePhotoUploadUrlCore,
 	myProfileCore,
@@ -94,6 +97,7 @@ import {
 	profileCore,
 	profileValidator,
 } from "./xolacers/roster";
+import { startConversation } from "./xolacers/start";
 
 const originValidator = v.optional(
 	v.union(v.literal("suggestion"), v.literal("direct"))
@@ -659,10 +663,7 @@ export const requestConversation = mutation({
 				return standing.chat._id;
 			case "resting":
 				await requireOpenSlot(ctx, "seeker", profile._id);
-				await ctx.db.patch("xolacer_conversations", standing.chat._id, {
-					restingReason: undefined,
-					status: "open",
-				});
+				await wakeChat(ctx, standing.chat, { by: profile._id, now });
 				return standing.chat._id;
 			case "not_taking":
 				throw new Error("This xolacer is not taking conversations right now");
@@ -737,13 +738,18 @@ export const markAccepted = internalMutation({
 		}
 		await requireOpenSlot(ctx, "xolacer", conversation.xolacerProfileId);
 		await requireOpenSlot(ctx, "seeker", conversation.userProfileId);
+		const now = Date.now();
 		await ctx.db.patch("xolacer_conversations", args.conversationId, {
-			acceptedAt: Date.now(),
-			lastMessageAt: Date.now(),
+			acceptedAt: now,
+			lastMessageAt: now,
 			requestExpiresAt: undefined,
+			restingReason: undefined,
 			status: "open",
 			streamChannelId: args.streamChannelId,
 		});
+		if (conversation.conversationId) {
+			await startConversation(ctx, conversation, now);
+		}
 		await captureRequestAccepted(ctx, conversation);
 		const xolacer = await getXolacerProfileByProfileId(
 			ctx,
@@ -853,17 +859,12 @@ export const restConversation = mutation({
 		if (!chatEnabled()) {
 			throw new Error("Xolacer chat is not available");
 		}
-		const { conversation, role } = await requireConversationParticipant(
-			ctx,
-			args.conversationId
-		);
+		const { conversation, profile, role } =
+			await requireConversationParticipant(ctx, args.conversationId);
 		if (!canManualRest(conversation, role)) {
 			throw new Error("This conversation can't be closed");
 		}
-		await ctx.db.patch("xolacer_conversations", args.conversationId, {
-			restingReason: "manual",
-			status: "resting",
-		});
+		await restChat(ctx, conversation, { by: profile._id, now: Date.now() });
 		return null;
 	},
 	returns: v.null(),
@@ -1065,20 +1066,18 @@ export const resumeConversation = mutation({
 		if (!xolacerAvailable(xolacer, openCount)) {
 			return { resumed: false };
 		}
+		const { userProfileId, xolacerProfileId } = conversation;
 		if (
-			await loadPairBlocked(
-				ctx,
-				conversation.userProfileId,
-				conversation.xolacerProfileId
-			)
+			(await loadPairBlocked(ctx, userProfileId, xolacerProfileId)) ||
+			(await blockedBetween(ctx, userProfileId, xolacerProfileId))
 		) {
 			return { resumed: false };
 		}
-		await requireOpenSlot(ctx, "seeker", conversation.userProfileId);
+		await requireOpenSlot(ctx, "seeker", userProfileId);
+		const now = Date.now();
+		await wakeChat(ctx, conversation, { by: profile._id, now });
 		await ctx.db.patch("xolacer_conversations", args.conversationId, {
-			lastMessageAt: Date.now(),
-			restingReason: undefined,
-			status: "open",
+			lastMessageAt: now,
 		});
 		return { resumed: true };
 	},
@@ -1527,10 +1526,17 @@ export const sweep = internalMutation({
 					)
 					.take(100);
 		for (const conversation of quiet) {
-			await ctx.db.patch("xolacer_conversations", conversation._id, {
-				restingReason: "quiet",
-				status: "resting",
-			});
+			const { conversationId } = conversation;
+			// It may have been talking in the new chat until that was turned off.
+			const last = conversationId && (await lastItemAtOf(ctx, conversationId));
+			if (last && last >= now - RESTING_AFTER_MS) {
+				// Out of the way of the others, until it has been quiet since then too.
+				await ctx.db.patch("xolacer_conversations", conversation._id, {
+					lastMessageAt: last,
+				});
+			} else {
+				await restChat(ctx, conversation, { now });
+			}
 		}
 
 		const stale = await ctx.db

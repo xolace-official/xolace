@@ -79,3 +79,9 @@ export const statusOf = async (
 	ctx: QueryCtx,
 	id: ConversationId
 ): Promise<Conversation["status"]> => (await loadConversation(ctx, id)).status;
+
+/** When something last happened there that both were told of. */
+export const lastItemAtOf = async (
+	ctx: QueryCtx,
+	id: ConversationId
+): Promise<number> => (await loadConversation(ctx, id)).lastItemAt;

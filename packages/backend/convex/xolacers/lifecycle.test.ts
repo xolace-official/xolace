@@ -103,6 +103,9 @@ const standing = ({ conversationId, requestId, root }: Chat) =>
 		};
 	});
 
+/** Rested by a sweep. */
+const QUIET = { core: "resting", reason: "quiet", row: "resting" };
+
 const say = ({ t }: SeededUser, { conversationId }: Chat, text = "Hi") =>
 	t.mutation(api.chat.messages.send, {
 		clientId: `${text}-${Date.now()}`,
@@ -300,6 +303,14 @@ describe("picking a chat back up", () => {
 			expect(await pushesIn(chat)).toEqual(["chat_accepted"]);
 		}
 	);
+
+	it("does nothing in one that is open, at the limit too", async () => {
+		const chat = await opened();
+		await openMore(chat, chat.seeker, "userProfileId", 2);
+		await openMore(chat, chat.xolacer, "xolacerProfileId", 8);
+		expect(await act(chat.seeker, pickBackUp, chat)).toBeNull();
+		expect(await standing(chat)).toEqual({ core: "open", row: "open" });
+	});
 
 	it("is once, however often and by whom it is tapped, and so is resting", async () => {
 		const chat = await rested();
@@ -632,9 +643,13 @@ describe("asking again in a chat that rests", () => {
 			});
 		vi.setSystemTime(NOW + DAY - 1);
 		expect(await resume()).toEqual({ resumed: false });
-		expect(await standing(chat)).toMatchObject({ row: "resting" });
+		expect(await standing(chat)).toMatchObject({
+			core: "resting",
+			row: "resting",
+		});
 		vi.setSystemTime(NOW + DAY);
 		expect(await resume()).toEqual({ resumed: true });
+		expect(await standing(chat)).toEqual({ core: "open", row: "open" });
 	});
 
 	it("is over with the day, for asking and for picking up", async () => {
@@ -700,6 +715,8 @@ describe("the quiet sweep", () => {
 		vi.setSystemTime(NOW + 15 * DAY);
 		await sweep(chat);
 		await sweep(chat);
+		// It rests already, so this is nobody's doing either.
+		await act(chat.xolacer, rest, chat);
 		expect(await standing(chat)).toEqual({
 			core: "resting",
 			reason: "quiet",
@@ -764,7 +781,7 @@ describe("the quiet sweep", () => {
 		await sweep(chat);
 		expect(await standing(chat)).toMatchObject({ core: "open", row: "open" });
 		await chat.root.mutation(internal.xolacerChat.sweep, {});
-		expect(await standing(chat)).toMatchObject({ row: "resting" });
+		expect(await standing(chat)).toEqual(QUIET);
 	});
 
 	it("doesn't rest at the switch one that was talking on the old chat until then", async () => {
@@ -818,6 +835,355 @@ describe("the quiet sweep", () => {
 			{ before: NOW },
 			{ before: NOW },
 		]);
+	});
+});
+
+/** Where the row and the core are put, as a build on Stream alone used to leave them. */
+async function split(
+	chat: Chat,
+	{ core, ...row }: Partial<Row> & { core: "open" | "resting" | "closed" }
+) {
+	await change(chat, row);
+	await chat.root.run((ctx) =>
+		ctx.db.patch("chat_conversations", chat.conversationId, { status: core })
+	);
+}
+
+describe.each([
+	["on", "true"],
+	["off", "false"],
+])("what an old build does, with Chat v1 %s", (_, live) => {
+	const old = api.xolacerChat;
+	const args = ({ requestId }: Chat) => ({ conversationId: requestId });
+	const oldRest = (chat: Chat) =>
+		chat.xolacer.t.mutation(old.restConversation, args(chat));
+	const oldResume = (chat: Chat, side: Side = "seeker") =>
+		chat[side].t.mutation(old.resumeConversation, {
+			...args(chat),
+			clientVersion: "1.20.0",
+		});
+	const oldAsk = ({ seeker, xolacer }: Chat) =>
+		seeker.t.mutation(old.requestConversation, {
+			clientVersion: "1.20.0",
+			xolacerProfileId: xolacer.profileId,
+		});
+	/** The end of `acceptRequest`, once Stream has the channel. */
+	const oldAccept = (chat: Chat) =>
+		chat.root.mutation(internal.xolacerChat.markAccepted, {
+			...args(chat),
+			streamChannelId: "xolacer_1",
+		});
+	const setLive = () => vi.stubEnv("CHAT_V1_LIVE", live);
+	/** What the two are told in the new chat. */
+	const toldOf = (chat: Chat) => {
+		vi.stubEnv("CHAT_V1_LIVE", "true");
+		return kindsFor(chat.seeker, chat);
+	};
+
+	it("rests it in both", async () => {
+		const chat = await opened();
+		setLive();
+		expect(await oldRest(chat)).toBeNull();
+		expect(await standing(chat)).toEqual({
+			core: "resting",
+			reason: "manual",
+			row: "resting",
+		});
+		expect(await toldOf(chat)).toEqual(["accepted", "rested"]);
+		await expectCode(() => say(chat.seeker, chat), "resting");
+	});
+
+	it.each(SIDES)("resumes it in both, by the %s", async (side) => {
+		const chat = await rested();
+		setLive();
+		vi.setSystemTime(NOW + HOUR);
+		expect(await oldResume(chat, side)).toEqual({ resumed: true });
+		expect(await standing(chat)).toEqual({ core: "open", row: "open" });
+		expect(await toldOf(chat)).toEqual([
+			"accepted",
+			"rested",
+			"picked_back_up",
+		]);
+		expect((await eventsFor(chat[side], chat)).at(-1)?.mine).toBe(true);
+		await say(chat.seeker, chat);
+	});
+
+	it("resumes none where one blocked the other in the new chat", async () => {
+		const chat = await rested();
+		await chat.root.run((ctx) =>
+			ctx.db.insert("chat_blocks", {
+				blockedProfileId: chat.seeker.profileId,
+				blockerProfileId: chat.xolacer.profileId,
+				createdAt: NOW,
+			})
+		);
+		setLive();
+		expect(await oldResume(chat)).toEqual({ resumed: false });
+		expect(await standing(chat)).toMatchObject({
+			core: "resting",
+			row: "resting",
+		});
+	});
+
+	it("reopens it in both, asked for as it rests", async () => {
+		const chat = await rested();
+		setLive();
+		expect(await oldAsk(chat)).toBe(chat.requestId);
+		expect(await standing(chat)).toEqual({ core: "open", row: "open" });
+		expect(await toldOf(chat)).toContain("picked_back_up");
+	});
+
+	it("accepts a second ask in both", async () => {
+		const chat = await askedAgain();
+		setLive();
+		await oldAccept(chat);
+		expect(await standing(chat)).toEqual({ core: "open", row: "open" });
+		expect(await toldOf(chat)).toEqual(["accepted", "rested", "asked_again"]);
+	});
+
+	it("declines a second ask in both", async () => {
+		const chat = await askedAgain();
+		setLive();
+		await chat.xolacer.t.mutation(old.declineRequest, args(chat));
+		expect(await standing(chat)).toMatchObject({
+			core: "resting",
+			row: "resting",
+		});
+	});
+
+	it("moves a chat that is on Stream alone as it always has", async () => {
+		const chat = await opened();
+		await change(chat, {
+			conversationId: undefined,
+			declinedAt: NOW - 3 * DAY,
+		});
+		setLive();
+		await oldRest(chat);
+		expect((await standing(chat)).row).toBe("resting");
+		vi.setSystemTime(NOW + HOUR);
+		await oldResume(chat);
+		const row = await chat.root.run((ctx) =>
+			ctx.db.get("xolacer_conversations", chat.requestId)
+		);
+		expect(row).toMatchObject({
+			declinedAt: NOW - 3 * DAY,
+			lastMessageAt: NOW + HOUR,
+			status: "open",
+		});
+		await change(chat, { status: "requested" });
+		await oldAccept(chat);
+		expect(
+			await chat.root.run((ctx) => ctx.db.query("chat_conversations").collect())
+		).toHaveLength(1);
+		expect(await standing(chat)).toMatchObject({ core: "open", row: "open" });
+		expect(await toldOf(chat)).toEqual(["accepted"]);
+	});
+});
+
+describe("the old sweep, with Chat v1 off", () => {
+	const oldSweep = ({ root }: Chat) => {
+		vi.stubEnv("CHAT_V1_LIVE", "false");
+		return root.mutation(internal.xolacerChat.sweep, {});
+	};
+
+	it("goes by what was said in the new chat too, and comes back to it 14 days on", async () => {
+		const chat = await opened();
+		await change(chat, { lastMessageAt: NOW - DAY });
+		vi.setSystemTime(NOW + 10 * DAY);
+		await say(chat.seeker, chat);
+		vi.setSystemTime(NOW + 20 * DAY);
+		await oldSweep(chat);
+		expect(await standing(chat)).toEqual({ core: "open", row: "open" });
+		// Out of the way of the others: a sweep reads the quietest 100.
+		expect(
+			await chat.root.run(
+				async (ctx) =>
+					(await ctx.db.get("xolacer_conversations", chat.requestId))
+						?.lastMessageAt
+			)
+		).toBe(NOW + 10 * DAY);
+		vi.setSystemTime(NOW + 24 * DAY + 1);
+		await oldSweep(chat);
+		expect(await standing(chat)).toEqual(QUIET);
+	});
+});
+
+describe("a pair whose row and core had come to disagree", () => {
+	/** As each came about, before the old functions moved both. */
+	const RESTED_ALONE = { core: "open", status: "resting" } as const;
+	const RESUMED_ALONE = { core: "resting", status: "open" } as const;
+	const DECLINED_ALONE = {
+		closedReason: "declined",
+		core: "open",
+		declinedAt: NOW - 2 * DAY,
+		status: "closed",
+	} as const;
+	const ALL = [
+		["rested alone", RESTED_ALONE],
+		["resumed alone", RESUMED_ALONE],
+		["declined alone", DECLINED_ALONE],
+	] as const;
+	const quiet = ({ root }: Chat) =>
+		root.mutation(internal.xolacers.quiet.sweep, {});
+
+	it.each(ALL)("agrees again once it is put to rest (%s)", async (_, how) => {
+		const chat = await opened();
+		await split(chat, how);
+		await act(chat.xolacer, rest, chat);
+		expect(await standing(chat)).toEqual({
+			core: "resting",
+			reason: "manual",
+			row: "resting",
+		});
+		// They are told only of what changes for them.
+		expect(await kindsFor(chat.seeker, chat)).toEqual(
+			how.core === "resting" ? ["accepted"] : ["accepted", "rested"]
+		);
+	});
+
+	it.each(ALL)("agrees again once it is picked up (%s)", async (_, how) => {
+		const chat = await opened();
+		await split(chat, how);
+		await act(chat.seeker, pickBackUp, chat);
+		expect(await standing(chat)).toEqual({ core: "open", row: "open" });
+		expect(await kindsFor(chat.seeker, chat)).toEqual(
+			how.core === "open" ? ["accepted"] : ["accepted", "picked_back_up"]
+		);
+	});
+
+	it.each(ALL)("agrees again once it is ended (%s)", async (_, how) => {
+		const chat = await opened();
+		await split(chat, how);
+		await act(chat.xolacer, end, chat);
+		expect(await standing(chat)).toEqual({
+			closedReason: "xolacer_left",
+			core: "closed",
+			row: "closed",
+		});
+	});
+
+	it("is ended in the row too, where only the core was, and says so once", async () => {
+		const chat = await opened();
+		await act(chat.xolacer, end, chat);
+		await change(chat, { closedReason: undefined, status: "open" });
+		await act(chat.xolacer, end, chat);
+		expect(await standing(chat)).toEqual({
+			closedReason: "xolacer_left",
+			core: "closed",
+			row: "closed",
+		});
+		expect(await kindsFor(chat.seeker, chat)).toEqual(["accepted", "ended"]);
+	});
+
+	it("leaves a request that waits in an ended chat to be answered, and its answer", async () => {
+		const chat = await opened();
+		await act(chat.xolacer, end, chat);
+		await change(chat, {
+			closedReason: undefined,
+			requestExpiresAt: NOW + 2 * DAY,
+			requestedAt: NOW,
+			status: "requested",
+		});
+		await act(chat.xolacer, end, chat);
+		expect(await standing(chat)).toMatchObject({ row: "requested" });
+		await chat.xolacer.t.mutation(decline, { requestId: chat.requestId });
+		await act(chat.xolacer, end, chat);
+		expect(await standing(chat)).toEqual({
+			closedReason: "declined",
+			core: "closed",
+			row: "closed",
+		});
+	});
+
+	it("counts for no place of its own as it is picked up", async () => {
+		const chat = await opened();
+		await split(chat, RESUMED_ALONE);
+		await openMore(chat, chat.seeker, "userProfileId", 2);
+		await act(chat.seeker, pickBackUp, chat);
+		expect(await standing(chat)).toEqual({ core: "open", row: "open" });
+	});
+
+	it("is held to the limits, though both can write there already", async () => {
+		const chat = await opened();
+		await split(chat, RESTED_ALONE);
+		await openMore(chat, chat.seeker, "userProfileId", 3);
+		await expectCode(() => act(chat.seeker, pickBackUp, chat), "seeker_limit");
+	});
+
+	it.each([
+		["the Xolacer declines", "manual"],
+		["nobody answers", "quiet"],
+	])("rests in both when it is asked for again and %s", async (why) => {
+		const chat = await opened();
+		await split(chat, RESTED_ALONE);
+		await ask(chat);
+		if (why === "nobody answers") {
+			vi.setSystemTime(NOW + 3 * DAY);
+			await chat.root.mutation(internal.xolacers.expiry.sweep, {});
+		} else {
+			await chat.xolacer.t.mutation(decline, { requestId: chat.requestId });
+		}
+		expect(await standing(chat)).toMatchObject({
+			core: "resting",
+			row: "resting",
+		});
+		expect((await eventsFor(chat.xolacer, chat)).at(-1)).toMatchObject({
+			kind: "rested",
+			mine: why === "the Xolacer declines",
+		});
+	});
+
+	it("answers a request waiting where the core is open, once the Xolacer rests it", async () => {
+		const chat = await opened();
+		await split(chat, RESTED_ALONE);
+		await ask(chat);
+		await act(chat.xolacer, rest, chat);
+		expect(await standing(chat)).toMatchObject({
+			core: "resting",
+			row: "resting",
+		});
+		expect((await pushesIn(chat)).at(-1)).toBe("chat_declined");
+	});
+
+	it.each(ALL)("is reached by the quiet sweep (%s)", async (_, how) => {
+		const chat = await opened();
+		await split(chat, how);
+		vi.setSystemTime(NOW + 14 * DAY);
+		await quiet(chat);
+		await vi.waitFor(async () => expect(await standing(chat)).toEqual(QUIET));
+	});
+
+	it("is reached behind any number of open chats that agree", async () => {
+		const chat = await opened();
+		await openMore(chat, chat.seeker, "userProfileId", 120);
+		await split(chat, RESUMED_ALONE);
+		// Last in the index.
+		await change(chat, { lastMessageAt: NOW - 14 * DAY });
+		await quiet(chat);
+		await vi.waitFor(async () => expect(await standing(chat)).toEqual(QUIET));
+	});
+
+	it("is all that is looked for, and only while Chat v1 is on", async () => {
+		const chat = await opened();
+		const mend = () => chat.root.mutation(internal.xolacers.quiet.mend, {});
+		await mend();
+		expect(await standing(chat)).toEqual({ core: "open", row: "open" });
+		await split(chat, RESUMED_ALONE);
+		vi.stubEnv("CHAT_V1_LIVE", "false");
+		await mend();
+		expect(await standing(chat)).toMatchObject({ row: "open" });
+	});
+
+	it("keeps a request that waits, whatever the sweep finds", async () => {
+		const chat = await opened();
+		await split(chat, RESTED_ALONE);
+		vi.setSystemTime(NOW + 14 * DAY);
+		await ask(chat);
+		await quiet(chat);
+		expect(await standing(chat)).toMatchObject({
+			core: "open",
+			row: "requested",
+		});
 	});
 });
 

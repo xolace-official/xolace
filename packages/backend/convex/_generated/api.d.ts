@@ -701,6 +701,7 @@ import type * as xolacers_embed from "../xolacers/embed.js";
 import type * as xolacers_expiry from "../xolacers/expiry.js";
 import type * as xolacers_lifecycle from "../xolacers/lifecycle.js";
 import type * as xolacers_limits from "../xolacers/limits.js";
+import type * as xolacers_moves from "../xolacers/moves.js";
 import type * as xolacers_myProfile from "../xolacers/myProfile.js";
 import type * as xolacers_notify from "../xolacers/notify.js";
 import type * as xolacers_quiet from "../xolacers/quiet.js";
@@ -1411,6 +1412,7 @@ declare const fullApi: ApiFromModules<{
   "xolacers/expiry": typeof xolacers_expiry;
   "xolacers/lifecycle": typeof xolacers_lifecycle;
   "xolacers/limits": typeof xolacers_limits;
+  "xolacers/moves": typeof xolacers_moves;
   "xolacers/myProfile": typeof xolacers_myProfile;
   "xolacers/notify": typeof xolacers_notify;
   "xolacers/quiet": typeof xolacers_quiet;
