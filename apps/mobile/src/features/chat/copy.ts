@@ -105,6 +105,8 @@ export const COPY = {
 		ended: { text: "You can still read it.", title: "This chat has ended" },
 		/** On the draft they had in it by then. */
 		endedDraft: "Copy your draft",
+		/** Beside it. "Delete" alone could be read as the chat. */
+		endedDraftDelete: "Delete draft",
 		field: "Message",
 		/** Over the server's reason, when it refuses to pick the chat back up. */
 		notYet: "You can't pick this up yet",

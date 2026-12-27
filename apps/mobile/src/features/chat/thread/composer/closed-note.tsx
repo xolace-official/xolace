@@ -112,7 +112,7 @@ function LeftDraft() {
 				testID="chat-copy-draft"
 			/>
 			<DraftAction
-				label={COPY.notSent.delete}
+				label={COPY.composer.endedDraftDelete}
 				onPress={() => {
 					actions.changeDraft(dropWords);
 					setDeleted(true);
