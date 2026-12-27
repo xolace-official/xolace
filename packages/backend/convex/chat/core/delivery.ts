@@ -65,24 +65,30 @@ export async function blockMessage(
 	return true;
 }
 
-/** Takes a blocked message away from its author too. Does nothing to any other message. */
-export async function dismissBlocked(
-	ctx: MutationCtx,
+/** This author's blocked message, or null for any other. */
+export async function blockedBy(
+	ctx: QueryCtx,
 	args: {
 		authorProfileId: Id<"emotional_profiles">;
 		conversationId: Id<"chat_conversations">;
 		itemId: Id<"chat_items">;
-		now: number;
 	}
-): Promise<void> {
+): Promise<Item | null> {
 	const item = await ctx.db.get("chat_items", args.itemId);
-	if (
-		item?.state === "blocked" &&
+	return item?.state === "blocked" &&
 		item.authorProfileId === args.authorProfileId &&
 		item.conversationId === args.conversationId
-	) {
-		await ctx.db.patch("chat_items", item._id, { deletedAt: args.now });
-	}
+		? item
+		: null;
+}
+
+/** Takes a blocked message away from its author too. */
+export async function dismissBlocked(
+	ctx: MutationCtx,
+	blocked: Item,
+	now: number
+): Promise<void> {
+	await ctx.db.patch("chat_items", blocked._id, { deletedAt: now });
 }
 
 /** A message, if it is still there. */

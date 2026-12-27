@@ -29,6 +29,13 @@ const CALLS: Record<
 			paginationOpts: { cursor: null, numItems: 10 },
 		}),
 	"reads.archivedCount": (t) => t.query(api.chat.reads.archivedCount, {}),
+	"reads.around": async (t, { conversationId, root }) => {
+		const item = await root.run((ctx) => ctx.db.query("chat_items").first());
+		if (!item) {
+			throw new Error("The chat has no item");
+		}
+		return t.query(api.chat.reads.around, { conversationId, itemId: item._id });
+	},
 	"reads.badge": (t) => t.query(api.chat.reads.badge, {}),
 	"reads.inbox": (t) => t.query(api.chat.reads.inbox, {}),
 	"reads.items": (t, { conversationId }) =>

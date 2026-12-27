@@ -250,9 +250,9 @@ Errors use stable codes; the client maps codes to copy.
 | `archivedCount` | query | The number on the Archived row: as many as the pages hold, up to 100 |
 | `badge` | query | Unread messages across Xolacer chats that aren't ended, plus unread announcements. Muted chats count, and so do archived ones (the owner's decision). `except` leaves out the chat being read, for the number on its back button |
 | `thread` | query | The header and composer for one conversation: kind, counterpart, lifecycle, `composer` (§2.4), `theirReadOrdinal`, the other member's read position (only when both have read receipts on), `historyBeforeFlip` |
-| `items` | paginated query | The timeline, newest first, by `seq`, which it doesn't return: the page's order is the order. Filters per viewer: `audience`, pending and blocked items for their author only, `joinedAtSeq`. Joins reactions (announcements: `chat_reaction_totals` plus the caller's own) and each quote's live original |
-| `around` | query | A page centred on one item, for jump-to-quote when the original isn't loaded |
-| `send` | mutation | §3. Args `{ conversationId, clientId, text, quoteOf? }`; later fields are optional |
+| `items` | paginated query | The timeline, newest first, by `seq`, which it doesn't return: the page's order is the order. Filters per viewer: `audience`, pending and blocked items for their author only, `joinedAtSeq`. Joins reactions (announcements: `chat_reaction_totals` plus the caller's own) and each quote's live original, judged for the reader: null, with no reason, when they can't be shown it |
+| `around` | query | Args `{ conversationId, itemId }`. The part of the timeline around one item (25 shared items each side), for jump-to-quote when the original isn't loaded, with `hasNewer` and `hasOlder`. Null alike for an item that isn't there and one the caller can't see |
+| `send` | mutation | §3. Args `{ conversationId, clientId, text, quoteOf? }`; later fields are optional. With `replaces` and no `quoteOf`, the edit keeps the blocked message's |
 | `edit` | mutation | Within 15 minutes of release, own released messages only. `expectedRevision` guards races. Checked again before others see it (§3.4) |
 | `remove` | mutation | Delete for everyone, any time, own messages. Tombstone; text to `chat_removed_text`; reactions cleared |
 | `react` | mutation | `{ itemId, emoji \| null }`. Any single emoji (the grid allows any). One per person per item; another replaces it; `null` removes. Released items only |

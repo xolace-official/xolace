@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import { mutation } from "../_generated/server";
 import { ERROR_CODES } from "../lib/shared";
-import { dismissBlocked } from "./core/delivery";
+import { blockedBy, dismissBlocked } from "./core/delivery";
 import { messageSentAs, textOf, writeMessage } from "./core/timeline";
 import { countSend, requireShape, requireShortKey } from "./limits";
 import { requireMembership } from "./live";
@@ -29,6 +29,7 @@ export const send = mutation({
 		clerkUserId: v.optional(v.string()),
 		clientId: v.string(),
 		conversationId: v.id("chat_conversations"),
+		/** What it is a reply to. An edit is a reply to what the blocked message was, without it. */
 		quoteOf: v.optional(v.id("chat_items")),
 		/** The sender's blocked message this one is an edit of: it goes away. */
 		replaces: v.optional(v.id("chat_items")),
@@ -59,9 +60,16 @@ export const send = mutation({
 		await requireCanSend(ctx, membership, now);
 		await countSend(ctx, key);
 		await requireShape(ctx, membership, { quoteOf, text });
-		const item = await writeMessage(ctx, { ...key, now, quoteOf, text });
-		if (replaces) {
-			await dismissBlocked(ctx, { ...key, itemId: replaces, now });
+		const replaced =
+			replaces && (await blockedBy(ctx, { ...key, itemId: replaces }));
+		const item = await writeMessage(ctx, {
+			...key,
+			now,
+			quoteOf: quoteOf ?? replaced?.quoteOf,
+			text,
+		});
+		if (replaced) {
+			await dismissBlocked(ctx, replaced, now);
 		}
 		await startCheck(ctx, item._id);
 		return receiptOf(item);

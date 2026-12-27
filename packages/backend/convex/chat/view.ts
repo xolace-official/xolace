@@ -1,5 +1,6 @@
 import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
+import { textOf } from "./core/timeline";
 import {
 	type BlockReason,
 	blockReasonValidator,
@@ -70,15 +71,61 @@ export const itemViewValidator = v.object({
 	ordinal: v.optional(v.number()),
 	/** None on one that was `removed`. */
 	parts: v.array(itemPartValidator),
+	/**
+	 * What this message is a reply to, as that is now. Null when it can't be shown to the viewer,
+	 * whatever the reason. Absent on one that isn't a reply, and in a list of chats.
+	 */
+	quote: v.optional(
+		v.union(
+			v.null(),
+			v.object({
+				itemId: v.id("chat_items"),
+				/** The viewer wrote the original. */
+				mine: v.boolean(),
+				/** Its start, when it is long. */
+				text: v.string(),
+			})
+		)
+	),
 	/** Taken back by its author, or removed by Xolace: what it said is told to nobody. */
 	removed: v.optional(v.union(v.literal("deleted"), v.literal("hidden"))),
 	state: itemStateValidator,
 	type: itemTypeValidator,
 });
 
+/** More than the few lines a quote shows. */
+const QUOTE_CHARS = 300;
+const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/** Cut between two characters as a person counts them, so never inside an emoji. */
+function startOf(text: string): string {
+	if (text.length <= QUOTE_CHARS) {
+		return text;
+	}
+	let start = "";
+	for (const { segment } of characters.segment(text)) {
+		if (start.length + segment.length > QUOTE_CHARS) {
+			break;
+		}
+		start += segment;
+	}
+	return `${start}…`;
+}
+
+const quoteView = (
+	original: Doc<"chat_items">,
+	viewerId: Id<"emotional_profiles">
+) => ({
+	itemId: original._id,
+	mine: original.authorProfileId === viewerId,
+	text: startOf(textOf(original)),
+});
+
+/** `quoted` is what the item quotes, for this viewer (`core/quotes.ts`). */
 export function itemView(
 	item: Doc<"chat_items">,
-	viewerId: Id<"emotional_profiles">
+	viewerId: Id<"emotional_profiles">,
+	quoted?: Doc<"chat_items"> | null
 ): Infer<typeof itemViewValidator> {
 	const by = item.authorProfileId ?? item.event?.actorProfileId;
 	const mine = by === viewerId;
@@ -99,6 +146,7 @@ export function itemView(
 		mine,
 		ordinal: item.ordinal,
 		parts: removed ? [] : item.parts,
+		quote: removed ? undefined : quoted && quoteView(quoted, viewerId),
 		removed,
 		state: item.state,
 		type: item.type,
