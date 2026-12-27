@@ -45,8 +45,11 @@ export function Timeline({
 	top: number;
 }) {
 	const { pan, reveal } = useTimeReveal();
-	const { actions, state } = useThreadScreen();
-	const { cutShort, finding, list, marked, part } = state;
+	const {
+		// By name: `ref={actions.setList}` would make all of `actions` a ref to React Compiler.
+		actions: { goTo: goToItem, loadNewer, loadOlder, setList },
+		state: { cutShort, finding, list, marked, part },
+	} = useThreadScreen();
 	const reduced = useEffectiveReducedMotion();
 	const settledPlace = useLanding(rows, part.away, () => {
 		list?.scrollToEnd({ animated: !reduced });
@@ -64,7 +67,7 @@ export function Timeline({
 		if (spot) {
 			list?.scrollToIndex({ ...spot, animated: !reduced });
 		}
-		actions.goTo(itemId);
+		goToItem(itemId);
 	};
 	const start = spotOf(part.startAt);
 	return (
@@ -106,10 +109,10 @@ export function Timeline({
 					}
 					maintainScrollAtEnd={!part.away}
 					maintainVisibleContentPosition={STAY_PUT}
-					onEndReached={actions.loadNewer}
-					onStartReached={actions.loadOlder}
+					onEndReached={loadNewer}
+					onStartReached={loadOlder}
 					recycleItems={false}
-					ref={actions.setList}
+					ref={setList}
 					renderItem={({ item }) => (
 						<TimelineItem
 							finding={finding}

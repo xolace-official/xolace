@@ -14,6 +14,7 @@ import { useChatGeneration, useChatsOpening } from "../cache/chat-store";
 import {
 	connectionText,
 	countOf,
+	nameOf,
 	readThrough,
 	threadState,
 } from "../chat-model";
@@ -201,7 +202,12 @@ export function useThread(
 			marked: jump.marked,
 			own,
 			part,
-			replyingTo: replyingTo(replyTo, thread, showing.items, shown),
+			replyingTo: replyingTo(
+				replyTo,
+				thread ? nameOf(thread.counterpart) : undefined,
+				showing.items,
+				shown
+			),
 			typing: conversationId !== undefined && typing.has(conversationId),
 			unseen,
 		},

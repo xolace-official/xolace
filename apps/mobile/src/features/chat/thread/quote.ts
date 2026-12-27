@@ -1,4 +1,3 @@
-import { nameOf, type Thread } from "../chat-model";
 import { COPY } from "../copy";
 import { itemText, type ServerItem } from "../item-text";
 
@@ -64,13 +63,12 @@ export interface ReplyingTo {
 /** `known` are the lists of items that this phone has. */
 export function replyingTo(
 	itemId: ServerItem["itemId"] | undefined,
-	thread: Thread | null | undefined,
+	otherName: string | undefined,
 	...known: Array<ServerItem[] | undefined>
 ): ReplyingTo | undefined {
-	if (!(itemId && thread)) {
+	if (!itemId || otherName === undefined) {
 		return;
 	}
-	const otherName = nameOf(thread.counterpart);
 	const quoted = quotedOf(
 		itemId,
 		known.flatMap((items) => items ?? [])
