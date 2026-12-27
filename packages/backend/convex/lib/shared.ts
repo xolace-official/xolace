@@ -29,6 +29,8 @@ export const ERROR_CODES = {
 	chatNotLive: "not_live",
 	/** A Xolacer who can't be asked now. It never says why: full, paused, or blocked. */
 	chatNotTaking: "not_taking",
+	/** Something in a Xolacer chat that only its Xolacer can do: rest it, or end it. */
+	chatOnlyXolacer: "only_xolacer",
 	/** This person has as many requests waiting as they can. */
 	chatPendingLimit: "pending_limit",
 	/** The message a reply quotes isn't in this conversation, or isn't theirs to see. */

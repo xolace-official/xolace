@@ -3,6 +3,7 @@ import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
 import { REQUEST_EXPIRY_MS } from "../lib/conversationGating";
+import { closeWaiting } from "./answer";
 import { notifyConversation } from "./notify";
 
 type Asked = Pick<
@@ -51,13 +52,9 @@ export const sweep = internalMutation({
 					.lte("requestExpiresAt", now)
 			)
 			.take(BATCH);
-		for (const { _id, userProfileId } of lapsed) {
-			await ctx.db.patch("xolacer_conversations", _id, {
-				closedReason: "expired",
-				requestExpiresAt: undefined,
-				status: "closed",
-			});
-			await notifyConversation(ctx, "chat_expired", _id, userProfileId);
+		for (const row of lapsed) {
+			await closeWaiting(ctx, row, { closedReason: "expired" });
+			await notifyConversation(ctx, "chat_expired", row._id, row.userProfileId);
 		}
 		if (unstamped.length === BATCH || lapsed.length === BATCH) {
 			await ctx.scheduler.runAfter(0, internal.xolacers.expiry.sweep, {});

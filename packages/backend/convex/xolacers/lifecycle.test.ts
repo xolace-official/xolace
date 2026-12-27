@@ -1,0 +1,813 @@
+// @vitest-environment edge-runtime
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api, internal } from "../_generated/api";
+import type { Doc } from "../_generated/dataModel";
+import { blockMessage } from "../chat/core/delivery";
+import { givePrivateCard, writeMessage } from "../chat/core/timeline";
+import {
+	allScheduledCalls,
+	becomeXolacer,
+	expectCode,
+	openChat,
+} from "../test/fixtures.helpers";
+import { asNewUser, type SeededUser } from "../test/harness.helpers";
+import {
+	aggregatesMock,
+	chatCheckMock,
+	posthogMock,
+	rateLimiterMock,
+	revenuecatMock,
+} from "../test/mocks.helpers";
+
+const h = vi.hoisted(() => ({ plus: false }));
+vi.mock("../chat/moderation/check", (original) =>
+	chatCheckMock(original<typeof import("../chat/moderation/check")>)
+);
+vi.mock("../lib/aggregates", () => aggregatesMock());
+vi.mock("../lib/rateLimits", () => rateLimiterMock());
+vi.mock("../posthog", () => posthogMock());
+vi.mock("../revenuecat", () => revenuecatMock(() => h.plus));
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const NOW = Date.UTC(2026, 11, 10, 12);
+const THEY_ARE_FULL = /^They have as many/;
+const { end, pickBackUp, rest } = api.xolacers.lifecycle;
+const { accept, decline, request, requests } = api.xolacers.requests;
+
+type Chat = Awaited<ReturnType<typeof openChat>>;
+type Row = Doc<"xolacer_conversations">;
+type Side = "seeker" | "xolacer";
+const SIDES = ["seeker", "xolacer"] as const;
+
+beforeEach(() => {
+	h.plus = false;
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(NOW);
+	vi.stubEnv("CHAT_V1_LIVE", "true");
+	vi.stubEnv("XOLACER_CHAT_ENABLED", "true");
+});
+afterEach(() => {
+	vi.useRealTimers();
+	vi.unstubAllEnvs();
+});
+
+const declare = (who: SeededUser, dateOfBirth = "1990-05-01") =>
+	who.t.mutation(api.age.declarations.declare, {
+		dateOfBirth,
+		platform: "ios",
+		promptVersion: "xolacer_chat.v1",
+		surface: "xolacer_chat",
+	});
+
+/** An open chat between two adults. */
+async function opened() {
+	const chat = await openChat();
+	await declare(chat.seeker);
+	return chat;
+}
+const act = (
+	{ t }: SeededUser,
+	what: typeof rest | typeof pickBackUp | typeof end,
+	{ conversationId }: Chat
+) => t.mutation(what, { conversationId });
+
+async function rested() {
+	const chat = await opened();
+	await act(chat.xolacer, rest, chat);
+	return chat;
+}
+/** The seeker asked again while it rested. */
+async function askedAgain() {
+	const chat = await rested();
+	await ask(chat);
+	return chat;
+}
+const ask = ({ seeker, xolacer }: Chat) =>
+	seeker.t.mutation(request, { xolacerProfileId: xolacer.profileId });
+
+const change = ({ requestId, root }: Chat, row: Partial<Row>) =>
+	root.run((ctx) => ctx.db.patch("xolacer_conversations", requestId, row));
+
+/** Where the kind's row and the core stand. They never say different things. */
+const standing = ({ conversationId, requestId, root }: Chat) =>
+	root.run(async (ctx) => {
+		const row = await ctx.db.get("xolacer_conversations", requestId);
+		const core = await ctx.db.get("chat_conversations", conversationId);
+		return {
+			closedReason: row?.closedReason,
+			core: core?.status,
+			reason: row?.restingReason,
+			row: row?.status,
+		};
+	});
+
+const say = ({ t }: SeededUser, { conversationId }: Chat, text = "Hi") =>
+	t.mutation(api.chat.messages.send, {
+		clientId: `${text}-${Date.now()}`,
+		conversationId,
+		text,
+	});
+
+async function eventsFor({ t }: SeededUser, { conversationId }: Chat) {
+	const { page } = await t.query(api.chat.reads.items, {
+		conversationId,
+		paginationOpts: { cursor: null, numItems: 50 },
+	});
+	return page
+		.flatMap(({ event, mine }) => (event ? [{ ...event, mine }] : []))
+		.reverse();
+}
+const kindsFor = async (who: SeededUser, chat: Chat) =>
+	(await eventsFor(who, chat)).map(({ kind }) => kind);
+
+const composerFor = async ({ t }: SeededUser, { conversationId }: Chat) =>
+	(await t.query(api.chat.reads.thread, { conversationId }))?.composer;
+
+const rowFor = async ({ t }: SeededUser, { conversationId }: Chat) =>
+	(await t.query(api.chat.reads.inbox, {})).find(
+		(row) => row.conversationId === conversationId
+	);
+
+const waitingFor = async ({ seeker, xolacer }: Chat) => [
+	...(await xolacer.t.query(requests, {})).incoming,
+	...(await seeker.t.query(requests, {})).outgoing,
+];
+
+const sanction = (
+	{ profileId, root }: SeededUser,
+	kind: Doc<"moderation_restrictions">["kind"]
+) =>
+	root.run((ctx) =>
+		ctx.db.insert("moderation_restrictions", {
+			by: "staff",
+			createdAt: 0,
+			kind,
+			profileId,
+			...(kind === "restrict" ? { until: NOW + DAY } : {}),
+		})
+	);
+
+/** This many more chats open for one of them, each with someone else. */
+async function openMore(
+	{ root }: Chat,
+	{ profileId }: SeededUser,
+	side: "userProfileId" | "xolacerProfileId",
+	count: number
+) {
+	const other = await asNewUser(90 + count, root);
+	await root.run(async (ctx) => {
+		for (let n = 0; n < count; n++) {
+			await ctx.db.insert("xolacer_conversations", {
+				requestedAt: 0,
+				status: "open",
+				userProfileId: other.profileId,
+				xolacerProfileId: other.profileId,
+				[side]: profileId,
+			});
+		}
+	});
+}
+
+const pushesIn = async ({ root }: Chat) =>
+	(await allScheduledCalls(root))
+		.filter(({ name }) => name.endsWith("chatNotifications:send"))
+		.map(({ args }) => args.type);
+
+describe("resting a chat", () => {
+	it("stops both from writing, in the row and the core together, and says who did it", async () => {
+		const chat = await opened();
+		expect(await act(chat.xolacer, rest, chat)).toBeNull();
+
+		expect(await standing(chat)).toEqual({
+			core: "resting",
+			reason: "manual",
+			row: "resting",
+		});
+		for (const side of SIDES) {
+			expect(await composerFor(chat[side], chat)).toMatchObject({
+				state: "resting",
+			});
+			await expectCode(() => say(chat[side], chat), "resting");
+			expect((await eventsFor(chat[side], chat)).at(-1)).toEqual({
+				kind: "rested",
+				mine: side === "xolacer",
+			});
+		}
+	});
+});
+
+it("does nothing while Chat v1 is off", async () => {
+	const chat = await opened();
+	vi.stubEnv("CHAT_V1_LIVE", "false");
+	for (const what of [rest, pickBackUp, end]) {
+		await expectCode(() => act(chat.xolacer, what, chat), "not_live");
+	}
+	expect(await standing(chat)).toMatchObject({ core: "open", row: "open" });
+});
+
+describe("only the Xolacer", () => {
+	it.each([
+		["rests", rest],
+		["ends", end],
+	])("%s a chat", async (_, what) => {
+		const chat = await opened();
+		await expectCode(() => act(chat.seeker, what, chat), "only_xolacer");
+		const stranger = await asNewUser(3, chat.root);
+		await expectCode(() => act(stranger, what, chat), "chat_not_found");
+		expect(await standing(chat)).toMatchObject({ core: "open", row: "open" });
+	});
+
+	it.each<[string, (chat: Chat) => Promise<unknown>]>([
+		["paused", ({ root, xolacer }) => pause(root, xolacer)],
+		["restricted", ({ xolacer }) => sanction(xolacer, "restrict")],
+		["no longer a Xolacer", (chat) => demote(chat)],
+	])("can still do both once %s", async (_, stop) => {
+		const chat = await opened();
+		await stop(chat);
+		await act(chat.xolacer, rest, chat);
+		await act(chat.xolacer, end, chat);
+		expect(await standing(chat)).toMatchObject({
+			core: "closed",
+			row: "closed",
+		});
+	});
+});
+
+const pause = (root: Chat["root"], { profileId }: SeededUser) =>
+	root.run(async (ctx) => {
+		const profile = await ctx.db
+			.query("xolacer_profiles")
+			.withIndex("by_profile", (q) => q.eq("emotionalProfileId", profileId))
+			.unique();
+		if (profile) {
+			await ctx.db.patch("xolacer_profiles", profile._id, { active: false });
+		}
+	});
+const demote = ({ root, xolacer }: Chat) =>
+	root.run((ctx) =>
+		ctx.db.patch("users", xolacer.userId, { isXolacer: false })
+	);
+const suspend = ({ root }: Chat, { userId }: SeededUser) =>
+	root.run((ctx) =>
+		ctx.db.patch("users", userId, { accountStatus: "suspended" })
+	);
+const blockOnStream = (chat: Chat) =>
+	chat.root.run((ctx) =>
+		ctx.db.insert("xolacer_conversations", {
+			closedReason: "blocked",
+			requestedAt: 0,
+			status: "closed",
+			userProfileId: chat.xolacer.profileId,
+			xolacerProfileId: chat.seeker.profileId,
+		})
+	);
+
+describe("picking a chat back up", () => {
+	it.each(SIDES)(
+		"lets both write again, when the %s does it, and leaves their lists alone",
+		async (side) => {
+			const chat = await rested();
+			for (const { t } of [chat.seeker, chat.xolacer]) {
+				await t.mutation(api.chat.states.archive, {
+					conversationId: chat.conversationId,
+				});
+			}
+			expect(await act(chat[side], pickBackUp, chat)).toBeNull();
+
+			expect(await standing(chat)).toEqual({ core: "open", row: "open" });
+			for (const who of SIDES) {
+				expect((await eventsFor(chat[who], chat)).at(-1)).toEqual({
+					kind: "picked_back_up",
+					mine: who === side,
+				});
+				// Archived is each one's own, and no event takes it back.
+				expect(await rowFor(chat[who], chat)).toBeUndefined();
+			}
+			await say(chat.seeker, chat, "from the seeker");
+			await say(chat.xolacer, chat, "from the Xolacer");
+			expect(await pushesIn(chat)).toEqual(["chat_accepted"]);
+		}
+	);
+
+	it("is once, however often and by whom it is tapped, and so is resting", async () => {
+		const chat = await rested();
+		await act(chat.xolacer, rest, chat);
+		await Promise.all([
+			act(chat.seeker, pickBackUp, chat),
+			act(chat.xolacer, pickBackUp, chat),
+			act(chat.seeker, pickBackUp, chat),
+		]);
+		expect(await kindsFor(chat.seeker, chat)).toEqual([
+			"accepted",
+			"rested",
+			"picked_back_up",
+		]);
+	});
+
+	it.each([
+		[
+			"seeker",
+			"userProfileId",
+			3,
+			"seeker",
+			"seeker_limit",
+			{ hasPlus: false },
+		],
+		["seeker", "xolacerProfileId", 8, "xolacer", "xolacer_full", {}],
+		["xolacer", "xolacerProfileId", 8, "xolacer", "xolacer_full", {}],
+		["xolacer", "userProfileId", 3, "seeker", "seeker_limit", {}],
+	] as const)(
+		"by the %s is refused with as many open as can be: %s, %i",
+		async (caller, column, max, whose, code, more) => {
+			const chat = await rested();
+			await openMore(chat, chat[whose], column, max - 1);
+			await act(chat[caller], pickBackUp, chat);
+			await act(chat.xolacer, rest, chat);
+			await openMore(chat, chat[whose], column, 1);
+
+			const said =
+				caller === whose
+					? new RegExp(`^You have ${max} chats open`)
+					: THEY_ARE_FULL;
+			await expect(act(chat[caller], pickBackUp, chat)).rejects.toMatchObject({
+				data: { code, message: expect.stringMatching(said) },
+			});
+			const refused = await act(chat[caller], pickBackUp, chat).catch(
+				({ data }) => data
+			);
+			const { code: _, message: __, ...rest_ } = refused;
+			expect(rest_).toEqual(more);
+			expect(await standing(chat)).toMatchObject({
+				core: "resting",
+				row: "resting",
+			});
+		}
+	);
+
+	it("tells a seeker at their own limit whether they have Plus", async () => {
+		h.plus = true;
+		const chat = await rested();
+		await openMore(chat, chat.seeker, "userProfileId", 3);
+		await expect(act(chat.seeker, pickBackUp, chat)).rejects.toMatchObject({
+			data: { code: "seeker_limit", hasPlus: true },
+		});
+	});
+
+	it.each<[string, Side, (chat: Chat) => Promise<unknown>, string]>([
+		[
+			"the Xolacer is paused",
+			"seeker",
+			(c) => pause(c.root, c.xolacer),
+			"not_taking",
+		],
+		["they are no longer a Xolacer", "seeker", demote, "not_taking"],
+		[
+			"the Xolacer was banned",
+			"seeker",
+			(c) => sanction(c.xolacer, "ban"),
+			"not_taking",
+		],
+		[
+			"the Xolacer was suspended",
+			"seeker",
+			(c) => suspend(c, c.xolacer),
+			"not_taking",
+		],
+		[
+			"one had blocked the other on the old chat",
+			"seeker",
+			blockOnStream,
+			"not_taking",
+		],
+		[
+			"the seeker is restricted",
+			"seeker",
+			(c) => sanction(c.seeker, "restrict"),
+			"restricted",
+		],
+		[
+			"the seeker is banned",
+			"seeker",
+			(c) => sanction(c.seeker, "ban"),
+			"banned",
+		],
+		["the seeker is a minor", "seeker", (c) => bornIn2012(c), "age_restricted"],
+		[
+			"the seeker was banned",
+			"xolacer",
+			(c) => sanction(c.seeker, "ban"),
+			"not_taking",
+		],
+		[
+			"the seeker was suspended",
+			"xolacer",
+			(c) => suspend(c, c.seeker),
+			"not_taking",
+		],
+		["one had blocked the other", "xolacer", blockOnStream, "not_taking"],
+		["they are no longer a Xolacer", "xolacer", demote, "not_taking"],
+		[
+			"the Xolacer is restricted",
+			"xolacer",
+			(c) => sanction(c.xolacer, "restrict"),
+			"restricted",
+		],
+		["Xolace locked it", "xolacer", (c) => lock(c), "locked"],
+	])("is refused once %s, to the %s", async (_, caller, stop, code) => {
+		const chat = await rested();
+		await stop(chat);
+		await expectCode(() => act(chat[caller], pickBackUp, chat), code);
+		expect(await standing(chat)).toMatchObject({
+			core: "resting",
+			row: "resting",
+		});
+	});
+
+	it("is a paused Xolacer's own to do", async () => {
+		const chat = await rested();
+		await pause(chat.root, chat.xolacer);
+		await act(chat.xolacer, pickBackUp, chat);
+		expect(await standing(chat)).toEqual({ core: "open", row: "open" });
+	});
+});
+
+const bornIn2012 = ({ root }: Chat) =>
+	root.run(async (ctx) => {
+		for (const { _id } of await ctx.db.query("age_declarations").collect()) {
+			await ctx.db.patch("age_declarations", _id, {
+				dateOfBirth: "2012-05-01",
+			});
+		}
+	});
+const lock = ({ conversationId, root }: Chat) =>
+	root.run((ctx) =>
+		ctx.db.patch("chat_conversations", conversationId, {
+			lock: { at: NOW },
+		})
+	);
+
+describe("ending a chat", () => {
+	it.each([
+		["an open", opened],
+		["a resting", rested],
+	])(
+		"is for good, from %s one, and both can still read it",
+		async (_, start) => {
+			const chat = await start();
+			expect(await act(chat.xolacer, end, chat)).toBeNull();
+			await act(chat.xolacer, end, chat);
+
+			expect(await standing(chat)).toEqual({
+				closedReason: "xolacer_left",
+				core: "closed",
+				row: "closed",
+			});
+			for (const side of SIDES) {
+				expect(await composerFor(chat[side], chat)).toEqual({
+					state: "ended",
+					text: "This chat has ended.",
+				});
+				const events = await eventsFor(chat[side], chat);
+				expect(events.at(-1)).toEqual({
+					kind: "ended",
+					mine: side === "xolacer",
+				});
+				expect(events.filter(({ kind }) => kind === "ended")).toHaveLength(1);
+				await expectCode(() => act(chat[side], pickBackUp, chat), "ended");
+			}
+			await expectCode(() => act(chat.xolacer, rest, chat), "ended");
+			vi.setSystemTime(NOW + 30 * DAY);
+			await expectCode(() => ask(chat), "xolacer_left");
+			// Accepting told the seeker; nothing since has pushed.
+			expect(await pushesIn(chat)).toEqual(["chat_accepted"]);
+		}
+	);
+
+	it("frees the place it took on both sides", async () => {
+		const chat = await opened();
+		await openMore(chat, chat.seeker, "userProfileId", 2);
+		const other = await asNewUser(3, chat.root);
+		await becomeXolacer(other);
+		const askOther = () =>
+			chat.seeker.t.mutation(request, { xolacerProfileId: other.profileId });
+		await expectCode(askOther, "seeker_limit");
+		await act(chat.xolacer, end, chat);
+		await askOther();
+	});
+
+	it("keeps a block made on the old chat a block", async () => {
+		const chat = await opened();
+		await change(chat, { closedReason: "blocked", status: "closed" });
+		await expectCode(() => act(chat.xolacer, rest, chat), "ended");
+		await act(chat.xolacer, end, chat);
+		expect(await standing(chat)).toMatchObject({
+			closedReason: "blocked",
+			core: "closed",
+		});
+	});
+});
+
+describe("asking again in a chat that rests", () => {
+	const lapse = async ({ root }: Chat) => {
+		vi.setSystemTime(NOW + 2 * DAY);
+		await root.mutation(internal.xolacers.expiry.sweep, {});
+	};
+	const sayNo = ({ requestId, xolacer }: Chat) =>
+		xolacer.t.mutation(decline, { requestId });
+
+	it.each([
+		["the Xolacer declines", sayNo, "chat_declined"],
+		["nobody answers", lapse, "chat_expired"],
+	])("leaves it resting, in the row too, when %s", async (_, answer, push) => {
+		const chat = await askedAgain();
+		await answer(chat);
+		expect(await standing(chat)).toEqual({
+			core: "resting",
+			reason: "manual",
+			row: "resting",
+		});
+		expect(await waitingFor(chat)).toEqual([]);
+		expect((await pushesIn(chat)).at(-1)).toBe(push);
+	});
+
+	it("said no to twice, is told of once", async () => {
+		const chat = await askedAgain();
+		await sayNo(chat);
+		await sayNo(chat);
+		const pushes = await pushesIn(chat);
+		expect(pushes.filter((type) => type === "chat_declined")).toHaveLength(1);
+	});
+
+	it("and declined, has the seeker wait 24 hours, however they try, but never the Xolacer", async () => {
+		const chat = await askedAgain();
+		await sayNo(chat);
+		const until = NOW + DAY;
+		vi.setSystemTime(until - 1);
+		for (const again of [
+			() => ask(chat),
+			() => act(chat.seeker, pickBackUp, chat),
+		]) {
+			await expect(again()).rejects.toMatchObject({
+				data: {
+					code: "decline_cooldown",
+					message: "You can ask them again later",
+					until,
+				},
+			});
+		}
+		await act(chat.xolacer, pickBackUp, chat);
+		// Their yes is newer than their no.
+		await act(chat.xolacer, rest, chat);
+		await act(chat.seeker, pickBackUp, chat);
+		expect(await standing(chat)).toEqual({ core: "open", row: "open" });
+	});
+
+	it("is over with the day, for asking and for picking up", async () => {
+		const chat = await askedAgain();
+		await sayNo(chat);
+		vi.setSystemTime(NOW + DAY);
+		await act(chat.seeker, pickBackUp, chat);
+		await act(chat.xolacer, rest, chat);
+		await ask(chat);
+		expect(await waitingFor(chat)).toHaveLength(2);
+	});
+
+	it.each<[string, Side, typeof rest, object]>([
+		[
+			"the seeker picks it up",
+			"seeker",
+			pickBackUp,
+			{ core: "open", row: "open" },
+		],
+		[
+			"the Xolacer picks it up",
+			"xolacer",
+			pickBackUp,
+			{ core: "open", row: "open" },
+		],
+		[
+			"the Xolacer says it should rest",
+			"xolacer",
+			rest,
+			{ core: "resting", row: "resting" },
+		],
+		["the Xolacer ends it", "xolacer", end, { core: "closed", row: "closed" }],
+	])("waits no longer once %s", async (_, side, what, stands) => {
+		const chat = await askedAgain();
+		await act(chat[side], what, chat);
+		expect(await waitingFor(chat)).toEqual([]);
+		expect(await standing(chat)).toMatchObject(stands);
+		// Nor does it lapse later, out of nowhere.
+		const pushes = await pushesIn(chat);
+		await lapse(chat);
+		expect(await pushesIn(chat)).toEqual(pushes);
+		expect(await standing(chat)).toMatchObject(stands);
+		if (what === pickBackUp) {
+			await chat.xolacer.t.mutation(accept, { requestId: chat.requestId });
+			expect(await kindsFor(chat.seeker, chat)).not.toContain("asked_again");
+		}
+	});
+});
+
+describe("the quiet sweep", () => {
+	const sweep = ({ root }: Chat) =>
+		root.mutation(internal.xolacers.quiet.sweep, {});
+
+	it("rests a chat 14 days after its last message, and says nobody did it", async () => {
+		const chat = await opened();
+		vi.setSystemTime(NOW + DAY);
+		await say(chat.seeker, chat);
+		vi.setSystemTime(NOW + 15 * DAY - 1);
+		await sweep(chat);
+		expect(await standing(chat)).toMatchObject({ core: "open", row: "open" });
+
+		vi.setSystemTime(NOW + 15 * DAY);
+		await sweep(chat);
+		await sweep(chat);
+		expect(await standing(chat)).toEqual({
+			core: "resting",
+			reason: "quiet",
+			row: "resting",
+		});
+		for (const side of SIDES) {
+			expect(await eventsFor(chat[side], chat)).toMatchObject([
+				{ kind: "accepted" },
+				{ kind: "rested", mine: false, quiet: true },
+			]);
+		}
+		expect(await pushesIn(chat)).toEqual(["chat_accepted"]);
+	});
+
+	it("gives one picked back up 14 days more", async () => {
+		const chat = await opened();
+		vi.setSystemTime(NOW + 20 * DAY);
+		await sweep(chat);
+		await act(chat.seeker, pickBackUp, chat);
+		vi.setSystemTime(NOW + 34 * DAY - 1);
+		await sweep(chat);
+		expect(await standing(chat)).toMatchObject({ core: "open", row: "open" });
+	});
+
+	it("goes by nothing the others weren't told of, but never rests one as a message to it is checked", async () => {
+		const chat = await opened();
+		const { conversationId, root, seeker } = chat;
+		vi.setSystemTime(NOW + 13 * DAY);
+		const { _id } = await root.run((ctx) =>
+			writeMessage(ctx, {
+				authorProfileId: seeker.profileId,
+				clientId: "held",
+				conversationId,
+				now: Date.now(),
+				text: "Hi",
+			})
+		);
+		await root.run((ctx) =>
+			givePrivateCard(ctx, {
+				beside: { conversationId, createdAt: Date.now(), seq: 1 },
+				card: { kind: "safety_tips" },
+				fallbackText: "Tips",
+				now: Date.now(),
+				to: seeker.profileId,
+			})
+		);
+		vi.setSystemTime(NOW + 14 * DAY);
+		await sweep(chat);
+		expect(await standing(chat)).toMatchObject({ core: "open" });
+		await root.run((ctx) => blockMessage(ctx, _id, "threat"));
+		await sweep(chat);
+		expect(await standing(chat)).toMatchObject({ core: "resting" });
+	});
+
+	it("stands down while Chat v1 is off, and the old one while it is on", async () => {
+		const chat = await opened();
+		await change(chat, { lastMessageAt: NOW });
+		vi.setSystemTime(NOW + 20 * DAY);
+		await chat.root.mutation(internal.xolacerChat.sweep, {});
+		expect(await standing(chat)).toMatchObject({ core: "open", row: "open" });
+		vi.stubEnv("CHAT_V1_LIVE", "false");
+		await sweep(chat);
+		expect(await standing(chat)).toMatchObject({ core: "open", row: "open" });
+		await chat.root.mutation(internal.xolacerChat.sweep, {});
+		expect(await standing(chat)).toMatchObject({ row: "resting" });
+	});
+
+	it("doesn't rest at the switch one that was talking on the old chat until then", async () => {
+		const chat = await opened();
+		await change(chat, { lastMessageAt: NOW + 19 * DAY });
+		vi.setSystemTime(NOW + 20 * DAY);
+		await sweep(chat);
+		expect(await standing(chat)).toMatchObject({ core: "open", row: "open" });
+		vi.setSystemTime(NOW + 33 * DAY);
+		await sweep(chat);
+		expect(await standing(chat)).toMatchObject({ core: "resting" });
+	});
+
+	it("reaches one behind any number that it leaves open", async () => {
+		const chat = await opened();
+		const { conversationId, root } = chat;
+		// Quieter for longer, and never to be rested: no Xolacer chat has them.
+		await root.run(async (ctx) => {
+			const found = await ctx.db.get("chat_conversations", conversationId);
+			if (!found) {
+				throw new Error("No conversation");
+			}
+			const { _creationTime, _id, ...conversation } = found;
+			for (let n = 0; n < 120; n++) {
+				await ctx.db.insert("chat_conversations", {
+					...conversation,
+					lastItemAt: NOW - DAY,
+				});
+			}
+		});
+		vi.setSystemTime(NOW + 14 * DAY);
+		await sweep(chat);
+		// What is left it asks for itself.
+		await vi.waitFor(async () =>
+			expect(await standing(chat)).toMatchObject({ core: "resting" })
+		);
+	});
+});
+
+describe.each([
+	["resting", rest],
+	["ended", end],
+])("in a chat that is %s", (code, what) => {
+	/** One where each has said something before it stopped. */
+	async function stopped() {
+		const chat = await opened();
+		const mine = await say(chat.seeker, chat, "Mine");
+		const theirs = await say(chat.xolacer, chat, "Theirs");
+		await act(chat.xolacer, what, chat);
+		return { ...chat, mine: mine.itemId, theirs: theirs.itemId };
+	}
+
+	it("nobody can send, edit, react or be seen typing", async () => {
+		const chat = await stopped();
+		const { conversationId, mine, seeker, theirs, xolacer } = chat;
+		await expectCode(() => say(seeker, chat), code);
+		await expectCode(
+			() =>
+				seeker.t.mutation(api.chat.messages.edit, {
+					conversationId,
+					itemId: mine,
+					text: "Changed",
+				}),
+			code
+		);
+		await expectCode(
+			() =>
+				seeker.t.mutation(api.chat.messages.react, {
+					conversationId,
+					emoji: "🙏",
+					itemId: theirs,
+				}),
+			code
+		);
+		await seeker.t.mutation(api.chat.typing.set, {
+			conversationId,
+			typedAt: NOW,
+		});
+		expect(
+			await xolacer.t.query(api.chat.typing.get, { conversationId })
+		).toBeFalsy();
+	});
+
+	it("they can still read, delete their own, mute and archive", async () => {
+		const chat = await stopped();
+		const { conversationId, mine, seeker, theirs } = chat;
+		await seeker.t.mutation(api.chat.reads.markRead, {
+			conversationId,
+			throughItemId: theirs,
+		});
+		expect(await rowFor(seeker, chat)).toMatchObject({
+			markedUnread: false,
+			unread: 0,
+		});
+		await seeker.t.mutation(api.chat.messages.remove, {
+			conversationId,
+			itemId: mine,
+		});
+		await seeker.t.mutation(api.chat.states.mute, {
+			conversationId,
+			duration: "always",
+		});
+		await seeker.t.mutation(api.chat.states.archive, { conversationId });
+		expect(
+			await seeker.t.query(api.chat.states.get, { conversationId })
+		).toMatchObject({ archived: true, mute: {} });
+	});
+
+	it("what is unread stays, and only a resting one is on the badge", async () => {
+		const chat = await stopped();
+		const isResting = code === "resting";
+		expect(await rowFor(chat.seeker, chat)).toMatchObject({
+			markedUnread: !isResting,
+			status: isResting ? "resting" : "closed",
+			unread: isResting ? 1 : 0,
+		});
+		expect(await chat.seeker.t.query(api.chat.reads.badge, {})).toMatchObject({
+			unread: isResting ? 1 : 0,
+		});
+	});
+});

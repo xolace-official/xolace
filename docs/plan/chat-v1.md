@@ -116,8 +116,9 @@ mark-read never re-runs roster reads (ADR 0015).
 | `receiptOrdinal` | optional number | How far the others may know they read (§4): moves with `readOrdinal`, but only while both people have read receipts on and neither has blocked the other |
 | `unread` | optional number | Others' messages released past `readOrdinal`, up to 100 (§4). Absent: none |
 | `mute` | optional `{ until? }` | No `until` means until turned back on |
-| `archivedAt` | optional number | Archived while it is there. A message from someone else takes it away as it is released, also one that was held as the conversation ended; nothing else said or done there does, so `rested`, `ended` and their own messages never bring it back. The archived screen pages by it (`by_profile_and_archivedAt`), the last archived first |
+| `archivedAt` | optional number | Archived while it is there. A message from someone else takes it away as it is released; nothing else said or done there does, so `rested`, `ended` and their own messages never bring it back. The archived screen pages by it (`by_profile_and_archivedAt`), the last archived first |
 | `markedUnread` | optional boolean | Set by swipe-right "unread", and as a chat ends with something unread (§4); cleared by `markRead`. Shows the row as unread with no count |
+| `unreadAtEnd` | optional number | What `unread` was as the chat ended, when that alone set `markedUnread`. The mark goes once nothing is left to read, or the chat is reopened; one the person made themselves stays |
 | `lastPushedAt` | optional number | The 2-minute push window, per person per conversation |
 
 Indexes: `by_conversation_and_profile`, `by_profile_and_unread` (the badge).
@@ -131,7 +132,7 @@ Indexes: `by_conversation_and_profile`, `by_profile_and_unread` (the badge).
 | `author` | `{ kind: "member", profileId } \| { kind: "facilitator", persona } \| { kind: "xolace", staffClerkUserId? }` | The staff member is kept for audit and never returned to a camper. `XOLACE_SYSTEM_USER_ID` goes |
 | `authorProfileId` | optional id | Flat copy of a member author, for the indexes below |
 | `state` | `"pending" \| "released" \| "blocked"` | Cards and timeline events are written `released`. The validator leaves room to add `scheduled` (with `sendAt`) later |
-| `blockReason` | optional `"contact_details" \| "sexual_content" \| "threat" \| "violence" \| "minors" \| "other"` | Shown only to the author |
+| `blockReason` | optional `"contact_details" \| "sexual_content" \| "threat" \| "violence" \| "minors" \| "other" \| "resting" \| "ended"` | Shown only to the author. The last two: the chat stopped while it was being checked |
 | `audience` | optional profile id | Absent: everyone. Set: one member only (a crisis card, a warning), beside another item at that item's `seq` (§5.3) |
 | `parts` | array of `{ type: "text", text, facets? }` | `facets`: `{ start, end, style, url? }[]`, optional. Announcements use them in v1 (`url` only on a `link` style); chat messages don't set them yet. The union widens to `audio`, `image`, `link`, `poll`, `sticker` when each is built; clients show `fallbackText` for any part they don't know |
 | `card` | optional, union by `kind` | v1 kinds: `crisis_resources`, `xolacer_crisis_guide` (how to respond, for the Xolacer), `safety_tips`, `warning`, `report_outcome`. Each has its own payload validator. v1 cards take no answers |
@@ -329,10 +330,10 @@ client treats an unknown `state` as `closed` and the conversation as readable.
 |---|---|---|
 | `can_send` | open, unlocked, `read_write`, not restricted | the composer |
 | `resting` | resting | "Pick this back up" (both sides) |
-| `xolacer_full` / `seeker_limit` | a pick-back-up was refused on a limit; `hasPlus` says whether the person has Plus | the server's reason; `seeker_limit` is where a Plus upsell goes later (v1 shows none) |
+| `xolacer_full` / `seeker_limit` | a pick-back-up was refused on a limit. The refusal carries the code, the words and, to a seeker at their own limit, `hasPlus`; `thread` goes on saying `resting`, so nobody can watch how full the other is | the server's reason; `seeker_limit` is where a Plus upsell goes later (v1 shows none) |
 | `ended` | closed | "This chat has ended" |
 | `blocked` | a block between the two | as ended, with no reason given about who |
-| `locked` | the moderation lock | the lock reason |
+| `locked` | the moderation lock, on a resting chat too | the lock reason |
 | `restricted` | an active restriction (`until`) | "You can't send messages until …" |
 | `banned` | a ban | chat is gone; the row isn't listed (§5.2) |
 | `read_only` | announcements | the lock pill |
@@ -664,12 +665,20 @@ ADR 0015). No window in v1.
   member rows (`nameShown`: the seeker's camper tag for the Xolacer, the Xolacer's display
   name for the seeker), both state rows, an `accepted` timeline event and a `safety_tips`
   card for the seeker. A later accept on the same pair reopens it with `asked_again`.
-- **Rest:** only the Xolacer, by hand; or the quiet sweep after 14 days with no released
-  item (`by_kind_status_and_lastItemAt`). Timeline event `rested`; no push.
+- **Rest:** only the Xolacer, by hand; or the quiet sweep (`xolacers/quiet.ts`) after 14 days
+  with no released item (`by_kind_status_and_lastItemAt`), which leaves one with a message being
+  checked, or that was talking on Stream since. Timeline event `rested`, with no actor when it
+  went quiet; no push.
 - **Pick this back up:** either side. Limits are strict: the Xolacer under 8 open chats,
-  the seeker under 3, read from `chatLimitsFor(profile)` (today's constants; Plus-aware
-  later without a contract change). A refusal returns `xolacer_full` or `seeker_limit`.
-  Timeline event `picked_back_up`; it pushes to the other person.
+  the seeker under 3, read through `openLimitReached` (`xolacers/limits.ts`: today's constants;
+  Plus-aware later without a contract change). A refusal is `xolacer_full` or `seeker_limit`.
+  A seeker who couldn't ask (a paused Xolacer, a decline in the last 24 hours) can't pick it up
+  either, and is told the same. It answers a request waiting in the chat. Timeline event
+  `picked_back_up`; it pushes to the other person.
+- **A second ask that gets no yes** leaves the chat resting, in the pair's row too: `declinedAt`
+  alone keeps the 24-hour wait.
+- **Still being checked** when the chat rests or ends: a message or an edit is never released
+  after it. It stays its author's, not sent, with the words kept. Its crisis help still comes.
 - **End:** the Xolacer leaving (`xolacer_left`), a block, a ban, or an account deletion.
   Ended chats stay readable by both (except as §5.1 says), with no purge clock.
 - **Rate:** as today, into `conversation_ratings` (`canRate`: the seeker, not blocked, a
@@ -1287,7 +1296,7 @@ order matters only for dependencies.
 | B1 | **Core tables and helpers:** `chat/tables.ts`, `chat/core/*` (timeline write, release, block, members, states, reads, reactions, typing, blocks, removed text, revision, context read), the boundary test | — | — |
 | B2 | **Send path and the check:** `api.chat.send`, `edit`, `remove`, `react`, `markRead`, `markUnread`, `mute`, `archive`, `typing.set`, `settings.setReadReceipts`, `introSeen`; the `not_live` gate on `CHAT_V1_LIVE`; the check action (regex, moderation, Decisions API), fallback release, backstop, late path; rate limits; `moderation_verdicts`; crisis cards and the `chat` escalation source; the eval and the latency script | B1 | B3, B4 |
 | B3 | **Reads:** `status`, `inbox`, `archived`, `badge`, `thread` (composer state), `items`, `around`; the `chat_cutover` row and its cron | B1 | B2, B4 |
-| B4 | **The Xolacer chat on the core:** `api.xolacers.*` (roster and profiles moved, with wrappers, and `ask` in the reads), request with `requestExpiresAt`, accept, decline, rest, pick back up, end, block, rate; both sweeps; `chatLimitsFor`; the dark-deploy accept and the backfill migration; account deletion behind the switch | B1 | B2, B3 |
+| B4 | **The Xolacer chat on the core:** `api.xolacers.*` (roster and profiles moved, with wrappers, and `ask` in the reads), request with `requestExpiresAt`, accept, decline, rest, pick back up, end, block, rate; both sweeps; the limits; the dark-deploy accept and the backfill migration; account deletion behind the switch | B1 | B2, B3 |
 | B5 | **The switch and the old-build gate:** `CHAT_V1_LIVE`, every §9.2 shape, the `blockConversation` fix, the webhook change, the sweep hand-off, the after-Stream behaviour behind its own check | B4 | B6, B7 |
 | B6 | **Reports and moderation:** `reportItem`, `reportPerson`, snapshots, notes, restrictions, strikes, bans, auto-restrict, the Xolacer pause, report-outcome and warning cards, the removed-text purge with holds, `admin/chatReports.ts`, the audit literal, alert emails; the cards' copy | B2 | B5, B7 |
 | B7 | **Announcements backend:** the conversation, `admin/announcements.ts`, link checks, the reaction rollup, unread over the whole history | B3 | B5, B6 |

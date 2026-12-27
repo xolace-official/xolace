@@ -132,6 +132,16 @@ describe("an archived chat", () => {
 			"a message to them is held, then blocked",
 			async (chat) => block(chat, await write(chat.xolacer, chat)),
 		],
+		[
+			"a message to them was held, and the chat ended first",
+			async (chat) => {
+				const held = await write(chat.xolacer, chat);
+				await chat.xolacer.t.mutation(api.xolacers.lifecycle.end, {
+					conversationId: chat.conversationId,
+				});
+				await release(chat, held);
+			},
+		],
 		["it is archived again", (chat) => archive(chat.seeker, chat)],
 	])("stays when %s", async (_, change) => {
 		const chat = await openChat();
@@ -147,23 +157,6 @@ describe("an archived chat", () => {
 		await archive(chat.seeker, chat);
 		await release(chat, itemId);
 		expect(await listsOf(chat.seeker)).toEqual(inInbox(chat));
-	});
-
-	it("comes back, with a dot, for a held message that is let through once the chat has ended", async () => {
-		const chat = await openChat();
-		const itemId = await write(chat.xolacer, chat);
-		await archive(chat.seeker, chat);
-		await chat.root.run((ctx) =>
-			ctx.db.patch("chat_conversations", chat.conversationId, {
-				status: "closed",
-			})
-		);
-		await release(chat, itemId);
-		expect(await listsOf(chat.seeker)).toEqual(inInbox(chat));
-		expect(await rowOf(chat.seeker)).toMatchObject({
-			markedUnread: true,
-			unread: 0,
-		});
 	});
 
 	it("comes back when they take it out", async () => {

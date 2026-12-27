@@ -157,6 +157,13 @@ crons.interval(
 );
 
 crons.interval(
+	"rest quiet xolacer chats",
+	isProd ? { hours: 6 } : { hours: 72 },
+	internal.xolacers.quiet.sweep,
+	{}
+);
+
+crons.interval(
 	"expire xolacer requests",
 	isProd ? { hours: 1 } : { hours: 72 },
 	internal.xolacers.expiry.sweep,
