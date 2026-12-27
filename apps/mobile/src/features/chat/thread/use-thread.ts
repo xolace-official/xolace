@@ -122,7 +122,7 @@ export function useThread(
 		live: conversationId !== undefined,
 		now: minute,
 		saved,
-		seen: last,
+		seen: read,
 	});
 
 	const editing = useEditingIn(writingIn);

@@ -1195,6 +1195,29 @@ describe("mute and archive, from the name", () => {
 		});
 	});
 
+	it("says a message is seen only once they have been at the newest: an unseen one keeps the chat in their list", async () => {
+		const [before, arrival] = [
+			message(4, false, "First"),
+			message(5, false, "Second"),
+		];
+		server.items = [before];
+		const thread = open();
+		listOf(thread, false);
+		server.items = [arrival, before];
+		thread.rerender("conversation");
+		expect(thread.result().state.unseen).toBe(1);
+		const archive = () => start(() => thread.result().actions.act("archive"));
+		await archive();
+		listOf(thread, true);
+		await archive();
+		expect(
+			phone.acted.mock.calls.map(([name, { seenItemId }]) => [name, seenItemId])
+		).toEqual([
+			["archive", before.itemId],
+			["archive", arrival.itemId],
+		]);
+	});
+
 	it("does nothing while Xolace can't be reached", async () => {
 		phone.cantReach = true;
 		const thread = open();

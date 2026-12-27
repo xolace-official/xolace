@@ -11,7 +11,7 @@ import { dropRead, keepRead, readPointsNow } from "../outbox/unsent";
 import { type Act, canDo } from "./acts";
 import { useStates } from "./use-states";
 
-/** `seen`: the last message of the other person's that the open chat shows. A row has `readThrough`. */
+/** `seen`: how far they have read in the open chat, not what it has loaded. A row has `readThrough`. */
 type ActedOn = Pick<ChatRow, "id" | "readThrough"> & {
 	seen?: TimelineItem["itemId"];
 };
