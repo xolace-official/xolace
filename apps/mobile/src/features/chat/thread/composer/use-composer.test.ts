@@ -44,6 +44,7 @@ async function writing(app: App) {
 		focus: () => {
 			focused = true;
 		},
+		insert: (what) => put(holds.text + what),
 		show: (next, whose, keep) => {
 			const typed = keep ? holds.text : "";
 			holds.key = whose;

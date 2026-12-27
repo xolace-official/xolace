@@ -39,12 +39,15 @@ vi.mock("@expo/ui/swift-ui/modifiers", () => {
 		accessibilityLabel: modifier,
 		buttonStyle: modifier,
 		clipShape: modifier,
+		contentShape: modifier,
 		disabled: modifier,
 		fixedSize: modifier,
 		font: modifier,
+		frame: modifier,
 		glassEffect: modifier,
 		lineLimit: modifier,
 		padding: modifier,
+		shapes: { rectangle: modifier },
 		tint: modifier,
 	};
 });
@@ -90,6 +93,7 @@ describe("the glass field", () => {
 				canSend: true,
 				field,
 				onChange,
+				onEmoji: () => undefined,
 				onSend: () => undefined,
 				starts: { key: A, text: "Call me" },
 			})

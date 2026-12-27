@@ -7,13 +7,15 @@ import {
 } from "react-native";
 import { GlassButton } from "@/components/shared/glass-button";
 import { Icon } from "@/components/shared/icon";
+import { PressScale } from "@/components/shared/press-scale";
 import { useThemeFaces } from "@/design/fonts";
 import { useTokenColor } from "@/lib/use-token-color";
 import { COPY } from "../../copy";
 import { SolidPill } from "../solid-pill";
 import type { Change } from "./change";
-import type { ComposerRowProps } from "./composer-row-props";
+import { type ComposerRowProps, EMOJI_ICON } from "./composer-row-props";
 import { plainDraft } from "./draft";
+import { insertAt } from "./insert";
 import type { Heard } from "./swap";
 
 /** About six lines. */
@@ -24,6 +26,7 @@ export function SolidRow({
 	canSend,
 	field,
 	onChange,
+	onEmoji,
 	onSend,
 	starts,
 }: ComposerRowProps) {
@@ -37,8 +40,17 @@ export function SolidRow({
 	// layout corrects its height. The changed limit asks for one; typed text doesn't need it.
 	const [measured, setMeasured] = useState(starts.text);
 	const maxHeight = measured === value ? TALLEST : TALLEST + 1;
-	// biome-ignore lint/plugin/no-unreasoned-effect: the second layout can only follow the first commit.
-	useLayoutEffect(() => setMeasured(value), [value]);
+	const cursor = useRef({ end: starts.text.length, start: starts.text.length });
+	/** Where it goes once the text it is in shows. */
+	const cursorTo = useRef<number | null>(null);
+	// biome-ignore lint/plugin/no-unreasoned-effect: the second layout, and the native cursor, can only follow the first commit.
+	useLayoutEffect(() => {
+		setMeasured(value);
+		if (cursorTo.current !== null) {
+			input.current?.setSelection(cursorTo.current, cursorTo.current);
+			cursorTo.current = null;
+		}
+	}, [value]);
 	const [draft] = useState(() => plainDraft(Platform.OS === "ios", starts));
 	const liftedAt = useRef(0);
 	const input = useRef<TextInputInstance | null>(null);
@@ -55,6 +67,13 @@ export function SolidRow({
 	};
 	useImperativeHandle(field, () => ({
 		focus: () => input.current?.focus(),
+		insert: (what) => {
+			const { key, text } = draft.holds();
+			const { at, text: next } = insertAt(text, cursor.current, what);
+			cursor.current = { end: at, start: at };
+			cursorTo.current = at;
+			show(draft.show(next, key, false));
+		},
 		show: (text, whose, keep) => show(draft.show(text, whose, keep)),
 		takeOut: () => {
 			const message = draft.takeOut(liftedAt.current);
@@ -72,6 +91,9 @@ export function SolidRow({
 					onChange={({ nativeEvent, timeStamp }) =>
 						change({ madeAt: timeStamp, text: nativeEvent.text })
 					}
+					onSelectionChange={({ nativeEvent }) => {
+						cursor.current = nativeEvent.selection;
+					}}
 					placeholder={COPY.composer.field}
 					placeholderTextColor={muted}
 					ref={input}
@@ -79,6 +101,15 @@ export function SolidRow({
 					testID="chat-composer"
 					value={value}
 				/>
+				<PressScale
+					accessibilityLabel={COPY.composer.emoji}
+					className="-mr-2 size-11 items-center justify-center"
+					hitSlop={4}
+					onPress={onEmoji}
+					testID="chat-emoji"
+				>
+					<Icon color={muted} name={EMOJI_ICON} size={22} />
+				</PressScale>
 			</SolidPill>
 			{/* One button that only changes colour: swapped, its icon draws a beat late on Android. */}
 			<GlassButton

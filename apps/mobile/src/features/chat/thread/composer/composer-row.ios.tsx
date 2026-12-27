@@ -5,6 +5,7 @@ import {
 	Image,
 	TextField,
 	type TextFieldRef,
+	type TextFieldSelection,
 	useNativeState,
 } from "@expo/ui/swift-ui";
 import {
@@ -12,12 +13,15 @@ import {
 	accessibilityLabel,
 	buttonStyle,
 	clipShape,
+	contentShape,
 	disabled,
 	fixedSize,
 	font,
+	frame,
 	glassEffect,
 	lineLimit,
 	padding,
+	shapes,
 	tint,
 } from "@expo/ui/swift-ui/modifiers";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
@@ -32,7 +36,8 @@ import { ThemedHost } from "@/components/shared/themed-host";
 import { useThemeFaces } from "@/design/fonts";
 import { useTokenColor } from "@/lib/use-token-color";
 import { COPY } from "../../copy";
-import type { ComposerRowProps } from "./composer-row-props";
+import type { Whose } from "../../outbox/drafts";
+import { type ComposerRowProps, EMOJI_ICON } from "./composer-row-props";
 import {
 	type Held,
 	lastSend,
@@ -40,6 +45,7 @@ import {
 	NOTHING_SENT,
 	takenAt,
 } from "./draft";
+import { insertAt, unitsIn } from "./insert";
 import { SolidRow } from "./solid-row";
 import { fieldWith, landed, swapTo } from "./swap";
 
@@ -47,6 +53,8 @@ const LINES = 6;
 const SIZE = 44;
 /** Changes kept for a Send that is heard late. */
 const REMEMBERED = 100;
+/** Further than any text goes: until the field says where the cursor is, it is at the end. */
+const AT_END = { end: 1_000_000, start: 1_000_000 };
 const GLASS = isLiquidGlassAvailable();
 const FIELD_GLASS = glassEffect({
 	cornerRadius: SIZE / 2,
@@ -65,13 +73,13 @@ const pressedAt = () => {
 };
 
 /** Outside the row, because the React Compiler skips a component that assigns to a hook's value. */
-const listen = (
-	text: ReturnType<typeof useNativeState<string>>,
-	heard: (next: string) => void
+const listen = <T,>(
+	state: ReturnType<typeof useNativeState<T>>,
+	heard: (next: T) => void
 ) => {
-	text.onChange = heard;
+	state.onChange = heard;
 	return () => {
-		text.onChange = null;
+		state.onChange = null;
 	};
 };
 
@@ -83,6 +91,7 @@ function GlassRow({
 	canSend,
 	field,
 	onChange,
+	onEmoji,
 	onSend,
 	starts,
 }: ComposerRowProps) {
@@ -92,6 +101,7 @@ function GlassRow({
 	const onAccent = useTokenColor("accent-foreground");
 	const faces = useThemeFaces();
 	const text = useNativeState(starts.text);
+	const selection = useNativeState<TextFieldSelection>(AT_END);
 	// The field's change events can skip a key or arrive late, so this follows the text itself, on
 	// the main thread, where a key and a send can't overlap.
 	const past = useSharedValue<Held[]>([{ at: 0, text: starts.text }]);
@@ -125,21 +135,52 @@ function GlassRow({
 			}),
 		[last, onChange, past, swap, text]
 	);
+	// biome-ignore lint/plugin/no-unreasoned-effect: hears where the native field first says its cursor is.
+	useEffect(() => {
+		if (!starts.text) {
+			return;
+		}
+		// With a draft in it, the field starts after the first letter, before anyone has touched it.
+		const end = starts.text.length;
+		return listen(selection, () => {
+			"worklet";
+			selection.onChange = null;
+			// Not `AT_END`: SwiftUI hears nothing when it is what it was before the report.
+			selection.set({ end, start: end });
+		});
+	}, [selection, starts.text]);
+	const put = (shown: string, key: Whose) => {
+		"worklet";
+		const sent = last.get();
+		swap.set(swapTo(swap.get(), { at: Date.now(), key, text: shown }));
+		// Setting the text is heard at once, and none of this one is a rest of the last send.
+		last.set(NOTHING_SENT);
+		text.set(shown);
+		// Hearing it doesn't mean that it shows: a key can still land on what was sent.
+		last.set({ ...sent, shown });
+		// Not heard at all when the field held the same.
+		scheduleOnRN(onChange, shown, key);
+	};
 	useImperativeHandle(field, () => ({
 		focus: () => input.current?.focus(),
+		insert: (what) => {
+			scheduleOnUI(() => {
+				"worklet";
+				const { key, text: held } = swap.get();
+				const { end, start } = selection.get();
+				const chosen = {
+					end: unitsIn(held, end),
+					start: unitsIn(held, start),
+				};
+				put(insertAt(held, chosen, what).text, key);
+				// SwiftUI counts whole characters, and drops its cursor for a text set from here.
+				selection.set({ end: start + 1, start: start + 1 });
+			});
+		},
 		show: (next, key, keep) => {
 			scheduleOnUI(() => {
 				"worklet";
-				const shown = keep ? next + swap.get().text : next;
-				const sent = last.get();
-				swap.set(swapTo(swap.get(), { at: Date.now(), key, text: shown }));
-				// Setting the text is heard at once, and none of this one is a rest of the last send.
-				last.set(NOTHING_SENT);
-				text.set(shown);
-				// Hearing it doesn't mean that it shows: a key can still land on what was sent.
-				last.set({ ...sent, shown });
-				// Not heard at all when the field held the same.
-				scheduleOnRN(onChange, shown, key);
+				put(keep ? next + swap.get().text : next, key);
 			});
 		},
 		takeOut: () =>
@@ -162,21 +203,41 @@ function GlassRow({
 		<ThemedHost ignoreSafeArea="keyboard" matchContents={{ vertical: true }}>
 			<GlassEffectContainer spacing={8}>
 				<HStack alignment="bottom" spacing={8}>
-					<TextField
-						axis="vertical"
-						modifiers={[
-							padding({ horizontal: 14, vertical: 11 }),
-							font({ family: faces.normal, size: 17 }),
-							lineLimit(LINES),
-							fixedSize({ horizontal: false, vertical: true }),
-							accessibilityLabel(COPY.composer.field),
-							accessibilityIdentifier("chat-composer"),
-							FIELD_GLASS,
-						]}
-						placeholder={COPY.composer.field}
-						ref={input}
-						text={text}
-					/>
+					<HStack alignment="bottom" modifiers={[FIELD_GLASS]} spacing={0}>
+						<TextField
+							axis="vertical"
+							modifiers={[
+								padding({ leading: 14, vertical: 11 }),
+								font({ family: faces.normal, size: 17 }),
+								lineLimit(LINES),
+								fixedSize({ horizontal: false, vertical: true }),
+								accessibilityLabel(COPY.composer.field),
+								accessibilityIdentifier("chat-composer"),
+							]}
+							placeholder={COPY.composer.field}
+							ref={input}
+							selection={selection}
+							text={text}
+						/>
+						<Button
+							modifiers={[
+								buttonStyle("plain"),
+								accessibilityLabel(COPY.composer.emoji),
+								accessibilityIdentifier("chat-emoji"),
+							]}
+							onPress={onEmoji}
+						>
+							<Image
+								color={muted}
+								modifiers={[
+									frame({ height: SIZE, width: SIZE }),
+									contentShape(shapes.rectangle()),
+								]}
+								size={20}
+								systemName={EMOJI_ICON.ios}
+							/>
+						</Button>
+					</HStack>
 					<Button
 						modifiers={[
 							buttonStyle("glassProminent"),
