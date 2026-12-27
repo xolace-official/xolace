@@ -57,7 +57,7 @@ import {
 } from "./lib/xolacerSuggestion";
 import { presentProfileIds } from "./presence";
 import { captureRequestAccepted, declineWaiting } from "./xolacers/answer";
-import { askStanding, liveChat, sendRequest } from "./xolacers/ask";
+import { askStanding, openOrWaiting, sendRequest } from "./xolacers/ask";
 import { ensureCamperName } from "./xolacers/camperNames";
 import { openLimitReached } from "./xolacers/limits";
 import {
@@ -610,6 +610,10 @@ export const getConversation = query({
 	),
 });
 
+/**
+ * @deprecated Call `xolacers/requests:request`.
+ */
+// DEPRECATED(remove-after: app >= first version with Chat v1): moved to xolacers/requests.request.
 export const requestConversation = mutation({
 	args: {
 		/**
@@ -630,7 +634,7 @@ export const requestConversation = mutation({
 
 		const now = Date.now();
 		const pair = await loadPairRows(ctx, profile._id, args.xolacerProfileId);
-		if (!liveChat(pair.forward, now)) {
+		if (!openOrWaiting(pair.forward, now)) {
 			await requireAdult(
 				ctx,
 				{ profile, user },
@@ -759,7 +763,10 @@ export const markAccepted = internalMutation({
  * Accept a request: create the Stream channel, then flip the row to open.
  * Channel id is deterministic per conversation, so a retry after a partial
  * failure is idempotent.
+ *
+ * @deprecated Call `xolacers/requests:accept`.
  */
+// DEPRECATED(remove-after: app >= first version with Chat v1): moved to xolacers/requests.accept.
 export const acceptRequest = action({
 	args: { conversationId: v.id("xolacer_conversations") },
 	handler: async (ctx, args) => {
@@ -804,6 +811,10 @@ export const acceptRequest = action({
 	returns: v.null(),
 });
 
+/**
+ * @deprecated Call `xolacers/requests:decline`.
+ */
+// DEPRECATED(remove-after: app >= first version with Chat v1): moved to xolacers/requests.decline.
 export const declineRequest = mutation({
 	args: { conversationId: v.id("xolacer_conversations") },
 	handler: async (ctx, args) => {
@@ -919,7 +930,11 @@ export const deleteConversation = mutation({
 		}
 		const mine =
 			role === "user" ? { deletedByUser: true } : { deletedByXolacer: true };
-		if (bothPartiesDeleted({ ...conversation, ...mine })) {
+		if (
+			bothPartiesDeleted({ ...conversation, ...mine }) &&
+			// The row is what leads to a pair's one conversation (ADR 0015), so it outlives this.
+			!conversation.conversationId
+		) {
 			await purgeModerationEvents(ctx, args.conversationId);
 			await ctx.db.delete("xolacer_conversations", args.conversationId);
 			return null;

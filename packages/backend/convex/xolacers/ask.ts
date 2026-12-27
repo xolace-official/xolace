@@ -13,7 +13,7 @@ import {
 	conversationOrigin,
 	SUGGESTION_ORIGIN_WINDOW_MS,
 } from "../lib/xolacerSuggestion";
-import { posthog } from "../posthog";
+import { captureRequest } from "./analytics";
 import { ensureCamperName, newCamperTag } from "./camperNames";
 import { requestLapsed } from "./expiry";
 import { openLimitReached, pendingLimitReached } from "./limits";
@@ -40,7 +40,7 @@ export type AskStanding =
 	| { max: number; state: "pending_limit" | "seeker_limit" };
 
 /** This pair's chat, if it is open or a request in it still waits: nothing to ask for. */
-export const liveChat = (chat: Chat | null, now: number): Chat | null =>
+export const openOrWaiting = (chat: Chat | null, now: number): Chat | null =>
 	chat?.status === "open" ||
 	(chat?.status === "requested" && !requestLapsed(chat, now))
 		? chat
@@ -64,7 +64,7 @@ export async function askStanding(
 	if (!xolacerAvailable(xolacer, openCount)) {
 		return { state: "not_taking" };
 	}
-	const live = liveChat(chat, now);
+	const live = openOrWaiting(chat, now);
 	if (live) {
 		return { chat: live, state: "live" };
 	}
@@ -127,22 +127,6 @@ async function deriveOrigin(
 	return "direct";
 }
 
-async function captureRequestSent(
-	ctx: MutationCtx,
-	distinctId: ProfileId,
-	origin: ConversationOrigin
-) {
-	try {
-		await posthog.capture(ctx, {
-			distinctId,
-			event: "xolacer_request_sent",
-			properties: { origin },
-		});
-	} catch (error) {
-		console.error("xolacer_request_sent capture failed", error);
-	}
-}
-
 /** Asks this Xolacer, once `askStanding` says they can be: on the pair's one row, if it is there. */
 export async function sendRequest(
 	ctx: MutationCtx,
@@ -189,7 +173,7 @@ export async function sendRequest(
 		name = camperName(camperTag);
 		await awardAchievement(ctx, profileId, "asked-for-chat");
 	}
-	await captureRequestSent(ctx, profileId, origin);
+	await captureRequest(ctx, "xolacer_request_sent", profileId, { origin });
 	await notifyConversation(
 		ctx,
 		"chat_request",

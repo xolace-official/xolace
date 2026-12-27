@@ -1,7 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { posthog } from "../posthog";
 import { presentProfileIds } from "../presence";
+import { captureRequest } from "./analytics";
 import { notifyConversation } from "./notify";
 
 type Chat = Doc<"xolacer_conversations">;
@@ -11,16 +11,14 @@ export async function captureRequestAccepted(ctx: MutationCtx, chat: Chat) {
 		const recipientPresent = (await presentProfileIds(ctx)).has(
 			chat.xolacerProfileId
 		);
-		await posthog.capture(ctx, {
-			distinctId: chat.xolacerProfileId,
-			event: "xolacer_request_accepted",
-			properties: {
-				latencyMs: Date.now() - chat.requestedAt,
-				recipientPresent,
-			},
-		});
+		await captureRequest(
+			ctx,
+			"xolacer_request_accepted",
+			chat.xolacerProfileId,
+			{ latencyMs: Date.now() - chat.requestedAt, recipientPresent }
+		);
 	} catch (error) {
-		console.error("xolacer_request_accepted capture failed", error);
+		console.error("[xolacers] who is here couldn't be read", error);
 	}
 }
 

@@ -13,7 +13,7 @@ import {
 	type AskStanding,
 	askLimit,
 	askStanding,
-	liveChat,
+	openOrWaiting,
 	sendRequest,
 } from "./ask";
 import { requestExpiresAt, requestLapsed } from "./expiry";
@@ -59,10 +59,14 @@ const userOf = (ctx: QueryCtx, profileId: ProfileId) =>
 		)
 		.unique();
 
-/** Approved as a Xolacer, and not suspended: their profile says neither. */
+/** Approved as a Xolacer, and neither suspended nor banned: their profile says none of it. */
 async function isXolacerNow(ctx: QueryCtx, profileId: ProfileId) {
 	const user = await userOf(ctx, profileId);
-	return user?.isXolacer === true && user.accountStatus === "active";
+	return (
+		user?.isXolacer === true &&
+		user.accountStatus === "active" &&
+		!(await isBanned(ctx, profileId))
+	);
 }
 
 /**
@@ -83,7 +87,7 @@ export const request = mutation({
 		}
 		const now = Date.now();
 		const pair = await loadPairRows(ctx, profileId, xolacerProfileId);
-		const live = liveChat(pair.forward, now);
+		const live = openOrWaiting(pair.forward, now);
 		if (live) {
 			return live._id;
 		}
@@ -106,8 +110,8 @@ export const request = mutation({
 		}
 		const [code, message] = NOT_ASKED[standing.state];
 		throw refusal(code, message, {
-			max: "max" in standing ? standing.max : undefined,
-			until: "until" in standing ? standing.until : undefined,
+			...("max" in standing ? { max: standing.max } : {}),
+			...("until" in standing ? { until: standing.until } : {}),
 		});
 	},
 	returns: v.id("xolacer_conversations"),
@@ -159,7 +163,7 @@ async function incomingFor(ctx: QueryCtx, xolacerProfileId: ProfileId) {
 	const incoming: Infer<typeof incomingValidator>[] = [];
 	for await (const row of ctx.db
 		.query("xolacer_conversations")
-		.withIndex("by_xolacer_and_status", (q) =>
+		.withIndex("by_xolacer_and_status_and_requestExpiresAt", (q) =>
 			q.eq("xolacerProfileId", xolacerProfileId).eq("status", "requested")
 		)) {
 		if (await canBeAnswered(ctx, row)) {
@@ -177,6 +181,7 @@ async function incomingFor(ctx: QueryCtx, xolacerProfileId: ProfileId) {
 			break;
 		}
 	}
+	// One made before `requestExpiresAt` was written comes first in the index, whatever its time.
 	return incoming.sort((a, b) => a.requestExpiresAt - b.requestExpiresAt);
 }
 

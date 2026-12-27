@@ -98,6 +98,11 @@ export const xolacersTables = {
 	})
 		.index("by_user_and_status", ["userProfileId", "status"])
 		.index("by_xolacer_and_status", ["xolacerProfileId", "status"])
+		.index("by_xolacer_and_status_and_requestExpiresAt", [
+			"xolacerProfileId",
+			"status",
+			"requestExpiresAt",
+		])
 		.index("by_user_and_xolacer", ["userProfileId", "xolacerProfileId"])
 		.index("by_status_and_lastMessageAt", ["status", "lastMessageAt"])
 		.index("by_status_and_requestExpiresAt", ["status", "requestExpiresAt"]),

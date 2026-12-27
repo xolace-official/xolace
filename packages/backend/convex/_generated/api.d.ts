@@ -692,6 +692,7 @@ import type * as widgets_snapshot from "../widgets/snapshot.js";
 import type * as widgets_usage from "../widgets/usage.js";
 import type * as xolaceChannelNotifications from "../xolaceChannelNotifications.js";
 import type * as xolacerChat from "../xolacerChat.js";
+import type * as xolacers_analytics from "../xolacers/analytics.js";
 import type * as xolacers_answer from "../xolacers/answer.js";
 import type * as xolacers_ask from "../xolacers/ask.js";
 import type * as xolacers_camperNames from "../xolacers/camperNames.js";
@@ -1397,6 +1398,7 @@ declare const fullApi: ApiFromModules<{
   "widgets/usage": typeof widgets_usage;
   xolaceChannelNotifications: typeof xolaceChannelNotifications;
   xolacerChat: typeof xolacerChat;
+  "xolacers/analytics": typeof xolacers_analytics;
   "xolacers/answer": typeof xolacers_answer;
   "xolacers/ask": typeof xolacers_ask;
   "xolacers/camperNames": typeof xolacers_camperNames;
