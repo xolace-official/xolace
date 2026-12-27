@@ -141,7 +141,9 @@ export function itemView(
 		clientId: mine ? item.clientId : undefined,
 		createdAt: item.createdAt,
 		event: item.event && { kind: item.event.kind },
-		fallbackText: removed ? REMOVED[removed] : item.fallbackText,
+		fallbackText: removed
+			? REMOVED[removed]
+			: (item.fallbackText ?? textOf(item)),
 		itemId: item._id,
 		mine,
 		ordinal: item.ordinal,

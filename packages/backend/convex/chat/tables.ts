@@ -81,8 +81,11 @@ export const chatTables = {
 		deletedAt: v.optional(v.number()),
 		editedAt: v.optional(v.number()),
 		event: v.optional(timelineEventValidator),
-		/** What a build shows for an item or part it doesn't know. */
-		fallbackText: v.string(),
+		/**
+		 * What a build shows for an item or part it doesn't know. Absent on a message, whose `parts`
+		 * say it (`itemView`): a page reads each message, and what it quotes, whole.
+		 */
+		fallbackText: v.optional(v.string()),
 		/** Xolace's "removed by Xolace" tombstone. */
 		hidden: v.optional(v.object({ at: v.number() })),
 		/** The conversation's `lastOrdinal` once this item released. None on a private card. */

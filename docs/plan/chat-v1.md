@@ -142,7 +142,7 @@ Indexes: `by_conversation_and_profile`, `by_profile_and_unread` (the badge).
 | `editedAt`, `deletedAt` | optional | `deletedAt`: the author's tombstone |
 | `hidden` | optional `{ at, reportId? }` | Xolace's "removed by Xolace" tombstone |
 | `viewOnce` | optional boolean | Designed-for; v1 never sets it. Its per-reader opened state gets its own table when it's built |
-| `fallbackText`, `schemaVersion` | string, number | So an old build shows real text and never drops an item |
+| `fallbackText`, `schemaVersion` | string, number | So an old build shows real text and never drops an item. A message's row has no `fallbackText`: the answer takes it from `parts`, so a page reads each text once |
 | `createdAt`, `releasedAt` | | `releasedAt` isn't told to a client: it says how long the check took |
 
 Indexes: `by_conversation_and_seq`, `by_conversation_and_ordinal` (what was released after
@@ -251,7 +251,7 @@ Errors use stable codes; the client maps codes to copy.
 | `badge` | query | Unread messages across Xolacer chats that aren't ended, plus unread announcements. Muted chats count, and so do archived ones (the owner's decision). `except` leaves out the chat being read, for the number on its back button |
 | `thread` | query | The header and composer for one conversation: kind, counterpart, lifecycle, `composer` (§2.4), `theirReadOrdinal`, the other member's read position (only when both have read receipts on), `historyBeforeFlip` |
 | `items` | paginated query | The timeline, newest first, by `seq`, which it doesn't return: the page's order is the order. Filters per viewer: `audience`, pending and blocked items for their author only, `joinedAtSeq`. Joins reactions (announcements: `chat_reaction_totals` plus the caller's own) and each quote's live original, judged for the reader: null, with no reason, when they can't be shown it |
-| `around` | query | Args `{ conversationId, itemId }`. The part of the timeline around one item (40 shared items each side), for jump-to-quote when the original isn't loaded, with `hasNewer` and `hasOlder`. Null alike for an item that isn't there and one the caller can't see |
+| `around` | query | Args `{ conversationId, itemId }`. The part of the timeline around one item (35 shared items each side), for jump-to-quote when the original isn't loaded, with `hasNewer` and `hasOlder`. Null alike for an item that isn't there and one the caller can't see |
 | `send` | mutation | §3. Args `{ conversationId, clientId, text, quoteOf? }`; later fields are optional. With `replaces` and no `quoteOf`, the edit keeps the blocked message's |
 | `edit` | mutation | Within 15 minutes of release, own released messages only. `expectedRevision` guards races. Checked again before others see it (§3.4) |
 | `remove` | mutation | Delete for everyone, any time, own messages. Tombstone; text to `chat_removed_text`; reactions cleared |
