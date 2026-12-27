@@ -15,6 +15,8 @@ import {
 	useReadPointsKept,
 } from "../outbox/unsent";
 import { pathsIn } from "../paths";
+import { requestsWaiting } from "../requests/requests-model";
+import { serverTime } from "../thread/server-clock";
 import { useTyping } from "../use-typing";
 import type { ChatListScreenData } from "./chat-list-data";
 import { chatListState } from "./list-model";
@@ -28,6 +30,7 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 	const whenLive = status?.live ? {} : "skip";
 	const inbox = useQuery(api.chat.reads.inbox, whenLive);
 	const xolacer = useQuery(api.xolacers.myProfile.standing, whenLive);
+	const requests = useQuery(api.xolacers.requests.requests, whenLive);
 	const archived = useQuery(api.chat.reads.archivedCount, whenLive)?.count;
 	const { act, connected } = useActs(saved);
 	const setActive = useMutation(api.xolacers.myProfile.setActive);
@@ -59,6 +62,11 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 			openArchived: () => router.push("/connect/archived"),
 			openHelp: () => router.push(paths.help),
 			openPolicy: openChatPolicy,
+			openRequest: (requestId) =>
+				router.push({
+					params: { requestId },
+					pathname: "/chat/request/[requestId]",
+				}),
 			openWhatsNew: () => router.push("/chat/whats-new"),
 			seeProfile: () => {
 				if (xolacer) {
@@ -93,6 +101,7 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 			connected,
 			connecting: needs !== undefined,
 			needs,
+			requests: requestsWaiting(requests?.incoming, serverTime(now)),
 			saved,
 			xolacer: xolacer ?? undefined,
 		},

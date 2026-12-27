@@ -12,13 +12,31 @@ import { useThreadScreen } from "../thread-data";
 import type { CardRow, CrisisLine } from "./card-row";
 
 const LIFEBUOY: IconName = { android: "support", ios: "lifepreserver" };
+const SHIELD: IconName = { android: "verified_user", ios: "checkmark.shield" };
 
-export function PrivateCard({ row }: { row: CardRow }) {
-	return row.kind === "crisis_resources" ? (
-		<CrisisResources lines={row.lines} />
-	) : (
-		<CrisisGuide />
-	);
+export function PrivateCard({
+	otherName,
+	row,
+}: {
+	otherName: string;
+	row: CardRow;
+}) {
+	switch (row.kind) {
+		case "crisis_resources":
+			return <CrisisResources lines={row.lines} />;
+		case "safety_tips":
+			return (
+				<Steps
+					icon={SHIELD}
+					steps={COPY.card.tips.steps(otherName)}
+					testID="card-safety-tips"
+					title={COPY.card.tips.title}
+				/>
+			);
+		default:
+			// For a Xolacer: how to respond. It never says what the seeker was shown.
+			return <Steps {...COPY.card.guide} testID="card-crisis-guide" />;
+	}
 }
 
 /** Beside what they wrote: people to call or text now, and the help screen for everyone else. */
@@ -67,11 +85,17 @@ function Line({ line: { reach, sub, title } }: { line: CrisisLine }) {
 	);
 }
 
-/** For a Xolacer: how to respond. It never says what the seeker was shown. */
-function CrisisGuide() {
-	const { steps, title } = COPY.card.guide;
+function Steps({
+	steps,
+	...frame
+}: {
+	icon?: IconName;
+	steps: readonly string[];
+	testID: string;
+	title: string;
+}) {
 	return (
-		<Frame testID="card-crisis-guide" title={title}>
+		<Frame {...frame}>
 			{steps.map((step) => (
 				<AppText key={step} variant="callout">
 					{step}
@@ -84,11 +108,13 @@ function CrisisGuide() {
 function Frame({
 	care = false,
 	children,
+	icon = LIFEBUOY,
 	testID,
 	title,
 }: {
 	care?: boolean;
 	children: ReactNode;
+	icon?: IconName;
 	testID: string;
 	title: string;
 }) {
@@ -104,7 +130,7 @@ function Frame({
 			testID={testID}
 		>
 			<View className="flex-row items-center gap-2">
-				<Icon color={color} name={LIFEBUOY} size={16} />
+				<Icon color={color} name={icon} size={16} />
 				<AppText
 					accessibilityRole="header"
 					className="flex-1"

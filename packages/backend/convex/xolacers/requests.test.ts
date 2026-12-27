@@ -8,7 +8,11 @@ import {
 	expectCode,
 	requestedPair,
 } from "../test/fixtures.helpers";
-import { asNewUser, type SeededUser } from "../test/harness.helpers";
+import {
+	asNewUser,
+	makeIdentity,
+	type SeededUser,
+} from "../test/harness.helpers";
 import {
 	aggregatesMock,
 	chatCheckMock,
@@ -357,6 +361,22 @@ describe("accepting a request", () => {
 		}
 		expect(await incomingTo(xolacer)).toHaveLength(1);
 		expect(await inboxOf(wren)).toEqual([]);
+	});
+
+	it("is answered only as the person who tapped, whoever is signed in by then", async () => {
+		const { requestId, seeker, xolacer } = await requestedPair();
+		const as = (who: number) => ({
+			clerkUserId: makeIdentity(who).subject,
+			requestId,
+		});
+		for (const answer of [accept, decline]) {
+			await expectCode(() => seeker.t.mutation(answer, as(2)), "wrong_account");
+			await expectCode(
+				() => xolacer.t.mutation(answer, as(1)),
+				"wrong_account"
+			);
+		}
+		expect(await xolacer.t.mutation(accept, as(2))).toBeTruthy();
 	});
 
 	it("accepted twice, is the same chat with one of everything", async () => {

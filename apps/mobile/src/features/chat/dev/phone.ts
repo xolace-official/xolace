@@ -9,6 +9,7 @@ import { act } from "react";
 import { afterAll, beforeEach, onTestFinished, vi } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
 import type { ServerItem } from "../item-text";
+import type { Incoming } from "../requests/requests-model";
 import { INBOX, message, NOW, THREAD } from "./fixtures";
 
 export interface FakeFile {
@@ -17,6 +18,7 @@ export interface FakeFile {
 }
 
 const phone = vi.hoisted(() => ({
+	accept: vi.fn(),
 	/** When the key store gives the key out. */
 	accessible: undefined as string | undefined,
 	/** What they asked of the server besides sending and reading. */
@@ -27,6 +29,9 @@ const phone = vi.hoisted(() => ({
 	capture: vi.fn(),
 	/** The app's open database connections. */
 	connections: new Set<unknown>(),
+	/** Something has opened over the screen they are on. */
+	covered: false,
+	decline: vi.fn(),
 	edit: vi.fn(),
 	files: new Map<string, unknown>(),
 	/** The file stays, though nothing has it open. */
@@ -35,6 +40,8 @@ const phone = vi.hoisted(() => ({
 	keyWaits: null as Array<() => void> | null,
 	loadMore: vi.fn(),
 	markRead: vi.fn(),
+	/** What the clock of the screens that tick by the minute says. */
+	minute: 0,
 	/**
 	 * What the phone knows of a lost connection: all of it, only that it isn't connected (the 3 s
 	 * before the app says so), or nothing yet.
@@ -56,7 +63,7 @@ const phone = vi.hoisted(() => ({
 	startedHere: false,
 	tap: vi.fn(),
 	/** Where `dismissTo` took them. */
-	went: [] as string[],
+	went: [] as unknown[],
 	/** Runs before each write: it can hold one up, or fail it, as on a full disk. */
 	writes: null as ((sql: string) => Promise<void> | void) | null,
 }));
@@ -100,8 +107,12 @@ const server = vi.hoisted(() => ({
 	optimistic: [] as ((local: OptimisticLocalStore) => void)[],
 	/** Refuses a message by throwing. */
 	refuse: undefined as ((sent: Sent) => void) | undefined,
+	/** Refuses an answer to a request by throwing. */
+	refuseAnswer: undefined as (() => void) | undefined,
 	/** Refuses an edit by throwing. */
 	refuseEdit: undefined as ((text: string) => void) | undefined,
+	/** To them as a Xolacer. */
+	requests: [] as Incoming[],
 	/** Archiving waits here for its answer while it is set. */
 	stateAnswer: undefined as Promise<unknown> | undefined,
 	/** By chat: how many of theirs the server says are unread. */
@@ -200,6 +211,8 @@ function answer(query: unknown, args: unknown) {
 				throw REFUSAL;
 			}
 			return server.introLate ? undefined : server.intro;
+		case "requests":
+			return { incoming: server.requests, outgoing: [] };
 		case "thread":
 			return chat?.thread ?? null;
 		default:
@@ -253,6 +266,14 @@ function change({ conversationId, itemId, text }: Changed) {
 			: item
 	);
 	return null;
+}
+
+/** An answer to a request, which takes it out of theirs. */
+function answered({ requestId }: { requestId: string }) {
+	server.refuseAnswer?.();
+	server.requests = server.requests.filter(
+		(one) => one.requestId !== requestId
+	);
 }
 
 /** A mutation as Convex's client makes it: held while the server can't be reached, never lost. */
@@ -347,9 +368,13 @@ vi.mock("convex/react", async () => {
 				Object.assign(ask, { withOptimisticUpdate })
 			);
 			return (
-				{ edit: phone.edit, markRead: phone.markRead, send: phone.send }[
-					name
-				] ?? asks
+				{
+					accept: phone.accept,
+					decline: phone.decline,
+					edit: phone.edit,
+					markRead: phone.markRead,
+					send: phone.send,
+				}[name] ?? asks
 			);
 		},
 		usePaginatedQuery: (
@@ -535,11 +560,12 @@ vi.mock("expo-router", async () => {
 			// biome-ignore lint/plugin/no-unreasoned-effect: only as it mounts, since the last to is the one in front.
 			useEffect(cameToFront, []);
 		},
+		useNavigation: () => ({ isFocused: () => !phone.covered }),
 		usePathname: () => phone.pathname,
 		useRouter: () => ({
-			back: vi.fn(),
+			back: () => phone.went.push("back"),
 			canGoBack: () => !phone.startedHere,
-			dismissTo: (href: string) => phone.went.push(href),
+			dismissTo: (href: unknown) => phone.went.push(href),
 			push: vi.fn(),
 		}),
 	};
@@ -559,8 +585,9 @@ vi.mock("@/lib/connection/use-connection", () => ({
 		!server.online && phone.notices === "all" ? "offline" : "reachable",
 }));
 vi.mock("@/lib/convex/use-query-now", () => ({
+	HOUR_MS: 3_600_000,
 	MINUTE_MS: 60_000,
-	useQueryNow: () => 0,
+	useQueryNow: () => phone.minute,
 }));
 vi.mock("@/lib/day-clock", () => ({ useLocalNow: () => NOW }));
 vi.unmock("@/features/chat/cache/chat-db");
@@ -597,6 +624,7 @@ export async function launch(userId: string | null | undefined) {
 	const { useChatList } = await import("../list/use-chat-list");
 	const { useWhatsNew } = await import("../intro/use-intro");
 	const { useArchived } = await import("../list/use-archived");
+	const { useRequest } = await import("../requests/use-request");
 	const { useThread } = await import("../thread/use-thread");
 	const { useOnlyHere } = await import("../outbox/use-only-here");
 	const { useSavedChats, useSavedChatsOpen, useSavedHost } = await import(
@@ -668,6 +696,8 @@ export async function launch(userId: string | null | undefined) {
 		/** What the question before a sign-out goes by. */
 		onlyHere: async () => (await mounted(useOnlyHere)).result(),
 		open: (id: string) => mounted(() => useThread(id)),
+		/** A request's card. */
+		openRequest: (id: string) => mounted(() => useRequest(id)),
 		/** The server has taken a new session's token: the root gate mounts everything anew. */
 		reopened: async (first = "/today") => {
 			host?.unmount();
@@ -785,11 +815,27 @@ beforeEach(() => {
 	phone.pathname = "/";
 	phone.routes = [];
 	phone.writes = null;
+	phone.minute = 0;
+	phone.covered = false;
+	phone.accept.mockImplementation(
+		mutate((args: { requestId: string }) => {
+			answered(args);
+			return "river";
+		})
+	);
+	phone.decline.mockImplementation(
+		mutate((args: { requestId: string }) => {
+			answered(args);
+			return null;
+		})
+	);
 	phone.edit.mockImplementation(mutate(change));
 	phone.markRead.mockImplementation(mutate(() => null));
 	phone.send.mockImplementation(mutate(take));
 	server.archived = [];
 	server.changed = [];
+	server.refuseAnswer = undefined;
+	server.requests = [];
 	server.refuseEdit = undefined;
 	server.moreArchived = false;
 	server.given = [];

@@ -61,6 +61,15 @@ export const COPY = {
 			reach: { call: "Call", text: "Text" },
 			title: "You don't have to carry this alone",
 		},
+		/** The first thing a seeker sees in a chat with a Xolacer. */
+		tips: {
+			steps: (name: string) => [
+				`${name} is a trained peer, not a therapist.`,
+				"Keep your full name, number, socials and address to yourself.",
+				"Get help now is always at the top of this chat.",
+			],
+			title: "Before you start",
+		},
 	},
 	composer: {
 		cancelEdit: "Cancel edit",
@@ -109,7 +118,9 @@ export const COPY = {
 	},
 	event: {
 		accepted: (name: string) => `${name} accepted the request`,
+		askedAgain: (name: string) => `${name} asked to talk again`,
 		youAccepted: "You accepted the request",
+		youAskedAgain: "You asked to talk again",
 	},
 	gone: {
 		body: "It may have been closed, or it isn't yours to open.",
@@ -154,7 +165,7 @@ export const COPY = {
 	/** The list's: what it shows, and finding a chat in it. */
 	list: {
 		filter: "Filter",
-		filters: { all: "All chats", unread: "Unread" },
+		filters: { all: "All chats", requests: "Requests", unread: "Unread" },
 		loading: "Loading your chats",
 		menuTitle: "Show",
 		noMatch: (query: string) => `No chats match “${query}”`,
@@ -237,6 +248,64 @@ export const COPY = {
 		byYou: "You deleted a message",
 		deleted: "This message was deleted",
 		hidden: "Removed by Xolace",
+	},
+	/** Requests to a Xolacer: the row over their chats, the list of them, and one's card. */
+	requests: {
+		accept: "Accept",
+		/** They have a chat already, which accepting opens again. */
+		again: "You've talked before. Accepting opens the same chat again.",
+		close: "Close",
+		confirm: {
+			body: (name: string) =>
+				`${name} will hear you can't take this one on. Nothing else.`,
+			cancel: "Cancel",
+			decline: "Decline",
+			title: "Not now?",
+		},
+		decline: "Not now",
+		failed: {
+			accept: "Couldn't accept this",
+			adultsOnly: "Chats with Xolacers are for adults, 18 and over.",
+			decline: "Couldn't decline this",
+			other: "Check your connection and try again.",
+			seekerFull:
+				"They have as many chats open as they can right now. You can still accept until this expires.",
+			xolacerFull: (max: number) =>
+				`You have ${max} chats open, the most at once. You can still accept until this expires.`,
+		},
+		from: { direct: "From your profile", suggestion: "Just after a session" },
+		gone: {
+			body: "It may have expired, or it's been answered already.",
+			title: "This request isn't here any more",
+		},
+		/** How long is left to answer. */
+		left: {
+			hours: (count: number) => ({
+				spoken: `Expires in ${count} ${count === 1 ? "hour" : "hours"}`,
+				text: `Expires in ${count} h`,
+			}),
+			minutes: (count: number) => ({
+				spoken: `Expires in ${count} ${count === 1 ? "minute" : "minutes"}`,
+				text: `Expires in ${count} min`,
+			}),
+			soon: {
+				spoken: "Expires in less than a minute",
+				text: "Expires in less than a minute",
+			},
+		},
+		none: "No requests right now",
+		spoken: (count: string) => `Requests, ${count} waiting`,
+		status: "New request",
+		tips: {
+			harm: "If they mention harm, tap Get help now. You don't have to carry it alone.",
+			listen:
+				"You're a peer, not a therapist. Listen first; you don't need to fix it.",
+			private:
+				"Keep it on Xolace. Never share your number, socials or where you are.",
+			title: "Before you say yes",
+		},
+		title: (name: string) => `${name} would like to talk`,
+		unseen: "They won't know you've read this until you answer.",
 	},
 	restrictedUntil: (when: string) => `You can't send messages until ${when}.`,
 	/** On the message that Xolace can't be reached, as the app starts. */

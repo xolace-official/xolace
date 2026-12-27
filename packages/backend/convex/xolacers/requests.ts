@@ -244,11 +244,17 @@ async function requireWaiting(
 	return chat;
 }
 
+const answerArgs = {
+	/** Who the phone answered as (`requireChat`). */
+	clerkUserId: v.optional(v.string()),
+	requestId: v.id("xolacer_conversations"),
+};
+
 /** A Xolacer says yes to a request, which opens the conversation. Again, it is the same one. */
 export const accept = mutation({
-	args: { requestId: v.id("xolacer_conversations") },
-	handler: async (ctx, { requestId }) => {
-		const { profile, user } = await requireChat(ctx);
+	args: answerArgs,
+	handler: async (ctx, { clerkUserId, requestId }) => {
+		const { profile, user } = await requireChat(ctx, clerkUserId);
 		const now = Date.now();
 		const found = await ctx.db.get("xolacer_conversations", requestId);
 		if (
@@ -298,9 +304,9 @@ export const accept = mutation({
 
 /** A Xolacer says no to a request. Said again, nothing more happens. */
 export const decline = mutation({
-	args: { requestId: v.id("xolacer_conversations") },
-	handler: async (ctx, { requestId }) => {
-		const { profile, user } = await requireChat(ctx);
+	args: answerArgs,
+	handler: async (ctx, { clerkUserId, requestId }) => {
+		const { profile, user } = await requireChat(ctx, clerkUserId);
 		const found = await ctx.db.get("xolacer_conversations", requestId);
 		if (
 			found?.xolacerProfileId === profile._id &&

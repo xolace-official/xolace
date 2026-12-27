@@ -61,7 +61,7 @@ export function TimelineItem({ row, ...rest }: Props & { row: TimelineRow }) {
 		return <Message row={row} {...rest} />;
 	}
 	if (row.kind !== "day" && row.kind !== "note") {
-		return <PrivateCard row={row} />;
+		return <PrivateCard otherName={rest.otherName} row={row} />;
 	}
 	return (
 		<AppText

@@ -14,6 +14,7 @@ import {
 	message,
 	NOW,
 	THREAD,
+	TIPS,
 } from "./dev/fixtures";
 import type { TimelineItem } from "./item-text";
 import type { TimelineRow } from "./thread/timeline/rows";
@@ -183,13 +184,34 @@ describe("the thread", () => {
 	it("shows a card this build doesn't know as its fallback text", () => {
 		const later = {
 			...card(ACCEPTED, { kind: "xolacer_crisis_guide" }),
-			card: { kind: "safety_tips" },
-			fallbackText: "Some tips for staying safe",
+			card: { kind: "rate" },
+			fallbackText: "How was it?",
 		} as unknown as TimelineItem;
 		expect(rowsOf([later]).at(-1)).toMatchObject({
 			kind: "note",
-			text: "Some tips for staying safe",
+			text: "How was it?",
 		});
+	});
+
+	it("opens on the safety tips, before the request that was accepted", () => {
+		const tips = { ...TIPS, createdAt: ACCEPTED.createdAt };
+		expect(rowsOf([ACCEPTED, tips]).map(({ kind }) => kind)).toEqual([
+			"day",
+			"safety_tips",
+			"note",
+		]);
+	});
+
+	it.each([
+		{ mine: true, text: "You asked to talk again" },
+		{ mine: false, text: "River asked to talk again" },
+	])("says who asked again: $text", ({ mine, text }) => {
+		const again = {
+			...ACCEPTED,
+			event: { kind: "asked_again" as const },
+			mine,
+		};
+		expect(rowsOf([again]).at(-1)).toMatchObject({ kind: "note", text });
 	});
 
 	it("reads down the page, oldest first, under the day it was said", () => {

@@ -7,11 +7,11 @@ import { useClaimOfflineMessage } from "@/lib/connection/use-offline-claim";
 import { useMiniPlayerInset } from "@/lib/now-playing/now-playing-store";
 import { offered } from "../acts/acts";
 import { COPY } from "../copy";
-import { ArchivedRow } from "./archived-row";
+import { AboveChats } from "./above-chats";
 import { ChatItem } from "./chat-item";
 import { useChatListScreen } from "./chat-list-data";
 import { type ChatRow, type Filter, listShown } from "./list-model";
-import { type Notice, Notices } from "./notices";
+import type { Notice } from "./notices";
 import { ListSkeleton } from "./skeleton";
 import { UnreadBelow } from "./unread-below";
 import { useListScroll } from "./use-list-scroll";
@@ -41,6 +41,7 @@ export function Chats({
 	const player = useMiniPlayerInset();
 	const ready = state.phase === "ready";
 	const all = ready ? state.rows : NONE;
+	const { requests } = state;
 	const rows = listShown(all, filter, query);
 	const searching = query.trim() !== "";
 	const { away, below, list, scroll, toBelow } = useListScroll(rows, filter, {
@@ -74,19 +75,15 @@ export function Chats({
 					)
 				}
 				ListFooterComponent={
-					filter === "unread" && !searching && rows.length > 0 ? (
+					filter !== "all" &&
+					!searching &&
+					(filter === "requests" ? requests : rows).length > 0 ? (
 						<ShowAll onPress={() => onFilter("all")} />
 					) : null
 				}
 				ListHeaderComponent={
-					ready && filter === "all" && !searching ? (
-						<>
-							<Notices others={notices} />
-							<ArchivedRow
-								count={state.archived ?? 0}
-								onPress={actions.openArchived}
-							/>
-						</>
+					ready && !searching ? (
+						<AboveChats filter={filter} notices={notices} onFilter={onFilter} />
 					) : null
 				}
 				// What they are reading stays where it is as chats move up past it. At the top they
@@ -133,12 +130,16 @@ function Nothing({
 	onFilter: (filter: Filter) => void;
 	query: string;
 }) {
+	const { state } = useChatListScreen();
 	if (query) {
 		return (
 			<AppText center className="px-8 py-14" color="muted" variant="callout">
 				{COPY.list.noMatch(query)}
 			</AppText>
 		);
+	}
+	if (filter === "requests" && state.requests.length > 0) {
+		return null;
 	}
 	if (filter === "all") {
 		return (
@@ -152,7 +153,7 @@ function Nothing({
 	return (
 		<View className="items-center pt-10">
 			<AppText color="muted" variant="callout">
-				{COPY.list.noUnread}
+				{filter === "requests" ? COPY.requests.none : COPY.list.noUnread}
 			</AppText>
 			<ShowAll onPress={() => onFilter("all")} />
 		</View>
