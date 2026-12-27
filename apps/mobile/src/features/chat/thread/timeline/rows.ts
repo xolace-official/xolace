@@ -19,7 +19,7 @@ export interface MessageRow {
 	blocked?: { itemId: TimelineItem["itemId"]; reason: string };
 	/** The other person has it, or wrote it, so a reply can quote it. */
 	canReply: boolean;
-	/** Yours, and by the server's clock (`thread/server-clock.ts`) it can be edited until then. */
+	/** Yours, and by the server's clock (`server-clock.ts`) it can be edited until then. */
 	editableUntil?: number;
 	/** It says something else than when it was sent. */
 	edited?: boolean;

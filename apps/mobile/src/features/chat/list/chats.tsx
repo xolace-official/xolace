@@ -41,7 +41,6 @@ export function Chats({
 	const player = useMiniPlayerInset();
 	const ready = state.phase === "ready";
 	const all = ready ? state.rows : NONE;
-	const { requests } = state;
 	const rows = listShown(all, filter, query);
 	const searching = query.trim() !== "";
 	const { away, below, list, scroll, toBelow } = useListScroll(rows, filter, {
@@ -75,9 +74,9 @@ export function Chats({
 					)
 				}
 				ListFooterComponent={
-					filter !== "all" &&
 					!searching &&
-					(filter === "requests" ? requests : rows).length > 0 ? (
+					(filter === "requests" ||
+						(filter === "unread" && rows.length > 0)) ? (
 						<ShowAll onPress={() => onFilter("all")} />
 					) : null
 				}
@@ -130,7 +129,6 @@ function Nothing({
 	onFilter: (filter: Filter) => void;
 	query: string;
 }) {
-	const { state } = useChatListScreen();
 	if (query) {
 		return (
 			<AppText center className="px-8 py-14" color="muted" variant="callout">
@@ -138,7 +136,8 @@ function Nothing({
 			</AppText>
 		);
 	}
-	if (filter === "requests" && state.requests.length > 0) {
+	if (filter === "requests") {
+		// They are above the list's rows, and it goes back to the chats after the last.
 		return null;
 	}
 	if (filter === "all") {
@@ -153,7 +152,7 @@ function Nothing({
 	return (
 		<View className="items-center pt-10">
 			<AppText color="muted" variant="callout">
-				{filter === "requests" ? COPY.requests.none : COPY.list.noUnread}
+				{COPY.list.noUnread}
 			</AppText>
 			<ShowAll onPress={() => onFilter("all")} />
 		</View>

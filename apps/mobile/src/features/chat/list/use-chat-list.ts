@@ -16,7 +16,7 @@ import {
 } from "../outbox/unsent";
 import { pathsIn } from "../paths";
 import { requestsWaiting } from "../requests/requests-model";
-import { serverTime } from "../thread/server-clock";
+import { serverTime } from "../server-clock";
 import { useTyping } from "../use-typing";
 import type { ChatListScreenData } from "./chat-list-data";
 import { chatListState } from "./list-model";

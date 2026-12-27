@@ -566,7 +566,7 @@ vi.mock("expo-router", async () => {
 			back: () => phone.went.push("back"),
 			canGoBack: () => !phone.startedHere,
 			dismissTo: (href: unknown) => phone.went.push(href),
-			push: vi.fn(),
+			push: ({ pathname }: { pathname: string }) => phone.went.push(pathname),
 		}),
 	};
 });

@@ -145,6 +145,8 @@ function Answers({
 			</GlassButton>
 			<GlassButton
 				accessibilityHint={needs}
+				// Android says only "busy" of one without it, for as long as it is.
+				accessibilityLabel={TEXT.decline}
 				accessibilityState={{ busy: answering === "decline", disabled: off }}
 				className={cn(
 					"min-h-13 items-center justify-center px-6 py-2",

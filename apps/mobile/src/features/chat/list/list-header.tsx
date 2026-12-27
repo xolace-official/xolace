@@ -63,7 +63,7 @@ export function ListHeader({
 		? // The saved chats have no way into the app, where the intro is.
 			menuOfFilters(filter, onFilter, {
 				onWhatsNew: saved ? undefined : actions.openWhatsNew,
-				requests: requestsLabel(state, filter),
+				requests: requestsLabel(state),
 			})
 		: null;
 	return (
@@ -109,17 +109,11 @@ function titleOf(filter: Filter, connecting: boolean) {
 	return filter === "all" ? COPY.title : COPY.list.filters[filter];
 }
 
-/** Only for a Xolacer with some waiting, or who is looking at them. */
-function requestsLabel(
-	{ needs, requests }: ChatListScreenData["state"],
-	filter: Filter
-) {
+/** Only for a Xolacer with some waiting. */
+function requestsLabel({ needs, requests }: ChatListScreenData["state"]) {
 	const count = countOf(requests.length)?.count;
 	const label = COPY.list.filters.requests;
-	if (count) {
-		return needs ? label : `${label} (${count})`;
-	}
-	return filter === "requests" ? label : undefined;
+	return count && !needs ? `${label} (${count})` : count && label;
 }
 
 const menuOfFilters = (

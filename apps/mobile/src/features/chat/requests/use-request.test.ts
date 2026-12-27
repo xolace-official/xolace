@@ -67,6 +67,13 @@ describe("accepting", () => {
 		expect(phone.went).toHaveLength(1);
 	});
 
+	it("puts Connect beneath the chat where a link opened the card", async () => {
+		phone.startedHere = true;
+		const card = await openCard();
+		await tap(card, "accept");
+		expect(phone.went).toEqual(["/connect", "/chat/[conversationId]"]);
+	});
+
 	it("doesn't pull them away from what has opened over the card", async () => {
 		const card = await openCard();
 		phone.covered = true;
@@ -127,6 +134,19 @@ describe("declining", () => {
 			[{ clerkUserId: ME, requestId: "first" }],
 		]);
 		expect(phone.went).toEqual(["back"]);
+	});
+
+	it("isn't handed to Convex when the connection dropped as they were asked", async () => {
+		const card = await openCard();
+		await tap(card, "decline");
+		server.online = false;
+		card.rerender(null);
+		await confirm(card);
+		expect(phone.decline).not.toHaveBeenCalled();
+		expect(card.result().state).toMatchObject({
+			needs: "Needs a connection",
+			phase: "ready",
+		});
 	});
 
 	it("leads to Connect where a link opened the card, with nothing beneath it", async () => {

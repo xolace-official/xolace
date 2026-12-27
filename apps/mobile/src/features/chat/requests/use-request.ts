@@ -3,7 +3,7 @@ import { ERROR_CODES } from "@xolace/backend/shared";
 import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import { useNavigation, useRouter } from "expo-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { useConnected } from "@/lib/connection/use-connection";
@@ -15,7 +15,7 @@ import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { convexErrorCode } from "@/lib/convex-error-code";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
 import { COPY } from "../copy";
-import { serverTime } from "../thread/server-clock";
+import { serverTime } from "../server-clock";
 import type { RequestScreenData } from "./request-data";
 import { type RequestRow, requestsWaiting, whyNot } from "./requests-model";
 
@@ -31,6 +31,12 @@ export function useRequest(requestId: string): RequestScreenData {
 	const navigation = useNavigation();
 	const mine = useChatGeneration();
 	const connected = useConnected();
+	/** As it is now, for the question that Not now asks, which they answer later. */
+	const connectedNow = useRef(connected);
+	// biome-ignore lint/plugin/no-unreasoned-effect: keeps the connection for the alert's button, which has the values from when it was asked.
+	useEffect(() => {
+		connectedNow.current = connected;
+	}, [connected]);
 	const needs = useNeedsConnection();
 	const status = useQuery(api.chat.reads.status, {});
 	const requests = useQuery(
@@ -73,7 +79,7 @@ export function useRequest(requestId: string): RequestScreenData {
 		if (!(clerkUserId && request) || busy.current) {
 			return;
 		}
-		if (!connected) {
+		if (!connectedNow.current) {
 			// Convex would hold it, and answer whenever the phone is back.
 			toast(NEEDS_CONNECTION);
 			return;
@@ -107,12 +113,20 @@ export function useRequest(requestId: string): RequestScreenData {
 	const accept = () =>
 		answer("accept", async (args) => {
 			const conversationId = await takeOn(args);
+			const chat = {
+				params: { conversationId },
+				pathname: "/chat/[conversationId]",
+			} as const;
 			// In the card's place, so that Back leads to Connect.
-			return () =>
-				router.dismissTo({
-					params: { conversationId },
-					pathname: "/chat/[conversationId]",
-				});
+			return () => {
+				if (router.canGoBack()) {
+					router.dismissTo(chat);
+				} else {
+					// A link opened the card, with nothing beneath it.
+					router.dismissTo("/connect");
+					router.push(chat);
+				}
+			};
 		});
 	const decline = () =>
 		answer("decline", async (args) => {

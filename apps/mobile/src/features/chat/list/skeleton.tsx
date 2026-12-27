@@ -8,7 +8,7 @@ import {
 } from "@/components/shared/skeleton";
 import { widthAt } from "@/components/shared/skeleton-shapes";
 import { COPY } from "../copy";
-import { LEAD, Lined } from "./lined";
+import { LEAD, Lined } from "../lined";
 
 const ROWS = 10;
 const NAMES = ["38%", "52%", "30%", "46%", "34%", "56%", "42%", "28%"] as const;

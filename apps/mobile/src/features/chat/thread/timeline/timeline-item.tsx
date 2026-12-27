@@ -12,11 +12,11 @@ import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-mo
 import { useScreenReaderFocus } from "@/lib/use-screen-reader-focus";
 import { COPY } from "../../copy";
 import type { TimelineItem as TimelineItemData } from "../../item-text";
+import { serverTime } from "../../server-clock";
 import { HoldTarget } from "../menu/hold-target";
 import { type Action, offersOf } from "../menu/offers";
 import { ACTIONS } from "../menu/panel";
 import type { Hold } from "../menu/use-message-menu";
-import { serverTime } from "../server-clock";
 import type { Marked } from "../use-jump";
 import { Bubble } from "./bubble";
 import { type EditOne, Fate, fateOf } from "./fate";

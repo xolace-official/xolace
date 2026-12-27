@@ -5,8 +5,8 @@ import { PressScale } from "@/components/shared/press-scale";
 import { cn } from "@/lib/cn";
 import { useTokenColor } from "@/lib/use-token-color";
 import { COPY } from "../copy";
+import { Lined } from "../lined";
 import { useChatListScreen } from "./chat-list-data";
-import { Lined } from "./lined";
 
 /** Something to know or do, above the chats for as long as it is true. */
 export interface Notice {

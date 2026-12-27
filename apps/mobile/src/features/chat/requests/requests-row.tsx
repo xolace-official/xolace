@@ -5,7 +5,7 @@ import { PressScale } from "@/components/shared/press-scale";
 import { useTokenColor } from "@/lib/use-token-color";
 import { countOf } from "../chat-model";
 import { COPY } from "../copy";
-import { LEAD, Lined } from "../list/lined";
+import { LEAD, Lined } from "../lined";
 
 const ICON = {
 	android: "person_add",

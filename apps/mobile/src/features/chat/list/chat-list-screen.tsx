@@ -17,6 +17,11 @@ export function ChatListScreen({
 }) {
 	const [filter, setFilter] = useState<Filter>("all");
 	const [query, setQuery] = useState("");
+	const { state } = useChatListScreen();
+	if (filter === "requests" && state.requests.length === 0) {
+		// The last one is answered or has lapsed: back to the chats, where one they accepted is.
+		setFilter("all");
+	}
 	return (
 		<>
 			<ListHeader

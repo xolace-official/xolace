@@ -2,7 +2,7 @@ import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { PressScale } from "@/components/shared/press-scale";
 import { COPY } from "../copy";
-import { LEAD, Lined } from "../list/lined";
+import { LEAD, Lined } from "../lined";
 import { PersonAvatar } from "../person-avatar";
 import { type RequestRow, spokenRequest } from "./requests-model";
 

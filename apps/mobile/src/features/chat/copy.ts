@@ -293,7 +293,6 @@ export const COPY = {
 				text: "Expires in less than a minute",
 			},
 		},
-		none: "No requests right now",
 		spoken: (count: string) => `Requests, ${count} waiting`,
 		status: "New request",
 		tips: {
