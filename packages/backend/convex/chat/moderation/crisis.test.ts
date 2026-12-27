@@ -254,6 +254,39 @@ describe("the cards", () => {
 		}
 	});
 
+	it("stay beside a message that was sent, though a newer one came before its check answered", async () => {
+		const chat = await openChat();
+		openai.decisions.after = 3000;
+		await chat.seeker.t.mutation(api.chat.messages.send, {
+			clientId: "slow",
+			conversationId: chat.conversationId,
+			text: "It's tonight",
+		});
+		await pass(1000);
+		openai.decisions.after = 300;
+		await chat.xolacer.t.mutation(api.chat.messages.send, {
+			clientId: "newer",
+			conversationId: chat.conversationId,
+			text: "Newer",
+		});
+		await pass(1700);
+		const words = ["It's tonight", "Newer"];
+		expect(await readBy(chat.seeker, chat)).toEqual(words);
+		expect(await readBy(chat.xolacer, chat)).toEqual(words);
+		inCrisis();
+		await pass(NEVER);
+		expect(await readBy(chat.seeker, chat)).toEqual([
+			"It's tonight",
+			"crisis_resources",
+			"Newer",
+		]);
+		expect(await readBy(chat.xolacer, chat)).toEqual([
+			"It's tonight",
+			"xolacer_crisis_guide",
+			"Newer",
+		]);
+	});
+
 	it("say when their message was written, which the app needs once an edit has replaced it", async () => {
 		const chat = await openChat();
 		inCrisis();
