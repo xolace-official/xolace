@@ -2,6 +2,7 @@ import { ConvexError, type Infer, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
+	type ActionCtx,
 	action,
 	internalAction,
 	internalMutation,
@@ -966,10 +967,41 @@ export const markBlocked = internalMutation({
 	returns: v.array(v.string()),
 });
 
+/** How long until each next try to freeze a blocked chat's channel. */
+const FREEZE_AGAIN_MS = [5000, 60_000, 10 * 60_000, 60 * 60_000];
+
+/** Freezes a blocked chat's channel, or has it tried again later. `tries`: how many failed. */
+async function freeze(ctx: ActionCtx, channelId: string, tries: number) {
+	try {
+		await freezeStreamChannel(channelId);
+	} catch {
+		const wait = FREEZE_AGAIN_MS[tries];
+		if (wait === undefined) {
+			// Never the error: Stream's names the channel, which is the chat's id.
+			console.error("[xolacerChat] a blocked chat wasn't frozen on Stream");
+			return;
+		}
+		await ctx.scheduler.runAfter(wait, internal.xolacerChat.freezeAgain, {
+			channelId,
+			tries: tries + 1,
+		});
+	}
+}
+
+export const freezeAgain = internalAction({
+	args: { channelId: v.string(), tries: v.number() },
+	handler: async (ctx, { channelId, tries }) => {
+		await freeze(ctx, channelId, tries);
+		return null;
+	},
+	returns: v.null(),
+});
+
 /**
  * Block the other party: every chat the pair holds closes, on the core too (`blockPair`), then
- * their Stream channels freeze. The block holds though Stream fails, and blocking again tries it
- * again. There is no unblock.
+ * their Stream channels freeze. The block holds though Stream fails, which the server tries again
+ * (`freezeAgain`): the chat has left the list of the one who blocked, so they can't. There is no
+ * unblock.
  *
  * @deprecated Call `xolacers/lifecycle:block`.
  */
@@ -985,12 +1017,7 @@ export const blockConversation = action({
 			{ conversationId: args.conversationId }
 		);
 		for (const channelId of channelIds) {
-			try {
-				await freezeStreamChannel(channelId);
-			} catch {
-				// Never the error: Stream's names the channel, which is the chat's id.
-				console.error("[xolacerChat] a blocked chat wasn't frozen on Stream");
-			}
+			await freeze(ctx, channelId, 0);
 		}
 		return null;
 	},

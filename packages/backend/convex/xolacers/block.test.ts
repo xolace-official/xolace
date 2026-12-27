@@ -615,20 +615,72 @@ describe("an old build's block", () => {
 		expect(stream.calls.sort()).toEqual(["back", "there"]);
 	});
 
-	it("holds though Stream fails, says nothing of whose, and freezes when tried again", async () => {
+	/** The freezes that wait to be tried again, soonest first. */
+	const waiting = async ({ root }: { root: SeededUser["root"] }) =>
+		(await allScheduledCalls(root)).filter(({ name }) =>
+			name.endsWith("xolacerChat:freezeAgain")
+		);
+	const again = internal.xolacerChat.freezeAgain;
+
+	it("holds though Stream fails, which the server tries again by itself", async () => {
 		const logged = vi
 			.spyOn(console, "error")
+			.mockClear()
 			.mockImplementation(() => undefined);
-		stream.status = 500;
 		const chat = await onStream();
+		stream.status = 500;
 		expect(await oldBlock(chat.seeker, chat.id)).toBeNull();
 		expect(await chat.row()).toMatchObject({ closedReason: "blocked" });
-		expect(JSON.stringify(logged.mock.calls)).not.toContain("there");
+		expect((await waiting(chat)).map(({ args }) => args)).toEqual([
+			{ channelId: "there", tries: 1 },
+		]);
+		expect(logged).not.toHaveBeenCalled();
 
 		stream.status = 200;
 		stream.calls = [];
-		await oldBlock(chat.seeker, chat.id);
+		await chat.root.action(again, { channelId: "there", tries: 1 });
 		expect(stream.calls).toEqual(["there"]);
+		expect(await waiting(chat)).toHaveLength(1);
+	});
+
+	it("waits longer each time, and after a few says so without saying whose", async () => {
+		const logged = vi
+			.spyOn(console, "error")
+			.mockClear()
+			.mockImplementation(() => undefined);
+		const chat = await onStream();
+		stream.status = 500;
+		await oldBlock(chat.seeker, chat.id);
+		for (const tries of [1, 2, 3, 4]) {
+			await chat.root.action(again, { channelId: "there", tries });
+		}
+		const jobs = await chat.root.run((ctx) =>
+			ctx.db.system.query("_scheduled_functions").collect()
+		);
+		expect(
+			jobs
+				.filter(({ name }) => name.includes("freezeAgain"))
+				.map(({ scheduledTime }) => (scheduledTime - NOW) / 1000)
+		).toEqual([5, 60, 600, 3600]);
+		expect(logged).toHaveBeenCalledOnce();
+		expect(JSON.stringify(logged.mock.calls)).not.toContain("there");
+	});
+
+	it("freezes one channel though the other fails", async () => {
+		const chat = await onStream();
+		await chat.root.run((ctx) =>
+			ctx.db.insert("xolacer_conversations", {
+				requestedAt: 0,
+				status: "open",
+				streamChannelId: "back",
+				userProfileId: chat.xolacer.profileId,
+				xolacerProfileId: chat.seeker.profileId,
+			})
+		);
+		stream.status = 500;
+		await oldBlock(chat.seeker, chat.id);
+		expect(stream.calls.sort()).toEqual(["back", "there"]);
+		expect(await waiting(chat)).toHaveLength(2);
 	});
 
 	it("is only for the two of them, and while the old chat is on", async () => {
