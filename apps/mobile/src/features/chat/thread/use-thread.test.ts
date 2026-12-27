@@ -1600,15 +1600,30 @@ describe("a reaction", () => {
 		await react(thread, "❤️");
 		await start(() => waiting[0]?.reject(refusal("message_unavailable")));
 		expect(reactionsOf(thread)).toEqual([undefined]);
-		expect(phone.toast).toHaveBeenCalledWith(
-			"Couldn't save that",
-			expect.anything()
-		);
 
 		await react(thread, "❤️");
 		serverHas({ emoji: "😮", mine: true });
 		await start(() => waiting[1]?.resolve(null));
 		expect(reactionsOf(thread)).toEqual([[{ emoji: "😮", mine: true }]]);
+	});
+
+	it("blames the connection only when the server didn't say no", async () => {
+		const waiting = answers();
+		const thread = open();
+		await react(thread, "❤️");
+		await start(() => waiting[0]?.reject(refusal("message_unavailable")));
+		await react(thread, "❤️");
+		await start(() => waiting[1]?.reject(new Error("Connection lost")));
+		expect(phone.toast.mock.calls).toEqual([
+			["Couldn't save that", { variant: "danger" }],
+			[
+				"Couldn't save that",
+				{
+					description: "Check your connection and try again.",
+					variant: "danger",
+				},
+			],
+		]);
 	});
 
 	it("isn't handed over while Xolace can't be reached, when it would go later with no one knowing", async () => {

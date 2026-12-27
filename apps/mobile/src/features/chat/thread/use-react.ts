@@ -3,6 +3,7 @@ import { useMutation } from "convex/react";
 import { useState } from "react";
 import { toast } from "@/components/shared/toast";
 import { NEEDS_CONNECTION } from "@/lib/connection/use-needs-connection";
+import { convexErrorCode } from "@/lib/convex-error-code";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
 import type { Thread } from "../chat-model";
 import { COPY } from "../copy";
@@ -39,9 +40,12 @@ export function useReact(
 		setAsked((all) => new Map(all).set(itemId, one));
 		try {
 			await ask({ clerkUserId, conversationId, emoji, itemId });
-		} catch {
+		} catch (error) {
 			toast(COPY.settings.failed.title, {
-				description: COPY.settings.failed.body,
+				// A code is the server's no, which a better connection wouldn't change.
+				description: convexErrorCode(error)
+					? undefined
+					: COPY.settings.failed.body,
 				variant: "danger",
 			});
 		}
