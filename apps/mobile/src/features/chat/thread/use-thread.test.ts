@@ -84,8 +84,24 @@ vi.mock("convex/react", () => ({
 					status: server.status,
 				};
 	},
-	useQueries: (queries: Record<string, unknown>) =>
-		Object.fromEntries(Object.keys(queries).map((id) => [id, server.typing])),
+	useQueries: (
+		queries: Record<
+			string,
+			{ args: { itemId?: string }; query: FunctionReference<"query"> }
+		>
+	) =>
+		Object.fromEntries(
+			Object.entries(queries).map(([id, { args, query }]) => {
+				const name = getFunctionName(query);
+				refusedWhenOff(name, args);
+				return [
+					id,
+					name === "chat/reads:around"
+						? sameAnswer(`around ${id}`, server.around[args.itemId ?? ""])
+						: server.typing,
+				];
+			})
+		),
 	useQuery: (
 		query: FunctionReference<"query">,
 		args?: { except?: string; itemId?: string } | "skip"
@@ -1008,6 +1024,24 @@ describe("going to what a reply quotes", () => {
 		expect(part(thread)).toMatchObject({ away: false, id });
 		comes(thread, message(31, false, "You there?", at(0, 21, 1)));
 		expect(readThrough()).toEqual(["item-30", "item-31"]);
+	});
+
+	it("keeps what it had as more comes, for them to have scrolled back to meanwhile", () => {
+		const { thread } = upThere();
+		const before = textsOf(thread);
+		act(() => thread.result().actions.loadOlder());
+		// The page around the oldest of those, too far up to reach the newest of them.
+		answers(thread, "item-7", [
+			...BESIDE.slice(2),
+			message(6, true, "Hello", at(-3, 7, 0)),
+		]);
+		expect(textsOf(thread)).toEqual(["Hello", ...before]);
+		act(() => thread.result().actions.loadNewer());
+		answers(thread, "item-9", [
+			message(10, false, "And now?", at(-3, 9, 10)),
+			...BESIDE.slice(0, 1),
+		]);
+		expect(textsOf(thread)).toEqual([...before, "And now?"]);
 	});
 
 	it("goes on down past a help card of theirs, which nothing can be asked for around", () => {

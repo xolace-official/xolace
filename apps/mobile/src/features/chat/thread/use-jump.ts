@@ -1,6 +1,3 @@
-import { api } from "@xolace/backend/api";
-import { useQuery } from "convex/react";
-import type { FunctionReturnType } from "convex/server";
 import { useEffect, useState } from "react";
 import { toast } from "@/components/shared/toast";
 import { NEEDS_CONNECTION } from "@/lib/connection/use-needs-connection";
@@ -9,10 +6,10 @@ import { COPY } from "../copy";
 import type { TimelineItem } from "../item-text";
 import type { Outgoing } from "./outgoing";
 import { placed } from "./place";
+import { joined, useAround } from "./use-around";
 import { type MountedList, useNewestReached } from "./use-at-newest";
 
 type ItemId = TimelineItem["itemId"];
-type Around = NonNullable<FunctionReturnType<typeof api.chat.reads.around>>;
 
 /** The part of the chat that the timeline shows. */
 export interface Part {
@@ -41,11 +38,14 @@ const next =
 	});
 
 interface Place extends Omit<Part, "away"> {
-	/** The message that the part on screen is around. Absent at the newest. */
-	at?: ItemId;
+	/**
+	 * The messages that the parts on screen are around, the newest first. None at the newest. As
+	 * they scroll on, the part before stays: they can have scrolled back to it before the answer.
+	 */
+	around: ItemId[];
 }
 
-const newest = ({ id }: Place): Place => ({ id: id + 1 });
+const newest = ({ id }: Place): Place => ({ around: [], id: id + 1 });
 
 /** What the timeline shows. `items` newest first. */
 interface Showing {
@@ -77,22 +77,25 @@ export function useJump({
 	/** For `latest`. */
 	loadOlder: () => void;
 }) {
-	const [place, setPlace] = useState<Place>({ id: 0 });
+	const [place, setPlace] = useState<Place>({ around: [], id: 0 });
 	const [finding, setFinding] = useState<ItemId>();
 	const [marked, setMarked] = useState<Marked>();
-	/** The last answer, for while the next one is on its way. */
-	const [held, setHeld] = useState<Around>();
-	const itemId = finding ?? place.at;
-	const answer = useQuery(
-		api.chat.reads.around,
-		conversationId && itemId ? { conversationId, itemId } : "skip"
+	const answers = useAround(
+		conversationId,
+		finding ? [...place.around, finding] : place.around
 	);
-	const now = finding ? undefined : answer;
-	const around = place.at ? (now ?? held) : undefined;
+	const found = finding && answers[finding];
+	const away = place.around.length > 0;
+	const [first] = place.around;
+	const last = place.around.at(-1);
+	const newer = first && answers[first];
+	const older = last && answers[last];
+	const lost = place.around.some((id) => answers[id] === null);
+	const around = joined(place.around.flatMap((id) => answers[id] ?? []));
 
 	const toNewest = () => {
 		setFinding(undefined);
-		setPlace((before) => (before.at ? newest(before) : before));
+		setPlace((before) => (before.around.length > 0 ? newest(before) : before));
 	};
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: shows the server's answer once it comes, or says that it can't.
@@ -100,21 +103,26 @@ export function useJump({
 		if (finding && !connected) {
 			setFinding(undefined);
 			toast(NEEDS_CONNECTION);
-		} else if (answer) {
-			setHeld(answer);
-			if (finding) {
-				setPlace(({ id }) => ({ at: finding, id: id + 1, startAt: finding }));
-				setMarked(next(finding));
-				setFinding(undefined);
-			}
-		} else if (answer === null) {
-			if (finding) {
-				toast(COPY.quote.gone);
-			}
+		} else if (finding && found) {
+			setPlace(({ id }) => ({
+				around: [finding],
+				id: id + 1,
+				startAt: finding,
+			}));
+			setMarked(next(finding));
 			setFinding(undefined);
-			setPlace((before) => (finding || !before.at ? before : newest(before)));
+		} else if (found === null) {
+			toast(COPY.quote.gone);
+			setFinding(undefined);
 		}
-	}, [answer, connected, finding]);
+	}, [connected, finding, found]);
+
+	// biome-ignore lint/plugin/no-unreasoned-effect: goes back to the newest once the server no longer shows them this part.
+	useEffect(() => {
+		if (lost) {
+			setPlace(newest);
+		}
+	}, [lost]);
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: a timer puts the light out.
 	useEffect(() => {
@@ -125,17 +133,16 @@ export function useJump({
 	}, [marked]);
 
 	// Its end is the newest message, so the same list goes on as the newest part.
-	useNewestReached(list, now ? !now.hasNewer : false, () =>
-		setPlace(({ id, startAt }) => ({ id, startAt }))
+	useNewestReached(list, newer ? !newer.hasNewer : false, () =>
+		setPlace(({ id, startAt }) => ({ around: [], id, startAt }))
 	);
 
-	const items = around && placed(around.page);
-	const showing: Showing = items
+	const showing: Showing = away
 		? {
-				hasNewer: around.hasNewer,
-				items,
+				hasNewer: around?.hasNewer ?? true,
+				items: around && placed(around.page),
 				outgoing: [],
-				whole: !around.hasOlder,
+				whole: around ? !around.hasOlder : false,
 			}
 		: { ...latest, hasNewer: false };
 	const has = (id: ItemId, some: TimelineItem[] = []) =>
@@ -147,7 +154,7 @@ export function useJump({
 			if (has(to, showing.items)) {
 				setMarked(next(to));
 			} else if (has(to, latest.items)) {
-				setPlace(({ id }) => ({ id: id + 1, startAt: to }));
+				setPlace(({ id }) => ({ around: [], id: id + 1, startAt: to }));
 				setMarked(next(to));
 			} else if (connected) {
 				setFinding(to);
@@ -156,21 +163,25 @@ export function useJump({
 			}
 		},
 		loadNewer: () => {
-			// A card can stand first, and nothing is around one: it has no place of its own.
-			const last = now?.page.find((item) => item.type !== "card");
-			if (now?.hasNewer && last) {
-				setPlace((before) => ({ ...before, at: last.itemId }));
+			// A card can stand first, or one of theirs that was blocked. Nothing is around a card, and
+			// the other goes once they edit it.
+			const from = newer?.page.find(
+				({ state, type }) => type !== "card" && state === "released"
+			)?.itemId;
+			if (first && newer?.hasNewer && from) {
+				setPlace((before) => ({ ...before, around: [from, first] }));
 			}
 		},
 		loadOlder: () => {
-			if (!around) {
+			const from = older?.page.at(-1)?.itemId;
+			if (!away) {
 				loadOlder();
-			} else if (now?.hasOlder) {
-				setPlace((before) => ({ ...before, at: now.page.at(-1)?.itemId }));
+			} else if (last && older?.hasOlder && from) {
+				setPlace((before) => ({ ...before, around: [last, from] }));
 			}
 		},
 		marked,
-		part: { away: around !== undefined, id: place.id, startAt: place.startAt },
+		part: { away, id: place.id, startAt: place.startAt },
 		showing,
 		toNewest,
 	};
