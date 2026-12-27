@@ -32,12 +32,21 @@ export interface OpenMenu extends Held {
 	row: MessageRow;
 }
 
+export interface MessageMenuState {
+	close: () => void;
+	hold: Hold;
+	menu: OpenMenu | null;
+}
+
 /**
  * The message whose menu is open. The menu goes with what it offers: once the message is deleted
  * or the chat ends, nothing in it could be done. What is new to offer waits for the next hold, so
  * that no row moves under a finger.
  */
-export function useMessageMenu(rows: TimelineRow[], canSend: boolean) {
+export function useMessageMenu(
+	rows: TimelineRow[],
+	canSend: boolean
+): MessageMenuState {
 	const [held, setHeld] = useState<Held | null>(null);
 	const hover = useSharedValue<Spot | null>(null);
 	const layout = useSharedValue<MenuLayout | null>(null);

@@ -32,8 +32,11 @@ function spokenName(name: string, connection?: string, typing = false) {
 
 /** Floats over the thread, which scrolls under it. No `who` until the thread is here. */
 export function ThreadHeader({
+	behindMenu,
 	who,
 }: {
+	/** A message's menu is open over it, so Android's screen reader is kept out of it. */
+	behindMenu: boolean;
 	who?: { avatarUrl?: string; name: string };
 }) {
 	const insets = useSafeAreaInsets();
@@ -44,6 +47,7 @@ export function ThreadHeader({
 			<Stack.Screen options={{ headerShown: false }} />
 			<View
 				className="absolute top-0 right-0 left-0 z-10"
+				importantForAccessibility={behindMenu ? "no-hide-descendants" : "auto"}
 				pointerEvents="box-none"
 				style={{ height: headerHeight(insets.top) }}
 			>

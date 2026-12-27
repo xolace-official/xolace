@@ -13,7 +13,7 @@ import { Composer, type ComposerHandle } from "./composer/composer";
 import { headerHeight } from "./header/thread-header";
 import { MessageMenu } from "./menu/message-menu";
 import type { Action } from "./menu/offers";
-import { useMessageMenu } from "./menu/use-message-menu";
+import type { MessageMenuState } from "./menu/use-message-menu";
 import { NewMessages } from "./new-messages";
 import { useThreadScreen } from "./thread-data";
 import type { MessageRow } from "./timeline/rows";
@@ -28,8 +28,10 @@ const HEADER_GAP = 8;
  * React state as the field is focused or the keyboard shows can make iOS skip its animation.
  */
 export function OpenThread({
+	messageMenu: { close, hold, menu },
 	thread,
 }: {
+	messageMenu: MessageMenuState;
 	thread: Extract<ThreadState, { phase: "ready" }>;
 }) {
 	// The header says it, under the name.
@@ -45,7 +47,6 @@ export function OpenThread({
 	const {
 		actions: { copy },
 	} = useThreadScreen();
-	const { close, hold, menu } = useMessageMenu(thread.rows, canSend);
 	const onAct = (action: Action, { itemId, text }: MessageRow) => {
 		if (action === "copy") {
 			copy(text);
@@ -57,7 +58,7 @@ export function OpenThread({
 	return (
 		<>
 			<KeyboardGestureArea
-				// What `accessibilityViewIsModal` on the menu does on iOS.
+				// What `accessibilityViewIsModal` on the menu does on iOS. The header does the same.
 				importantForAccessibility={menu ? "no-hide-descendants" : "auto"}
 				interpolator="ios"
 				style={{ flex: 1 }}
