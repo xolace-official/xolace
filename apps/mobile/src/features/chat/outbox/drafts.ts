@@ -2,6 +2,7 @@ import { itemText, type ServerItem, type TimelineItem } from "../item-text";
 import type { EditRefusal } from "../thread/refusal";
 
 type ItemId = TimelineItem["itemId"];
+type EditId = NonNullable<TimelineItem["edit"]>["editId"];
 
 /** A message of theirs to put in the field. */
 export interface Editable {
@@ -13,6 +14,8 @@ export interface Editable {
 
 /** An edit that has left the field. */
 export interface SentEdit {
+	/** The one the server had as this was sent, which they gave up for it. */
+	over?: EditId;
 	/** Why the server didn't take it. Absent while it is asked. */
 	refusal?: EditRefusal;
 	text: string;
@@ -97,11 +100,21 @@ export function dropEdit(draft: Draft, itemId: ItemId): Draft {
 const without = <T>(id: string, all: Readonly<Record<string, T>> = {}) =>
 	Object.fromEntries(Object.entries(all).filter(([one]) => one !== id));
 
-/** An edit left the field for the server. It takes the place of the last one, sent or refused. */
-export const sendEdit = (draft: Draft, id: ItemId, text: string): Draft => ({
-	...draft,
-	sentEdits: { ...draft.sentEdits, [id]: { text } },
-});
+/**
+ * An edit left the field for the server. It takes the place of the last one, sent or refused.
+ * `there` is the one the server has. Under a last one they haven't seen it: it can have come from
+ * their other phone since.
+ */
+export function sendEdit(
+	draft: Draft,
+	id: ItemId,
+	text: string,
+	there?: EditId
+): Draft {
+	const last = draft.sentEdits?.[id];
+	const over = last ? last.over : there;
+	return { ...draft, sentEdits: { ...draft.sentEdits, [id]: { over, text } } };
+}
 
 /** The server took it. With a `refusal`, it didn't. A later one, sent since, is still asked. */
 export function editAnswered(
@@ -117,7 +130,7 @@ export function editAnswered(
 	return refusal
 		? {
 				...draft,
-				sentEdits: { ...draft.sentEdits, [id]: { refusal, text } },
+				sentEdits: { ...draft.sentEdits, [id]: { ...sent, refusal } },
 			}
 		: dropSentEdit(draft, id);
 }

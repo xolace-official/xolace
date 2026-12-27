@@ -1,7 +1,7 @@
 /** What the field holds, and what is kept of it on the phone: through the composer's hook. */
 import { ConvexError } from "convex/values";
 import { act } from "react";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
 import { message } from "../../dev/fixtures";
 import {
@@ -355,62 +355,112 @@ describe("a message they have being edited", () => {
 		expect((await unsent(again))?.unsent).toBeUndefined();
 	});
 
-	it("is given up with the one before it that was blocked, which would show again", async () => {
-		const river = server.chats.river as Chat;
-		const editId = "x" as NonNullable<TimelineItem["edit"]>["editId"];
-		const blocked = { reason: "threat" as const, text: "No." };
-		river.items = [
-			{
-				...message(9, true, THEIRS.text),
-				edit: { blocked, editId, text: "First" },
-			},
-			...river.items,
-		];
-		server.refuseEdit = () => {
-			throw new ConvexError({ code: "edit_too_late" });
-		};
-		const app = await openedRiver();
-		const field = await writing(app);
-		await field.edit({ ...THEIRS, text: "First" });
-		await field.type("Second");
-		await field.send();
-		const thread = await app.open("river");
-		const unsent = () => {
-			const { state } = thread.result();
-			const row = state.phase === "ready" ? state.rows.at(-1) : undefined;
-			return row?.kind === "message" ? row.unsentEdit?.text : undefined;
-		};
-		const discards = async () => {
-			await act(async () => thread.result().actions.discardEdit(THEIRS.itemId));
-			await settle();
-			thread.rerender(null);
-		};
-		const dropped = () =>
-			phone.acted.flatMap(({ args, name }) =>
-				name === "dropEdit" ? [args] : []
+	describe("that the server refused", () => {
+		type EditId = NonNullable<TimelineItem["edit"]>["editId"];
+		const river = () => server.chats.river as Chat;
+		/** The server's own, on its way or blocked: from this phone, or from their other one. */
+		const serverHas = (editId: string, text: string) => {
+			const blocked = { reason: "threat" as const, text: "No." };
+			const others = river().items.filter(
+				({ itemId }) => itemId !== THEIRS.itemId
 			);
-		expect(unsent()).toBe("Second");
+			river().items = [
+				{
+					...message(9, true, THEIRS.text),
+					edit: { blocked, editId: editId as EditId, text },
+				},
+				...others,
+			];
+		};
+		const sends = async (app: App, text: string) => {
+			const field = await writing(app);
+			await field.edit({ ...THEIRS, text: "First" });
+			await field.type(text);
+			await field.send();
+		};
+		/** The thread, with what it says wasn't sent and what Discard drops on the server. */
+		const reading = async (app: App) => {
+			const thread = await app.open("river");
+			return {
+				discards: async () => {
+					await act(async () =>
+						thread.result().actions.discardEdit(THEIRS.itemId)
+					);
+					await settle();
+					thread.rerender(null);
+				},
+				dropped: () =>
+					phone.acted.flatMap(({ args, name }) =>
+						name === "dropEdit" ? [args] : []
+					),
+				rerender: () => thread.rerender(null),
+				unsent: () => {
+					const { state } = thread.result();
+					const row = state.phase === "ready" ? state.rows.at(-1) : undefined;
+					return row?.kind === "message" ? row.unsentEdit?.text : undefined;
+				},
+			};
+		};
+		beforeEach(() => {
+			server.refuseEdit = () => {
+				throw new ConvexError({ code: "edit_too_late" });
+			};
+		});
 
-		// Only one of the two could go now, and the other would take its place.
-		server.online = false;
-		thread.rerender(null);
-		await discards();
-		expect([unsent(), dropped()]).toEqual(["Second", []]);
+		it("is given up with the one before it that was blocked, which would show again", async () => {
+			serverHas("x", "First");
+			const app = await openedRiver();
+			await sends(app, "Second");
+			const { discards, dropped, rerender, unsent } = await reading(app);
+			expect(unsent()).toBe("Second");
 
-		server.online = true;
-		thread.rerender(null);
-		await discards();
-		expect(dropped()).toEqual([
-			{
-				clerkUserId: ME,
-				conversationId: "river",
-				editId,
-				itemId: THEIRS.itemId,
-			},
-		]);
-		expect(
-			(await app.open("river")).result().actions.draft().sentEdits
-		).toEqual(undefined);
+			// Only one of the two could go now, and the other would take its place.
+			server.online = false;
+			rerender();
+			await discards();
+			expect([unsent(), dropped()]).toEqual(["Second", []]);
+
+			server.online = true;
+			rerender();
+			await discards();
+			expect(dropped()).toEqual([
+				{
+					clerkUserId: ME,
+					conversationId: "river",
+					editId: "x",
+					itemId: THEIRS.itemId,
+				},
+			]);
+			expect(
+				(await app.open("river")).result().actions.draft().sentEdits
+			).toEqual(undefined);
+		});
+
+		it("is given up without the one from their other phone that it hid, which shows then", async () => {
+			serverHas("x", "First");
+			const app = await openedRiver();
+			await sends(app, "Second");
+			serverHas("z", "From my other phone");
+			const { discards, dropped, unsent } = await reading(app);
+			expect(unsent()).toBe("Second");
+			await discards();
+			expect([unsent(), dropped()]).toEqual(["From my other phone", []]);
+		});
+
+		it("still hid that one when they sent theirs again", async () => {
+			const app = await openedRiver();
+			await sends(app, "Second");
+			serverHas("z", "From my other phone");
+			await sends(app, "Third");
+			const { discards, dropped, unsent } = await reading(app);
+			expect(unsent()).toBe("Third");
+			await discards();
+			expect([unsent(), dropped()]).toEqual(["From my other phone", []]);
+
+			// They have seen it now, so this one is theirs to give up.
+			await discards();
+			expect(dropped()).toMatchObject([{ editId: "z" }]);
+		});
 	});
 
 	it("is in its author's thread with a clock until the server has answered, and not sent if the app closes first", async () => {

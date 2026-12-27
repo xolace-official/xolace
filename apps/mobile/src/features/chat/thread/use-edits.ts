@@ -82,6 +82,8 @@ export function useEdits(
 			? { clerkUserId, conversationId, itemId }
 			: undefined;
 	};
+	const itemOf = (itemId: ItemId) =>
+		(onScreen ?? newest)?.find((item) => item.itemId === itemId);
 	const canAsk = () => {
 		if (!connectedNow.current) {
 			toast(NEEDS_CONNECTION);
@@ -125,9 +127,13 @@ export function useEdits(
 		discardEdit: async (itemId: ItemId) => {
 			const here =
 				conversationId && draftIn(conversationId).sentEdits?.[itemId];
-			// What the server has can be an older one, which would show once this phone's is gone.
-			const there = onScreen?.find((item) => item.itemId === itemId)?.edit;
-			if (there) {
+			const item = itemOf(itemId);
+			const there = item?.edit;
+			// With this phone's goes the one it was sent over, which would show again. Another is from
+			// their other phone, and shows once this phone's no longer hides it.
+			const hidden =
+				here && item && !hasEdit(item, here) && here.over !== there?.editId;
+			if (there && !hidden) {
 				const message = about(itemId);
 				if (!(message && canAsk())) {
 					return;
@@ -153,7 +159,8 @@ export function useEdits(
 			if (!message) {
 				return;
 			}
-			change((draft) => sendEdit(draft, itemId, text));
+			const there = itemOf(itemId)?.edit?.editId;
+			change((draft) => sendEdit(draft, itemId, text, there));
 			try {
 				await edit({ ...message, text });
 				change((draft) => editAnswered(draft, itemId, text));
