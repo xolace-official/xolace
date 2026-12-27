@@ -21,8 +21,11 @@ import {
 } from "../dev/phone";
 import {
 	type Draft,
+	dropEdit,
 	dropWords,
+	forgetMessage,
 	heard,
+	inField,
 	leaveEdit,
 	NO_DRAFT,
 	sendEdit,
@@ -650,18 +653,48 @@ const OWN_WORDS = heard(NO_DRAFT, "I was going to", "own");
 
 describe("what they were writing, once none of it can be sent", () => {
 	const { itemId } = ACCEPTED;
+	const edit = (draft: Draft, text = "Call me") =>
+		startEdit(draft, { itemId, text });
+	const changed = (draft: Draft) => heard(edit(draft), "Write to me", itemId);
 
 	it("is an open edit and the draft that waits behind it", () => {
-		const editing = startEdit(OWN_WORDS, { itemId, text: "Call me" });
-		expect(unsentWords(editing)).toBe("I was going to\n\nCall me");
+		expect(unsentWords(changed(OWN_WORDS))).toBe(
+			"I was going to\n\nWrite to me"
+		);
 		expect(unsentWords(OWN_WORDS)).toBe("I was going to");
 		expect(unsentWords(NO_DRAFT)).toBe("");
 	});
 
 	it("is an edit they had left too, which nothing else shows", () => {
-		const left = leaveEdit(startEdit(NO_DRAFT, { itemId, text: "Call me" }));
-		expect(unsentWords(left)).toBe("Call me");
+		const left = leaveEdit(changed(NO_DRAFT));
+		expect(unsentWords(left)).toBe("Write to me");
 		expect(unsentWords(dropWords(left))).toBe("");
+	});
+
+	it("isn't a message they tapped Edit on and never changed, open or left", () => {
+		expect(unsentWords(edit(NO_DRAFT))).toBe("");
+		expect(unsentWords(leaveEdit(edit(OWN_WORDS)))).toBe("I was going to");
+		const spaced = heard(edit(NO_DRAFT), "Call me ", itemId);
+		expect(unsentWords(spaced)).toBe("");
+	});
+
+	it("isn't one that another phone has changed since they left it unchanged", () => {
+		const again = edit(leaveEdit(edit(NO_DRAFT)), "Call me at nine");
+		expect(inField(again).text).toBe("Call me at nine");
+		expect(unsentWords(again)).toBe("");
+		// What they did change is theirs, whatever the message says by now.
+		const theirs = edit(leaveEdit(changed(NO_DRAFT)), "Call me at nine");
+		expect(inField(theirs).text).toBe("Write to me");
+	});
+
+	it("leaves nothing behind of an edit that was given up, or of a deleted message", () => {
+		const left = leaveEdit(edit(NO_DRAFT));
+		const nothing = { ...NO_DRAFT, from: {} };
+		expect(dropEdit(left, itemId)).toEqual(nothing);
+		expect(forgetMessage(edit(NO_DRAFT), itemId)).toEqual({
+			...nothing,
+			sentEdits: {},
+		});
 	});
 
 	it("leaves, deleted, an edit that has its own place under its message", () => {
