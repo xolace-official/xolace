@@ -77,7 +77,7 @@ const HOW = [
 		"rested",
 		rest,
 		"resting",
-		"The chat was resting before this could be sent.",
+		"The chat went to rest before this could be sent.",
 	],
 	["ended", end, "ended", "The chat ended before this could be sent."],
 ] as const;

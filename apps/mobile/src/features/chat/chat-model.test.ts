@@ -378,7 +378,7 @@ describe("a chat that rests, comes back and ends", () => {
 
 	it("offers to pick it back up under what it stopped, only while it rests", () => {
 		const [checked, waiting] = [
-			"The chat was resting before this could be sent.",
+			"The chat went to rest before this could be sent.",
 			"This chat is resting.",
 		];
 		expect(stoppedIn({ state: "resting" })).toEqual([

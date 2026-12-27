@@ -105,7 +105,7 @@ export const RESTED: TimelineItem[] = [
 		...message(5, true, "One more thing before you go", at(0, 21, 22)),
 		blocked: {
 			reason: "resting",
-			text: "The chat was resting before this could be sent.",
+			text: "The chat went to rest before this could be sent.",
 		},
 		ordinal: undefined,
 		state: "blocked",

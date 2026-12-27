@@ -18,7 +18,7 @@ const BLOCKED: Record<NotSentReason, string> = {
 	ended: "The chat ended before this could be sent.",
 	minors: "It reads as sexual content about someone under 18.",
 	other: "It could seriously hurt the person reading it.",
-	resting: "The chat was resting before this could be sent.",
+	resting: "The chat went to rest before this could be sent.",
 	sexual_content: "It reads as sexual content.",
 	threat: "It reads as a threat.",
 	violence: "It reads as a plan to hurt someone.",
