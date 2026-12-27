@@ -23,12 +23,28 @@ const native = vi.hoisted(() => {
 	};
 	return text;
 });
-/** Where the field says its cursor is. It says nothing when code sets its text. */
+/**
+ * Where the field says its cursor is. It says nothing when code sets its text, and a listener
+ * can't be taken off from inside a worklet: Expo doesn't hear it.
+ */
 const selection = vi.hoisted(() => {
 	let held = { end: 0, start: 0 };
+	let listener: ((next: typeof held) => void) | null = null;
+	let telling = false;
 	return {
 		get: () => held,
-		onChange: null,
+		set onChange(next: typeof listener) {
+			if (!telling) {
+				listener = next;
+			}
+		},
+		/** They move the cursor, or the field first says where it is. */
+		report: (at: number) => {
+			held = { end: at, start: at };
+			telling = true;
+			listener?.(held);
+			telling = false;
+		},
 		set: (next: typeof held) => {
 			held = next;
 		},
@@ -125,8 +141,33 @@ describe("the glass field", () => {
 
 	it("puts an emoji at the end of a text it was given, wherever the cursor was before", async () => {
 		const { field } = await glassField("Hello");
-		selection.set({ end: 2, start: 2 });
+		selection.report(1);
+		selection.report(2);
 		field.current?.show("Call me 👍🏽", A, false);
+		field.current?.insert("🙏");
+		expect(native.get()).toBe("Call me 👍🏽🙏");
+		field.current?.show("Hello", "own", false);
+		selection.report(5);
+		selection.report(3);
+		field.current?.insert("🙏");
+		expect(native.get()).toBe("Hel🙏lo");
+	});
+
+	it("puts an emoji where the cursor is in a draft it opened with", async () => {
+		const { field } = await glassField("Hello");
+		// The first is the field's own, before anyone has touched it, and isn't where they are.
+		selection.report(1);
+		field.current?.insert("🙏");
+		expect(native.get()).toBe("Hello🙏");
+		selection.report(2);
+		field.current?.insert("🤩");
+		expect(native.get()).toBe("He🤩llo🙏");
+	});
+
+	it("doesn't take the draft's end for the cursor in a text it was given before it said", async () => {
+		const { field } = await glassField("Hello");
+		field.current?.show("Call me 👍🏽", A, false);
+		selection.report(9);
 		field.current?.insert("🙏");
 		expect(native.get()).toBe("Call me 👍🏽🙏");
 	});

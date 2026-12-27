@@ -108,6 +108,8 @@ function GlassRow({
 	// SwiftUI shows a changed text a few frames later, and a key in between adds to the old one.
 	const last = useSharedValue(NOTHING_SENT);
 	const swap = useSharedValue(fieldWith(starts.key, starts.text));
+	/** The cursor is where they, or a text set from here, put it. */
+	const placed = useSharedValue(!starts.text);
 	const input = useRef<TextFieldRef | null>(null);
 	// biome-ignore lint/plugin/no-unreasoned-effect: listens to the native field's text while mounted.
 	useEffect(
@@ -137,18 +139,19 @@ function GlassRow({
 	);
 	// biome-ignore lint/plugin/no-unreasoned-effect: hears where the native field first says its cursor is.
 	useEffect(() => {
-		if (!starts.text) {
-			return;
-		}
 		// With a draft in it, the field starts after the first letter, before anyone has touched it.
 		const end = starts.text.length;
 		return listen(selection, () => {
 			"worklet";
-			selection.onChange = null;
+			// A flag, because the listener can't be taken off from this thread: Expo doesn't hear it.
+			if (placed.get()) {
+				return;
+			}
+			placed.set(true);
 			// Not `AT_END`: SwiftUI hears nothing when it is what it was before the report.
 			selection.set({ end, start: end });
 		});
-	}, [selection, starts.text]);
+	}, [placed, selection, starts.text]);
 	const put = (shown: string, key: Whose) => {
 		"worklet";
 		const sent = last.get();
@@ -158,6 +161,7 @@ function GlassRow({
 		text.set(shown);
 		// Hearing it doesn't mean that it shows: a key can still land on what was sent.
 		last.set({ ...sent, shown });
+		placed.set(true);
 		// Not heard at all when the field held the same.
 		scheduleOnRN(onChange, shown, key);
 	};
