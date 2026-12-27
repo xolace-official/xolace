@@ -49,7 +49,8 @@ vi.mock("../../lib/rateLimits", () => rateLimiterMock());
 vi.mock("../../posthog", () => posthogMock());
 
 const NOW = Date.UTC(2026, 11, 25, 12);
-const HOUR = 60 * 60_000;
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 type Chat = Awaited<ReturnType<typeof openChat>>;
@@ -298,6 +299,79 @@ describe("the cards", () => {
 			expect(h.emails).toHaveLength(1);
 		}
 	);
+
+	it("stand at the newest that each can see, for an edit of an older message", async () => {
+		const chat = await openChat();
+		const { itemId } = await say(chat.seeker, chat, "Old");
+		await say(chat.xolacer, chat, "Newer");
+		await say(chat.seeker, chat, "Newest");
+		// Each has one that the other isn't told of, and must not be by where a card stands.
+		vi.setSystemTime(NOW + 4 * MINUTE);
+		await say(chat.xolacer, chat, "I'm @a_xolacer");
+		vi.setSystemTime(NOW + 8 * MINUTE);
+		await say(chat.seeker, chat, "I'm @quiet_river");
+		const before = {
+			seeker: (await pageFor(chat.seeker, chat))[0],
+			xolacer: (await pageFor(chat.xolacer, chat))[0],
+		};
+		inCrisis();
+		await chat.seeker.t.mutation(api.chat.messages.edit, {
+			conversationId: chat.conversationId,
+			itemId,
+			text: "It's bad tonight",
+		});
+		await pass(NEVER);
+		calm();
+		await say(chat.xolacer, chat, "I'm here");
+		const talk = ["It's bad tonight", "Newer", "Newest"];
+		expect(await readBy(chat.seeker, chat)).toEqual([
+			...talk,
+			"I'm @quiet_river",
+			"crisis_resources",
+			"I'm here",
+		]);
+		expect(await readBy(chat.xolacer, chat)).toEqual([
+			...talk,
+			"I'm @a_xolacer",
+			"xolacer_crisis_guide",
+			"I'm here",
+		]);
+		for (const who of ["seeker", "xolacer"] as const) {
+			const card = (await pageFor(chat[who], chat)).find((item) => item.card);
+			expect(card?.besideAt).toBe(before[who]?.createdAt);
+		}
+	});
+
+	it("stand under what everyone has when the other person's newest is held or blocked", async () => {
+		const chat = await openChat();
+		const { itemId } = await say(chat.seeker, chat, "Old");
+		await say(chat.seeker, chat, "Newest");
+		const [newest] = await pageFor(chat.seeker, chat);
+		vi.setSystemTime(NOW + 4 * MINUTE);
+		await say(chat.xolacer, chat, "I'm @a_xolacer");
+		await chat.root.run((ctx) =>
+			writeMessage(ctx, {
+				authorProfileId: chat.xolacer.profileId,
+				clientId: "held",
+				conversationId: chat.conversationId,
+				now: Date.now(),
+				text: "Held",
+			})
+		);
+		inCrisis();
+		await chat.seeker.t.mutation(api.chat.messages.edit, {
+			conversationId: chat.conversationId,
+			itemId,
+			text: "It's bad tonight",
+		});
+		await pass(NEVER);
+		const [card, above] = await pageFor(chat.seeker, chat);
+		expect(card).toMatchObject({
+			besideAt: newest?.createdAt,
+			card: { kind: "crisis_resources" },
+		});
+		expect(above?.itemId).toBe(newest?.itemId);
+	});
 
 	it("give the seeker no guide when it is the Xolacer who is in crisis", async () => {
 		inCrisis();

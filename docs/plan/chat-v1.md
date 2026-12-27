@@ -575,7 +575,11 @@ gets the `crisis_resources` card, and the `crisis` level escalates, even when th
 comes after the block. The Xolacer gets no guide card, which would tell them that a message
 they can't see exists. It comes once a message with a signal reaches them.
 
-**Private cards leave no trace.** They take the `seq` of the message they stand beside and
+**An edit** brings its cards to the bottom, not to the edited message, which can be far up
+the thread: each goes under the newest item its own reader can see. So it never gives away
+one of the other person's that was held or blocked.
+
+**Private cards leave no trace.** They take the `seq` of the item they stand beside and
 move nothing: not `lastSeq`, `lastItemAt`, `revision` or unread. Neither inbox preview shows
 one, and none can be quoted. A page of the timeline reads them apart from what everyone
 shares, so nobody else's page changes.
