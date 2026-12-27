@@ -115,7 +115,7 @@ function Message({
 					<View
 						className={cn(
 							"px-gutter",
-							row.first ? "mt-2" : "mt-[3px]",
+							row.first || quote ? "mt-2" : "mt-[3px]",
 							row.mine ? "items-end" : "items-start"
 						)}
 					>

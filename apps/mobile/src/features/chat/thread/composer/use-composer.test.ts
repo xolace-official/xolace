@@ -34,12 +34,15 @@ async function writing(app: App) {
 	const { key, text } = composer.result().starts;
 	const holds = { key, text };
 	let waits = false;
+	let focused = false;
 	const put = (next: string) => {
 		holds.text = next;
 		composer.result().change(next, holds.key);
 	};
 	field.current = {
-		focus: () => undefined,
+		focus: () => {
+			focused = true;
+		},
 		show: (next, whose, keep) => {
 			const typed = keep ? holds.text : "";
 			holds.key = whose;
@@ -71,6 +74,7 @@ async function writing(app: App) {
 		closes,
 		edit: (blocked: typeof A) => step(() => composer.result().edit(blocked)),
 		editing: () => composer.result().editing,
+		focused: () => focused,
 		holds: () => holds.text,
 		reply: (itemId: string) =>
 			step(() => composer.result().reply(itemId as TimelineItem["itemId"])),
@@ -260,6 +264,20 @@ describe("a blocked message being edited", () => {
 		await field.send();
 		expect(given()).toEqual([["Call me", "a"], "Hello"]);
 	});
+});
+
+describe("the strip over the field", () => {
+	// The list can't follow both at once: it only made room for the strip.
+	it.each(["edit", "reply"] as const)(
+		"is there before the keyboard comes up, for %s",
+		async (does) => {
+			const field = await writing(await openedRiver());
+			await (does === "edit" ? field.edit(A) : field.reply("item-1"));
+			expect(field.focused()).toBe(false);
+			await pass(100);
+			expect(field.focused()).toBe(true);
+		}
+	);
 });
 
 describe("a reply", () => {

@@ -17,6 +17,11 @@ import type { FieldHandle } from "./composer-row-props";
 
 /** Longer than between the taps of a double tap. */
 const SECOND_TAP_MS = 500;
+/**
+ * For the strip over the field to open, and the list to move up for it. With the keyboard rising
+ * at the same time, `KeyboardChatScrollView` makes room for only one of them.
+ */
+const STRIP_MS = 100;
 
 type Said = [text: string, whose: Whose];
 
@@ -51,6 +56,10 @@ export function useComposer(
 		field.current?.show(text, key, keep);
 	};
 
+	const focusAfterStrip = () => {
+		setTimeout(() => field.current?.focus(), STRIP_MS);
+	};
+
 	return {
 		cancelEdit: () => {
 			const given = draft().editing;
@@ -83,7 +92,7 @@ export function useComposer(
 				const { key, text } = inField(draft());
 				field.current?.show(text, key, false);
 			}
-			field.current?.focus();
+			focusAfterStrip();
 		},
 		editing: editing !== undefined,
 		/** The next message they send is a reply to this one. */
@@ -92,7 +101,7 @@ export function useComposer(
 				giveBack(false);
 			}
 			changeDraft((kept) => startReply(kept, itemId));
-			field.current?.focus();
+			focusAfterStrip();
 		},
 		/** The edit has the field for now, and the reply waits with their own words. */
 		replyingTo: editing === undefined ? replyingTo : undefined,

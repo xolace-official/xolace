@@ -36,7 +36,7 @@ export function Quoted({
 			>
 				{text}
 			</AppText>
-			{finding ? <ActivityIndicator size="small" /> : null}
+			{finding ? <ActivityIndicator className="-my-1" size="small" /> : null}
 		</Pressable>
 	);
 }

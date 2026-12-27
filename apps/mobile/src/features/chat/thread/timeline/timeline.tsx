@@ -1,4 +1,3 @@
-import { KeyboardAwareLegendList } from "@legendapp/list/keyboard";
 import { View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import type { SharedValue } from "react-native-reanimated";
@@ -7,6 +6,7 @@ import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-mo
 import { COPY } from "../../copy";
 import type { TimelineItem as TimelineItemData } from "../../item-text";
 import { useThreadScreen } from "../thread-data";
+import { KeyboardList } from "./keyboard-list";
 import type { TimelineRow } from "./rows";
 import { useTimeReveal } from "./time-reveal";
 import { type EditBlocked, type ReplyTo, TimelineItem } from "./timeline-item";
@@ -70,10 +70,10 @@ export function Timeline({
 	return (
 		<GestureDetector gesture={pan}>
 			<View className="flex-1">
-				<KeyboardAwareLegendList
+				<KeyboardList
 					alignItemsAtEnd
+					composerGrowth={composerGrowth}
 					contentInsetAdjustmentBehavior="never"
-					contentInsetEndAdjustment={composerGrowth}
 					data={rows}
 					estimatedItemSize={ROW_ESTIMATE}
 					extraData={[finding, marked]}
