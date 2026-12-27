@@ -5,6 +5,7 @@
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { OptimisticLocalStore } from "convex/browser";
 import { type FunctionReference, getFunctionName } from "convex/server";
+import { ConvexError } from "convex/values";
 import { act } from "react";
 import { afterAll, beforeEach, onTestFinished, vi } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
@@ -97,6 +98,8 @@ const server = vi.hoisted(() => ({
 	introFails: false,
 	/** The intro's answer hasn't come, though others have. */
 	introLate: false,
+	/** A chat asked for as of this minute hasn't been answered yet. */
+	lateMinute: undefined as number | undefined,
 	live: true,
 	/** Takes a message, but its answer never gets back. */
 	losesAnswers: false,
@@ -199,6 +202,14 @@ function requestsNow(args: unknown) {
 	return { incoming: server.requestsSaid.incoming, outgoing: [] };
 }
 
+function threadNow(at: Chat | undefined, now: number | undefined) {
+	if (server.threadFails) {
+		throw REFUSAL;
+	}
+	const late = now !== undefined && now === server.lateMinute;
+	return late ? undefined : (at?.thread ?? null);
+}
+
 /** What the server says now; it throws at anything but `status` while chat is off. */
 function answer(query: unknown, args: unknown) {
 	if (args === "skip" || !server.online) {
@@ -213,8 +224,13 @@ function answer(query: unknown, args: unknown) {
 	if (!server.live) {
 		throw new Error(`${name} was asked while chat is off`);
 	}
-	const { conversationId = "", paginationOpts } = args as {
+	const {
+		conversationId = "",
+		now,
+		paginationOpts,
+	} = args as {
 		conversationId?: string;
+		now?: number;
 		paginationOpts?: { numItems: number };
 	};
 	const chat = server.chats[conversationId];
@@ -226,6 +242,9 @@ function answer(query: unknown, args: unknown) {
 		case "archivedCount":
 			return { count: server.archived.length };
 		case "items":
+			if (!chat) {
+				throw new ConvexError({ code: "chat_not_found" });
+			}
 			return {
 				isDone: (chat?.items.length ?? 0) <= (paginationOpts?.numItems ?? 0),
 				page: upTo(chat?.items ?? [], paginationOpts?.numItems ?? 0),
@@ -238,10 +257,7 @@ function answer(query: unknown, args: unknown) {
 		case "requests":
 			return requestsNow(args);
 		case "thread":
-			if (server.threadFails) {
-				throw REFUSAL;
-			}
-			return chat?.thread ?? null;
+			return threadNow(chat, now);
 		default:
 			return;
 	}
@@ -903,6 +919,7 @@ beforeEach(() => {
 	server.threadFails = false;
 	server.watching.clear();
 	server.introLate = false;
+	server.lateMinute = undefined;
 	server.losesAnswers = false;
 	server.refuse = undefined;
 	server.marked = [];

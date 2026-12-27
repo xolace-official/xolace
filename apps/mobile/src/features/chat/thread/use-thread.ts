@@ -9,7 +9,6 @@ import { toast } from "@/components/shared/toast";
 import { useConnected, useReach } from "@/lib/connection/use-connection";
 import { useNeedsConnection } from "@/lib/connection/use-needs-connection";
 import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
-import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { useLocalNow } from "@/lib/day-clock";
 import { useChatGeneration, useChatsOpening } from "../cache/chat-store";
 import {
@@ -38,10 +37,11 @@ import { outgoingIn } from "./outgoing";
 import { replyingTo } from "./quote";
 import type { ThreadScreenData } from "./thread-data";
 import type { Reach } from "./timeline/card-row";
+import { useAnswer } from "./use-answer";
 import { useArrivals } from "./use-arrivals";
 import type { MountedList } from "./use-at-newest";
 import { useEdits, withEdits } from "./use-edits";
-import { useGone } from "./use-gone";
+import { stillChecked, useGone } from "./use-gone";
 import { useItems } from "./use-items";
 import { useJump } from "./use-jump";
 import { useLifecycle } from "./use-lifecycle";
@@ -76,12 +76,8 @@ export function useThread(
 	const offline = reach === "offline";
 	const cantReach = saved || reach !== "reachable";
 	const status = useQuery(api.chat.reads.status, saved ? "skip" : {});
-	// Asked again each minute, so the composer comes back once a restriction has run out.
 	const minute = useQueryNow(MINUTE_MS);
-	const answer = useStableQuery(
-		api.chat.reads.thread,
-		status?.live ? { conversationId: linkId, now: minute } : "skip"
-	);
+	const answer = useAnswer(linkId, status?.live === true, minute);
 	// `answer` is the last one, kept while chat is off, when the server refuses all the rest.
 	const live = (status?.live && answer) || undefined;
 	const conversationId = live?.conversationId;
@@ -93,7 +89,6 @@ export function useThread(
 	const opening = useChatsOpening();
 	const known = answer === undefined ? cached?.thread : answer;
 	const thread = opening ? undefined : known;
-	const left = useGone(linkId, thread);
 	const outbox = useOutboxMessages();
 	const writingIn = thread?.conversationId ?? "";
 	const newest = shown?.[0]?.place;
@@ -121,6 +116,8 @@ export function useThread(
 		setList(null);
 	}
 	const sentEdits = useSentEditsIn(writingIn);
+	const checking = items && stillChecked(items, outgoing, sentEdits);
+	const left = useGone(linkId, thread, checking);
 	const { through, unseen } = useArrivals(
 		{ items, loading, outgoing, sentEdits },
 		list,

@@ -2,8 +2,10 @@
 import { ConvexError } from "convex/values";
 import { act } from "react";
 import { describe, expect, it } from "vitest";
+import { message } from "../dev/fixtures";
 import {
 	type App,
+	type Chat,
 	launch,
 	ME,
 	namesIn,
@@ -110,6 +112,79 @@ describe("a chat taken from them while they have it open", () => {
 		expect(await app.onlyHere()).toEqual(NOTHING);
 		await news(app, thread);
 		expect(thread.result().state).toMatchObject({ left: "I was going to" });
+	});
+
+	it("says so though the thread is just being asked for as of the next minute", async () => {
+		const app = await openedRiver();
+		const thread = await app.open("river");
+		await isWriting(thread, "I was going to");
+		phone.minute = 60_000;
+		server.lateMinute = 60_000;
+		await news(app, thread);
+		// The last answer stays on the screen until the next comes.
+		expect(thread.result().state.phase).toBe("ready");
+		taken("river");
+		await news(app, thread);
+		const gone = { left: "I was going to", phase: "gone" };
+		expect(thread.result().state).toMatchObject(gone);
+		server.lateMinute = undefined;
+		await news(app, thread);
+		expect(thread.result().state).toMatchObject(gone);
+	});
+
+	it("gives back a message and an edit that were still being checked, once each", async () => {
+		const at = server.chats.river as Chat;
+		at.items = [
+			{ ...message(5, true, "Are you there?"), state: "pending" },
+			{
+				...message(4, true, "At nine"),
+				edit: { editId: "edit" as never, text: "At ten" },
+			},
+			{ ...message(3, true, "Hello?"), state: "pending" },
+			...at.items,
+		];
+		const app = await openedRiver();
+		const thread = await app.open("river");
+		await isWriting(thread, "I was going to");
+		taken("river");
+		await news(app, thread);
+		const left = "Hello?\n\nAre you there?\n\nAt ten\n\nI was going to";
+		expect(thread.result().state).toMatchObject({ left });
+		await news(app, thread);
+		expect(thread.result().state).toMatchObject({ left });
+	});
+
+	it("doesn't give back what was delivered, or what this phone still had twice", async () => {
+		const app = await openedRiver();
+		const thread = await app.open("river");
+		// It took the message, but this phone never heard.
+		server.losesAnswers = true;
+		act(() => thread.result().actions.send("Are you there?"));
+		await settle();
+		const at = server.chats.river as Chat;
+		const [asked, ...before] = at.items;
+		const edit = { editId: "edit" as never, text: "At ten" };
+		const blocked = { reason: "threat", text: "It wasn't sent." } as const;
+		at.items = [
+			{ ...(asked as Chat["items"][number]), state: "pending" },
+			message(9, true, "Hello?"),
+			{ ...message(8, true, "At nine"), edit },
+			{ ...message(7, true, "At six"), edit: { ...edit, blocked } },
+			...before,
+		];
+		const { itemId } = message(8, true, "At nine");
+		act(() =>
+			thread.result().actions.changeDraft((draft) => ({
+				...draft,
+				sentEdits: { [itemId]: { text: "At eleven" } },
+			}))
+		);
+		await news(app, thread);
+		taken("river");
+		await news(app, thread);
+		expect(thread.result().state).toMatchObject({
+			left: "Are you there?\n\nAt eleven",
+		});
 	});
 
 	it("tells it from one that was never theirs", async () => {
