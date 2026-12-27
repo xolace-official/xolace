@@ -7,6 +7,8 @@ type EditId = NonNullable<TimelineItem["edit"]>["editId"];
 /** A message of theirs to put in the field. */
 export interface Editable {
 	itemId: ItemId;
+	/** What the message itself says, where `text` is a change to it that they don't have. */
+	original?: string;
 	text: string;
 	/** What is sent changes it. One the check before delivery blocked is replaced instead. */
 	theyHaveIt?: true;
@@ -31,7 +33,7 @@ export interface Draft {
 	editing?: ItemId;
 	/** By message, as they have changed it so far. */
 	edits: Readonly<Record<string, string>>;
-	/** The words each of those edits started from, so that one they never changed isn't theirs. */
+	/** What each of those messages said as they started, so that one never changed isn't theirs. */
 	from?: Readonly<Record<string, string>>;
 	own: string;
 	/** The message that their own words are a reply to. */
@@ -90,13 +92,13 @@ export function heard(draft: Draft, text: string, whose: Whose): Draft {
 /** Edit was tapped. One emptied before, or never changed, starts from the message again. */
 export const startEdit = (
 	draft: Draft,
-	{ itemId, text, theyHaveIt }: Editable
+	{ itemId, original, text, theyHaveIt }: Editable
 ): Draft => ({
 	...leaveEdit(draft),
 	...(theyHaveIt ? { theyHaveIt } : {}),
 	editing: itemId,
 	edits: { ...draft.edits, [itemId]: changedEdits(draft)[itemId] || text },
-	from: { ...draft.from, [itemId]: text },
+	from: { ...draft.from, [itemId]: original ?? text },
 });
 
 /** Their own words have the field again. The edit's stay, for the next tap on its Edit. */
