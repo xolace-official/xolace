@@ -76,7 +76,8 @@ export async function countReaction(
 }
 
 /** One whole emoji as phones draw it: with its skin tone, a flag, a family or a keycap too. */
-const ONE_EMOJI = /^\p{RGI_Emoji}$/v;
+// biome-ignore lint/complexity/useRegexLiterals: the admin app also compiles this file, for a JavaScript that has no `v` flag.
+const ONE_EMOJI = new RegExp("^\\p{RGI_Emoji}$", "v");
 
 export function requireOneEmoji(emoji: string): void {
 	if (!ONE_EMOJI.test(emoji)) {

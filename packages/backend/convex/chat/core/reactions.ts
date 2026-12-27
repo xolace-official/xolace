@@ -30,11 +30,11 @@ export async function reactionsOn(
 	if (type !== "message" || state !== "released" || deletedAt || hidden) {
 		return [];
 	}
-	return await ctx.db
+	const reactions = await ctx.db
 		.query("chat_reactions")
 		.withIndex("by_item_and_profile", (q) => q.eq("itemId", _id))
-		.take(MOST)
-		.then((rows) => rows.sort((a, b) => a._creationTime - b._creationTime));
+		.take(MOST);
+	return reactions.sort((a, b) => a._creationTime - b._creationTime);
 }
 
 /**
