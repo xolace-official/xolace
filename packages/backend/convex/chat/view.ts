@@ -121,6 +121,10 @@ const quoteView = (
 	text: startOf(textOf(original)),
 });
 
+/** Never a message's own field: an older server filled it, and an edit doesn't change it. */
+const fallbackOf = (item: Doc<"chat_items">) =>
+	(item.type === "message" ? undefined : item.fallbackText) ?? textOf(item);
+
 /** `quoted` is what the item quotes, for this viewer (`core/quotes.ts`). */
 export function itemView(
 	item: Doc<"chat_items">,
@@ -141,9 +145,7 @@ export function itemView(
 		clientId: mine ? item.clientId : undefined,
 		createdAt: item.createdAt,
 		event: item.event && { kind: item.event.kind },
-		fallbackText: removed
-			? REMOVED[removed]
-			: (item.fallbackText ?? textOf(item)),
+		fallbackText: removed ? REMOVED[removed] : fallbackOf(item),
 		itemId: item._id,
 		mine,
 		ordinal: item.ordinal,

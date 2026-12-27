@@ -402,6 +402,19 @@ describe("what a message may be", () => {
 		expect(message?.fallbackText).toBe(text);
 	});
 
+	it("is told as it is now, whatever an older server kept beside it", async () => {
+		const chat = await openChat();
+		const { itemId } = await send(chat.seeker, chat);
+		await chat.root.run((ctx) =>
+			ctx.db.patch("chat_items", itemId, {
+				fallbackText: "Before the edit",
+				parts: [{ text: "After it", type: "text" }],
+			})
+		);
+		const [message] = await messagesFor(chat.seeker, chat);
+		expect(message?.fallbackText).toBe("After it");
+	});
+
 	it("carries a key no longer than an app makes", async () => {
 		const chat = await openChat();
 		await expect(
