@@ -2,17 +2,23 @@ import { api } from "@xolace/backend/api";
 import { ERROR_CODES } from "@xolace/backend/shared";
 import { useMutation } from "convex/react";
 import { ConvexError } from "convex/values";
+import { useNavigation } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { announce } from "@/lib/announce";
+import { convexErrorCode } from "@/lib/convex-error-code";
 import type { Act } from "../acts/acts";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
 import { closedOf, nameOf, type Thread } from "../chat-model";
 import { COPY } from "../copy";
 
-/** The server's own words for its no. */
+/** The server's own words for its no, but for the age rule, which comes without any. */
 function saidIn(error: unknown): string | undefined {
+	const code = convexErrorCode(error);
+	if (code === "age_restricted" || code === "age_required") {
+		return COPY.requests.failed.adultsOnly;
+	}
 	if (!(error instanceof ConvexError)) {
 		return;
 	}
@@ -29,6 +35,7 @@ export function useLifecycle(
 	{ act, canAsk }: { act: (act: Act) => void; canAsk: () => boolean }
 ) {
 	const mine = useChatGeneration();
+	const navigation = useNavigation();
 	const ask = useMutation(api.xolacers.lifecycle.pickBackUp);
 	const [pickingUp, setPickingUp] = useState(false);
 	/** From the first tap: a second can come before the button has drawn that one. */
@@ -54,6 +61,26 @@ export function useLifecycle(
 		last.current = state;
 	}, [says, state]);
 
+	const notPickedUp = (error: unknown) => {
+		const why = saidIn(error);
+		if (why !== undefined) {
+			setRefused(why);
+		}
+		// They may be on another screen by now, which this says nothing about.
+		if (!navigation.isFocused()) {
+			return;
+		}
+		if (why === undefined) {
+			toast(COPY.composer.notYet, {
+				description:
+					error instanceof ConvexError ? undefined : COPY.settings.failed.body,
+				variant: "danger",
+			});
+		} else {
+			announce(`${COPY.composer.notYet}. ${why}`);
+		}
+	};
+
 	const pickUp = async () => {
 		const clerkUserId = ownerOf(mine);
 		if (!(clerkUserId && thread) || busy.current || !canAsk()) {
@@ -65,20 +92,8 @@ export function useLifecycle(
 			await ask({ clerkUserId, conversationId: thread.conversationId });
 			setRefused(null);
 		} catch (error) {
-			const why = saidIn(error);
-			if (ownerOf(mine) === null) {
-				// Nobody is here to tell any more.
-			} else if (why === undefined) {
-				toast(COPY.composer.notYet, {
-					description:
-						error instanceof ConvexError
-							? undefined
-							: COPY.settings.failed.body,
-					variant: "danger",
-				});
-			} else {
-				setRefused(why);
-				announce(`${COPY.composer.notYet}. ${why}`);
+			if (ownerOf(mine) !== null) {
+				notPickedUp(error);
 			}
 		}
 		busy.current = false;

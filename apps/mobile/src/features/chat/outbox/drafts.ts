@@ -51,6 +51,12 @@ export const inField = ({ editing, edits, own }: Draft) =>
 		? ({ key: OWN, text: own } as const)
 		: { key: editing, text: edits[editing] ?? "" };
 
+/** All they have written and not sent, once none of it can be: a draft can wait behind an edit. */
+export const unsentWords = (draft: Draft) =>
+	[...new Set([draft.own.trim(), inField(draft).text.trim()])]
+		.filter(Boolean)
+		.join("\n\n");
+
 /** The field held `text`. It can say so late, of words that have made way, or left it for good. */
 export function heard(draft: Draft, text: string, whose: Whose): Draft {
 	if (whose === OWN) {

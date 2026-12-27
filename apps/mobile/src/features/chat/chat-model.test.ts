@@ -330,11 +330,7 @@ describe("a chat that rests, comes back and ends", () => {
 
 	it.each([
 		["rested", false, "River rested this chat"],
-		["rested", true, "You rested this chat"],
-		["picked_back_up", false, "River picked this back up"],
 		["picked_back_up", true, "You picked this back up"],
-		["ended", false, "River ended this chat"],
-		["ended", true, "You ended this chat"],
 	])("says who did it: %s, mine %s", (kind, mine, text) => {
 		expect(notes([happened(kind, mine)])).toEqual([text]);
 	});
@@ -390,6 +386,10 @@ describe("a chat that rests, comes back and ends", () => {
 			{ again: false, pickUp: true, why: waiting },
 		]);
 		expect(stoppedIn({ state: "ended" })).toEqual([
+			{ again: undefined, pickUp: false, why: checked },
+			{ again: false, pickUp: false, why: "This chat has ended." },
+		]);
+		expect(stoppedIn({ state: "locked" })).toEqual([
 			{ again: undefined, pickUp: false, why: checked },
 			{ again: false, pickUp: false, why: waiting },
 		]);

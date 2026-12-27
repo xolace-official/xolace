@@ -165,8 +165,7 @@ export function threadState(
 		name,
 		phase: "ready",
 		rows: timelineRows({
-			canPickUp: closed?.canPickUp === true,
-			canSend: !closed,
+			closed,
 			hasNewer,
 			items,
 			now,

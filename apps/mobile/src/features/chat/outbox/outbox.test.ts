@@ -19,7 +19,14 @@ import {
 	settle,
 	textsIn,
 } from "../dev/phone";
-import { type Draft, heard, sendEdit, startEdit } from "./drafts";
+import {
+	type Draft,
+	heard,
+	NO_DRAFT,
+	sendEdit,
+	startEdit,
+	unsentWords,
+} from "./drafts";
 
 type App = Awaited<ReturnType<typeof launch>>;
 type Thread = Awaited<ReturnType<App["open"]>>;
@@ -620,4 +627,13 @@ describe("what a sign-out would delete for good", () => {
 		);
 		expect(await app.onlyHere()).toEqual({ otherWords: true, unsent: 0 });
 	});
+});
+
+it("gives back both an open edit and the draft that waits behind it, once neither can be sent", () => {
+	const { itemId } = ACCEPTED;
+	const own = heard(NO_DRAFT, "I was going to", "own");
+	const editing = startEdit(own, { itemId, text: "Call me" });
+	expect(unsentWords(editing)).toBe("I was going to\n\nCall me");
+	expect(unsentWords(own)).toBe("I was going to");
+	expect(unsentWords(NO_DRAFT)).toBe("");
 });

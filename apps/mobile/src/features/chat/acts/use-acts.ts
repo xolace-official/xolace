@@ -26,9 +26,9 @@ export function useActs(saved = false) {
 	const mine = useChatGeneration();
 	const connected = useConnected() && !saved;
 	const { archive, mute, unarchive } = useStates();
-	// Not at once: reading it again needs `readThrough`, which only the server's answer has.
 	const end = useMutation(api.xolacers.lifecycle.end);
 	const rest = useMutation(api.xolacers.lifecycle.rest);
+	// Not at once: reading it again needs `readThrough`, which only the server's answer has.
 	const markUnread = useMutation(api.chat.reads.markUnread);
 
 	const ask = (

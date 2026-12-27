@@ -1,5 +1,6 @@
 import { CHAT_EDIT_WINDOW_MS, ERROR_CODES } from "@xolace/backend/shared";
 import { startOfDay } from "@/lib/date";
+import type { Closed } from "../../chat-model";
 import { COPY } from "../../copy";
 import { ONE_EMOJI } from "../../emoji/character";
 import { itemText, type TimelineItem } from "../../item-text";
@@ -105,17 +106,18 @@ interface Entry {
 function inOrder(
 	items: TimelineItem[],
 	outgoing: Outgoing[],
-	{ canPickUp, canSend }: { canPickUp: boolean; canSend: boolean }
+	closed: Closed | undefined
 ): Entry[] {
 	const arrived = new Set(items.map((item) => item.clientId));
 	const waiting = outgoing.filter(({ clientId }) => !arrived.has(clientId));
 	const entries = waiting.map(({ item, refusal }) => {
-		const now = refusal && asOfNow(refusal, canSend);
+		const now = refusal && asOfNow(refusal, closed);
 		return {
 			again: now && canSendAgain(now),
 			item,
 			notSent: now && reasonText(now),
-			pickUp: canPickUp && now?.reason === ERROR_CODES.chatResting,
+			pickUp:
+				closed?.canPickUp === true && now?.reason === ERROR_CODES.chatResting,
 			unsent: true,
 		};
 	});
@@ -125,7 +127,9 @@ function inOrder(
 		...items
 			.map((item) => ({
 				item,
-				pickUp: canPickUp && item.blocked?.reason === ERROR_CODES.chatResting,
+				pickUp:
+					closed?.canPickUp === true &&
+					item.blocked?.reason === ERROR_CODES.chatResting,
 			}))
 			.reverse(),
 		...entries.slice(0, placed),
@@ -187,8 +191,7 @@ function opensDay(down: Entry[], index: number): boolean {
 
 /** `items` newest first, as the server pages them; the rows read down, oldest first. */
 export function timelineRows({
-	canPickUp,
-	canSend,
+	closed,
 	hasNewer,
 	items,
 	now,
@@ -197,9 +200,8 @@ export function timelineRows({
 	outgoing,
 	theirReadOrdinal,
 }: {
-	/** The chat rests, and they can ask for it back. */
-	canPickUp: boolean;
-	canSend: boolean;
+	/** Why they can't write here, when they can't. */
+	closed: Closed | undefined;
 	/** There are newer ones than `items`, so the last of yours here isn't your last. */
 	hasNewer: boolean;
 	items: TimelineItem[];
@@ -218,7 +220,7 @@ export function timelineRows({
 		inOrder(
 			items.filter(({ itemId }) => !edited.has(itemId)),
 			outgoing,
-			{ canPickUp, canSend }
+			closed
 		)
 	);
 	const receiptFor = receiptsIn(hasNewer ? [] : items, theirReadOrdinal);

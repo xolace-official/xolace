@@ -7,7 +7,7 @@ import { tap } from "@/lib/haptics";
 import { useTokenColor } from "@/lib/use-token-color";
 import type { Closed } from "../../chat-model";
 import { COPY } from "../../copy";
-import { inField } from "../../outbox/drafts";
+import { unsentWords } from "../../outbox/drafts";
 import { useThreadScreen } from "../thread-data";
 import { Fade } from "./fade";
 
@@ -31,7 +31,12 @@ export function ClosedNote({
 			<Fade underText />
 			<View className="min-h-11 items-center justify-center gap-0.5">
 				{title ? (
-					<AppText center testID="chat-closed-title" weight="semibold">
+					<AppText
+						center
+						testID="chat-closed-title"
+						variant="body"
+						weight="semibold"
+					>
 						{title}
 					</AppText>
 				) : null}
@@ -58,8 +63,10 @@ function PickUp() {
 				accessibilityHint={needs}
 				accessibilityLabel={COPY.composer.pickUp}
 				accessibilityState={{ busy: pickingUp, disabled: off }}
+				// No `py`: a glass button whose content isn't shorter than its `min-h` fills the screen,
+				// and at the largest text it wouldn't be.
 				className={cn(
-					"mt-2.5 min-h-11 items-center justify-center px-6 py-2",
+					"mt-2.5 min-h-11 items-center justify-center px-6",
 					needs && "opacity-50"
 				)}
 				disabled={off}
@@ -68,13 +75,18 @@ function PickUp() {
 				onPress={actions.pickUp}
 				testID="chat-pick-up"
 			>
+				{/* Under the spinner too, so that the button keeps its width. */}
+				<AppText
+					className={pickingUp ? "opacity-0" : undefined}
+					color="accentForeground"
+					variant="callout"
+					weight="semibold"
+				>
+					{COPY.composer.pickUp}
+				</AppText>
 				{pickingUp ? (
-					<ActivityIndicator color={spinner} />
-				) : (
-					<AppText color="accentForeground" variant="callout" weight="semibold">
-						{COPY.composer.pickUp}
-					</AppText>
-				)}
+					<ActivityIndicator className="absolute" color={spinner} />
+				) : null}
 			</GlassButton>
 			{needs ? (
 				<AppText center className="mt-1" color="muted" variant="caption">
@@ -88,7 +100,7 @@ function PickUp() {
 /** What they were writing as it ended has nowhere to go, but it is theirs. */
 function CopyDraft() {
 	const { actions } = useThreadScreen();
-	const words = inField(actions.draft()).text.trim();
+	const words = unsentWords(actions.draft());
 	return words ? (
 		<PressScale
 			accessibilityRole="button"

@@ -156,7 +156,10 @@ vi.mock("expo-router/react-navigation", () => ({
 vi.mock("@/lib/navigation-gate", () => ({
 	useNavigationHeld: () => phone.locked,
 }));
-vi.mock("expo-router", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("expo-router", () => ({
+	useNavigation: () => ({ isFocused: () => phone.focused }),
+	useRouter: () => ({ push: vi.fn() }),
+}));
 vi.mock("posthog-react-native", () => ({
 	usePostHog: () => ({ capture: phone.capture }),
 }));
@@ -1236,6 +1239,28 @@ describe("a chat that rests or ends while they have it open", () => {
 		change(thread, RESTING);
 		expect(closedIn(thread)?.title).toBe("This chat is resting");
 	});
+
+	it("says it in the note alone once they are on another screen", async () => {
+		const thread = openResting();
+		phone.focused = false;
+		refuse(FULL);
+		await pickUp(thread);
+		expect(closedIn(thread)?.text).toBe("They're full.");
+		phone.acted.mockRejectedValueOnce(new Error("lost"));
+		await pickUp(thread);
+		expect(phone.announce).not.toHaveBeenCalled();
+		expect(phone.toast).not.toHaveBeenCalled();
+	});
+
+	it.each(["age_required", "age_restricted"])(
+		"says that chats are for adults when that is why (%s)",
+		async (code) => {
+			const thread = openResting();
+			refuse({ code });
+			await pickUp(thread);
+			expect(closedIn(thread)?.text).toContain("18 and over");
+		}
+	);
 
 	it("drops the last reason once a try goes through", async () => {
 		const thread = openResting();
