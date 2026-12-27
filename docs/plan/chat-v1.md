@@ -677,8 +677,9 @@ ADR 0015). No window in v1.
   `picked_back_up`; it pushes to the other person.
 - **A second ask that gets no yes** leaves the chat resting, in the pair's row too: `declinedAt`
   alone keeps the 24-hour wait.
-- **Still being checked** when the chat rests or ends: a message or an edit is never released
-  after it. It stays its author's, not sent, with the words kept. Its crisis help still comes.
+- **Still being checked** when the chat rests or ends: a message or an edit isn't released there.
+  It stays its author's, not sent, with the words kept. Its crisis help still comes. Only if the
+  chat is picked back up before the check answers is it released after all.
 - **End:** the Xolacer leaving (`xolacer_left`), a block, a ban, or an account deletion.
   Ended chats stay readable by both (except as §5.1 says), with no purge clock.
 - **Rate:** as today, into `conversation_ratings` (`canRate`: the seeker, not blocked, a
