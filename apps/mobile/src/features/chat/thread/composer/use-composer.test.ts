@@ -368,6 +368,22 @@ describe("a message they have being edited", () => {
 		expect(field2.holds()).toBe("See you at nine");
 	});
 
+	it("doesn't say they are typing as words go in and out of the field by themselves", async () => {
+		const { field } = await editing();
+		const told = () => phone.acted.filter(({ name }) => name === "set").length;
+		const before = told();
+		await pass(5000);
+		await field.cancel();
+		await pass(5000);
+		await field.edit(THEIRS);
+		await pass(5000);
+		await field.send();
+		expect([field.holds(), told()]).toEqual(["Hello", before]);
+		await pass(5000);
+		await field.type("Hello River");
+		expect(told()).toBe(before + 1);
+	});
+
 	it("gives the field back once the message is deleted, here or on another phone", async () => {
 		const { app, field } = await editing();
 		const river = server.chats.river as Chat;

@@ -811,7 +811,7 @@ prototype is `prototype/chat-thread-feel` (`xolace://proto-thread?variant=blend`
 - **Composer:** on iOS 26, a SwiftUI glass composer (`TextField` and a glass button in a
   `GlassEffectContainer`): the field and the send circle. The SwiftUI field owns its text,
   so drafts and edits fill it through its ref (`setText`). It holds one text at a time: their
-  own words, or a blocked message they are editing, under a small "Edit message" bar with a
+  own words, or a message of theirs they are editing, under a small "Edit message" bar with a
   way out. Their own words wait meanwhile and come back once the edit is sent or given up, so
   nothing guesses from the text which words are whose. Without glass, the RN composer
   on solid surfaces, with one mounted send button that only recolours. The design's "+" and
@@ -826,7 +826,8 @@ prototype is `prototype/chat-thread-feel` (`xolace://proto-thread?variant=blend`
   clock; Sending covers the check), **Sent** (one muted tick), **Read** (two accent ticks,
   only under the latest read message; the one muted tick is only under the latest unread), **Not sent** (red, with the reason, Copy and
   Delete; "Pick this back up" when resting), **Blocked** ("This message wasn't sent", the
-  reason, Edit). The ticks are our own SVG.
+  reason, Edit, Delete), and **Edit not sent** (the same under the old words, with Edit, Copy
+  and Discard). The ticks are our own SVG.
 - **Long-press:** the thread blurs and the bubble stays; above it a glass capsule of six
   reactions and a separate glass smiley button, below it an actions panel (one SF Symbol
   per row; Delete for everyone and Report set apart under a divider). The smiley swaps the

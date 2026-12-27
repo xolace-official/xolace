@@ -754,6 +754,22 @@ describe("typing", () => {
 		}
 	);
 
+	it("learns no time from an answer that waited for a connection", async () => {
+		const thread = open();
+		const typeOn = async () => {
+			await start(() => thread.result().actions.typed());
+			vi.advanceTimersByTime(3000);
+			return Date.now() - phone.typing.mock.lastCall?.[0].typedAt;
+		};
+		await typeOn();
+		phone.typing.mockImplementationOnce(() => {
+			vi.advanceTimersByTime(300_000);
+			return Promise.resolve(Date.now());
+		});
+		await typeOn();
+		expect(await typeOn()).toBe(3000);
+	});
+
 	it("shows theirs", () => {
 		const thread = open();
 		expect(thread.result().state.typing).toBe(false);

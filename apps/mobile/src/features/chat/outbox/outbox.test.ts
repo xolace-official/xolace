@@ -19,7 +19,7 @@ import {
 	settle,
 	textsIn,
 } from "../dev/phone";
-import { type Draft, heard, startEdit } from "./drafts";
+import { type Draft, heard, sendEdit, startEdit } from "./drafts";
 
 type App = Awaited<ReturnType<typeof launch>>;
 type Thread = Awaited<ReturnType<App["open"]>>;
@@ -585,6 +585,18 @@ describe("what a sign-out would delete for good", () => {
 		);
 		expect(await app.onlyHere()).toEqual({ otherWords: false, unsent: 0 });
 		change((draft) => heard(draft, "Write to me", blocked.itemId));
+		expect(await app.onlyHere()).toEqual({ otherWords: true, unsent: 0 });
+	});
+
+	it("knows of an edit that the server didn't take", async () => {
+		const app = await openedRiver();
+		const thread = await app.open("river");
+		const { itemId } = message(1, true, "");
+		act(() =>
+			thread
+				.result()
+				.actions.changeDraft((draft) => sendEdit(draft, itemId, "At nine"))
+		);
 		expect(await app.onlyHere()).toEqual({ otherWords: true, unsent: 0 });
 	});
 });

@@ -6,10 +6,14 @@ import type { Draft } from "./drafts";
 import { useDrafts, useOutboxMessages } from "./unsent";
 
 /** Words of theirs that the server doesn't have. A blocked message not changed yet it does. */
-function hasNewWords(conversationId: string, { edits, own }: Draft): boolean {
+function hasNewWords(
+	conversationId: string,
+	{ edits, own, sentEdits = {} }: Draft
+): boolean {
 	const items = cachedNow().chats.get(conversationId)?.items ?? [];
 	return (
 		hasVisibleText(own) ||
+		Object.keys(sentEdits).length > 0 ||
 		Object.entries(edits).some(([itemId, text]) => {
 			const blocked = items.find((item) => item.itemId === itemId);
 			return (

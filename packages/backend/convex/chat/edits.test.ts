@@ -293,7 +293,7 @@ describe("how long a message can be edited", () => {
 		);
 	});
 
-	it("doesn't stop them from deleting it, or giving up an edit that was blocked", async () => {
+	it("doesn't stop them from giving up an edit that was blocked", async () => {
 		const chat = await openChat();
 		const { conversationId, seeker, xolacer } = chat;
 		const itemId = await say(seeker, chat, "Old");

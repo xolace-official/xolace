@@ -44,6 +44,8 @@ export function useComposer(
 	const [starts] = useState(() => inField(draft()));
 	const [canSend, setCanSend] = useState(hasVisibleText(starts.text));
 	const returnedAt = useRef(0);
+	/** What was last put in the field, which the field says back as if they had typed it. */
+	const putIn = useRef(starts.text);
 	/** Whose words the field has. */
 	const holding = useRef<Whose>(starts.key);
 	/**
@@ -56,6 +58,7 @@ export function useComposer(
 	const showDraft = (keep: boolean) => {
 		const { key, text } = inField(draft());
 		holding.current = key;
+		putIn.current = text;
 		field.current?.show(text, key, keep);
 	};
 
@@ -114,7 +117,7 @@ export function useComposer(
 			}
 			const visible = hasVisibleText(text);
 			setCanSend(visible);
-			if (visible) {
+			if (visible && text !== putIn.current) {
 				typed();
 			}
 		},
