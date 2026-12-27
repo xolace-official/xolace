@@ -162,7 +162,13 @@ function Row({
 				style={light}
 			/>
 			<Icon color={color} name={icon} size={18} />
-			<AppText color={danger ? "dangerInk" : "foreground"} variant="body">
+			<AppText
+				adjustsFontSizeToFit
+				className="shrink"
+				color={danger ? "dangerInk" : "foreground"}
+				numberOfLines={1}
+				variant="body"
+			>
 				{label}
 			</AppText>
 		</Pressable>

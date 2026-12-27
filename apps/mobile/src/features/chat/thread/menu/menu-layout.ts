@@ -34,6 +34,8 @@ export interface Asked {
 	mine: boolean;
 	/** Some of it can't be done now, which a line over the menu says. */
 	note: boolean;
+	/** How wide its rows are, where the screen has the room. */
+	panelTakes: number;
 	/** The emoji grid is in the panel's place. */
 	picking: boolean;
 	/** There is a strip. */
@@ -68,7 +70,6 @@ export const PANEL_PAD = 6;
 const NOTE_HEIGHT = 20;
 /** Of the divider, with the space around it. */
 export const DIVIDER = 13;
-const PANEL_WIDTH = 250;
 /** The emoji grid's, over the composer too. */
 export const GRID = { height: 280, width: 300 };
 /** Between the strip, the bubble and the panel. */
@@ -90,6 +91,7 @@ export function menuLayout({
 	frame,
 	mine,
 	note,
+	panelTakes,
 	picking,
 	reacts,
 	rowHeight,
@@ -119,7 +121,7 @@ export function menuLayout({
 		return Math.max(MARGIN, Math.min(x, screen.width - MARGIN - width));
 	};
 	const stripWidth = cell * SIX.length + beside;
-	const panelWidth = Math.min(widest, picking ? GRID.width : PANEL_WIDTH);
+	const panelWidth = Math.min(widest, picking ? GRID.width : panelTakes);
 	const panelX = across(panelWidth);
 	const strip = reacts
 		? {

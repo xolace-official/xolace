@@ -15,6 +15,7 @@ const HALFWAY: Asked = {
 	frame: { height: 40, width: 200, x: 186, y: 420 },
 	mine: true,
 	note: false,
+	panelTakes: 250,
 	picking: false,
 	reacts: true,
 	rowHeight: 46,
