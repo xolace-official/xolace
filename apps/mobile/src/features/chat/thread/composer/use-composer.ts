@@ -110,7 +110,8 @@ export function useComposer(
 				// The second tap was for the edit too, and their own words have come back since.
 				return;
 			}
-			const replaces = draft().editing;
+			// Both as they are now: they can choose others while the words are on their way.
+			const { editing: replaces, replyTo } = draft();
 			const since: Said[] | null = sinceSendRef.current ? null : [];
 			if (since) {
 				sinceSendRef.current = since;
@@ -126,8 +127,10 @@ export function useComposer(
 				if (replaces) {
 					sendText(text, { replaces });
 				} else {
-					sendText(text, { quoteOf: draft().replyTo });
-					changeDraft(dropReply);
+					sendText(text, { quoteOf: replyTo });
+					if (draft().replyTo === replyTo) {
+						changeDraft(dropReply);
+					}
 				}
 			}
 			if (since) {

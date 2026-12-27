@@ -34,6 +34,7 @@ async function writing(app: App) {
 	const { key, text } = composer.result().starts;
 	const holds = { key, text };
 	let waits = false;
+	let comes: () => void = () => undefined;
 	let focused = false;
 	const put = (next: string) => {
 		holds.text = next;
@@ -51,7 +52,11 @@ async function writing(app: App) {
 		takeOut: () => {
 			const taken = holds.text;
 			put("");
-			return waits ? new Promise(() => undefined) : Promise.resolve(taken);
+			return waits
+				? new Promise((resolve) => {
+						comes = () => resolve(taken);
+					})
+				: Promise.resolve(taken);
 		},
 	};
 	const step = async (does: () => unknown) => {
@@ -84,6 +89,8 @@ async function writing(app: App) {
 		saysLate: (words: string, whose: typeof A.itemId) =>
 			step(() => composer.result().change(words, whose)),
 		send: () => step(() => composer.result().send()),
+		/** The correction has come, and with it the words to send. */
+		sendGoesOn: () => step(() => comes()),
 		/** Send was pressed, and the field still waits for the keyboard's correction. */
 		sendWaits: () =>
 			step(() => {
@@ -298,6 +305,17 @@ describe("a reply", () => {
 			["Hey", FIRST],
 			["Still there?", undefined],
 		]);
+	});
+
+	it("is the one they had chosen as they sent, whatever they choose while it leaves", async () => {
+		const field = await writing(await openedRiver());
+		await field.reply(FIRST);
+		await field.type("Hey");
+		await field.sendWaits();
+		await field.reply("item-2");
+		await field.sendGoesOn();
+		expect(quoted()).toEqual([["Hey", FIRST]]);
+		expect(field.replyingTo()).toBe("Now is good.");
 	});
 
 	it("can be given up, with what they wrote left in the field", async () => {
