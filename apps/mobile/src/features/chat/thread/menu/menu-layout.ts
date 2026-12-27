@@ -65,7 +65,7 @@ export const STRIP_PAD = 6;
 /** Between the six and the smiley, a circle as tall as they are. */
 export const SMILEY_GAP = 8;
 export const PANEL_PAD = 6;
-export const NOTE_HEIGHT = 20;
+const NOTE_HEIGHT = 20;
 /** Of the divider, with the space around it. */
 export const DIVIDER = 13;
 const PANEL_WIDTH = 250;
