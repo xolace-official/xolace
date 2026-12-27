@@ -1057,6 +1057,17 @@ describe("going to what a reply quotes", () => {
 		expect(readThrough()).toEqual(["item-30", "item-31"]);
 	});
 
+	it("doesn't read one that comes before the list at a loaded one is there", () => {
+		const { thread } = upThere();
+		go(thread, theirs);
+		comes(thread, message(31, false, "You there?", at(0, 21, 1)));
+		expect(unseen(thread)).toBe(1);
+		expect(readThrough()).toEqual(["item-30"]);
+		listOf(thread, true);
+		expect(unseen(thread)).toBe(0);
+		expect(readThrough()).toEqual(["item-30", "item-31"]);
+	});
+
 	it("goes on down past a help card of theirs, which nothing can be asked for around", () => {
 		server.items = [theirs];
 		const thread = open();

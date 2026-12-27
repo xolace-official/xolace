@@ -115,13 +115,7 @@ export function useThread(
 		setListOf(part.id);
 		setList(null);
 	}
-	const { through, unseen } = useArrivals(
-		items,
-		loading,
-		outgoing,
-		list,
-		part.away
-	);
+	const { through, unseen } = useArrivals(items, loading, outgoing, list, part);
 	// A thread opens at the newest, so offline they have seen all this phone has of it.
 	const last = readThrough(shown ?? []);
 	const read = items || !cantReach ? through : last;
