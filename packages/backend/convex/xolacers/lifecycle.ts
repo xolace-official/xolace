@@ -13,6 +13,7 @@ import { declineCooldownUntil, isBlocked } from "../lib/conversationGating";
 import { hasPremium } from "../lib/premium";
 import { ERROR_CODES } from "../lib/shared";
 import { declineWaiting } from "./answer";
+import { lapseWaiting, requestLapsed } from "./expiry";
 import { openLimitReached } from "./limits";
 import { restChat, say, wakeChat } from "./moves";
 import { getXolacerProfileByProfileId, xolacerAvailable } from "./read";
@@ -70,7 +71,7 @@ async function requireXolacers(
 
 /**
  * The Xolacer lets the chat rest: both can read it, and neither can write until one of them picks
- * it back up. A request waiting in it is answered with a no.
+ * it back up. A request waiting in it is answered with a no, unless its time is already up.
  */
 export const rest = mutation({
 	args,
@@ -83,10 +84,11 @@ export const rest = mutation({
 		if (status === "closed" || isBlocked(row.closedReason)) {
 			throw over();
 		}
+		const now = Date.now();
 		if (row.status === "requested") {
-			await declineWaiting(ctx, row);
+			await (requestLapsed(row, now) ? lapseWaiting : declineWaiting)(ctx, row);
 		} else if (!(status === "resting" && row.status === "resting")) {
-			await restChat(ctx, row, { by, now: Date.now() });
+			await restChat(ctx, row, { by, now });
 		}
 		return null;
 	},

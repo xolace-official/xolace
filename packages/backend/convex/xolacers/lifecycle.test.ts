@@ -698,6 +698,25 @@ describe("asking again in a chat that rests", () => {
 			expect(await kindsFor(chat.seeker, chat)).not.toContain("asked_again");
 		}
 	});
+
+	it("lapses, and isn't declined, when the Xolacer rests the chat after its time but before the sweep", async () => {
+		const chat = await askedAgain();
+		vi.setSystemTime(NOW + 2 * DAY);
+		await act(chat.xolacer, rest, chat);
+		expect(await standing(chat)).toEqual({
+			core: "resting",
+			reason: "manual",
+			row: "resting",
+		});
+		const pushes = await pushesIn(chat);
+		expect(pushes.at(-1)).toBe("chat_expired");
+		expect(pushes).not.toContain("chat_declined");
+		// The sweep has nothing left to say, and nothing keeps them waiting.
+		await lapse(chat);
+		expect(await pushesIn(chat)).toEqual(pushes);
+		await act(chat.seeker, pickBackUp, chat);
+		expect(await standing(chat)).toEqual({ core: "open", row: "open" });
+	});
 });
 
 describe("the quiet sweep", () => {
