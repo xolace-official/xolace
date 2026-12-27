@@ -35,7 +35,7 @@ export async function endConversation(
 }
 
 /** Whether a message is being checked right now: what is quiet to both isn't to its author. */
-async function isBeingWrittenIn(
+async function hasOneBeingChecked(
 	ctx: QueryCtx,
 	conversationId: ConversationId
 ): Promise<boolean> {
@@ -67,7 +67,7 @@ export async function quietSince(
 		.paginate(paginationOpts);
 	const ids: ConversationId[] = [];
 	for (const { _id } of page) {
-		if (!(await isBeingWrittenIn(ctx, _id))) {
+		if (!(await hasOneBeingChecked(ctx, _id))) {
 			ids.push(_id);
 		}
 	}

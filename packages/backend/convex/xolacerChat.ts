@@ -38,6 +38,7 @@ import {
 	canDelete,
 	canManualRest,
 	canRate,
+	declineCooldownUntil,
 	isArchivedFor,
 	isBlocked,
 	isPairBlocked,
@@ -1042,6 +1043,10 @@ export const resumeConversation = mutation({
 			await requireConversationParticipant(ctx, args.conversationId);
 		if (conversation.status !== "resting") {
 			return { resumed: conversation.status === "open" };
+		}
+		// A no to asking again used to close the chat, and rests it now (`xolacers/answer.ts`).
+		if (declineCooldownUntil(conversation, Date.now()) !== undefined) {
+			return { resumed: false };
 		}
 		if (role === "user") {
 			await requireAdult(

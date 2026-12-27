@@ -53,7 +53,7 @@ export async function isXolacerNow(
  * Whether there is still a seeker to talk to: neither blocked the other, and the seeker still has
  * chat. A Xolacer is told of none of it.
  */
-export async function canBeAnswered(
+export async function canStillTalk(
 	ctx: QueryCtx,
 	{
 		userProfileId,

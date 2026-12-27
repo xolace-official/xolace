@@ -20,7 +20,7 @@ import { ERROR_CODES } from "../lib/shared";
 import { declineWaiting } from "./answer";
 import { openLimitReached } from "./limits";
 import { getXolacerProfileByProfileId, xolacerAvailable } from "./read";
-import { canBeAnswered, isXolacerNow, NOT_ASKED, refusal } from "./standing";
+import { canStillTalk, isXolacerNow, NOT_ASKED, refusal } from "./standing";
 
 /**
  * Resting, picking back up and ending a Xolacer chat (`docs/plan/chat-v1.md` §6). Each moves the
@@ -185,7 +185,7 @@ async function requireTaking(ctx: QueryCtx, row: Row, now: number) {
 			(await isXolacerNow(ctx, row.xolacerProfileId)) &&
 			// Full is `requireSlots`'s to say.
 			xolacerAvailable(xolacer, 0) &&
-			(await canBeAnswered(ctx, row))
+			(await canStillTalk(ctx, row))
 		)
 	) {
 		throw refusal(...NOT_ASKED.not_taking);
@@ -250,7 +250,7 @@ export const pickBackUp = mutation({
 		await requireAdult(ctx, { profile, user }, isSeeker ? "ask" : "allow", now);
 		if (isSeeker) {
 			await requireTaking(ctx, row, now);
-		} else if (!(user.isXolacer && (await canBeAnswered(ctx, row)))) {
+		} else if (!(user.isXolacer && (await canStillTalk(ctx, row)))) {
 			throw refusal(
 				ERROR_CODES.chatNotTaking,
 				"This chat can't be picked back up now"

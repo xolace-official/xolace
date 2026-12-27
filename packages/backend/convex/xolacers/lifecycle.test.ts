@@ -622,6 +622,21 @@ describe("asking again in a chat that rests", () => {
 		expect(await standing(chat)).toEqual({ core: "open", row: "open" });
 	});
 
+	it("and declined, isn't opened by an old build in that time either", async () => {
+		const chat = await askedAgain();
+		await sayNo(chat);
+		const resume = () =>
+			chat.seeker.t.mutation(api.xolacerChat.resumeConversation, {
+				clientVersion: "1.20.0",
+				conversationId: chat.requestId,
+			});
+		vi.setSystemTime(NOW + DAY - 1);
+		expect(await resume()).toEqual({ resumed: false });
+		expect(await standing(chat)).toMatchObject({ row: "resting" });
+		vi.setSystemTime(NOW + DAY);
+		expect(await resume()).toEqual({ resumed: true });
+	});
+
 	it("is over with the day, for asking and for picking up", async () => {
 		const chat = await askedAgain();
 		await sayNo(chat);
@@ -799,7 +814,10 @@ describe("the quiet sweep", () => {
 			name.endsWith("quiet:sweep")
 		);
 		// It goes on in the same list, not one that has grown meanwhile.
-		expect(later.map(({ args }) => args.from.before)).toEqual([NOW, NOW]);
+		expect(later.map(({ args }) => args.from)).toMatchObject([
+			{ before: NOW },
+			{ before: NOW },
+		]);
 	});
 });
 

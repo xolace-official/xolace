@@ -17,7 +17,7 @@ import {
 	getXolacerProfileByProfileId,
 	loadPairRows,
 } from "./read";
-import { canBeAnswered, isXolacerNow, NOT_ASKED, refusal } from "./standing";
+import { canStillTalk, isXolacerNow, NOT_ASKED, refusal } from "./standing";
 import { startConversation } from "./start";
 
 type Chat = Doc<"xolacer_conversations">;
@@ -108,7 +108,7 @@ async function incomingFor(
 		.withIndex("by_xolacer_and_status_and_requestExpiresAt", (q) =>
 			q.eq("xolacerProfileId", xolacerProfileId).eq("status", "requested")
 		)) {
-		if (!requestLapsed(row, now) && (await canBeAnswered(ctx, row))) {
+		if (!requestLapsed(row, now) && (await canStillTalk(ctx, row))) {
 			incoming.push({
 				avatarUrl: await catalogAvatar(ctx, row.userProfileId),
 				name: camperName(camperTagOf(row)),
@@ -195,7 +195,7 @@ async function requireWaiting(
 		chat.status !== "requested" ||
 		requestLapsed(chat, now) ||
 		!user.isXolacer ||
-		!(await canBeAnswered(ctx, chat))
+		!(await canStillTalk(ctx, chat))
 	) {
 		throw gone();
 	}
