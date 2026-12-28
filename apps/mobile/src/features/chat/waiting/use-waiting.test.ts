@@ -255,6 +255,16 @@ describe("a request's sheet", () => {
 		expect(phone.went).toEqual([]);
 	});
 
+	it("says what the strip does when it opens once Xolace can't be reached", async () => {
+		const app = await launch(ME);
+		await openList(app);
+		server.online = false;
+		server.statusHeld = true;
+		phone.minute += 60_000;
+		const sheet = await app.openWaiting(AMARA.requestId);
+		expect(says(sheet)).toBe("Amara has your request");
+	});
+
 	it("goes on to where they chose once it has gone, on one tap or two", async () => {
 		const sheet = await open(AMARA.requestId);
 		act(() => {

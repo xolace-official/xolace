@@ -4,6 +4,7 @@ import { useAction, useQuery } from "convex/react";
 import { useNavigation, useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { toast } from "@/components/shared/toast";
+import { onceInFront } from "@/lib/age-ask";
 import { useConnected } from "@/lib/connection/use-connection";
 import {
 	NEEDS_CONNECTION,
@@ -51,7 +52,8 @@ export function useRating(linkId: string): RatingScreenData {
 
 	const sent = () => {
 		if (ownerOf(mine) !== null) {
-			close();
+			// Something may have opened over the sheet, which has nothing left to ask once they are back.
+			onceInFront(navigation, () => leave(router));
 			toast(changes ? RATING.updated : RATING.sent);
 		}
 	};

@@ -248,6 +248,22 @@ describe("the sheet", () => {
 		expect(await toasts()).toEqual([["Rating updated"]]);
 	});
 
+	it("closes once they are back, when something had opened over it", async () => {
+		const sheet = await open();
+		choose(sheet, 4);
+		phone.covered = true;
+		await send(sheet);
+		expect(phone.went).toEqual([]);
+		phone.covered = false;
+		await act(async () => {
+			for (const then of phone.refocus) {
+				then();
+			}
+			await settle();
+		});
+		expect(phone.went).toEqual(["back"]);
+	});
+
 	it("sends nothing without stars, and takes a second tap for the first", async () => {
 		const sheet = await open();
 		await send(sheet);

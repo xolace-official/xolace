@@ -152,6 +152,8 @@ const server = vi.hoisted(() => ({
 		| undefined,
 	/** Archiving waits here for its answer while it is set. */
 	stateAnswer: undefined as Promise<unknown> | undefined,
+	/** A screen still has `status`, so Convex gives it to one that opens offline too. */
+	statusHeld: false,
 	/** Asking for a chat fails. */
 	threadFails: false,
 	/** By chat: how many of theirs the server says are unread. */
@@ -261,14 +263,21 @@ function threadNow(at: Chat | undefined, now: number | undefined) {
 	return late ? undefined : (at?.thread ?? null);
 }
 
+/** What Convex still has of an answer while the connection is down. */
+const heldOf = (name: string | undefined) =>
+	name === "status" && server.statusHeld ? { live: server.live } : undefined;
+
 /** What the server says now; it throws at anything but `status` while chat is off. */
 function answer(query: unknown, args: unknown) {
-	if (args === "skip" || !server.online) {
+	if (args === "skip") {
 		return;
 	}
 	const [module, name] = getFunctionName(
 		query as FunctionReference<"query">
 	).split(":");
+	if (!server.online) {
+		return heldOf(name);
+	}
 	if (module === "age/declarations") {
 		return { status: server.age };
 	}
@@ -470,7 +479,7 @@ vi.mock("convex/react", async () => {
 		const asked = JSON.stringify(args);
 		const [last, setLast] = useState({ asked, now: "{}" });
 		const fresh = JSON.stringify({ is: atOnce(query, args) });
-		const kept = !server.online && last.asked === asked;
+		const kept = !server.online && last.asked === asked && last.now !== "{}";
 		const now = kept ? last.now : fresh;
 		if (last.asked !== asked || last.now !== now) {
 			setLast({ asked, now });
@@ -1109,6 +1118,7 @@ beforeEach(() => {
 	server.intro = { hadOldChats: false, seen: true };
 	server.live = true;
 	server.online = true;
+	server.statusHeld = false;
 	server.chats = {
 		ash: chat("ash", "Ash", "Morning."),
 		river: chat("river", "River", "Hi.", "Now is good."),
