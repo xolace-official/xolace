@@ -173,6 +173,27 @@ describe("a Xolacer's page", () => {
 		expect(footerOf(await openAsh())).toMatchObject({ kind: "ask" });
 	});
 
+	it("tells a screen reader when the answer changes, but never over Help", async () => {
+		const page = await openAsh();
+		const answers = async (ask: Page["ask"]) => {
+			now({ ask });
+			page.rerender(null);
+			await settle();
+		};
+		expect(phone.announce).not.toHaveBeenCalled();
+		await answers({ state: "not_taking" });
+		expect(phone.announce).toHaveBeenCalledTimes(1);
+		expect(phone.announce.mock.calls[0]?.[0]).toContain("Not taking new chats");
+		phone.covered = true;
+		await answers({ state: "accepted" });
+		expect(phone.announce).toHaveBeenCalledTimes(1);
+		phone.covered = false;
+		page.rerender(null);
+		await settle();
+		expect(phone.announce).toHaveBeenCalledTimes(2);
+		expect(phone.announce.mock.calls[1]?.[0]).toBe("Open chat");
+	});
+
 	it("keeps to itself a no that may be over, while Xolace can't be reached", async () => {
 		now({ ask: { state: "not_taking" } } as Partial<Page>);
 		const app = await launch(ME);

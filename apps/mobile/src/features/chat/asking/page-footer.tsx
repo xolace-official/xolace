@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef } from "react";
+import type { ReactNode } from "react";
 import {
 	ScrollView,
 	StyleSheet,
@@ -7,9 +7,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/components/shared/app-text";
-import { announce } from "@/lib/announce";
 import { COPY } from "../copy";
-import type { Footer } from "./ask-model";
 import { ASKING } from "./copy";
 import { FooterButton } from "./footer-button";
 import { RefusalNote } from "./refusal-note";
@@ -27,7 +25,6 @@ type Props = Pick<Ready, "footer" | "needs" | "sending">;
 export function PageFooter({ footer, needs, sending }: Props) {
 	const { height } = useWindowDimensions();
 	const insets = useSafeAreaInsets();
-	useSaid(footer, needs !== undefined);
 	return (
 		<View
 			className="border-separator bg-background"
@@ -49,30 +46,6 @@ export function PageFooter({ footer, needs, sending }: Props) {
 			</ScrollView>
 		</View>
 	);
-}
-
-/** Tells a screen reader when the answer changes under them, as they read. */
-function useSaid(footer: Footer, connecting: boolean) {
-	const last = useRef(footer.kind);
-	const says = sayingOf(footer);
-	// biome-ignore lint/plugin/no-unreasoned-effect: tells the screen reader (VoiceOver, TalkBack) that this Xolacer can no longer be asked, or has accepted.
-	useEffect(() => {
-		if (connecting || last.current === footer.kind) {
-			return;
-		}
-		last.current = footer.kind;
-		if (says) {
-			announce(says, { queue: true });
-		}
-	}, [connecting, footer.kind, says]);
-}
-
-/** Nothing of a request they have just sent, which has a toast. */
-function sayingOf(footer: Footer): string | undefined {
-	if (footer.kind === "refused") {
-		return `${footer.title}. ${footer.body}`;
-	}
-	return footer.kind === "chat" ? TEXT.open : undefined;
 }
 
 function Says({ footer, needs, sending }: Props) {
