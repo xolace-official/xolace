@@ -22,6 +22,7 @@ const STAY_PUT = { anchor: "start", data: true } as const;
 
 export function Timeline({
 	bottom,
+	canReact,
 	composerGrowth,
 	hold,
 	keyboardOffset,
@@ -37,6 +38,7 @@ export function Timeline({
 	 * reaches the list too late for its first scroll, which then stops under the composer.
 	 */
 	bottom: number;
+	canReact: boolean;
 	/** What the composer covers on top of that as its text wraps. */
 	composerGrowth: SharedValue<number>;
 	/** Opens a message's menu. */
@@ -85,7 +87,7 @@ export function Timeline({
 					contentInsetAdjustmentBehavior="never"
 					data={rows}
 					estimatedItemSize={ROW_ESTIMATE}
-					extraData={[finding, marked, minute]}
+					extraData={[canReact, finding, marked, minute]}
 					initialScrollAtEnd={!start}
 					initialScrollIndex={start}
 					key={part.id}
@@ -112,6 +114,7 @@ export function Timeline({
 					ref={setList}
 					renderItem={({ item }) => (
 						<TimelineItem
+							canReact={canReact}
 							finding={finding}
 							fresh={item.kind === "message" && item.place > settledPlace}
 							goTo={goTo}

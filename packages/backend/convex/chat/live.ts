@@ -59,7 +59,8 @@ export async function requireMembership(
 /**
  * `requireChat`, for one conversation the caller may read: one they are in, or the announcements,
  * which are everyone's. Only for reading: whatever writes asks `requireMembership`, so it answers
- * for the announcements as for a conversation that isn't there.
+ * for the announcements as for a conversation that isn't there. Reading them moves on
+ * (`reads.markRead`) and reacting to them (`messages.react`) ask for themselves.
  */
 export async function requireReading(
 	ctx: QueryCtx | MutationCtx,

@@ -2,6 +2,8 @@ import { ConvexError, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import { mutation } from "../_generated/server";
 import { ERROR_CODES } from "../lib/shared";
+import { announcementsReadBy } from "./core/announcements";
+import { membershipOf } from "./core/conversations";
 import { blockedBy } from "./core/delivery";
 import { dropEditOf, writeEdit } from "./core/edits";
 import { quotedIn } from "./core/quotes";
@@ -16,9 +18,10 @@ import {
 	requireShape,
 	requireShortKey,
 } from "./limits";
-import { requireMembership } from "./live";
+import { chatNotFound, requireChat, requireMembership } from "./live";
 import { startCheck } from "./moderation/check";
-import { requireCanSend } from "./policy";
+import { requireCanSend, requireNoSanction } from "./policy";
+import { reactToAnnouncement } from "./reactionTotals";
 import { itemStateValidator } from "./validators";
 
 /** Without its `seq`, which would skip where the other person's message was blocked. */
@@ -198,22 +201,33 @@ export const react = mutation({
 		itemId: v.id("chat_items"),
 	},
 	handler: async (ctx, { clerkUserId, conversationId, emoji, itemId }) => {
-		const { membership, profile } = await requireMembership(
-			ctx,
-			conversationId,
-			clerkUserId
-		);
+		const { profile } = await requireChat(ctx, clerkUserId);
+		const membership = await membershipOf(ctx, conversationId, profile._id);
+		const reading =
+			membership ??
+			(await announcementsReadBy(ctx, conversationId, profile._id));
+		if (!reading) {
+			throw chatNotFound();
+		}
 		const now = Date.now();
-		await requireCanSend(ctx, membership, now);
+		if (membership) {
+			await requireCanSend(ctx, membership, now);
+		} else {
+			await requireNoSanction(ctx, profile._id, now);
+		}
 		await countReaction(ctx, profile._id);
 		if (emoji !== null) {
 			requireOneEmoji(emoji);
 		}
-		const item = await reactableFor(ctx, membership, itemId);
+		const item = await reactableFor(ctx, reading, itemId);
 		if (!item) {
 			throw unavailable();
 		}
-		await reactAs(ctx, membership, item, { emoji, now });
+		if (membership) {
+			await reactAs(ctx, membership, item, { emoji, now });
+		} else {
+			await reactToAnnouncement(ctx, reading, item, { emoji, now });
+		}
 		return null;
 	},
 	returns: v.null(),

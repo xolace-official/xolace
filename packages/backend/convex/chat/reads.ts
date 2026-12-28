@@ -30,6 +30,7 @@ import {
 import { openEditsBy } from "./core/edits";
 import { itemFor, quotedIn } from "./core/quotes";
 import { reactionsOn } from "./core/reactions";
+import { countsFor } from "./core/reactionTotals";
 import {
 	lastItemFor,
 	lastMessageFor,
@@ -50,7 +51,13 @@ import {
 	requireMembership,
 	requireReading,
 } from "./live";
-import { composerOf, composerValidator, readOnly, standingOf } from "./policy";
+import {
+	canReactToAnnouncements,
+	composerOf,
+	composerValidator,
+	readOnly,
+	standingOf,
+} from "./policy";
 import { receiptsFor, receiptsSince } from "./receipts";
 import {
 	conversationKindValidator,
@@ -272,6 +279,8 @@ export const badge = query({
 
 const threadValidator = v.object({
 	...headerFields,
+	/** On the announcements: the caller may react to one, and take it back. */
+	canReact: v.optional(v.boolean()),
 	composer: composerValidator,
 	/** They talked on Stream before: the timeline starts later than the two of them did. */
 	historyBeforeFlip: v.optional(v.boolean()),
@@ -290,10 +299,18 @@ const threadValidator = v.object({
 });
 type ThreadView = Infer<typeof threadValidator>;
 
-/** The same for everyone: a restriction or a block of theirs is no news where nobody writes. */
-const announcementsThread = ({
-	conversation: { _id, kind, revision, status: standing },
-}: Reading): ThreadView => ({
+/**
+ * The same for everyone, but for whether they may react: a restriction or a block of theirs is no
+ * news where nobody writes.
+ */
+const announcementsThread = async (
+	ctx: QueryCtx,
+	{
+		conversation: { _id, kind, revision, status: standing },
+		member: { profileId },
+	}: Reading
+): Promise<ThreadView> => ({
+	canReact: await canReactToAnnouncements(ctx, profileId, serverNow()),
 	composer: readOnly(),
 	conversationId: _id,
 	counterpart: null,
@@ -323,7 +340,7 @@ export const thread = query({
 				conversationId,
 				profile._id
 			);
-			return announcements && announcementsThread(announcements);
+			return announcements && (await announcementsThread(ctx, announcements));
 		}
 		return {
 			...(await headerOf(ctx, membership)),
@@ -348,10 +365,20 @@ async function viewsOf(
 	membership: Reading,
 	page: Doc<"chat_items">[]
 ) {
+	const { conversation, member } = membership;
+	if (conversation.kind === "announcements") {
+		return await Promise.all(
+			page.map(async (item) =>
+				itemView(item, member.profileId, {
+					counts: await countsFor(ctx, item._id, member.profileId),
+				})
+			)
+		);
+	}
 	const edits = await openEditsBy(ctx, membership);
 	return await Promise.all(
 		page.map(async (item) =>
-			itemView(item, membership.member.profileId, {
+			itemView(item, member.profileId, {
 				edit: edits.get(item._id),
 				quoted: await quotedIn(ctx, membership, item),
 				reactions: await reactionsOn(ctx, item),

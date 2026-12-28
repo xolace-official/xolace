@@ -7,6 +7,9 @@ const MINUTE_MS = 60_000;
 /** `ms` rounded down to its minute. */
 export const minuteOf = (ms: number) => ms - (ms % MINUTE_MS);
 
+/** `ms` rounded down to its hour. */
+export const hourOf = (ms: number) => ms - (ms % (60 * MINUTE_MS));
+
 /** The first moment of `ms`'s UTC month. */
 export function utcMonthStart(ms: number) {
 	const at = new Date(ms);

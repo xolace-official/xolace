@@ -321,6 +321,34 @@ export const devStates: readonly DevState[] = [
 		title: "What Xolace tells everyone: every link, and one as long as it gets",
 	},
 	{
+		id: "announcements-read-only",
+		Screen: thread(
+			{ ...XOLACE_THREAD, canReact: false },
+			ANNOUNCEMENTS.slice(1),
+			[],
+			{ own: undefined }
+		),
+		title: "The same for someone who can't react",
+	},
+	{
+		id: "announcements-none",
+		Screen: thread(XOLACE_THREAD, [], [], { own: undefined }, undefined, {
+			empty: true,
+		}),
+		title: "The only announcement was deleted while they read it",
+	},
+	{
+		id: "announcements-offline",
+		Screen: thread(XOLACE_THREAD, ANNOUNCEMENTS.slice(1), [], {
+			connected: false,
+			connection: "Waiting for network…",
+			needs: "Needs a connection",
+			own: undefined,
+		}),
+		title:
+			"Announcements offline: held, one shows that a reaction needs a connection",
+	},
+	{
 		id: "list-carried-over",
 		Screen: list({
 			inbox: INBOX.map((row) => ({ ...row, lastItem: null })),

@@ -5,6 +5,7 @@ import type { Reach } from "@/lib/connection/connection-model";
 import type { Stop } from "./acts/acts";
 import { COPY } from "./copy";
 import type { TimelineItem } from "./item-text";
+import type { Can } from "./thread/menu/offers";
 import type { Outgoing } from "./thread/outgoing";
 import { restrictedUntil } from "./thread/refusal";
 import { type TimelineRow, timelineRows } from "./thread/timeline/rows";
@@ -52,6 +53,8 @@ export type ThreadState =
 	  }
 	| {
 			avatarUrl?: string;
+			/** They can react to what is here, once connected. */
+			canReact: boolean;
 			/** Why there is no composer. Absent while they can send. */
 			closed?: Closed;
 			name: string;
@@ -61,6 +64,14 @@ export type ThreadState =
 			/** Oldest first. */
 			rows: TimelineRow[];
 	  };
+
+/** What they can do with a message in the chat on the screen, if one is there. */
+export const canIn = (
+	ready: Extract<ThreadState, { phase: "ready" }> | undefined
+): Can => ({
+	react: ready?.canReact === true,
+	send: ready !== undefined && ready.closed === undefined,
+});
 
 type Header = Pick<InboxRow, "counterpart" | "kind">;
 
@@ -146,7 +157,8 @@ export function closedOf(
  */
 export function closedIn(thread: Thread, refused?: string): Closed | undefined {
 	if (isAnnouncements(thread)) {
-		return { locked: true, text: COPY.announcements.closed };
+		const { closed, closedReacts } = COPY.announcements;
+		return { locked: true, text: thread.canReact ? closedReacts : closed };
 	}
 	return thread.youBlocked
 		? {
@@ -212,6 +224,7 @@ export function threadState(
 	const closed = why?.ended && empty ? { ...why, text: "" } : why;
 	return {
 		avatarUrl: thread.counterpart?.avatarUrl,
+		canReact: official ? thread.canReact === true : closed === undefined,
 		closed,
 		name,
 		official,
@@ -219,7 +232,7 @@ export function threadState(
 		rows: timelineRows({
 			announcements: official,
 			closed,
-			earlier,
+			earlier: official && empty ? COPY.announcements.none : earlier,
 			hasNewer,
 			items,
 			now,

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { type SharedValue, useSharedValue } from "react-native-reanimated";
 import type { MessageRow, TimelineRow } from "../timeline/rows";
 import type { Box, MenuLayout, Spot } from "./menu-layout";
-import { type Offers, offersOf, stillOffers } from "./offers";
+import { type Can, type Offers, offersOf, stillOffers } from "./offers";
 
 /** The finger that opened the menu, for as long as it stays down. Followed on the UI thread. */
 export interface Pointer {
@@ -53,7 +53,7 @@ export interface MessageMenuState {
  */
 export function useMessageMenu(
 	rows: TimelineRow[],
-	canSend: boolean
+	can: Can
 ): MessageMenuState {
 	const [held, setHeld] = useState<Held | null>(null);
 	const hover = useSharedValue<Spot | null>(null);
@@ -65,7 +65,7 @@ export function useMessageMenu(
 		held &&
 		row?.kind === "message" &&
 		row.text === held.text &&
-		stillOffers(offersOf(row, canSend, held.at), held.offers)
+		stillOffers(offersOf(row, can, held.at), held.offers)
 			? { ...held, row }
 			: null;
 	if (held && !menu) {

@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { View, type ViewInstance } from "react-native";
 import { COPY } from "../../copy";
+import { spokenCounts } from "../counts";
 import { HoldTarget } from "../menu/hold-target";
 import type { Action } from "../menu/offers";
 import { openMenuOver } from "../menu/open-menu";
@@ -8,48 +9,61 @@ import { ACTIONS } from "../menu/panel";
 import type { Hold } from "../menu/use-message-menu";
 import { useThreadScreen } from "../thread-data";
 import { AnnouncementCard } from "./announcement-card";
+import { ReactionCounts } from "./reaction-counts";
 import type { Announcement, MessageRow } from "./rows";
 
 const { link: LINK, spoken } = COPY.announcements;
-const COPIES = [{ label: ACTIONS.copy.label, name: "copy" }];
+const COPIES = { label: ACTIONS.copy.label, name: "copy" };
+/** It opens the menu, as on any message. */
+const REACT = { label: COPY.menu.react, name: "react" };
 /** Both: iOS asks for the first as it is double-tapped, Android for the second. */
 const OPENS = [{ name: "activate" }];
 
-/** What Xolace told everyone, which can be held to copy it. */
+/** What Xolace told everyone, which can be held to react to it or copy it. */
 export function AnnouncementItem({
 	announcement,
+	canReact,
 	hold,
 	onAct,
 	row,
 }: {
 	announcement: Announcement;
+	canReact: boolean;
 	hold: Hold;
 	onAct: (action: Action, row: MessageRow) => void;
 	row: MessageRow;
 }) {
 	const card = useRef<ViewInstance>(null);
-	const { runs, title } = announcement;
+	const { counts, runs, title } = announcement;
+	const openMenu = () =>
+		openMenuOver(card.current, row, { react: canReact, send: false }, hold);
 	return (
 		<View className="mt-3 px-gutter">
-			<HoldTarget
-				enabled
-				onHold={() => openMenuOver(card.current, row, false, hold)}
-				pointer={hold.pointer}
-			>
-				<View ref={card} testID="announcement">
-					<View
-						accessibilityActions={COPIES}
-						accessibilityLabel={spoken(
-							title,
-							runs.map(({ words }) => words).join(""),
-							row.time
-						)}
-						accessible
-						onAccessibilityAction={() => onAct("copy", row)}
-					>
-						<AnnouncementCard announcement={announcement} time={row.time} />
+			<HoldTarget enabled onHold={openMenu} pointer={hold.pointer}>
+				<View>
+					<View ref={card} testID="announcement">
+						<View
+							accessibilityActions={canReact ? [REACT, COPIES] : [COPIES]}
+							accessibilityLabel={spoken(
+								title,
+								runs.map(({ words }) => words).join(""),
+								row.time,
+								[...(row.edited ? [COPY.edited] : []), ...spokenCounts(counts)]
+							)}
+							accessible
+							onAccessibilityAction={({ nativeEvent: { actionName } }) => {
+								if (actionName === REACT.name) {
+									openMenu();
+								} else {
+									onAct("copy", row);
+								}
+							}}
+						>
+							<AnnouncementCard announcement={announcement} row={row} />
+						</View>
+						<SpokenLinks announcement={announcement} />
 					</View>
-					<SpokenLinks announcement={announcement} />
+					<ReactionCounts counts={counts} />
 				</View>
 			</HoldTarget>
 		</View>

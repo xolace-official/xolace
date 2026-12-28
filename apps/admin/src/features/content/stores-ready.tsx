@@ -1,10 +1,17 @@
 "use client";
 
 import { Spinner } from "@xolace/ui/components/spinner";
+import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { useAudio } from "@/features/audio/audio-provider";
 import { useLibrary } from "@/features/library/library-provider";
+
+/**
+ * Pages that read neither list. The lists also go away while a sign-in can't be refreshed, and
+ * holding one of these back then would lose what is being written in it.
+ */
+const READS_NEITHER = /^\/announcements(\/|$)/;
 
 /**
  * Holds a screen back until the Library and Audio lists have arrived, so an editor
@@ -14,7 +21,9 @@ import { useLibrary } from "@/features/library/library-provider";
 export function StoresReady({ children }: { children: ReactNode }) {
 	const library = useLibrary();
 	const audio = useAudio();
-	if (!(library.meta.ready && audio.meta.ready)) {
+	const path = usePathname();
+	const isReady = library.meta.ready && audio.meta.ready;
+	if (!(isReady || READS_NEITHER.test(path))) {
 		return (
 			<div
 				aria-live="polite"

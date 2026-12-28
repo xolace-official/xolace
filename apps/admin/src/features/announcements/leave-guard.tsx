@@ -1,18 +1,9 @@
 "use client";
 
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "@xolace/ui/components/alert-dialog";
 import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { AskDialog, type Question } from "./ask-dialog";
 
 /** The page a plain click on this would open in this tab, if it is one of ours. */
 function pageOpenedBy(event: MouseEvent): Route | null {
@@ -34,7 +25,13 @@ function pageOpenedBy(event: MouseEvent): Route | null {
  * browser's own words). Next has no way to hold a navigation, so a link is caught before Next
  * sees the click, and the back button by the browser's Navigation API, where it has one.
  */
-export function LeaveGuard({ active }: { active: boolean }) {
+export function LeaveGuard({
+	active,
+	question,
+}: {
+	active: boolean;
+	question: Question;
+}) {
 	const router = useRouter();
 	const [leave, setLeave] = useState<(() => void) | null>(null);
 
@@ -78,30 +75,15 @@ export function LeaveGuard({ active }: { active: boolean }) {
 	}, [active, router]);
 
 	return (
-		<AlertDialog
+		<AskDialog
+			destructive
+			onAct={() => {
+				leave?.();
+				setLeave(null);
+			}}
 			onOpenChange={(open) => (open ? null : setLeave(null))}
 			open={leave !== null}
-		>
-			<AlertDialogContent>
-				<AlertDialogHeader>
-					<AlertDialogTitle>Leave without publishing?</AlertDialogTitle>
-					<AlertDialogDescription>
-						What you wrote will be lost.
-					</AlertDialogDescription>
-				</AlertDialogHeader>
-				<AlertDialogFooter>
-					<AlertDialogCancel>Keep editing</AlertDialogCancel>
-					<AlertDialogAction
-						onClick={() => {
-							leave?.();
-							setLeave(null);
-						}}
-						variant="destructive"
-					>
-						Leave
-					</AlertDialogAction>
-				</AlertDialogFooter>
-			</AlertDialogContent>
-		</AlertDialog>
+			question={question}
+		/>
 	);
 }

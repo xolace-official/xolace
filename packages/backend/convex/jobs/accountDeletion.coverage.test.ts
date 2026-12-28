@@ -15,6 +15,7 @@ const ERASED: Record<string, string> = {
 	chat_edits: "chat/core/erasure.ts",
 	chat_items: "chat/core/erasure.ts",
 	chat_members: "chat/core/erasure.ts",
+	chat_reaction_changes: "chat/core/reactionTotals.ts",
 	chat_reactions: "chat/core/erasure.ts",
 	chat_removed_text: "chat/core/erasure.ts",
 	chat_states: "chat/core/erasure.ts",

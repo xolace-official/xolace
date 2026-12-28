@@ -2,24 +2,34 @@
 
 import { api } from "@xolace/backend/api";
 import { useMutation } from "convex/react";
-import { ConvexError } from "convex/values";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
-import { errorMessage } from "@/features/content/run-action";
 import { KitHeader } from "@/features/kits/kit-header";
-import type { Announcement } from "./announcement-draft";
-import { AnnouncementForm } from "./announcement-form";
+import type { Announcement, Draft } from "./announcement-draft";
+import { AnnouncementForm, type FormWords } from "./announcement-form";
+import { whyNotSent } from "./why-not-sent";
 
-const whyNot = (error: unknown) =>
-	error instanceof ConvexError
-		? errorMessage(error)
-		: "What you wrote is still here. Check your connection and try again.";
+const WORDS: FormWords = {
+	ask: {
+		act: "Publish to everyone",
+		description:
+			"Everyone on Xolace will see it in Connect. You can edit or delete it later. This is logged with your name.",
+		title: "Publish this to everyone?",
+	},
+	leave: {
+		act: "Leave",
+		description: "What you wrote will be lost.",
+		title: "Leave without publishing?",
+	},
+	send: "Publish",
+};
 
 /** `/announcements/new`: writes one and tells everyone (#1320). */
 export function NewAnnouncementScreen() {
 	const router = useRouter();
 	const publish = useMutation(api.admin.announcements.publish);
+	const [draft, setDraft] = useState<Draft>({ text: "", title: "" });
 	// One for as long as the page is open: tried again, it is still published once.
 	const [clientId] = useState(() => crypto.randomUUID());
 
@@ -29,7 +39,7 @@ export function NewAnnouncementScreen() {
 		try {
 			await publish({ clientId, facets: links, text, ...titled });
 		} catch (error) {
-			toast.error("Couldn't publish it", { description: whyNot(error) });
+			toast.error("Couldn't publish it", { description: whyNotSent(error) });
 			return;
 		}
 		toast.success("Announcement published");
@@ -44,7 +54,13 @@ export function NewAnnouncementScreen() {
 				from={{ href: "/announcements", label: "Announcements" }}
 				title="New announcement"
 			/>
-			<AnnouncementForm onPublish={send} />
+			<AnnouncementForm
+				draft={draft}
+				isChanged={draft.text !== "" || draft.title !== ""}
+				onChange={(change) => setDraft((now) => ({ ...now, ...change }))}
+				onSend={send}
+				words={WORDS}
+			/>
 		</>
 	);
 }

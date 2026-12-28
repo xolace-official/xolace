@@ -13,6 +13,7 @@ import {
 	vi,
 } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
+import { canIn } from "../chat-model";
 import {
 	ACCEPTED,
 	at,
@@ -2298,7 +2299,12 @@ describe("what they sent, changed or taken back", () => {
 		const thread = open();
 		const [other, own] = rowsOf(thread);
 		const offered = (row: typeof own, minutes: number, canSend = true) =>
-			row && offersOf(row, canSend, SENT.createdAt + minutes * MINUTE).actions;
+			row &&
+			offersOf(
+				row,
+				{ react: canSend, send: canSend },
+				SENT.createdAt + minutes * MINUTE
+			).actions;
 		expect(offered(own, 14)).toEqual(["reply", "copy", "edit", "delete"]);
 		expect(offered(own, 15)).toEqual(["reply", "copy", "delete"]);
 		expect(offered(own, 1, false)).toEqual(["copy", "delete"]);
@@ -2307,6 +2313,26 @@ describe("what they sent, changed or taken back", () => {
 		server.items = [{ ...SENT, parts: [], removed: "deleted" }];
 		thread.rerender("conversation");
 		expect(offered(last(thread), 1)).toEqual([]);
+	});
+
+	it("offers a reaction to what is still there, to one who can send", () => {
+		const reacts = (chat: Thread) => {
+			const { state } = chat.result();
+			if (state.phase !== "ready") {
+				throw new Error(state.phase);
+			}
+			return offersOf(last(chat), canIn(state), SENT.createdAt).reacts;
+		};
+		server.items = [SENT];
+		const thread = open();
+		expect(reacts(thread)).toBe(true);
+		server.items = [{ ...SENT, parts: [], removed: "deleted" }];
+		thread.rerender("conversation");
+		expect(reacts(thread)).toBe(false);
+		server.items = [SENT];
+		server.composer = { state: "ended" };
+		thread.rerender("conversation");
+		expect(reacts(thread)).toBe(false);
 	});
 
 	it("tells one that was deleted from one Xolace removed, and from what is still said", () => {

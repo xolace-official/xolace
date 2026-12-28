@@ -75,6 +75,7 @@ export function OpenThread({
 			>
 				<Timeline
 					bottom={covered}
+					canReact={thread.canReact}
 					composerGrowth={grown}
 					hold={hold}
 					keyboardOffset={givenBack}

@@ -1,6 +1,10 @@
 export const ERROR_CODES = {
 	/** Signed in, but suspended, or being deleted. */
 	accountInactive: "account_inactive",
+	/** Staff editing an announcement that someone else changed meanwhile. */
+	announcementChanged: "announcement_changed",
+	/** Staff editing an announcement that is deleted. */
+	announcementDeleted: "announcement_deleted",
 	/** They asked this Xolacer, who said not now: `until` is when they can ask again. */
 	chatAskCooldown: "decline_cooldown",
 	/** Asking for a chat with themself. */
