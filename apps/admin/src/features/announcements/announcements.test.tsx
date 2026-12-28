@@ -184,6 +184,11 @@ describe("what stops it, before anyone is asked", () => {
 			"[Go](javascript:alert)",
 			'"javascript:alert" can\'t be a link. Use an https:// or mailto: address, or a Xolace screen like xolace://letters.',
 		],
+		[
+			"",
+			"[Go](https://a.com:99999/)",
+			'"https://a.com:99999/" can\'t be a link. Use an https:// or mailto: address, or a Xolace screen like xolace://letters.',
+		],
 		["", many(21), "An announcement can have 20 links at most."],
 	])("title %j, text %j", async (title, text, message) => {
 		expect(await refused(title, text)).toEqual([message]);

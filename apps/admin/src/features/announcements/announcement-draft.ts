@@ -81,7 +81,10 @@ export function problemIn({ links, text }: Announcement): string | null {
 	if (links.length > ANNOUNCEMENT_LINKS_MAX) {
 		return `An announcement can have ${ANNOUNCEMENT_LINKS_MAX} links at most.`;
 	}
-	const refused = links.find(({ url }) => !announcementLinkOf(url));
+	// The server can't tell an address that no browser opens, such as one with a port too high.
+	const refused = links.find(
+		({ url }) => !(announcementLinkOf(url) && URL.canParse(url))
+	);
 	return refused
 		? `"${refused.url}" can't be a link. Use an https:// or mailto: address, or a Xolace screen like xolace://letters.`
 		: null;
