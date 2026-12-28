@@ -110,8 +110,9 @@ const WAYS = [
 		(who: SeededUser, chat: Chat) => oldBlock(who, chat.requestId),
 	],
 	[
-		"an old build, with Chat v1 off",
+		"an old build, with Chat v1 turned back off",
 		async (who: SeededUser, chat: Chat) => {
+			await chat.root.mutation(internal.chat.cutover.record, {});
 			vi.stubEnv("CHAT_V1_LIVE", "false");
 			await oldBlock(who, chat.requestId);
 			vi.stubEnv("CHAT_V1_LIVE", "true");

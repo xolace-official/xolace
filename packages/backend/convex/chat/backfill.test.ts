@@ -532,7 +532,8 @@ describe.each(BOTH_IDS)("a chat on Stream and here, %s", (_, make) => {
 			expect(await rowIn(chat.xolacer)).toEqual({ archived: [], list: [] });
 			expect(await rowIn(chat.seeker)).toEqual({
 				archived: [],
-				list: ["closed"],
+				// Blocked before the switch, it is hidden from both.
+				list: on ? ["closed"] : [],
 			});
 		}
 	);
@@ -568,23 +569,105 @@ describe("a request waiting on the old path as Chat v1 goes on", () => {
 	});
 });
 
-describe("a chat blocked before it had a conversation", () => {
-	it.each([
-		["the seeker", "seeker", [], ["closed"]],
-		["the Xolacer", "xolacer", ["closed"], ["closed"]],
-	] as const)(
-		"by %s, on record: stays theirs who may still read it",
-		async (_, by, xolacers, seekers) => {
-			const pair = await streamChat();
-			await pair[by].t.mutation(internal.xolacerChat.markBlocked, {
-				conversationId: pair.requestId,
-			});
+describe("a chat blocked before the switch", () => {
+	const blockedBy = (
+		by: (typeof SIDES)[number],
+		pair: Awaited<ReturnType<typeof requestedPair>>
+	) =>
+		pair[by].t.mutation(internal.xolacerChat.markBlocked, {
+			conversationId: pair.requestId,
+		});
+
+	describe.each(SIDES)("by the %s", (by) => {
+		it.each<[string, () => ReturnType<typeof requestedPair>]>([
+			[
+				"on Stream alone",
+				async () => {
+					const pair = await streamChat();
+					await blockedBy(by, pair);
+					return pair;
+				},
+			],
+			[
+				"once it was carried over",
+				async () => {
+					const pair = await streamChat({ archivedByUserAt: NOW });
+					await migrate(pair.root);
+					await blockedBy(by, pair);
+					return pair;
+				},
+			],
+			[
+				"where an old build's accept made it",
+				async () => {
+					const pair = await requestedPair();
+					await pair.root.mutation(internal.xolacerChat.markAccepted, {
+						conversationId: pair.requestId,
+						streamChannelId: "xolacer_1",
+					});
+					await blockedBy(by, pair);
+					return pair;
+				},
+			],
+		])("is hidden from both, %s, and holds both ways", async (_, blocked) => {
+			const pair = await blocked();
 			await migrate(pair.root);
+			const { conversationId } = await rowOf(pair);
+			if (!conversationId) {
+				throw new Error("No conversation");
+			}
 			live(true);
-			expect((await rowIn(pair.xolacer)).list).toEqual(xolacers);
-			expect((await rowIn(pair.seeker)).list).toEqual(seekers);
+			for (const side of SIDES) {
+				const { t } = pair[side];
+				expect(await rowIn(pair[side])).toEqual({ archived: [], list: [] });
+				expect(await t.query(api.chat.settings.intro, {})).toMatchObject({
+					hadOldChats: false,
+				});
+				await expectCode(
+					() =>
+						t.mutation(api.chat.messages.send, {
+							clientId: "hi",
+							conversationId,
+							text: "Hi",
+						}),
+					"chat_not_found"
+				);
+			}
+			await pair.seeker.t.mutation(api.age.declarations.declare, {
+				dateOfBirth: "1990-05-01",
+				platform: "ios",
+				promptVersion: "xolacer_chat.v1",
+				surface: "xolacer_chat",
+			});
+			await expectCode(
+				() =>
+					pair.seeker.t.mutation(api.xolacers.requests.request, {
+						xolacerProfileId: pair.xolacer.profileId,
+					}),
+				"not_taking"
+			);
+		});
+	});
+
+	it("takes the pair's other chat, the other way round, from both too", async () => {
+		const pair = await streamChat();
+		await pair.root.run((ctx) =>
+			ctx.db.insert("xolacer_conversations", {
+				acceptedAt: NOW - HOUR,
+				requestedAt: NOW - HOUR,
+				status: "open",
+				streamChannelId: "xolacer_back",
+				userProfileId: pair.xolacer.profileId,
+				xolacerProfileId: pair.seeker.profileId,
+			})
+		);
+		await migrate(pair.root);
+		await blockedBy("seeker", pair);
+		live(true);
+		for (const side of SIDES) {
+			expect(await rowIn(pair[side])).toEqual({ archived: [], list: [] });
 		}
-	);
+	});
 
 	it("lets neither write, in either of their chats, where nobody recorded who made it", async () => {
 		const pair = await streamChat();

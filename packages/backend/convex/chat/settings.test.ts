@@ -119,7 +119,7 @@ describe("whether they had chats before", () => {
 		}
 	});
 
-	it("a Xolacer whose only one ended as the seeker blocked them had none", async () => {
+	it("they hadn't, once either blocked the other in the only one", async () => {
 		const pair = await oldChat({}, false);
 		vi.stubEnv("XOLACER_CHAT_ENABLED", "true");
 		await pair.seeker.t.mutation(internal.xolacerChat.markBlocked, {
@@ -132,7 +132,7 @@ describe("whether they had chats before", () => {
 		});
 		expect((await introFor(pair.xolacer)).hadOldChats).toBe(false);
 		expect(await hasAny(pair.xolacer)).toBe(false);
-		expect((await introFor(pair.seeker)).hadOldChats).toBe(true);
+		expect((await introFor(pair.seeker)).hadOldChats).toBe(false);
 	});
 
 	it("they hadn't, with only a request, one that was declined, or a chat from now", async () => {

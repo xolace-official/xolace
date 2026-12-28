@@ -53,9 +53,9 @@ export const xolacersTables = {
 		archivedByXolacerAt: v.optional(v.number()),
 
 		/**
-		 * Who blocked the other, on a `blocked` one that has a `conversationId`. Absent on one from
-		 * before it had one: a block both ways. With nobody on record as its maker, the chat is hidden
-		 * from both.
+		 * Who blocked the other, on a `blocked` one that has a `conversationId`. Absent on one
+		 * blocked before it had one: a block both ways, and `chat_blocks` says who made it, if anyone
+		 * recorded that.
 		 */
 		blockedByProfileId: v.optional(v.id("emotional_profiles")),
 		camperTag: v.optional(v.string()),

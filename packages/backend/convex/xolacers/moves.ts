@@ -2,6 +2,7 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { addBlock, takeAccess } from "../chat/core/blocks";
+import { flippedAt } from "../chat/core/cutover";
 import {
 	endConversation,
 	restConversation,
@@ -9,6 +10,7 @@ import {
 	wakeConversation,
 } from "../chat/core/lifecycle";
 import { addEvent } from "../chat/core/timeline";
+import { chatLive } from "../chat/live";
 import { isBlocked, isPairBlocked } from "../lib/conversationGating";
 import { captureXolacerChat } from "./analytics";
 import { blockedOnStream, loadPairRows } from "./read";
@@ -94,10 +96,38 @@ export async function wakeChat(ctx: MutationCtx, row: Row, moved: Moved) {
 }
 
 /**
+ * Who a block takes the chats from: the Xolacer, in the one where the seeker made it. Before Chat v1
+ * first goes on, both, in either: the old list hides them, and they hold nothing to read.
+ */
+async function takeChats(
+	ctx: MutationCtx,
+	{
+		blocked,
+		blocker,
+		forward,
+		reverse,
+	}: Record<"blocked" | "blocker", Id<"emotional_profiles">> &
+		Record<"forward" | "reverse", Row | null>
+) {
+	if (chatLive() || (await flippedAt(ctx)) !== null) {
+		if (forward?.conversationId) {
+			await takeAccess(ctx, forward.conversationId, blocked);
+		}
+		return;
+	}
+	for (const row of [forward, reverse]) {
+		if (row?.conversationId) {
+			await takeAccess(ctx, row.conversationId, blocked);
+			await takeAccess(ctx, row.conversationId, blocker);
+		}
+	}
+}
+
+/**
  * One person blocks the other, for good: every chat the two have ends, both ways round, and a
  * request waiting in one goes with it. The timeline says it ended, as after an End, and
  * nothing else is told to anybody. Where the one who blocks is the seeker, the Xolacer loses the chat
- * too, also one that had ended already. A channel they had on Stream freezes too, since an old
+ * too, also one that had ended already (`takeChats`). A channel they had on Stream freezes too, since an old
  * build can still write there: scheduled here, so that no block goes without it.
  */
 export async function blockPair(
@@ -141,9 +171,7 @@ export async function blockPair(
 			}
 		}
 	}
-	if (forward?.conversationId) {
-		await takeAccess(ctx, forward.conversationId, blocked);
-	}
+	await takeChats(ctx, { blocked, blocker, forward, reverse });
 	if (isNew) {
 		await captureXolacerChat(ctx, "chat_blocked", blocker, {});
 	}
