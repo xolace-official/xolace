@@ -24,6 +24,8 @@ export const COPY = {
 	acts: {
 		archive: "Archive",
 		block: "Block",
+		/** Its own words once they have rated it. */
+		change_rating: "Change your rating",
 		/** For both people. Only the Xolacer has this and Rest. */
 		end: "End this chat",
 		mute: "Mute",
@@ -34,6 +36,7 @@ export const COPY = {
 			hour: "For 1 hour",
 			week: "For 1 week",
 		},
+		rate: "Rate this chat",
 		read: "Mark as read",
 		rest: "Rest this chat",
 		unarchive: "Unarchive",

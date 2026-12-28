@@ -8,19 +8,23 @@ import { useTokenColor } from "@/lib/use-token-color";
 /** The sheet's one committing button. Its label wraps at large text. */
 export function FooterButton({
 	busy = false,
+	disabled = false,
 	label,
 	needs,
 	onPress,
 	testID,
 }: {
 	busy?: boolean;
+	/** Something is still to be chosen. */
+	disabled?: boolean;
 	label: string;
 	needs?: string;
 	onPress: () => void;
 	testID: string;
 }) {
 	const spinner = useTokenColor("accent-foreground");
-	const off = busy || needs !== undefined;
+	const greyed = disabled || needs !== undefined;
+	const off = busy || greyed;
 	return (
 		<GlassButton
 			accessibilityHint={needs}
@@ -28,7 +32,7 @@ export function FooterButton({
 			accessibilityState={{ busy, disabled: off }}
 			className={cn(
 				"min-h-14 items-center justify-center px-6 py-2",
-				needs && "opacity-50"
+				greyed && "opacity-50"
 			)}
 			disabled={off}
 			fill="accent"

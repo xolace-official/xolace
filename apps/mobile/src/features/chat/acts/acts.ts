@@ -17,6 +17,10 @@ export type Act =
 	| "archive"
 	/** It ends for both, for good. Nobody is told who did it. */
 	| "block"
+	/** Opens the rating they gave, to change it. */
+	| "change_rating"
+	/** Opens the stars for its Xolacer. */
+	| "rate"
 	| "read"
 	| "unarchive"
 	/** Reads one that is unread only because they marked it so. */
@@ -30,6 +34,8 @@ export interface ActsOn {
 	/** The thread's. */
 	canBlock?: boolean;
 	muted: boolean;
+	/** The thread's, for a seeker who can rate its Xolacer. */
+	rates?: "change_rating" | "rate";
 	reading?: { unread?: Unread };
 	/** The thread's, for its Xolacer. */
 	stops?: Stop[];
@@ -62,6 +68,7 @@ export function flatActs(chat: ActsOn): Act[] {
 		...reads,
 		...mutes,
 		archiveAct(chat),
+		...(chat.rates ? [chat.rates] : []),
 		...(chat.canBlock ? ["block" as const] : []),
 		...(chat.stops ?? []),
 	];
@@ -96,7 +103,9 @@ export const ACT_ICON = {
 	always: { android: "notifications_off", ios: "bell.slash" },
 	archive: { android: "archive", ios: "archivebox" },
 	block: { android: "block", ios: "hand.raised" },
+	change_rating: { android: "star", ios: "star" },
 	end: { android: "cancel", ios: "xmark.circle" },
+	rate: { android: "star", ios: "star" },
 	read: { android: "mark_chat_read", ios: "message" },
 	rest: { android: "bedtime", ios: "moon.zzz" },
 	unarchive: { android: "unarchive", ios: "tray.and.arrow.up" },
@@ -114,7 +123,10 @@ export const MUTED_ICON = {
 } as const;
 export type IconAct = keyof typeof ACT_ICON;
 /** Those a row's buttons can be. */
-export type RowAct = Exclude<IconAct, Stop | "block">;
+export type RowAct = Exclude<
+	IconAct,
+	Stop | "block" | "change_rating" | "rate"
+>;
 
 /** The acts to a screen reader, which can't swipe a row, nor hold it. */
 export const spokenActs = (chat: ActsOn, onAct: (act: Act) => void) => ({

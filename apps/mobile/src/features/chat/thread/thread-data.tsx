@@ -30,7 +30,7 @@ export type ThreadScreenState = ThreadState & {
 	/** Why what needs the server can't be done now. */
 	needs?: string;
 	/** What they did with this chat in their own list. Not here until it is known. */
-	own?: Pick<ActsOn, "archived" | "canBlock" | "muted" | "stops">;
+	own?: Pick<ActsOn, "archived" | "canBlock" | "muted" | "rates" | "stops">;
 	/** What the timeline shows. */
 	part: Part;
 	/** They have asked for the chat back, and the server is still to answer. */
@@ -45,7 +45,7 @@ export type ThreadScreenState = ThreadState & {
 
 export interface ThreadScreenData {
 	actions: {
-		/** Mutes or archives this chat, or rests or ends it for both. It asks before an end. */
+		/** Mutes, archives or rates this chat, or rests or ends it for both. It asks before an end. */
 		act: (act: Act) => void;
 		/** Whether the server can be asked now. Says what is missing when it can't. */
 		canAsk: () => boolean;
@@ -67,6 +67,8 @@ export interface ThreadScreenData {
 		editMessage: (itemId: TimelineItem["itemId"], text: string) => void;
 		/** Goes to a message: at once when it is loaded. `state.marked` is it, once it is there. */
 		goTo: (itemId: TimelineItem["itemId"]) => void;
+		/** Keeps the rating sheet from rising by itself, while something else is open over the chat. */
+		holdRating: (hold: boolean) => void;
 		/** For a part of the chat with newer messages below it. */
 		loadNewer: () => void;
 		loadOlder: () => void;

@@ -5,19 +5,22 @@ import { useActs } from "../acts/use-acts";
 import { useCachedInbox } from "../cache/chat-cache";
 import { canBlockIn, isMuted, stopsIn, type Thread } from "../chat-model";
 import type { TimelineItem } from "../item-text";
+import { useRises } from "../rating/use-rises";
 
 /**
  * What they did with this chat in their own list, and what they can do now. `live`: the server
- * can be asked about it. `now` moves on, since a mute runs out by the phone's clock.
+ * can be asked about it. `covered`: by the launch cover. `now` moves on, since a mute runs out by the phone's clock.
  */
 export function useOwn(
 	thread: Thread | null | undefined,
 	{
+		covered,
 		live,
 		now,
 		saved,
 		seen,
 	}: {
+		covered: boolean;
 		live: boolean;
 		now: number;
 		saved: boolean;
@@ -33,6 +36,7 @@ export function useOwn(
 	// The phone's own list, until then. It has no archived chat in it (`stillKept`).
 	const row = useCachedInbox()?.find((kept) => kept.conversationId === id);
 	const known = answer ?? (row && { archived: false, mute: row.mute });
+	const { hold, rates } = useRises(thread, { covered, live });
 	return {
 		act: async (what: Act) => {
 			if (id) {
@@ -40,10 +44,12 @@ export function useOwn(
 			}
 		},
 		connected,
+		holdRating: hold,
 		own: known && {
 			archived: known.archived,
 			canBlock: thread ? canBlockIn(thread) : false,
 			muted: isMuted(known, new Date(now)),
+			rates,
 			stops: thread ? stopsIn(thread) : [],
 		},
 	};

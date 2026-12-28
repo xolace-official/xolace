@@ -12,3 +12,10 @@ const SAVED = {
 } as const;
 
 export const pathsIn = (saved: boolean) => (saved ? SAVED : SIGNED_IN);
+
+/** The rating sheet of a chat, over whatever they are on. */
+export const ratingHref = (conversationId: string) =>
+	({
+		params: { conversationId },
+		pathname: "/chat/rate/[conversationId]",
+	}) as const;

@@ -35,6 +35,15 @@ describe("the menu in a Xolacer's chat", () => {
 		expect(seekers.at(-1)).toMatchObject({ disabled: true, label: "Block" });
 	});
 
+	it("has the rating after what is only theirs, and before Block", () => {
+		const flat = flatActs({ ...CHAT, canBlock: true, rates: "rate" });
+		expect(flat).toEqual(["unmute", "archive", "rate", "block"]);
+		expect(menuOf(["rate", "change_rating"], true)).toMatchObject([
+			{ danger: false, label: "Rate this chat" },
+			{ danger: false, label: "Change your rating" },
+		]);
+	});
+
 	it("greys them without a connection, and has neither for a seeker", () => {
 		const items = menuOf(flatActs({ ...CHAT, stops: ["end"] }), false);
 		expect(items.at(-1)).toMatchObject({ disabled: true, divider: true });

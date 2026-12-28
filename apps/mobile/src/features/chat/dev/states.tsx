@@ -13,6 +13,8 @@ import {
 import { ChatListScreen } from "../list/chat-list-screen";
 import { type ChatListInput, chatListState } from "../list/list-model";
 import { type Draft, NO_DRAFT } from "../outbox/drafts";
+import { RatingProvider, type RatingScreenData } from "../rating/rating-data";
+import { RatingScreen } from "../rating/rating-screen";
 import {
 	RequestProvider,
 	type RequestScreenData,
@@ -177,6 +179,7 @@ const thread =
 					draft: () => draft,
 					editMessage: noop,
 					goTo: noop,
+					holdRating: noop,
 					loadNewer: noop,
 					loadOlder: noop,
 					openHelp: noop,
@@ -244,6 +247,19 @@ const ONE_WAITS: FromMe = {
 const strip = (from: FromMe, needs?: string) => ({
 	strip: stripOf(from, NOW.getTime(), needs),
 });
+const rating = (state: RatingScreenData["state"]) => () => (
+	<RatingProvider
+		value={{ actions: { choose: noop, close: noop, send: noop }, state }}
+	>
+		<RatingScreen />
+	</RatingProvider>
+);
+const UNRATED = {
+	changes: false,
+	name: "Amara",
+	phase: "ready",
+	sending: false,
+} as const;
 const CARD = { headerShown: true, title: "" };
 const WAITING = requestsWaiting([...REQUESTS], NOW.getTime());
 const [FIRST, SECOND] = WAITING as [RequestRow, RequestRow];
@@ -354,6 +370,26 @@ export const devStates: readonly DevState[] = [
 		id: "list-waiting-empty",
 		Screen: list({ inbox: [] }, strip(ONE_WAITS)),
 		title: "The strip with no chats yet",
+	},
+	{
+		id: "rating",
+		Screen: rating(UNRATED),
+		title: "The rating sheet, as it rises",
+	},
+	{
+		id: "rating-change",
+		Screen: rating({ ...UNRATED, changes: true, stars: 4 }),
+		title: "Changing a rating, from the chat's menu",
+	},
+	{
+		id: "rating-needs",
+		Screen: rating({ ...UNRATED, needs: NEEDS_CONNECTION, stars: 3 }),
+		title: "The rating sheet without a connection",
+	},
+	{
+		id: "rating-gone",
+		Screen: rating({ phase: "gone" }),
+		title: "A chat that can't be rated any more",
 	},
 	{
 		id: "waiting",

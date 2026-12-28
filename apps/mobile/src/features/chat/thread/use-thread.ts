@@ -163,8 +163,10 @@ export function useThread(
 	const {
 		act,
 		connected: canAct,
+		holdRating,
 		own,
 	} = useOwn(thread, {
+		covered,
 		live: conversationId !== undefined,
 		now: minute,
 		saved,
@@ -211,6 +213,7 @@ export function useThread(
 			draft: () => draftIn(writingIn),
 			editMessage,
 			goTo: jump.goTo,
+			holdRating,
 			loadNewer: jump.loadNewer,
 			loadOlder: jump.loadOlder,
 			openHelp: () => router.push(pathsIn(saved).help),

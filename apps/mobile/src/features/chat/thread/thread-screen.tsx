@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { Loading } from "@/components/shared/loading";
 import type { ThreadState } from "../chat-model";
@@ -21,10 +21,16 @@ export function ThreadScreen() {
 		ready?.rows ?? NO_ROWS,
 		ready !== undefined && ready.closed === undefined
 	);
+	const menuOpen = messageMenu.menu !== null;
+	const { holdRating } = actions;
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells the timer that raises the rating sheet of a menu that only this screen knows of.
+	useEffect(() => {
+		holdRating(menuOpen);
+	}, [holdRating, menuOpen]);
 	return (
 		<View className="flex-1 bg-background">
 			{body(state, messageMenu, actions)}
-			<ThreadHeader behindMenu={messageMenu.menu !== null} who={ready} />
+			<ThreadHeader behindMenu={menuOpen} who={ready} />
 		</View>
 	);
 }

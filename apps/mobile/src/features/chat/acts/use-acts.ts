@@ -1,5 +1,6 @@
 import { api } from "@xolace/backend/api";
 import { useMutation } from "convex/react";
+import { useRouter } from "expo-router";
 import { toast } from "@/components/shared/toast";
 import { useConnected } from "@/lib/connection/use-connection";
 import { NEEDS_CONNECTION } from "@/lib/connection/use-needs-connection";
@@ -9,6 +10,7 @@ import { COPY } from "../copy";
 import type { TimelineItem } from "../item-text";
 import type { ChatRow } from "../list/list-model";
 import { dropRead, keepRead, readPointsNow } from "../outbox/unsent";
+import { ratingHref } from "../paths";
 import { type Act, canDo } from "./acts";
 import { useStates } from "./use-states";
 
@@ -23,6 +25,7 @@ type ActedOn = Pick<ChatRow, "id" | "readThrough"> & {
  * is back, with nothing here to say so. `saved`: nobody is signed in yet (`saved/`).
  */
 export function useActs(saved = false) {
+	const router = useRouter();
 	const mine = useChatGeneration();
 	const connected = useConnected() && !saved;
 	const { archive, mute, unarchive } = useStates();
@@ -46,6 +49,9 @@ export function useActs(saved = false) {
 				});
 			case "block":
 				return block(chat);
+			case "change_rating":
+			case "rate":
+				return router.push(ratingHref(id));
 			case "end":
 				return end(chat);
 			case "rest":
