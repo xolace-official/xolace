@@ -4,8 +4,8 @@ import { COPY } from "./copy";
 import { LIMIT_MESSAGE, RESOURCES } from "./dev/fixtures";
 import {
 	openingFor,
-	promptOf,
 	resourceRows,
+	shownOpening,
 	stageOf,
 	waitError,
 } from "./reflect-model";
@@ -73,7 +73,7 @@ describe("openingFor", () => {
 			line: { source: "quote_reply", text: "a".repeat(200) },
 		});
 		expect(opening.text).toBe(`${"a".repeat(88)}…`);
-		expect(promptOf(opening)).toBe(`You wrote: “${opening.text}”`);
+		expect(shownOpening(opening)).toBe(`You wrote: “${opening.text}”`);
 	});
 });
 

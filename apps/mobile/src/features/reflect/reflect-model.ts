@@ -3,7 +3,7 @@ import type { Doc } from "@xolace/backend/dataModel";
 import { ERROR_CODES, type SessionErrorCode } from "@xolace/backend/shared";
 import type { PlusStatus } from "@/features/purchases/plus-status";
 import type { Reach } from "@/lib/connection/connection-model";
-import type { PendingEventPrompt, ReplySeed } from "@/store/store";
+import type { OpeningLine, PendingEventPrompt } from "@/store/store";
 import { COPY } from "./copy";
 import { isRateLimitMessage } from "./session/session-service";
 import type { ReflectionStateName } from "./session/types";
@@ -364,7 +364,7 @@ export function openingFor({
 }: {
 	chosen: Pick<PendingEventPrompt, "eventId" | "fromEntryId" | "text"> | null;
 	late: boolean;
-	line: ReplySeed | null;
+	line: OpeningLine | null;
 }): Opening {
 	const own = line?.text.trim().split("\n")[0]?.trim();
 	if (line && own) {
@@ -389,7 +389,8 @@ export function openingFor({
 		: { kind: "question", source: "default", text: COPY.write.prompt.evening };
 }
 
-export const promptOf = ({ kind, text }: Opening): string =>
+/** The opening as the write screen draws it. */
+export const shownOpening = ({ kind, text }: Opening): string =>
 	kind === "line" ? COPY.write.replySeed(text) : text;
 
 export interface ResourceRow {

@@ -114,7 +114,7 @@ interface LastNotificationSlice {
 }
 
 /** The user's own line Reflect opens from, and where they wrote it. */
-export interface ReplySeed {
+export interface OpeningLine {
 	ref?: string;
 	source: "quote_reply" | "past_moment";
 	text: string;
@@ -122,8 +122,8 @@ export interface ReplySeed {
 
 interface ReplySeedSlice {
 	clearReplySeed: () => void;
-	replySeed: ReplySeed | null;
-	setReplySeed: (seed: ReplySeed) => void;
+	replySeed: OpeningLine | null;
+	setReplySeed: (seed: OpeningLine) => void;
 }
 
 export type AppState = ThemeSlice &
