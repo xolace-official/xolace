@@ -84,6 +84,7 @@ beforeEach(() => {
 	vi.useFakeTimers({ toFake: ["Date"] });
 	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
 	process.env.XOLACER_CHAT_ENABLED = "true";
+	vi.stubEnv("CHAT_V1_LIVE", "false");
 	stub.hits = {};
 	stub.present = new Set();
 	stub.added = [];
@@ -92,6 +93,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	vi.unstubAllEnvs();
 	vi.useRealTimers();
 });
 
@@ -189,5 +191,24 @@ describe("xolacer suggestion on meaning", () => {
 		};
 
 		expect((await suggest(seeker, sessionId))?.xolacerProfileId).toBe(eligible);
+	});
+});
+
+describe("which builds are offered a Xolacer (ADR 0019)", () => {
+	it("is those whose chat is open, told apart by what they call", async () => {
+		const { seeker, sessionId } = await seekerSession();
+		const river = await seedXolacer(seeker);
+		const offered = async () =>
+			(
+				await Promise.all([
+					seeker.t.query(api.xolacerChat.sessionSuggestion, { sessionId }),
+					suggest(seeker, sessionId),
+					seeker.t.action(api.ai.xolacers.suggest.sessionOffer, { sessionId }),
+				])
+			).map((offer) => offer?.xolacerProfileId ?? null);
+
+		expect(await offered()).toEqual([river, river, null]);
+		vi.stubEnv("CHAT_V1_LIVE", "true");
+		expect(await offered()).toEqual([null, null, river]);
 	});
 });

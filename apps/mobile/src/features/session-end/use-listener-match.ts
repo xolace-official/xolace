@@ -1,16 +1,14 @@
-import { api } from "@xolace/backend/convex/_generated/api";
 import type { Id } from "@xolace/backend/convex/_generated/dataModel";
 import { specialtyListensTo } from "@xolace/backend/convex/lib/specialties";
 import { useAction, useConvexAuth } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useEffect, useState } from "react";
+import { SESSION_OFFER } from "@/features/chat/session-offer";
 import type { ListenerCard } from "./session-end-data";
 
 const MATCH_WAIT_MS = 2000;
 
-type Suggestion = FunctionReturnType<
-	typeof api.ai.xolacers.suggest.sessionSuggestion
->;
+type Suggestion = FunctionReturnType<typeof SESSION_OFFER>;
 
 export interface ListenerMatch {
 	card: ListenerCard | null;
@@ -22,7 +20,7 @@ export function useListenerMatch(
 	sessionId: Id<"sessions"> | null
 ): ListenerMatch {
 	const { isAuthenticated } = useConvexAuth();
-	const fetchSuggestion = useAction(api.ai.xolacers.suggest.sessionSuggestion);
+	const fetchSuggestion = useAction(SESSION_OFFER);
 	const [suggestion, setSuggestion] = useState<Suggestion | undefined>(
 		sessionId ? undefined : null
 	);

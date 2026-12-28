@@ -62,6 +62,36 @@ export const otherIn = (
 	profileId: Id<"emotional_profiles">
 ) => (profileId === userProfileId ? xolacerProfileId : userProfileId);
 
+/** Whose side of a pair's chat this is, whether or not they still have it. */
+export function roleIn(
+	row: Doc<"xolacer_conversations">,
+	profileId: string
+): "user" | "xolacer" | null {
+	if (row.userProfileId === profileId) {
+		return "user";
+	}
+	return row.xolacerProfileId === profileId ? "xolacer" : null;
+}
+
+/**
+ * The same, for what may be shown or done: null too for a Xolacer the chat was taken from
+ * (`takeAccess`). A request waiting in it is theirs to answer all the same: only their yes gives the
+ * chat back.
+ */
+export async function sideOf(
+	ctx: QueryCtx,
+	row: Doc<"xolacer_conversations">,
+	profileId: Id<"emotional_profiles">
+) {
+	const role = roleIn(row, profileId);
+	const taken =
+		role === "xolacer" &&
+		row.conversationId !== undefined &&
+		row.status !== "requested" &&
+		!(await membershipOf(ctx, row.conversationId, profileId));
+	return taken ? null : role;
+}
+
 export async function loadPairRows(
 	ctx: QueryCtx,
 	userProfileId: Id<"emotional_profiles">,

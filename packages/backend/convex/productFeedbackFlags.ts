@@ -1,9 +1,9 @@
 import { v } from "convex/values";
-import type { Id } from "./_generated/dataModel";
 import { internalAction, mutation } from "./_generated/server";
 import { flagStreamUser } from "./integrations/stream";
 import { requireAuth } from "./lib/auth";
 import { contextValidator } from "./productFeedback";
+import { otherIn, sideOf } from "./xolacers/read";
 
 /**
  * Flag one message from a conversation the caller is in. Lighter than a
@@ -25,12 +25,7 @@ export const flagMessage = mutation({
 		if (!conversation) {
 			throw new Error("Conversation not found");
 		}
-		let subjectProfileId: Id<"emotional_profiles">;
-		if (conversation.userProfileId === profile._id) {
-			subjectProfileId = conversation.xolacerProfileId;
-		} else if (conversation.xolacerProfileId === profile._id) {
-			subjectProfileId = conversation.userProfileId;
-		} else {
+		if (!(await sideOf(ctx, conversation, profile._id))) {
 			throw new Error("Conversation does not belong to this user");
 		}
 
@@ -42,7 +37,7 @@ export const flagMessage = mutation({
 			kind: "flag",
 			messageId: args.messageId,
 			status: "new",
-			subjectProfileId,
+			subjectProfileId: otherIn(conversation, profile._id),
 			text: "",
 		});
 		return null;

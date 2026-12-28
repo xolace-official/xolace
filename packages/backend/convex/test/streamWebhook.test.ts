@@ -50,6 +50,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	vi.useRealTimers();
+	vi.unstubAllEnvs();
 });
 
 async function setup() {
@@ -109,6 +110,30 @@ describe("streamEvents", () => {
 			streamMessageId: "msg_1",
 			text: "i really can't do this anymore",
 		});
+	});
+
+	it("once chat has moved, pushes nothing and still counts it and checks it for a crisis", async () => {
+		vi.stubEnv("CHAT_V1_LIVE", "true");
+		const { user, conversationId, deliver } = await setup();
+		const rowNow = () =>
+			user.root.run((ctx) =>
+				ctx.db.get("xolacer_conversations", conversationId)
+			);
+		await deliver({ id: "msg_1", text: "i really can't do this anymore" });
+		expect((await scheduledCalls(user.root)).map((c) => c.name)).toEqual([
+			"ai/chat/moderate:moderateChatMessage",
+		]);
+		const row = await rowNow();
+		expect(row).toMatchObject({ lastMessageAt: Date.now(), messageCount: 1 });
+		// So that the first message after the switch goes back off is pushed.
+		expect(row).not.toHaveProperty("lastNotifiedUserAt");
+		expect(row).not.toHaveProperty("lastNotifiedXolacerAt");
+
+		vi.stubEnv("CHAT_V1_LIVE", "false");
+		await deliver({ id: "msg_2", text: "i am still here" }, "wh_2");
+		expect((await scheduledCalls(user.root)).map((c) => c.name)).toContain(
+			"chatNotifications:sendMessagePush"
+		);
 	});
 
 	it("a redelivered webhook id schedules no second moderation job", async () => {
@@ -188,6 +213,15 @@ describe("Xolace channel cache (#376)", () => {
 				args: { excludeProfileId: user.profileId, silent: false },
 				name: "xolaceChannelNotifications:broadcastXolaceChannelPush",
 			},
+		]);
+	});
+
+	it("goes on once chat has moved, for builds still on Stream", async () => {
+		vi.stubEnv("CHAT_V1_LIVE", "true");
+		const user = await asNewUser();
+		await deliverXolace(user, { id: "msg_1", text: "New this week" });
+		expect((await scheduledCalls(user.root)).map((c) => c.name)).toEqual([
+			"xolaceChannelNotifications:broadcastXolaceChannelPush",
 		]);
 	});
 

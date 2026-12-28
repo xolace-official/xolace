@@ -449,7 +449,7 @@ describe.each(BOTH_IDS)("a chat on Stream and here, %s", (_, make) => {
 	const row = ({ requestId }: Chat) => ({ conversationId: requestId });
 
 	it.each([true, false])(
-		"rests and wakes in both by an old build, Chat v1 on: %s",
+		"rests in both by an old build, Chat v1 on: %s, and wakes with it off",
 		async (on) => {
 			const chat = await make();
 			await adults(chat);
@@ -457,6 +457,7 @@ describe.each(BOTH_IDS)("a chat on Stream and here, %s", (_, make) => {
 			await chat.xolacer.t.mutation(old.restConversation, row(chat));
 			expect(await standing(chat)).toEqual(["resting", "resting"]);
 			vi.setSystemTime(NOW + HOUR);
+			live(false);
 			expect(
 				await chat.seeker.t.mutation(old.resumeConversation, {
 					...row(chat),
@@ -502,7 +503,6 @@ describe.each(BOTH_IDS)("a chat on Stream and here, %s", (_, make) => {
 
 	it.each([
 		["an old build", false],
-		["an old build, with Chat v1 on", true],
 		["the new chat", true],
 	] as const)(
 		"wakes, and is never made twice, when a second ask is accepted by %s",

@@ -460,6 +460,7 @@ import type * as lib_missedBeat from "../lib/missedBeat.js";
 import type * as lib_notificationPrefs from "../lib/notificationPrefs.js";
 import type * as lib_notificationSounds from "../lib/notificationSounds.js";
 import type * as lib_offerSafeguard from "../lib/offerSafeguard.js";
+import type * as lib_oldChat from "../lib/oldChat.js";
 import type * as lib_plusOfferObservations from "../lib/plusOfferObservations.js";
 import type * as lib_poolability from "../lib/poolability.js";
 import type * as lib_premium from "../lib/premium.js";
@@ -1175,6 +1176,7 @@ declare const fullApi: ApiFromModules<{
   "lib/notificationPrefs": typeof lib_notificationPrefs;
   "lib/notificationSounds": typeof lib_notificationSounds;
   "lib/offerSafeguard": typeof lib_offerSafeguard;
+  "lib/oldChat": typeof lib_oldChat;
   "lib/plusOfferObservations": typeof lib_plusOfferObservations;
   "lib/poolability": typeof lib_poolability;
   "lib/premium": typeof lib_premium;
