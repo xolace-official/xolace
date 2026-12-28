@@ -7,8 +7,8 @@ import { unansweredChecks } from "./verdicts";
 
 /**
  * A check that failed or was lost may have missed a crisis, so it is run again after the
- * message was decided on. Its answer only leaves a verdict and brings help: a message is
- * decided on once (`core/delivery.ts`).
+ * message was decided on. Its answer leaves a verdict, brings help, and takes back a message that
+ * should not have gone out (`late.ts`). One that was blocked stays so.
  */
 
 const MINUTE_MS = 60_000;

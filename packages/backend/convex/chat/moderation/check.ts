@@ -22,7 +22,9 @@ import { checksOf, FAIL_OPEN_AFTER_MS } from "./ask";
 import { contactIn } from "./contact";
 import { startHelp } from "./crisis";
 import { evidenceValidator, forOpenAI } from "./evidence";
+import { actOnLate } from "./late";
 import { startRecheck } from "./recheck";
+import { doubtIn } from "./rules";
 import { checkedFields, checkValidator, findingsFields } from "./validators";
 import {
 	CHECKS,
@@ -54,7 +56,7 @@ export async function startCheck(
 	);
 }
 
-/** Each check settles as it lands; one that lands after a decision is only recorded. */
+/** Each check settles as it lands. One that lands after a release can still take it back (`late.ts`). */
 export const run = internalAction({
 	args: {
 		/** Only these: a recheck's (`recheck.ts`). */
@@ -227,10 +229,16 @@ export const settle = internalMutation({
 		) {
 			decision = "release";
 		}
+		const isLate = checked.state === "released";
+		if (isLate) {
+			const doubt =
+				check === "decisions" ? doubtIn(findings.scores) : undefined;
+			await actOnLate(ctx, checked, { doubt, reason });
+		}
 		await recordVerdict(ctx, checked, {
 			...findings,
 			decision,
-			late: checked.state === "released" || undefined,
+			late: isLate || undefined,
 			source: check,
 		});
 		await startHelp(ctx, checked);

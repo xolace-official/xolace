@@ -967,19 +967,6 @@ describe("a crisis no check heard in time", () => {
 		expect(await eventsIn(chat)).toEqual([]);
 	});
 
-	it("never takes back a message, whatever the later answer says of it", async () => {
-		openai.decisions.answers = { threat: 0.99 };
-		down();
-		const chat = await openChat();
-		await send(chat);
-		await pass(2000);
-		const before = await toldTo(chat.xolacer, chat);
-		up();
-		await pass(DAY);
-		expect(askedOf("/decisions")).toBe(2);
-		expect(await toldTo(chat.xolacer, chat)).toEqual(before);
-	});
-
 	it("brings help for a blocked message too, and its Xolacer still nothing", async () => {
 		inCrisis();
 		down();
