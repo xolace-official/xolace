@@ -982,8 +982,9 @@ Both designs were accepted on `prototype/1275-connect-list` (`parts/switch-over.
 - **One-time intro** (first visit after the flip, before the list, stored with
   `introSeen`): shaped like Apple's "What's New": what's new; earlier messages aren't
   available (hidden for people who never used the old chat); not end-to-end encrypted,
-  because AI screens messages for safety and staff read only reported messages; our chat
-  policy changed, with a link. Closes with "Continue"; reopens from "What's new in chat".
+  because AI screens messages for safety and staff see part of a chat if it is reported (by
+  one of the two or by that screening, §5.4); our chat policy changed, with a link. Closes
+  with "Continue"; reopens from "What's new in chat".
 
 ### 8.7 The seeker's side
 
@@ -1116,7 +1117,8 @@ agents never deploy, set prod env vars, or run anything against staging or prod.
 4. **`<v1>` ships to both stores** (slice M6): the holding screen while the switch is off,
    Stream's local data deleted on first launch, and the new privacy and settings copy in
    the app (`components/shared/legal-content.ts`, ADR 0016): Xolace stores chat text and
-   AI screens it for safety; staff read only reported messages; "all personal data is
+   AI screens it for safety; staff see part of a chat, the reported message and those around
+   it, only if one of the two or that screening reports it; "all personal data is
    permanently purged" gains an exception for removed text held 30 days and for open
    reports; the sub-processor list changes (Stream off once it is deleted).
 5. **The staging rehearsal** (gates step 6), run by a person: an old build (1.19.0) and a

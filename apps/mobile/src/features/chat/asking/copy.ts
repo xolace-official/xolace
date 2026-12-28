@@ -71,7 +71,7 @@ export const ASKING = {
 				title: "A real person",
 			},
 			private: {
-				body: "It's between you two, and never linked to your reflections. AI checks messages for safety, and staff only read reported ones.",
+				body: "It's between you two, and never linked to your reflections. AI checks messages for safety. Staff only see part of a chat if that check, or one of you, reports it.",
 				spoken: undefined,
 				title: "It's private",
 			},
