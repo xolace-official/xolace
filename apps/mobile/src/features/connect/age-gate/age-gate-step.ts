@@ -13,7 +13,7 @@ export type AgeGateSurface = "xolacer_chat" | "letters" | "kit_submission";
 export const AGE_PROMPT_VERSIONS: Record<AgeGateSurface, string> = {
 	kit_submission: "kit_submission.v1",
 	letters: "letters.v1",
-	xolacer_chat: "xolacer_chat.v1",
+	xolacer_chat: "xolacer_chat.v2",
 };
 
 export function stepForStatus(

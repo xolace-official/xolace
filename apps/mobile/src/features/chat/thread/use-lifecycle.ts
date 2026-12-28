@@ -1,22 +1,29 @@
 import { api } from "@xolace/backend/api";
 import { ERROR_CODES } from "@xolace/backend/shared";
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import { useNavigation } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { toast } from "@/components/shared/toast";
+import { askAge } from "@/lib/age-ask";
 import { announce } from "@/lib/announce";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { convexErrorCode } from "@/lib/convex-error-code";
 import { type Act, isDanger } from "../acts/acts";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
 import { closedIn, closedOf, nameOf, type Thread } from "../chat-model";
 import { COPY } from "../copy";
 
+const { needsBirthDate } = COPY.composer;
+
 /** The server's own words for its no, but for the age rule, which comes without any. */
 function saidIn(error: unknown): string | undefined {
 	const code = convexErrorCode(error);
-	if (code === "age_restricted" || code === "age_required") {
+	if (code === "age_required") {
+		return needsBirthDate;
+	}
+	if (code === "age_restricted") {
 		return COPY.requests.failed.adultsOnly;
 	}
 	if (!(error instanceof ConvexError)) {
@@ -24,6 +31,21 @@ function saidIn(error: unknown): string | undefined {
 	}
 	const { message } = error.data as { message?: unknown };
 	return typeof message === "string" ? message : undefined;
+}
+
+/** The reason, once the birth date it asked for has been given. */
+function useStillRefused(refused: string | null): string | undefined {
+	const now = useQueryNow(HOUR_MS);
+	const age = useQuery(
+		api.age.declarations.status,
+		refused === needsBirthDate ? { now } : "skip"
+	)?.status;
+	if (age === undefined || age === "unknown") {
+		return refused ?? undefined;
+	}
+	return age === "13_17" || age === "under_13"
+		? COPY.requests.failed.adultsOnly
+		: undefined;
 }
 
 /**
@@ -41,6 +63,7 @@ export function useLifecycle(
 	/** From the first tap: a second can come before the button has drawn that one. */
 	const busy = useRef(false);
 	const [refused, setRefused] = useState<string | null>(null);
+	const stillRefused = useStillRefused(refused);
 	const state = thread?.composer.state;
 	if (refused !== null && state !== ERROR_CODES.chatResting) {
 		// What it was refused for is over: they can write, or the chat has ended.
@@ -78,6 +101,8 @@ export function useLifecycle(
 					error instanceof ConvexError ? undefined : COPY.settings.failed.body,
 				variant: "danger",
 			});
+		} else if (why === needsBirthDate) {
+			askAge({ error, retry: pickUp, surface: "xolacer_chat" });
 		} else {
 			announce(`${COPY.composer.notYet}. ${why}`);
 		}
@@ -145,6 +170,6 @@ export function useLifecycle(
 		},
 		pickingUp,
 		pickUp,
-		refused: refused ?? undefined,
+		refused: stillRefused,
 	};
 }

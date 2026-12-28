@@ -45,6 +45,8 @@ const phone = vi.hoisted(() => ({
 	typing: vi.fn(),
 }));
 const server = vi.hoisted(() => ({
+	/** What it knows of their age, once they told it. */
+	age: "unknown",
 	/** What it answers for the part of the chat around an item: nothing yet when it isn't here. */
 	around: {} as Record<string, unknown>,
 	composer: { state: "can_send" } as object,
@@ -131,7 +133,7 @@ vi.mock("convex/react", () => ({
 			// Asked without `except`, it counts this chat too.
 			badge: { unread: server.elsewhere + (args?.except ? 0 : 7) },
 			get: server.own,
-			status: { live: server.live },
+			status: { live: server.live, status: server.age },
 			thread: {
 				...THREAD,
 				composer: server.composer,
@@ -195,6 +197,7 @@ vi.mock("@/lib/connection/use-connection", () => ({
 	},
 }));
 vi.mock("@/lib/convex/use-query-now", () => ({
+	HOUR_MS: 3_600_000,
 	MINUTE_MS: 60_000,
 	useQueryNow: () => 0,
 }));
@@ -205,6 +208,7 @@ vi.mock("../mounted", () => ({ CHAT_V1_MOUNTED: true }));
 const UNTIL = /^You can't send messages until .*15/;
 
 let useThread: typeof import("./use-thread").useThread;
+let useAgeAsk: typeof import("@/lib/age-ask").useAgeAsk;
 let useOutbox: typeof import("../outbox/use-outbox").useOutbox;
 let useReadPoints: typeof import("../outbox/use-read-points").useReadPoints;
 let followChatOwner: typeof import("../cache/chat-store").followChatOwner;
@@ -307,6 +311,7 @@ beforeEach(async () => {
 	phone.send.mockResolvedValue({ createdAt: message(4, true, "").createdAt });
 	phone.typing.mockImplementation(async () => Date.now());
 	phone.acted.mockResolvedValue(null);
+	server.age = "unknown";
 	server.around = {};
 	server.typing = null;
 	server.elsewhere = 0;
@@ -320,6 +325,7 @@ beforeEach(async () => {
 	server.status = "Exhausted";
 	server.items = [message(3, false, "Now is good.")];
 	({ useThread } = await import("./use-thread"));
+	({ useAgeAsk } = await import("@/lib/age-ask"));
 	({ useOutbox } = await import("../outbox/use-outbox"));
 	({ useReadPoints } = await import("../outbox/use-read-points"));
 	({ followChatOwner } = await import("../cache/chat-store"));
@@ -1326,15 +1332,68 @@ describe("a chat that rests or ends while they have it open", () => {
 		expect(phone.toast).not.toHaveBeenCalled();
 	});
 
-	it.each(["age_required", "age_restricted"])(
-		"says that chats are for adults when that is why (%s)",
-		async (code) => {
+	const NEEDS_AGE = {
+		canPickUp: true,
+		text: "Add your date of birth to pick this back up.",
+		title: "You can't pick this up yet",
+	};
+	const asked = () => useAgeAsk.getState().ask;
+
+	it("says that chats are for adults to someone who isn't one, and asks nothing", async () => {
+		const thread = openResting();
+		refuse({ code: "age_restricted", status: "13_17" });
+		await pickUp(thread);
+		expect(closedIn(thread)?.text).toContain("18 and over");
+		expect(asked()).toBeNull();
+	});
+
+	it("asks when they were born, if it doesn't know, and says so if they don't tell", async () => {
+		const thread = openResting();
+		refuse({ code: "age_required" });
+		await pickUp(thread);
+		expect(asked()).toMatchObject({
+			error: { data: { code: "age_required" } },
+			surface: "xolacer_chat",
+		});
+		expect(closedIn(thread)).toEqual(NEEDS_AGE);
+		// The sheet speaks for itself.
+		expect(phone.announce).not.toHaveBeenCalled();
+		expect(phone.toast).not.toHaveBeenCalled();
+	});
+
+	it("picks it up once they told it that they are an adult", async () => {
+		const thread = openResting();
+		refuse({ code: "age_required" });
+		await pickUp(thread);
+		server.age = "adult";
+		await start(() => asked()?.retry());
+		expect(phone.acted.mock.calls.map(([name]) => name)).toEqual([
+			"pickBackUp",
+			"pickBackUp",
+		]);
+		expect(closedIn(thread)?.title).toBe("This chat is resting");
+	});
+
+	it.each(["13_17", "under_13"])(
+		"asks for no birth date from someone who just gave one (%s)",
+		async (age) => {
 			const thread = openResting();
-			refuse({ code });
+			refuse({ code: "age_required" });
 			await pickUp(thread);
+			server.age = age;
+			thread.rerender("conversation");
 			expect(closedIn(thread)?.text).toContain("18 and over");
 		}
 	);
+
+	it("doesn't ask over another screen", async () => {
+		const thread = openResting();
+		phone.focused = false;
+		refuse({ code: "age_required" });
+		await pickUp(thread);
+		expect(asked()).toBeNull();
+		expect(closedIn(thread)).toEqual(NEEDS_AGE);
+	});
 
 	it("drops the last reason once a try goes through", async () => {
 		const thread = openResting();

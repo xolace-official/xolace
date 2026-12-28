@@ -137,6 +137,8 @@ export const COPY = {
 		/** Beside it. "Delete" alone could be read as the chat. */
 		endedDraftDelete: "Delete draft",
 		field: "Message",
+		/** Why it can't be picked back up, until they say when they were born. */
+		needsBirthDate: "Add your date of birth to pick this back up.",
 		/** Over the server's reason, when it refuses to pick the chat back up. */
 		notYet: "You can't pick this up yet",
 		/** To a screen reader, as it comes back. */

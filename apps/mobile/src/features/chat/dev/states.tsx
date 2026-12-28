@@ -516,6 +516,13 @@ export const devStates: readonly DevState[] = [
 		title: "Refused: they have 3 chats open",
 	},
 	{
+		id: "thread-needs-birth-date",
+		Screen: thread(RESTING, RESTED, [], {}, NO_DRAFT, {
+			refused: COPY.composer.needsBirthDate,
+		}),
+		title: "Refused: nobody knows when they were born",
+	},
+	{
 		id: "thread-xolacer-full",
 		Screen: thread(RESTING, RESTED, [], {}, NO_DRAFT, {
 			refused:
