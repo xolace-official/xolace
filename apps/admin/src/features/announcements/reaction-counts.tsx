@@ -8,7 +8,7 @@ const IN_LIST = 5;
 
 const Pill = ({ count, emoji }: Reactions[number]) => (
 	<li className="whitespace-nowrap">
-		{emoji} {count.toLocaleString("en")}
+		<span className="me-1">{emoji}</span> {count.toLocaleString("en")}
 	</li>
 );
 

@@ -76,7 +76,7 @@ export function AnnouncementsScreen() {
 						rows={results.map((row) => ({
 							cells: [
 								<div
-									className="flex max-w-xl flex-col gap-1 whitespace-normal"
+									className="flex max-w-md flex-col gap-1 whitespace-normal"
 									key="announcement"
 								>
 									{row.title ? (
@@ -90,7 +90,10 @@ export function AnnouncementsScreen() {
 									<LinkLines links={row.links} text={row.text} />
 								</div>,
 								<code key="by">{row.by}</code>,
-								<div className="flex flex-col gap-1" key="published">
+								<div
+									className="flex max-w-32 flex-col gap-1 whitespace-normal"
+									key="published"
+								>
 									<time dateTime={new Date(row.publishedAt).toISOString()}>
 										{formatDateTime(row.publishedAt)}
 									</time>
