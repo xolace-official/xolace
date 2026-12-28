@@ -1,6 +1,7 @@
 import { type Infer, v } from "convex/values";
+import { api } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { mutation, type QueryCtx, query } from "../_generated/server";
+import { action, mutation, type QueryCtx, query } from "../_generated/server";
 import { requireAdult } from "../age/gate";
 import { requireChat } from "../chat/live";
 import { requireNoSanction } from "../chat/policy";
@@ -27,16 +28,18 @@ type ProfileId = Id<"emotional_profiles">;
 const gone = () =>
 	refusal(ERROR_CODES.chatRequestGone, "This request can't be answered");
 
+const requestArgs = {
+	clerkUserId: v.optional(v.string()),
+	xolacerProfileId: v.id("emotional_profiles"),
+};
+
 /**
  * Asks a Xolacer for a chat, which sends them nothing but that. On a pair that has a chat it asks
  * for that one again, also while it rests. Asked already, or talking: the same id, and nothing
  * else happens. `clerkUserId`: who the phone asked as (`requireChat`).
  */
 export const request = mutation({
-	args: {
-		clerkUserId: v.optional(v.string()),
-		xolacerProfileId: v.id("emotional_profiles"),
-	},
+	args: requestArgs,
 	handler: async (ctx, { clerkUserId, xolacerProfileId }) => {
 		const { profile, user } = await requireChat(ctx, clerkUserId);
 		const profileId = profile._id;
@@ -71,6 +74,17 @@ export const request = mutation({
 			...("until" in standing ? { until: standing.until } : {}),
 		});
 	},
+	returns: v.id("xolacer_conversations"),
+});
+
+/**
+ * `request` now or never. A phone that loses its connection on the way sends a mutation again
+ * once it is back, however much later. An action fails instead, so nobody is asked by surprise.
+ */
+export const requestNow = action({
+	args: requestArgs,
+	handler: async (ctx, args): Promise<Chat["_id"]> =>
+		await ctx.runMutation(api.xolacers.requests.request, args),
 	returns: v.id("xolacer_conversations"),
 });
 

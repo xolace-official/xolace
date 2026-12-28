@@ -167,6 +167,30 @@ describe("asking for a chat", () => {
 		expect(rows).toHaveLength(1);
 	});
 
+	it("is the same from a phone that must not ask later, with the same refusal", async () => {
+		const { seeker, xolacer } = await strangers();
+		const askNow = () =>
+			seeker.t.action(api.xolacers.requests.requestNow, {
+				clerkUserId: "someone-else",
+				xolacerProfileId: xolacer.profileId,
+			});
+		await expect(askNow()).rejects.toThrow();
+		expect(await incomingTo(xolacer)).toEqual([]);
+		const asked = await seeker.t.action(api.xolacers.requests.requestNow, {
+			xolacerProfileId: xolacer.profileId,
+		});
+		expect(
+			await seeker.t.mutation(request, { xolacerProfileId: xolacer.profileId })
+		).toBe(asked);
+		await expectCode(
+			() =>
+				seeker.t.action(api.xolacers.requests.requestNow, {
+					xolacerProfileId: seeker.profileId,
+				}),
+			"own_profile"
+		);
+	});
+
 	it("needs an adult, who says so", async () => {
 		const { seeker, xolacer } = await strangers();
 		const unknown = await asNewUser(3, seeker.root);

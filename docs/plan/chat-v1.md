@@ -300,7 +300,9 @@ behaviour in §9.2.
   missing or under-18 date of birth shows at the tap.
 - **Requests:** `requests` (query: incoming for a Xolacer, the caller's outgoing for a
   seeker, with `requestExpiresAt`), `request`, `accept`, `decline`. `accept` is a
-  mutation now, with no Stream call.
+  mutation now, with no Stream call. The app asks through `requestNow`, an action over
+  `request`: one whose connection drops on the way fails, where a mutation would be sent
+  again by itself later.
 - **Lifecycle:** `rest` (the Xolacer only), `pickBackUp`, `end` (the Xolacer leaving),
   `block`, `rate`.
 - **Session offer:** `ai.xolacers.suggest.sessionOffer`, over the same core as the old
