@@ -1,6 +1,7 @@
 import ArrowBack from "@expo/material-symbols/arrow_back.xml";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { Stack, useRouter } from "expo-router";
+import { goBack } from "@/components/shared/back-button";
 import { playSoftPress } from "@/lib/haptics";
 import { useHeaderOptions } from "@/lib/header-options";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
@@ -54,7 +55,7 @@ export default function SettingsLayout() {
 						icon={process.env.EXPO_OS === "ios" ? "chevron.left" : ArrowBack}
 						onPress={() => {
 							playSoftPress();
-							router.back();
+							goBack();
 						}}
 					/>
 				</Stack.Toolbar>
