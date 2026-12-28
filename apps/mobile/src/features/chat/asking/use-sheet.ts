@@ -31,6 +31,11 @@ export function useSheet() {
 			}
 		},
 		toChats: () => router.dismissTo("/connect"),
-		toRoster: () => router.dismissTo("/xolacers"),
+		/** `stepId`: the twig that asking one of them completes. It would be forgotten if left out. */
+		toRoster: (stepId?: string) =>
+			router.dismissTo({
+				params: stepId ? { stepId } : {},
+				pathname: "/xolacers",
+			}),
 	};
 }

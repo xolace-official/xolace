@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useCantReachXolace } from "@/lib/connection/use-connection";
 import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
-import { serverTime } from "../server-clock";
+import { useServerNow } from "../use-server-now";
 import type { RosterScreenData } from "./roster-data";
 import { hereNow, rosterOf } from "./roster-model";
 import { useSheet } from "./use-sheet";
@@ -27,6 +27,7 @@ export function useRoster({
 	const sheet = useSheet();
 	const live = useQuery(api.chat.reads.status, {})?.live;
 	const minute = useQueryNow(MINUTE_MS);
+	const now = useServerNow(MINUTE_MS);
 	const directory = useStableQuery(
 		api.xolacers.roster.directory,
 		live ? { now: minute } : "skip"
@@ -43,11 +44,14 @@ export function useRoster({
 		actions: {
 			choose: setFilter,
 			close: sheet.close,
-			open: (profileId) =>
-				router.push({
-					params: { profileId, ...(stepId ? { stepId } : {}) },
-					pathname: "/xolacers/[profileId]",
-				}),
+			open: (profileId) => {
+				if (sheet.inFront()) {
+					router.push({
+						params: { profileId, ...(stepId ? { stepId } : {}) },
+						pathname: "/xolacers/[profileId]",
+					});
+				}
+			},
 			openHelp: sheet.openHelp,
 			seeChats: sheet.toChats,
 		},
@@ -60,7 +64,7 @@ export function useRoster({
 						...rosterOf({
 							directory,
 							filter,
-							now: serverTime(minute),
+							now,
 							offline: connecting,
 							wereHere: wereHere ?? hereNow(directory),
 						}),

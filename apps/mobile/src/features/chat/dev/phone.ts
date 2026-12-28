@@ -95,6 +95,8 @@ const server = vi.hoisted(() => ({
 	/** The edits it took of messages they have. */
 	changed: [] as { itemId: string; text: string }[],
 	chats: {} as Record<string, Chat>,
+	/** How far its clock is ahead of the phone's. */
+	clockAhead: 0,
 	/** Each message `send` was given, however it answered. */
 	given: [] as Sent[],
 	/** Answers to one-off queries wait here while it is set. */
@@ -455,7 +457,9 @@ vi.mock("convex/react", async () => {
 					}
 					server.intro = { ...server.intro, seen: true };
 				}
-				return Promise.resolve(null);
+				return Promise.resolve(
+					name === "clock" ? Date.now() + server.clockAhead : null
+				);
 			};
 			const withOptimisticUpdate =
 				(update: (local: OptimisticLocalStore, args: unknown) => void) =>
@@ -977,6 +981,7 @@ beforeEach(() => {
 	phone.markRead.mockImplementation(mutate(() => null));
 	phone.send.mockImplementation(mutate(take));
 	server.archived = [];
+	server.clockAhead = 0;
 	server.changed = [];
 	server.refuseAnswer = undefined;
 	server.refuseAsk = undefined;

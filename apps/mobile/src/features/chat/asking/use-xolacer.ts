@@ -31,7 +31,7 @@ export function useXolacer({
 			ask: () => {
 				if (primerSeen) {
 					ask();
-				} else {
+				} else if (sheet.inFront()) {
 					router.push({
 						params: { profileId, ...(stepId ? { stepId } : {}) },
 						pathname: "/xolacers/primer",
@@ -40,7 +40,7 @@ export function useXolacer({
 			},
 			close: sheet.close,
 			edit: () => router.push("/xolacer-edit"),
-			findOthers: sheet.toRoster,
+			findOthers: () => sheet.toRoster(stepId),
 			openChat: () => {
 				if (ready?.footer.kind !== "chat") {
 					return;

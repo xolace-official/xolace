@@ -2,7 +2,8 @@
 import { ConvexError } from "convex/values";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { ASH } from "../dev/fixtures";
+import { HOUR_MS } from "@/lib/convex/use-query-now";
+import { ASH, NOW } from "../dev/fixtures";
 import { launch, ME, phone, server, settle } from "../dev/phone";
 import type { Page } from "./ask-model";
 
@@ -123,6 +124,25 @@ describe("asking from a Xolacer's page", () => {
 	});
 });
 
+describe("a Xolacer's page", () => {
+	it("says how long is left by the server's clock, not the phone's", async () => {
+		phone.minute = NOW.getTime();
+		server.clockAhead = -3 * HOUR_MS;
+		const requestExpiresAt = NOW.getTime() + 44 * HOUR_MS;
+		now({ ask: { requestExpiresAt, state: "requested" } });
+		expect(footerOf(await openAsh())).toMatchObject({
+			text: "Request sent · 47h left",
+		});
+	});
+
+	it("goes to the others with the twig that led here", async () => {
+		(await openAsh("step")).result().actions.findOthers();
+		expect(phone.went).toEqual([
+			{ params: { stepId: "step" }, pathname: "/xolacers" },
+		]);
+	});
+});
+
 describe("a first ask", () => {
 	it("goes by way of the primer, and later ones don't", async () => {
 		phone.primerSeen = false;
@@ -139,6 +159,15 @@ describe("a first ask", () => {
 			"closed the sheet",
 			"closed the sheet",
 		]);
+	});
+
+	it("opens one primer for two taps", async () => {
+		phone.primerSeen = false;
+		const page = await openAsh();
+		await tapAsk(page);
+		phone.covered = true;
+		await tapAsk(page);
+		expect(phone.went).toEqual(["/xolacers/primer"]);
 	});
 
 	it("sends nothing when they leave halfway, and shows the primer again", async () => {

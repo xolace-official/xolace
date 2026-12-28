@@ -3,7 +3,7 @@ import { useQuery } from "convex/react";
 import { useNeedsConnection } from "@/lib/connection/use-needs-connection";
 import { HOUR_MS, MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
-import { serverTime } from "../server-clock";
+import { useServerNow } from "../use-server-now";
 import { type Footer, footerOf, offline, type Page } from "./ask-model";
 
 export type ReadPage =
@@ -18,6 +18,7 @@ export type ReadPage =
 export function useReadPage(profileId: Page["xolacerProfileId"]): ReadPage {
 	const live = useQuery(api.chat.reads.status, {})?.live;
 	const minute = useQueryNow(MINUTE_MS);
+	const now = useServerNow(MINUTE_MS);
 	const page = useStableQuery(
 		api.xolacers.roster.profile,
 		live ? { now: minute, xolacerProfileId: profileId } : "skip"
@@ -34,7 +35,7 @@ export function useReadPage(profileId: Page["xolacerProfileId"]): ReadPage {
 	}
 	const footer = footerOf(page, {
 		minor: age === "13_17" || age === "under_13",
-		now: serverTime(minute),
+		now,
 	});
 	return {
 		footer: needs ? offline(footer) : footer,
