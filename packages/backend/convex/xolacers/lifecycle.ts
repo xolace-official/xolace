@@ -9,11 +9,15 @@ import { requireAdult } from "../age/gate";
 import { endConversation } from "../chat/core/lifecycle";
 import { chatNotFound, requireMembership } from "../chat/live";
 import { requireResting } from "../chat/policy";
-import { declineCooldownUntil, isBlocked } from "../lib/conversationGating";
+import {
+	declineCooldownUntil,
+	isBlocked,
+	requestLapsed,
+} from "../lib/conversationGating";
 import { hasPremium } from "../lib/premium";
 import { ERROR_CODES } from "../lib/shared";
 import { declineWaiting } from "./answer";
-import { lapseWaiting, requestLapsed } from "./expiry";
+import { lapseWaiting } from "./expiry";
 import { openLimitReached } from "./limits";
 import { blockPair, refuseWaiting, restChat, say, wakeChat } from "./moves";
 import {

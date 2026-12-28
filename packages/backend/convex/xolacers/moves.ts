@@ -11,7 +11,11 @@ import {
 } from "../chat/core/lifecycle";
 import { addEvent } from "../chat/core/timeline";
 import { chatLive } from "../chat/live";
-import { isBlocked, isPairBlocked } from "../lib/conversationGating";
+import {
+	isBlocked,
+	isPairBlocked,
+	requestLapsed,
+} from "../lib/conversationGating";
 import { captureXolacerChat } from "./analytics";
 import { notifyConversation } from "./notify";
 import { blockedOnStream, loadPairRows } from "./read";
@@ -98,15 +102,22 @@ export async function wakeChat(ctx: MutationCtx, row: Row, moved: Moved) {
 }
 
 /**
- * What the row says of a request that waits as the Xolacer stops the chat for good. The seeker is
- * told what any no tells them, the push too: with nothing said, it would give a block away.
+ * What a seeker is told of a request that waits as the Xolacer stops the chat for good: what any no
+ * tells them, or that it ran out, once it has. A no then, or nothing at all, would give a block away.
  */
+export const answerAsStopped = (row: Row, now: number) =>
+	requestLapsed(row, now)
+		? ({ push: "chat_expired", unseenAnswer: "expired" } as const)
+		: ({ push: "chat_declined", unseenAnswer: "declined" } as const);
+
+/** Tells them so, and gives what the row keeps of it. */
 export async function refuseWaiting(ctx: MutationCtx, row: Row) {
 	if (!(row.status === "requested" && chatLive())) {
 		return {};
 	}
-	await notifyConversation(ctx, "chat_declined", row._id, row.userProfileId);
-	return { unseenAnswer: "declined" as const };
+	const { push, unseenAnswer } = answerAsStopped(row, Date.now());
+	await notifyConversation(ctx, push, row._id, row.userProfileId);
+	return { unseenAnswer };
 }
 
 /**
@@ -140,7 +151,7 @@ async function takeChats(
 /**
  * One person blocks the other, for good: every chat the two have ends, both ways round, and a
  * request waiting in one goes with it. The timeline says it ended, as after an End, a seeker
- * whose request goes is told no (`refuseWaiting`), and nothing else is told to anybody. Where the one who blocks is the seeker, the Xolacer loses the chat
+ * whose request goes is told so (`refuseWaiting`), and nothing else is told to anybody. Where the one who blocks is the seeker, the Xolacer loses the chat
  * too, also one that had ended already (`takeChats`). A channel they had on Stream freezes too, since an old
  * build can still write there: scheduled here, so that no block goes without it.
  */

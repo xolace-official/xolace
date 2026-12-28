@@ -3,13 +3,13 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { blockedWith } from "../chat/core/blocks";
 import { sanctionOn } from "../chat/moderation/restrictions";
+import { requestExpiresAt } from "../lib/conversationGating";
 import {
 	type AskStanding,
 	askLimit,
 	openOrWaiting,
 	standingBetween,
 } from "./ask";
-import { requestExpiresAt } from "./expiry";
 import { blockedOnStreamWith, countOpen } from "./read";
 import { isXolacerNow } from "./standing";
 

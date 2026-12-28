@@ -1,8 +1,7 @@
 import type { Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { isAtOpenCap } from "../lib/conversationGating";
+import { isAtOpenCap, requestLapsed } from "../lib/conversationGating";
 import { MAX_PENDING_REQUESTS } from "../lib/shared";
-import { requestLapsed } from "./expiry";
 import { countOpen, MAX_OPEN_CONVERSATIONS } from "./read";
 
 const MAX_SEEKER_OPEN_CONVERSATIONS = 3;

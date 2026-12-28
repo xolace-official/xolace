@@ -34,6 +34,7 @@ const NOW = Date.UTC(2026, 11, 10, 12);
 const { accept, answersShown, answerSeen, decline, requestNow, requests } =
 	api.xolacers.requests;
 
+type ConversationId = Id<"chat_conversations">;
 type RequestId = Id<"xolacer_conversations">;
 type Row = Doc<"xolacer_conversations">;
 type Pair = Awaited<ReturnType<typeof requestedPair>>;
@@ -789,6 +790,11 @@ describe("the answers a seeker hasn't seen yet", () => {
 	}
 	const blockFrom = ({ t }: SeededUser, requestId: RequestId) =>
 		t.action(api.xolacerChat.blockConversation, { conversationId: requestId });
+	const stopIn = (
+		{ t }: SeededUser,
+		stop: typeof block | typeof end,
+		conversationId: ConversationId
+	) => t.mutation(stop, { conversationId });
 	const no = ({ xolacer }: Two, requestId: RequestId) =>
 		xolacer.t.mutation(decline, { requestId });
 
@@ -958,6 +964,31 @@ describe("the answers a seeker hasn't seen yet", () => {
 		expect(ended).toEqual([["declined"], ["chat_accepted", "chat_declined"]]);
 		expect(await told(block)).toEqual(ended);
 	});
+
+	it.each<[string, (two: Two, chat: ConversationId) => Promise<unknown>]>([
+		["ends the chat", ({ xolacer }, c) => stopIn(xolacer, end, c)],
+		["blocks them", ({ xolacer }, c) => stopIn(xolacer, block, c)],
+		[
+			"deletes their account",
+			({ root, xolacer }) =>
+				root.run((ctx) => drainConversations(ctx, xolacer.profileId)),
+		],
+	])(
+		"say it ran out when the Xolacer %s after its 48 hours, swept or not",
+		async (_, stop) => {
+			const { conversationId, requestId, root, seeker, xolacer } =
+				await askedAgain();
+			vi.setSystemTime(NOW + 48 * HOUR);
+			await stop({ root, seeker, xolacer }, conversationId);
+			expect(await pushesTo(seeker)).toEqual(["chat_accepted", "chat_expired"]);
+			// With the account, the request goes too.
+			if (await rowOf(seeker, requestId)) {
+				expect(await kindsTo(seeker)).toEqual(["expired"]);
+			}
+			await root.mutation(internal.xolacers.expiry.sweep, {});
+			expect(await pushesTo(seeker)).toHaveLength(2);
+		}
+	);
 
 	it("never lead to the page of a Xolacer who can't be found", async () => {
 		const { requestId, seeker, xolacer } = await waiting();

@@ -7,6 +7,7 @@ import {
 	declineCooldownUntil,
 	isPairBlocked,
 	REQUEST_EXPIRY_MS,
+	requestLapsed,
 } from "../lib/conversationGating";
 import {
 	type ConversationOrigin,
@@ -15,7 +16,6 @@ import {
 } from "../lib/xolacerSuggestion";
 import { captureXolacerChat } from "./analytics";
 import { ensureCamperName, newCamperTag } from "./camperNames";
-import { requestLapsed } from "./expiry";
 import { openLimitReached, pendingLimitReached } from "./limits";
 import { notifyConversation } from "./notify";
 import {
