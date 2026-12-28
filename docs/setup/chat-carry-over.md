@@ -55,8 +55,15 @@ nothing:
 bunx convex run --prod migrations:carryOverChats '{"reset": true}'
 ```
 
-It answers `Migration started.` and goes on by itself, 50 chats at a time. The answer also
-has a `toMonitorStatus` command to watch it and a `toCancel` one to stop it.
+It answers `Migration started.` and goes on by itself, 50 chats at a time. With few chats it
+is over at once: `Migration was started and finished in one batch.` To see how far it is:
+
+```sh
+bunx convex run --prod --component migrations lib:getStatus '{"names": ["migrations:carryOverChats"]}'
+```
+
+`state` is `inProgress`, `success`, `failed` or `canceled`. To stop it, run the command it
+gave under `toCancel`, with `--prod`.
 
 ## 3. Check it
 
@@ -74,9 +81,9 @@ What is done stays done, one chat whole at a time, and the rest go on working on
 
 - **Stopped or cancelled:** run the command from step 2 again without `reset`. It goes on
   from where it was.
-- **`Migration failed`:** one chat couldn't be carried over, and its batch of up to 50 was
-  undone. The logs (dashboard → **Logs**) say `Document failed:` with the row's id and the
-  error. Running it again stops at the same row, so give the error to whoever fixes the
+- **`state` is `failed`:** one chat couldn't be carried over, and its batch of up to 50 was
+  undone. `error` says why, and the logs (dashboard → **Logs**) say `Document failed:` with
+  the row's id. Running it again stops at the same row, so give the error to whoever fixes the
   code, and run it again without `reset` once the fix is deployed. Don't change the row by
   hand.
 

@@ -13,7 +13,15 @@ import {
 	vi,
 } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
-import { ACCEPTED, at, card, message, NOW, THREAD } from "../dev/fixtures";
+import {
+	ACCEPTED,
+	at,
+	card,
+	message,
+	NOW,
+	saidAbove,
+	THREAD,
+} from "../dev/fixtures";
 import type { TimelineItem } from "../item-text";
 import { startEdit } from "../outbox/drafts";
 import { offersOf } from "./menu/offers";
@@ -331,7 +339,7 @@ it("shows the holding screen when chat is turned off, and the thread once it is 
 
 describe("over the oldest message", () => {
 	const GONE = "Earlier messages aren't available";
-	const above = () => open().result().state.above;
+	const above = () => saidAbove(open().result().state);
 
 	it("says nothing in a chat that began here", () => {
 		expect(above()).toBeUndefined();
@@ -369,14 +377,16 @@ describe("over the oldest message", () => {
 		server.historyBeforeFlip = true;
 		server.status = "CanLoadMore";
 		const thread = open();
-		expect(thread.result().state.above).toBeUndefined();
+		expect(saidAbove(thread.result().state)).toBeUndefined();
 		phone.offline = true;
 		thread.rerender("conversation");
-		expect(thread.result().state.above).toBe("Connect to see earlier messages");
+		expect(saidAbove(thread.result().state)).toBe(
+			"Connect to see earlier messages"
+		);
 		phone.offline = false;
 		server.status = "Exhausted";
 		thread.rerender("conversation");
-		expect(thread.result().state.above).toBe(GONE);
+		expect(saidAbove(thread.result().state)).toBe(GONE);
 	});
 });
 

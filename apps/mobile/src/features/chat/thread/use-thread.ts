@@ -60,7 +60,7 @@ function urlFor({ how, number, word }: Reach): string {
 	return word ? `sms:${number}${mark}body=${word}` : `sms:${number}`;
 }
 
-/** `whole`: what is shown goes back to the start of the chat. */
+/** Why what came before isn't here. `whole`: what is shown goes back to the start of the chat. */
 function earlierIn(
 	thread: Thread | null | undefined,
 	whole: boolean,
@@ -232,13 +232,13 @@ export function useThread(
 				showing.outgoing,
 				now,
 				{
+					earlier: earlierIn(thread, showing.whole, cantReach),
 					hasNewer: showing.hasNewer,
 					left,
 					offline,
 					refused: lifecycle.refused,
 				}
 			),
-			above: earlierIn(thread, showing.whole, cantReach),
 			connected: canAct,
 			connection: connectionText(reach),
 			editing,

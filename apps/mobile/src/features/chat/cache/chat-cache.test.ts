@@ -1,6 +1,6 @@
 /** What a phone keeps of someone's chats, through the hooks the screens use. */
 import { describe, expect, it, vi } from "vitest";
-import { message, NOW } from "../dev/fixtures";
+import { message, NOW, saidAbove } from "../dev/fixtures";
 import {
 	arrives,
 	type Chat,
@@ -42,7 +42,7 @@ describe("offline", () => {
 		const app = await offlineAs(ME);
 		expect(await textsIn(app, "long")).toEqual(texts.slice(-50));
 		const above = async (id: string) =>
-			(await app.open(id)).result().state.above;
+			saidAbove((await app.open(id)).result().state);
 		expect(await above("long")).toBe("Connect to see earlier messages");
 		expect(await above("river")).toBeUndefined();
 	});
@@ -65,7 +65,7 @@ describe("offline", () => {
 		await textsIn(online, "empty");
 		const app = await offlineAs(ME);
 		const above = async (id: string) =>
-			(await app.open(id)).result().state.above;
+			saidAbove((await app.open(id)).result().state);
 		expect(await above("long")).toBe("Connect to see earlier messages");
 		expect(await above("short")).toBe("Earlier messages aren't available");
 		expect(await above("empty")).toBe("Earlier messages aren't available");

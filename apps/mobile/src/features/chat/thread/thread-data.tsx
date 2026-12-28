@@ -11,8 +11,6 @@ import type { Marked, Part } from "./use-jump";
 import { useThread } from "./use-thread";
 
 export type ThreadScreenState = ThreadState & {
-	/** Over the oldest message: why earlier ones aren't here. */
-	above?: string;
 	/** The server can do its part of `act` (`canDo`). */
 	connected: boolean;
 	/** Under the name, while Xolace can't be reached. */

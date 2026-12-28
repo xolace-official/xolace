@@ -135,7 +135,6 @@ const thread =
 				ThreadScreenState,
 				| "connected"
 				| "connection"
-				| "above"
 				| "editing"
 				| "elsewhere"
 				| "needs"
@@ -148,7 +147,7 @@ const thread =
 			>
 		> = {},
 		draft: Draft = NO_DRAFT,
-		told: { left?: string; refused?: string } = {}
+		told: { earlier?: string; left?: string; refused?: string } = {}
 	) =>
 	() => (
 		<ThreadProvider
@@ -585,20 +584,28 @@ export const devStates: readonly DevState[] = [
 	},
 	{
 		id: "thread-cut-short",
-		Screen: thread(THREAD, MESSAGES, [], {
-			above: COPY.earlier.connect,
-			connection: COPY.waitingForNetwork,
-		}),
+		Screen: thread(
+			THREAD,
+			MESSAGES,
+			[],
+			{ connection: COPY.waitingForNetwork },
+			NO_DRAFT,
+			{ earlier: COPY.earlier.connect }
+		),
 		title: "Offline, with earlier messages that aren't on this phone",
 	},
 	{
 		id: "thread-carried-over-empty",
-		Screen: thread(THREAD, [], [], { above: COPY.earlier.gone }),
+		Screen: thread(THREAD, [], [], {}, NO_DRAFT, {
+			earlier: COPY.earlier.gone,
+		}),
 		title: "A chat from the old chat, with nothing said here yet",
 	},
 	{
 		id: "thread-carried-over",
-		Screen: thread(THREAD, MESSAGES, [], { above: COPY.earlier.gone }),
+		Screen: thread(THREAD, MESSAGES, [], {}, NO_DRAFT, {
+			earlier: COPY.earlier.gone,
+		}),
 		title: "The same, once they have talked here",
 	},
 	{

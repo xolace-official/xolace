@@ -159,7 +159,7 @@ export function stopsIn(thread: Thread): Stop[] {
 /**
  * `items` as the server pages them: newest first. `outgoing` is what it doesn't have. Until it
  * answers, with `status` still unknown, `thread` and `items` are this phone's copy.
- * `hasNewer`: there are newer messages than these.
+ * `earlier`: said above the oldest of them. `hasNewer`: there are newer messages than these.
  */
 export function threadState(
 	status: Status | undefined,
@@ -168,11 +168,13 @@ export function threadState(
 	outgoing: Outgoing[],
 	now: Date,
 	{
+		earlier,
 		hasNewer = false,
 		left,
 		offline = false,
 		refused,
 	}: {
+		earlier?: string;
 		hasNewer?: boolean;
 		left?: string;
 		offline?: boolean;
@@ -197,6 +199,7 @@ export function threadState(
 		phase: "ready",
 		rows: timelineRows({
 			closed,
+			earlier,
 			hasNewer,
 			items,
 			now,

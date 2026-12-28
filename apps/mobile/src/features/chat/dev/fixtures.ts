@@ -1,5 +1,5 @@
 import type { Id } from "@xolace/backend/dataModel";
-import type { InboxRow } from "../chat-model";
+import type { InboxRow, ThreadState } from "../chat-model";
 import type { TimelineItem } from "../item-text";
 import type { Draft } from "../outbox/drafts";
 import type { UnsentMessage } from "../outbox/queue";
@@ -564,3 +564,9 @@ export const REQUESTS = [
 		talkedBefore: true,
 	},
 ] as const satisfies readonly Incoming[];
+
+/** What a thread says over its oldest message. Any other row there is a day, or says who spoke. */
+export function saidAbove(state: ThreadState): string | undefined {
+	const [top] = state.phase === "ready" ? state.rows : [];
+	return top?.kind === "note" ? top.text : undefined;
+}
