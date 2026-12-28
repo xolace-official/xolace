@@ -481,6 +481,21 @@ describe("a chat that rests, comes back and ends", () => {
 		expect(closedIn(over)).toEqual(closedOf(over.composer));
 	});
 
+	it("tells them so while Xolace restricts them too, since the block outlasts that", () => {
+		const restricted = {
+			...THREAD,
+			composer: { state: "restricted" as const, until: 1 },
+			role: "xolacer" as const,
+			status: "closed" as const,
+			youBlocked: true,
+		};
+		expect(closedIn(restricted)).toMatchObject({
+			ended: true,
+			title: "You blocked River",
+		});
+		expect(stopsIn(restricted)).toEqual([]);
+	});
+
 	it("says who ended it only to the one who did, on the timeline and in the list", () => {
 		const [ended] = ENDED as [TimelineItem];
 		expect(itemText(ended, "River")).toBe("This chat has ended");

@@ -127,15 +127,21 @@ export function closedOf(
 	}
 }
 
-/** The same of a whole chat: only the one who blocked the other is told of a block. */
+/**
+ * The same of a whole chat: only the one who blocked the other is told of a block. It is for good,
+ * so it comes before whatever Xolace stops them with, which the server says first.
+ */
 export function closedIn(
 	{ composer, counterpart, youBlocked }: Thread,
 	refused?: string
 ): Closed | undefined {
-	const closed = closedOf(composer, refused);
-	return closed?.ended && youBlocked
-		? { ...closed, title: COPY.composer.blocked(nameOf(counterpart)) }
-		: closed;
+	return youBlocked
+		? {
+				ended: true,
+				...COPY.composer.ended,
+				title: COPY.composer.blocked(nameOf(counterpart)),
+			}
+		: closedOf(composer, refused);
 }
 
 /** Either person can block the other, wherever the chat stands, and once. */
@@ -143,11 +149,11 @@ export const canBlockIn = ({ kind, youBlocked }: Thread) =>
 	kind === "xolacer_chat" && !youBlocked;
 
 /** What the Xolacer can do to it for both. Nothing of a chat that this phone kept before it knew. */
-export function stopsIn({ composer, role, status }: Thread): Stop[] {
-	if (role !== "xolacer" || closedOf(composer)?.ended) {
+export function stopsIn(thread: Thread): Stop[] {
+	if (thread.role !== "xolacer" || closedIn(thread)?.ended) {
 		return [];
 	}
-	return status === "open" ? ["rest", "end"] : ["end"];
+	return thread.status === "open" ? ["rest", "end"] : ["end"];
 }
 
 /**

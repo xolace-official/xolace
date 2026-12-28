@@ -2,7 +2,7 @@ import { View } from "react-native";
 import { CantLoad } from "@/components/shared/loading";
 import type { DevState } from "@/dev/dev-state";
 import { NEEDS_CONNECTION } from "@/lib/connection/use-needs-connection";
-import { threadState } from "../chat-model";
+import { canBlockIn, threadState } from "../chat-model";
 import { COPY } from "../copy";
 import { ArchivedProvider } from "../list/archived-data";
 import { ArchivedScreen } from "../list/archived-screen";
@@ -182,7 +182,11 @@ const thread =
 					cutShort: false,
 					list: null,
 					minute: NOW.getTime(),
-					own: { archived: false, canBlock: true, muted: false },
+					own: {
+						archived: false,
+						canBlock: conversation ? canBlockIn(conversation) : false,
+						muted: false,
+					},
 					part: { away: false, id: 0 },
 					pickingUp: false,
 					typing: false,
