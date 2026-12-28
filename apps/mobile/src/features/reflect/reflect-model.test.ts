@@ -1,14 +1,9 @@
 import type { Id } from "@xolace/backend/dataModel";
 import { describe, expect, it } from "vitest";
+import { shownOpening } from "@/lib/shown-opening";
 import { COPY } from "./copy";
 import { LIMIT_MESSAGE, RESOURCES } from "./dev/fixtures";
-import {
-	openingFor,
-	resourceRows,
-	shownOpening,
-	stageOf,
-	waitError,
-} from "./reflect-model";
+import { openingFor, resourceRows, stageOf, waitError } from "./reflect-model";
 
 describe("stageOf", () => {
 	it("waits while processing, and on an error (the words are kept there)", () => {

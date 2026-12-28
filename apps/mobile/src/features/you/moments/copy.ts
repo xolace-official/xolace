@@ -51,16 +51,14 @@ export const MOMENTS_COPY = {
 		again: "Reflect on this again",
 		aiLabel: "Written by AI",
 		gone: "This moment isn't here any more.",
-		openingLine: "YOU STARTED FROM",
-		openingQuestion: "XOLACE ASKED",
+		openingLineLabel: "YOU STARTED FROM",
+		openingQuestionLabel: "XOLACE ASKED",
 		pause: "Pause the mirror",
 		play: "Play the mirror",
 		share: "Share the mirror",
 		theMirror: "THE MIRROR",
 		theTalk: "THE TALK",
 		youSaid: "YOU SAID",
-		/** As Reflect draws an opening line (`replySeed` in its copy). */
-		youWrote: (line: string) => `You wrote: “${line}”`,
 	},
 	paths: {
 		exit: "just needed to say it",

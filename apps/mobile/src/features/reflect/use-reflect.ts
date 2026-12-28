@@ -13,6 +13,7 @@ import { usePaywall } from "@/features/purchases/use-paywall";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { useReach } from "@/lib/connection/use-connection";
 import { playSoftPress } from "@/lib/haptics";
+import { shownOpening } from "@/lib/shown-opening";
 import { useAppStore } from "@/store/store";
 import { COPY } from "./copy";
 import { useMirrorAudio } from "./mirror/use-mirror-audio";
@@ -25,7 +26,6 @@ import {
 	openingFor,
 	pairPhrases,
 	resourceRows,
-	shownOpening,
 	stageOf,
 	waitError,
 	waitStageOf,

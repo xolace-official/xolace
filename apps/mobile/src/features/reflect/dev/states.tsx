@@ -1,5 +1,6 @@
 import type { DevState } from "@/dev/dev-state";
 import { FIXTURE_KIT_OFFER } from "@/lib/kit-offer/fixture-kit-offer";
+import { shownOpening } from "@/lib/shown-opening";
 import { COPY } from "../copy";
 import { waitError } from "../reflect-model";
 import { reflect } from "./fixture-reflect";
@@ -55,7 +56,7 @@ export const devStates: readonly DevState[] = [
 	{
 		id: "seeded",
 		title: "Seeded: a quote reply's line as the question",
-		...reflect({ prompt: COPY.write.replySeed(SEED) }),
+		...reflect({ prompt: shownOpening({ kind: "line", text: SEED }) }),
 	},
 	{
 		id: "long-text",

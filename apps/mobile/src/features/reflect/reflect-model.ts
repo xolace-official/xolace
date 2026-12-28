@@ -389,10 +389,6 @@ export function openingFor({
 		: { kind: "question", source: "default", text: COPY.write.prompt.evening };
 }
 
-/** The opening as the write screen draws it. */
-export const shownOpening = ({ kind, text }: Opening): string =>
-	kind === "line" ? COPY.write.replySeed(text) : text;
-
 export interface ResourceRow {
 	a11y: string;
 	href: string | null;

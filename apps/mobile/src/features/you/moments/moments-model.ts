@@ -1,5 +1,6 @@
 import { MOMENTS_COPY, MONTHS, WEEKDAYS } from "@/features/you/moments/copy";
 import { convexErrorCode } from "@/lib/convex-error-code";
+import { type OpeningWords, shownOpening } from "@/lib/shown-opening";
 
 const SENTENCE_BREAK = /(?<=[.!?])\s/;
 const WHITESPACE = /\s+/;
@@ -23,7 +24,7 @@ export interface MomentSession {
 	entryType: string;
 	granularLabel: string | null;
 	mirrorText?: string | null;
-	opening?: { kind: "question" | "line"; text: string };
+	opening?: OpeningWords;
 	pathChosen?: string | null;
 	primaryEmotion: string | null;
 	rawInput?: string | null;
@@ -198,15 +199,12 @@ export function reflectSeed(said: string | null): string | null {
 	return text.split("\n")[0]?.trim() || null;
 }
 
-/** The opening as Reflect showed it: only a line of their own is wrapped, since it's kept bare. */
-function openingOf(opening: MomentSession["opening"]): MomentOpening | null {
-	if (!opening) {
-		return null;
-	}
-	const { moment } = MOMENTS_COPY;
-	return opening.kind === "line"
-		? { label: moment.openingLine, text: moment.youWrote(opening.text) }
-		: { label: moment.openingQuestion, text: opening.text };
+function openingOf(opening: OpeningWords): MomentOpening {
+	const { openingLineLabel, openingQuestionLabel } = MOMENTS_COPY.moment;
+	return {
+		label: opening.kind === "line" ? openingLineLabel : openingQuestionLabel,
+		text: shownOpening(opening),
+	};
 }
 
 export function momentOf(s: MomentSession, now: Date): MomentView {
@@ -219,7 +217,7 @@ export function momentOf(s: MomentSession, now: Date): MomentView {
 			.filter(Boolean)
 			.join(" · "),
 		mirror: s.mirrorText ? cleanText(s.mirrorText) : null,
-		opening: openingOf(s.opening),
+		opening: s.opening ? openingOf(s.opening) : null,
 		said: talk || !said ? null : said,
 		talk,
 		tone: toneOf(s.toneUsed),

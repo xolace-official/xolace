@@ -20,8 +20,4 @@ describe("a past reflection's opening", () => {
 			text: "You wrote: “I miss home.”",
 		});
 	});
-
-	it("shows nothing for a reflection from before openings were kept", () => {
-		expect(openingOf(undefined)).toBeNull();
-	});
 });
