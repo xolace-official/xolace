@@ -109,6 +109,8 @@ function Page({
 	width: number;
 }) {
 	const accent = useTokenColor("accent-ink");
+	/** The colour of the button it speaks of. */
+	const help = useTokenColor("danger-ink");
 	const { body, spoken, title } = TEXT.pages[name];
 	return (
 		<ScrollView
@@ -118,7 +120,11 @@ function Page({
 			importantForAccessibility={shown ? "auto" : "no-hide-descendants"}
 			style={{ width }}
 		>
-			<Icon color={accent} name={ICONS[name]} size={ICON} />
+			<Icon
+				color={name === "help" ? help : accent}
+				name={ICONS[name]}
+				size={ICON}
+			/>
 			<AppText accessibilityRole="header" center variant="title">
 				{title}
 			</AppText>
