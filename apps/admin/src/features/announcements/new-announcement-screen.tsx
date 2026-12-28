@@ -11,6 +11,11 @@ import { KitHeader } from "@/features/kits/kit-header";
 import type { Announcement } from "./announcement-draft";
 import { AnnouncementForm } from "./announcement-form";
 
+const whyNot = (error: unknown) =>
+	error instanceof ConvexError
+		? errorMessage(error)
+		: "What you wrote is still here. Check your connection and try again.";
+
 /** `/announcements/new`: writes one and tells everyone (#1320). */
 export function NewAnnouncementScreen() {
 	const router = useRouter();
@@ -20,20 +25,11 @@ export function NewAnnouncementScreen() {
 
 	async function send({ links, text, title }: Announcement) {
 		const here = window.location.pathname;
+		const titled = title ? { title } : {};
 		try {
-			await publish({
-				clientId,
-				facets: links,
-				text,
-				...(title && { title }),
-			});
+			await publish({ clientId, facets: links, text, ...titled });
 		} catch (error) {
-			toast.error("Couldn't publish it", {
-				description:
-					error instanceof ConvexError
-						? errorMessage(error)
-						: "What you wrote is still here. Check your connection and try again.",
-			});
+			toast.error("Couldn't publish it", { description: whyNot(error) });
 			return;
 		}
 		toast.success("Announcement published");
