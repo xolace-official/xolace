@@ -23,6 +23,11 @@ export const xolacersTables = {
 
 	conversation_ratings: defineTable({
 		conversationId: v.id("xolacer_conversations"),
+		/**
+		 * What the Xolacer's public totals hold of it, once that isn't `rating`: what the seeker gave
+		 * before the Xolacer blocked them, or null for nothing (`xolacers/ratings.ts`).
+		 */
+		countedRating: v.optional(v.union(v.null(), v.number())),
 		createdAt: v.number(),
 		raterProfileId: v.id("emotional_profiles"),
 		rating: v.number(),
@@ -48,6 +53,8 @@ export const xolacersTables = {
 
 	xolacer_conversations: defineTable({
 		acceptedAt: v.optional(v.number()),
+		/** When a phone first showed the seeker `unseenAnswer`, which leaves a day later. */
+		answerShownAt: v.optional(v.number()),
 
 		archivedByUserAt: v.optional(v.number()),
 		archivedByXolacerAt: v.optional(v.number()),
@@ -84,6 +91,8 @@ export const xolacersTables = {
 		messageCount: v.optional(v.number()),
 
 		origin: v.optional(v.union(v.literal("suggestion"), v.literal("direct"))),
+		/** When the rating sheet rose for the seeker, which it does once. */
+		ratingAskedAt: v.optional(v.number()),
 		/** When a request waiting now lapses. Absent on one from before this field, and once answered. */
 		requestExpiresAt: v.optional(v.number()),
 
@@ -99,6 +108,10 @@ export const xolacersTables = {
 		),
 
 		streamChannelId: v.optional(v.string()),
+		/** What became of the seeker's last request, while Chat v1 was on, until they have seen it. */
+		unseenAnswer: v.optional(
+			v.union(v.literal("declined"), v.literal("expired"))
+		),
 		userProfileId: v.id("emotional_profiles"),
 		xolacerProfileId: v.id("emotional_profiles"),
 	})
@@ -112,6 +125,7 @@ export const xolacersTables = {
 			"status",
 			"requestExpiresAt",
 		])
+		.index("by_user_and_unseenAnswer", ["userProfileId", "unseenAnswer"])
 		.index("by_user_and_xolacer", ["userProfileId", "xolacerProfileId"])
 		.index("by_status_and_lastMessageAt", ["status", "lastMessageAt"])
 		.index("by_status_and_requestExpiresAt", ["status", "requestExpiresAt"]),

@@ -4,17 +4,24 @@ import type { Doc, Id } from "../_generated/dataModel";
 import {
 	action,
 	internalMutation,
+	type MutationCtx,
 	mutation,
 	type QueryCtx,
 	query,
 } from "../_generated/server";
 import { requireAdult } from "../age/gate";
+import { hasBlocked } from "../chat/core/blocks";
 import { requireChat } from "../chat/live";
 import { requireNoSanction } from "../chat/policy";
 import { camperName, camperTagOf } from "../lib/camperTag";
 import { queryNowArg, serverNow } from "../lib/queryClock";
 import { ERROR_CODES } from "../lib/shared";
-import { captureRequestAccepted, declineWaiting, wasDeclined } from "./answer";
+import {
+	captureRequestAccepted,
+	closeWaiting,
+	declineWaiting,
+	wasDeclined,
+} from "./answer";
 import { sendRequest } from "./ask";
 import { seekerSide, standingToAsk, xolacerSide } from "./askable";
 import { requestExpiresAt, requestLapsed } from "./expiry";
@@ -24,8 +31,9 @@ import {
 	catalogAvatar,
 	getXolacerProfileByProfileId,
 	loadPairRows,
+	xolacerOpenTo,
 } from "./read";
-import { canStillTalk, NOT_ASKED, refusal } from "./standing";
+import { canStillTalk, isXolacerNow, NOT_ASKED, refusal } from "./standing";
 import { startConversation } from "./start";
 
 type Chat = Doc<"xolacer_conversations">;
@@ -147,39 +155,90 @@ async function incomingFor(
 	return incoming.sort((a, b) => a.requestExpiresAt - b.requestExpiresAt);
 }
 
+const answeredValidator = v.object({
+	answer: v.union(v.literal("declined"), v.literal("expired")),
+	avatarUrl: v.optional(v.string()),
+	/** Whether the Xolacer's page is there to open. It isn't after a block, and never says so. */
+	canOpen: v.boolean(),
+	name: v.string(),
+	requestId: v.id("xolacer_conversations"),
+	/** A phone has said it was shown (`answersShown`). */
+	shown: v.boolean(),
+	xolacerProfileId: v.id("emotional_profiles"),
+});
+
+async function xolacerIn(ctx: QueryCtx, { _id, xolacerProfileId }: Chat) {
+	const xolacer = await getXolacerProfileByProfileId(ctx, xolacerProfileId);
+	return {
+		avatarUrl: xolacer?.photoUrl,
+		name: xolacer?.displayName ?? "Xolacer",
+		requestId: _id,
+		xolacerProfileId,
+	};
+}
+
+/** How long an answer nobody opened stays, once it was shown. */
+const SHOWN_FOR_MS = 24 * 60 * 60 * 1000;
+
 async function outgoingFrom(
 	ctx: QueryCtx,
 	userProfileId: ProfileId,
 	now: number
 ) {
 	const outgoing: Infer<typeof outgoingValidator>[] = [];
+	const answered: Infer<typeof answeredValidator>[] = [];
+	const addAnswer = async (
+		row: Chat,
+		answer: Infer<typeof answeredValidator>["answer"]
+	) => {
+		const { answerShownAt, xolacerProfileId } = row;
+		if (
+			(answerShownAt !== undefined && answerShownAt + SHOWN_FOR_MS <= now) ||
+			(await hasBlocked(ctx, userProfileId, xolacerProfileId))
+		) {
+			return;
+		}
+		answered.push({
+			...(await xolacerIn(ctx, row)),
+			answer,
+			canOpen:
+				(await isXolacerNow(ctx, xolacerProfileId)) &&
+				!(await hasBlocked(ctx, xolacerProfileId, userProfileId)) &&
+				(await xolacerOpenTo(ctx, userProfileId, xolacerProfileId)) !== null,
+			shown: answerShownAt !== undefined,
+		});
+	};
 	for await (const row of ctx.db
 		.query("xolacer_conversations")
 		.withIndex("by_user_and_status", (q) =>
 			q.eq("userProfileId", userProfileId).eq("status", "requested")
 		)) {
 		if (requestLapsed(row, now)) {
-			continue;
+			await addAnswer(row, "expired");
+		} else {
+			outgoing.push({
+				...(await xolacerIn(ctx, row)),
+				requestExpiresAt: requestExpiresAt(row),
+				requestedAt: row.requestedAt,
+			});
 		}
-		const xolacer = await getXolacerProfileByProfileId(
-			ctx,
-			row.xolacerProfileId
-		);
-		outgoing.push({
-			avatarUrl: xolacer?.photoUrl,
-			name: xolacer?.displayName ?? "Xolacer",
-			requestExpiresAt: requestExpiresAt(row),
-			requestedAt: row.requestedAt,
-			requestId: row._id,
-			xolacerProfileId: row.xolacerProfileId,
-		});
 	}
-	return outgoing;
+	for await (const row of ctx.db
+		.query("xolacer_conversations")
+		.withIndex("by_user_and_unseenAnswer", (q) =>
+			q.eq("userProfileId", userProfileId).gt("unseenAnswer", undefined)
+		)) {
+		if (row.unseenAnswer) {
+			await addAnswer(row, row.unseenAnswer);
+		}
+	}
+	return { answered, outgoing };
 }
 
 /**
  * The requests waiting: to the caller as a Xolacer, the first to lapse first, and from them. One
- * that has lapsed is in neither, swept or not, by the server's clock. `now` only runs it again.
+ * that has lapsed is in neither, swept or not, by the server's clock: with those that got a no, it
+ * is `answered`, until the caller has seen it. `now` only runs it again.
  */
 export const requests = query({
 	args: { now: queryNowArg },
@@ -188,13 +247,71 @@ export const requests = query({
 		const now = serverNow();
 		return {
 			incoming: user.isXolacer ? await incomingFor(ctx, profile._id, now) : [],
-			outgoing: await outgoingFrom(ctx, profile._id, now),
+			...(await outgoingFrom(ctx, profile._id, now)),
 		};
 	},
 	returns: v.object({
+		answered: v.array(answeredValidator),
 		incoming: v.array(incomingValidator),
 		outgoing: v.array(outgoingValidator),
 	}),
+});
+
+/** The caller's request that got a no or no answer, as its row says it. Null while it waits. */
+async function answeredFor(
+	ctx: MutationCtx,
+	requestId: Chat["_id"],
+	profileId: ProfileId
+): Promise<Chat | null> {
+	const row = await ctx.db.get("xolacer_conversations", requestId);
+	if (row?.userProfileId !== profileId) {
+		return null;
+	}
+	if (row.status === "requested" && requestLapsed(row, Date.now())) {
+		// Ahead of the sweep, without its push: they have just been told.
+		await closeWaiting(ctx, row, { closedReason: "expired" });
+		return await ctx.db.get("xolacer_conversations", requestId);
+	}
+	return row.unseenAnswer ? row : null;
+}
+
+const seenArgs = {
+	/** Who the phone showed it to (`requireChat`). */
+	clerkUserId: v.optional(v.string()),
+};
+
+/** These answers were on the seeker's screen. Each stays a day from the first time. */
+export const answersShown = mutation({
+	args: { ...seenArgs, requestIds: v.array(v.id("xolacer_conversations")) },
+	handler: async (ctx, { clerkUserId, requestIds }) => {
+		const { profile } = await requireChat(ctx, clerkUserId);
+		for (const requestId of requestIds) {
+			const row = await answeredFor(ctx, requestId, profile._id);
+			if (row && row.answerShownAt === undefined) {
+				await ctx.db.patch("xolacer_conversations", requestId, {
+					answerShownAt: Date.now(),
+				});
+			}
+		}
+		return null;
+	},
+	returns: v.null(),
+});
+
+/** The seeker has opened an answer, and it goes. */
+export const answerSeen = mutation({
+	args: { ...seenArgs, requestId: v.id("xolacer_conversations") },
+	handler: async (ctx, { clerkUserId, requestId }) => {
+		const { profile } = await requireChat(ctx, clerkUserId);
+		if (await answeredFor(ctx, requestId, profile._id)) {
+			await ctx.db.patch("xolacer_conversations", requestId, {
+				answerShownAt: undefined,
+				unseenAnswer: undefined,
+			});
+		}
+		return null;
+	},
+	returns: v.null(),
 });
 
 /** The caller's request to answer: in time, and from someone who can be answered. */

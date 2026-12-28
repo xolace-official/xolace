@@ -2,7 +2,7 @@
 import { ConvexError } from "convex/values";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { NOW, REQUESTS } from "../dev/fixtures";
+import { REQUESTS } from "../dev/fixtures";
 import { launch, ME, phone, server, settle } from "../dev/phone";
 
 const [SOON, LATER] = REQUESTS;
@@ -158,11 +158,10 @@ describe("declining", () => {
 	});
 });
 
-it("says how long is left by the server's clock, once a chat has learned it", async () => {
+it("says how long is left by the server's clock, which each screen asks for", async () => {
 	const app = await launch(ME);
-	const { learnServerTime } = await import("../server-clock");
 	// This phone runs 20 minutes fast.
-	learnServerTime(NOW.getTime() - 20 * 60_000, NOW.getTime());
+	server.clockAhead = -20 * 60_000;
 	const left = { text: "Expires in 21 min" };
 	const card = await app.openRequest(SOON.requestId);
 	expect(card.result().state).toMatchObject({ request: { left } });

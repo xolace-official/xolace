@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
+import { drainConversations } from "../jobs/accountDeletionFinalize";
 import { declare, seedWith, stopped, strangers } from "../test/asking.helpers";
 import {
 	allScheduledCalls,
@@ -14,25 +15,24 @@ import {
 	makeIdentity,
 	type SeededUser,
 } from "../test/harness.helpers";
-import {
-	aggregatesMock,
-	chatCheckMock,
-	posthogMock,
-	rateLimiterMock,
-} from "../test/mocks.helpers";
 
-vi.mock("../chat/moderation/check", (original) =>
-	chatCheckMock(original<typeof import("../chat/moderation/check")>)
+// The deletion job loads some of these before this file's own imports are ready.
+const mocks = vi.hoisted(() => () => import("../test/mocks.helpers"));
+vi.mock("../chat/moderation/check", async (original) =>
+	(await mocks()).chatCheckMock(
+		original<typeof import("../chat/moderation/check")>
+	)
 );
-vi.mock("../lib/aggregates", () => aggregatesMock());
-vi.mock("../lib/rateLimits", () => rateLimiterMock());
-vi.mock("../posthog", () => posthogMock());
+vi.mock("../lib/aggregates", async () => (await mocks()).aggregatesMock());
+vi.mock("../lib/rateLimits", async () => (await mocks()).rateLimiterMock());
+vi.mock("../posthog", async () => (await mocks()).posthogMock());
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const CAMPER = /^Camper [A-Z0-9]{4}$/;
 const NOW = Date.UTC(2026, 11, 10, 12);
-const { accept, decline, requestNow, requests } = api.xolacers.requests;
+const { accept, answersShown, answerSeen, decline, requestNow, requests } =
+	api.xolacers.requests;
 
 type RequestId = Id<"xolacer_conversations">;
 type Row = Doc<"xolacer_conversations">;
@@ -122,6 +122,7 @@ describe("asking for a chat", () => {
 			talkedBefore: false,
 		});
 		expect(await seeker.t.query(requests, {})).toEqual({
+			answered: [],
 			incoming: [],
 			outgoing: [
 				{
@@ -429,7 +430,7 @@ describe("accepting a request", () => {
 		});
 		vi.setSystemTime(NOW + 48 * HOUR);
 		for (const { t } of [seeker, xolacer]) {
-			expect(await t.query(requests, { now: NOW })).toEqual({
+			expect(await t.query(requests, { now: NOW })).toMatchObject({
 				incoming: [],
 				outgoing: [],
 			});
@@ -729,7 +730,7 @@ describe("requests nobody answered", () => {
 			closedReason: "expired",
 			status: "closed",
 		});
-		expect(await seeker.t.query(requests, {})).toEqual({
+		expect(await seeker.t.query(requests, {})).toMatchObject({
 			incoming: [],
 			outgoing: [],
 		});
@@ -759,5 +760,273 @@ describe("requests nobody answered", () => {
 		// One run; the rest it asks for itself.
 		await sweep(seeker);
 		await vi.waitFor(async () => expect(await countWaiting(root)).toBe(120));
+	});
+});
+
+describe("the answers a seeker hasn't seen yet", () => {
+	const { block, end, pickBackUp, rest } = api.xolacers.lifecycle;
+	type Two = Pick<Pair, "root" | "seeker" | "xolacer">;
+
+	const answersTo = async (seeker: SeededUser) =>
+		(await seeker.t.query(requests, {})).answered;
+	const kindsTo = async (seeker: SeededUser) =>
+		(await answersTo(seeker)).map(({ answer }) => answer);
+	const outgoingOf = async (seeker: SeededUser) =>
+		(await seeker.t.query(requests, {})).outgoing;
+	/** They have a request waiting. */
+	async function waiting() {
+		const pair = await strangers();
+		return { ...pair, requestId: await ask(pair.seeker, pair.xolacer) };
+	}
+	/** They have a chat that rests, and a request waiting to open it again. */
+	async function askedAgain() {
+		const pair = await waiting();
+		const { requestId, seeker, xolacer } = pair;
+		const conversationId = await xolacer.t.mutation(accept, { requestId });
+		await xolacer.t.mutation(rest, { conversationId });
+		await ask(seeker, xolacer);
+		return { ...pair, conversationId };
+	}
+	const blockFrom = ({ t }: SeededUser, requestId: RequestId) =>
+		t.action(api.xolacerChat.blockConversation, { conversationId: requestId });
+	const no = ({ xolacer }: Two, requestId: RequestId) =>
+		xolacer.t.mutation(decline, { requestId });
+
+	it.each([
+		["a first request", waiting],
+		["one to open their chat again", askedAgain],
+	])("say no to %s until the seeker has opened it", async (_, start) => {
+		const pair = await start();
+		const { requestId, seeker, xolacer } = pair;
+		await no(pair, requestId);
+		expect(await outgoingOf(seeker)).toEqual([]);
+		expect(await answersTo(seeker)).toEqual([
+			{
+				answer: "declined",
+				canOpen: true,
+				name: "River",
+				requestId,
+				shown: false,
+				xolacerProfileId: xolacer.profileId,
+			},
+		]);
+		vi.setSystemTime(NOW + 30 * DAY);
+		expect(await kindsTo(seeker)).toEqual(["declined"]);
+		// Nobody else can see it for them.
+		await xolacer.t.mutation(answerSeen, { requestId });
+		expect(await kindsTo(seeker)).toEqual(["declined"]);
+		await seeker.t.mutation(answerSeen, { requestId });
+		expect(await answersTo(seeker)).toEqual([]);
+	});
+
+	it("say that nobody answered in time, swept or not", async () => {
+		const { requestId, root, seeker } = await waiting();
+		vi.setSystemTime(NOW + 48 * HOUR);
+		const unswept = await seeker.t.query(requests, {});
+		expect(unswept).toMatchObject({
+			answered: [{ answer: "expired", requestId, shown: false }],
+			outgoing: [],
+		});
+		await root.mutation(internal.xolacers.expiry.sweep, {});
+		expect(await seeker.t.query(requests, {})).toEqual(unswept);
+	});
+
+	it.each([answerSeen, "shown"] as const)(
+		"take one seen before the sweep as answered, with no push for it later",
+		async (how) => {
+			const { requestId, root, seeker } = await waiting();
+			vi.setSystemTime(NOW + 48 * HOUR);
+			await (how === "shown"
+				? seeker.t.mutation(answersShown, { requestIds: [requestId] })
+				: seeker.t.mutation(how, { requestId }));
+			await root.mutation(internal.xolacers.expiry.sweep, {});
+			expect(await answersTo(seeker)).toHaveLength(how === "shown" ? 1 : 0);
+			expect(await rowOf(seeker, requestId)).toMatchObject({
+				closedReason: "expired",
+				status: "closed",
+			});
+			expect(await pushesTo(seeker)).toEqual([]);
+		}
+	);
+
+	it("go by themselves a day after they were first shown", async () => {
+		const pair = await waiting();
+		const { requestId, seeker, xolacer } = pair;
+		await no(pair, requestId);
+		const show = (who: SeededUser) =>
+			who.t.mutation(answersShown, { requestIds: [requestId] });
+		await show(xolacer);
+		expect(await answersTo(seeker)).toMatchObject([{ shown: false }]);
+		await show(seeker);
+		vi.setSystemTime(NOW + 23 * HOUR);
+		// Another phone shows it too: the day is still from the first.
+		await show(seeker);
+		expect(await answersTo(seeker)).toMatchObject([{ shown: true }]);
+		vi.setSystemTime(NOW + DAY);
+		expect(await answersTo(seeker)).toEqual([]);
+	});
+
+	it("leave a request that still waits as it is", async () => {
+		const { requestId, seeker } = await waiting();
+		await seeker.t.mutation(answerSeen, { requestId });
+		await seeker.t.mutation(answersShown, { requestIds: [requestId] });
+		expect(await outgoingOf(seeker)).toHaveLength(1);
+		expect(await answersTo(seeker)).toEqual([]);
+	});
+
+	it("make way for the next request to that Xolacer, and start afresh with its answer", async () => {
+		const pair = await waiting();
+		const { requestId, seeker, xolacer } = pair;
+		await no(pair, requestId);
+		await seeker.t.mutation(answersShown, { requestIds: [requestId] });
+		vi.setSystemTime(NOW + 23 * HOUR);
+		await change(seeker, requestId, { declinedAt: undefined });
+		await ask(seeker, xolacer);
+		expect(await answersTo(seeker)).toEqual([]);
+		await no(pair, requestId);
+		vi.setSystemTime(NOW + 25 * HOUR);
+		expect(await answersTo(seeker)).toMatchObject([{ shown: false }]);
+	});
+
+	it("say nothing of a yes, nor once the chat is picked back up", async () => {
+		const pair = await askedAgain();
+		const { conversationId, requestId, seeker, xolacer } = pair;
+		expect(await answersTo(seeker)).toEqual([]);
+		await no(pair, requestId);
+		await xolacer.t.mutation(pickBackUp, { conversationId });
+		expect(await answersTo(seeker)).toEqual([]);
+	});
+
+	it("say nothing of what was answered before Chat v1 went on", async () => {
+		const pair = await strangers();
+		const requestId = await ask(pair.seeker, pair.xolacer);
+		vi.stubEnv("CHAT_V1_LIVE", "false");
+		await pair.xolacer.t.mutation(api.xolacerChat.declineRequest, {
+			conversationId: requestId,
+		});
+		vi.stubEnv("CHAT_V1_LIVE", "true");
+		expect(await answersTo(pair.seeker)).toEqual([]);
+	});
+
+	it("show a request from an old build that still waited as it went on", async () => {
+		const pair = await requestedPair();
+		expect(await outgoingOf(pair.seeker)).toMatchObject([
+			{ requestExpiresAt: NOW + 48 * HOUR, requestId: pair.requestId },
+		]);
+		await pair.xolacer.t.mutation(api.xolacerChat.declineRequest, {
+			conversationId: pair.requestId,
+		});
+		expect(await kindsTo(pair.seeker)).toEqual(["declined"]);
+	});
+
+	it.each([
+		["blocks them", waiting],
+		["blocks them, in a chat they have", askedAgain],
+	])("read as a no when the Xolacer %s", async (_, start) => {
+		const told = async (blocks: boolean) => {
+			vi.setSystemTime(NOW);
+			const pair = await start();
+			const { requestId, seeker, xolacer } = pair;
+			await (blocks ? blockFrom(xolacer, requestId) : no(pair, requestId));
+			const { answered, outgoing } = await seeker.t.query(requests, {});
+			return {
+				answered: answered.map(({ answer, name, shown }) => ({
+					answer,
+					name,
+					shown,
+				})),
+				outgoing,
+				pushes: await pushesTo(seeker),
+			};
+		};
+		const blocked = await told(true);
+		expect(blocked.answered).toEqual([
+			{ answer: "declined", name: "River", shown: false },
+		]);
+		expect(blocked.pushes.at(-1)).toBe("chat_declined");
+		expect(blocked).toEqual(await told(false));
+	});
+
+	it("are the same for a chat the Xolacer ends and one they block, with a request waiting", async () => {
+		const told = async (stop: typeof block | typeof end) => {
+			vi.setSystemTime(NOW);
+			const { conversationId, seeker, xolacer } = await askedAgain();
+			await xolacer.t.mutation(stop, { conversationId });
+			return [await kindsTo(seeker), await pushesTo(seeker)];
+		};
+		const ended = await told(end);
+		expect(ended).toEqual([["declined"], ["chat_accepted", "chat_declined"]]);
+		expect(await told(block)).toEqual(ended);
+	});
+
+	it("never lead to the page of a Xolacer who can't be found", async () => {
+		const { requestId, seeker, xolacer } = await waiting();
+		vi.setSystemTime(NOW + 48 * HOUR);
+		const canOpen = async () => (await answersTo(seeker))[0]?.canOpen;
+		expect(await canOpen()).toBe(true);
+		await seeker.root.run((ctx) =>
+			ctx.db.patch("users", xolacer.userId, { isXolacer: false })
+		);
+		expect(await canOpen()).toBe(false);
+		await seeker.root.run((ctx) =>
+			ctx.db.patch("users", xolacer.userId, { isXolacer: true })
+		);
+		await seeker.t.mutation(answersShown, { requestIds: [requestId] });
+		await blockFrom(xolacer, requestId);
+		expect(await answersTo(seeker)).toMatchObject([
+			{ answer: "expired", canOpen: false },
+		]);
+	});
+
+	it("say nothing of a Xolacer the seeker blocked, waiting or answered", async () => {
+		for (const answered of [false, true]) {
+			const pair = await waiting();
+			const { requestId, seeker } = pair;
+			if (answered) {
+				await no(pair, requestId);
+			}
+			const before = await pushesTo(seeker);
+			await blockFrom(seeker, requestId);
+			expect(await seeker.t.query(requests, {})).toEqual({
+				answered: [],
+				incoming: [],
+				outgoing: [],
+			});
+			expect(await pushesTo(seeker)).toEqual(before);
+		}
+	});
+
+	it("send no push for a block while Chat v1 is off", async () => {
+		const { requestId, seeker, xolacer } = await waiting();
+		vi.stubEnv("CHAT_V1_LIVE", "false");
+		await blockFrom(xolacer, requestId);
+		expect(await pushesTo(seeker)).toEqual([]);
+	});
+
+	it.each([
+		[
+			"with Chat v1 on, tells the seeker as a no does",
+			"true",
+			["chat_declined"],
+		],
+		["with it off, says nothing", "false", []],
+	])(
+		"a Xolacer's account deleted with a request waiting, %s",
+		async (_, live, pushes) => {
+			const { root, seeker, xolacer } = await waiting();
+			vi.stubEnv("CHAT_V1_LIVE", live);
+			for (let round = 0; round < 2; round++) {
+				await root.run((ctx) => drainConversations(ctx, xolacer.profileId));
+			}
+			expect(await pushesTo(seeker)).toEqual(pushes);
+		}
+	);
+
+	it("say nothing as the account of a Xolacer they were talking to is deleted", async () => {
+		const pair = await waiting();
+		const { requestId, root, seeker, xolacer } = pair;
+		await xolacer.t.mutation(accept, { requestId });
+		await root.run((ctx) => drainConversations(ctx, xolacer.profileId));
+		expect(await pushesTo(seeker)).toEqual(["chat_accepted"]);
 	});
 });

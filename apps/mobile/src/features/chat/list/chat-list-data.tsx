@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, use } from "react";
 import type { Act } from "../acts/acts";
 import type { RequestRow } from "../requests/requests-model";
+import type { StripRow } from "../waiting/waiting-model";
 import type { ChatListState, ChatRow } from "./list-model";
 import { useChatList } from "./use-chat-list";
 
@@ -17,12 +18,16 @@ export interface ChatListScreenData {
 		openHelp: () => void;
 		openPolicy: () => void;
 		openRequest: (id: RequestRow["id"]) => void;
+		/** What became of a request they sent, or happens next with it. */
+		openWaiting: (id: StripRow["id"]) => void;
 		/** The intro again, whenever they want it. */
 		openWhatsNew: () => void;
 		seeProfile: () => void;
 		/** Whether new requests reach them. Their chats carry on. */
 		setPaused: (paused: boolean) => void;
 		setUpProfile: () => void;
+		/** Whether the strip is where they can see it. */
+		showStrip: (showing: boolean) => void;
 	};
 	state: ChatListState & {
 		/** How many they have archived. Absent until it is known. */
@@ -37,6 +42,8 @@ export interface ChatListScreenData {
 		requests: RequestRow[];
 		/** Only what this phone has, with nobody signed in yet: nothing here leads into the app. */
 		saved: boolean;
+		/** The requests they sent, over the chats: each waits, or was answered. */
+		strip: StripRow[];
 		/** Absent for someone who isn't a Xolacer, and until it is known. */
 		xolacer?: { paused: boolean; published: boolean };
 	};

@@ -7,6 +7,7 @@ import type { UnsentMessage } from "../outbox/queue";
 import type { Unsent } from "../outbox/unsent";
 import type { Incoming } from "../requests/requests-model";
 import type { Outgoing } from "../thread/outgoing";
+import type { FromMe } from "../waiting/waiting-model";
 
 const CONVERSATION = "conversation" as Id<"chat_conversations">;
 const RIVER = { nameShown: "River" };
@@ -593,3 +594,41 @@ export const ASH = {
 	xolacerProfileId: "ash" as Id<"emotional_profiles">,
 	xolacerSince: at(300, 12),
 } as unknown as Page;
+
+/** Two they wait on, and what became of two others. */
+export const FROM_ME = {
+	answered: [
+		{
+			answer: "declined",
+			canOpen: true,
+			name: "Theo",
+			requestId: "to-theo" as Id<"xolacer_conversations">,
+			shown: false,
+			xolacerProfileId: "theo" as Id<"emotional_profiles">,
+		},
+		{
+			answer: "expired",
+			canOpen: true,
+			name: "Kai",
+			requestId: "to-kai" as Id<"xolacer_conversations">,
+			shown: false,
+			xolacerProfileId: "kai" as Id<"emotional_profiles">,
+		},
+	],
+	outgoing: [
+		{
+			name: "Amara",
+			requestExpiresAt: NOW.getTime() + 47.5 * HOUR,
+			requestedAt: NOW.getTime() - HOUR / 2,
+			requestId: "to-amara" as Id<"xolacer_conversations">,
+			xolacerProfileId: "amara" as Id<"emotional_profiles">,
+		},
+		{
+			name: "Ash",
+			requestExpiresAt: NOW.getTime() + HOUR / 5,
+			requestedAt: NOW.getTime() - 47.8 * HOUR,
+			requestId: "to-ash" as Id<"xolacer_conversations">,
+			xolacerProfileId: "ash" as Id<"emotional_profiles">,
+		},
+	],
+} satisfies FromMe;

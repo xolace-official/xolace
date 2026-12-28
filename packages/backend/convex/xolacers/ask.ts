@@ -184,9 +184,11 @@ export async function sendRequest(
 		requestId = chat._id;
 		await ctx.db.patch("xolacer_conversations", requestId, {
 			...asked,
+			answerShownAt: undefined,
 			closedReason: undefined,
 			deletedByUser: undefined,
 			deletedByXolacer: undefined,
+			unseenAnswer: undefined,
 		});
 		name = await ensureCamperName(ctx, chat);
 	} else {

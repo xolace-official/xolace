@@ -77,6 +77,7 @@ import {
 	upsertMyProfileCore,
 } from "./xolacers/myProfile";
 import { notifyConversation } from "./xolacers/notify";
+import { keepRating } from "./xolacers/ratings";
 import {
 	catalogAvatar,
 	chatEnabled,
@@ -1374,9 +1375,9 @@ export const notifyNewMessage = internalMutation({
  * Rate the xolacer, or change a rating already given. Only the person who asked
  * to talk may rate, and only once real messages were exchanged.
  *
- * @deprecated Its place in Chat v1 is `xolacers/lifecycle` (#1314).
+ * @deprecated Call `xolacers/ratings:rateNow`.
  */
-// DEPRECATED(remove-after: app >= first version with Chat v1): moves to xolacers/lifecycle with #1314.
+// DEPRECATED(remove-after: app >= first version with Chat v1): moved to xolacers/ratings.rateNow.
 export const rateConversation = mutation({
 	args: {
 		conversationId: v.id("xolacer_conversations"),
@@ -1392,8 +1393,10 @@ export const rateConversation = mutation({
 			throw new Error("Rating must be between 1 and 5");
 		}
 
-		const { profile, conversation, role } =
-			await requireConversationParticipant(ctx, args.conversationId);
+		const { conversation, role } = await requireConversationParticipant(
+			ctx,
+			args.conversationId
+		);
 		if (role !== "user") {
 			throw new Error("Only the requester can rate");
 		}
@@ -1402,47 +1405,12 @@ export const rateConversation = mutation({
 			throw new Error("Nothing to rate yet");
 		}
 
-		const xolacer = await ctx.db
-			.query("xolacer_profiles")
-			.withIndex("by_profile", (q) =>
-				q.eq("emotionalProfileId", conversation.xolacerProfileId)
-			)
-			.unique();
-		if (!xolacer) {
+		if (
+			!(await getXolacerProfileByProfileId(ctx, conversation.xolacerProfileId))
+		) {
 			throw new Error("Xolacer profile not found");
 		}
-
-		const existing = await findRating(ctx, args.conversationId);
-		const now = Date.now();
-
-		if (existing) {
-			if (existing.rating === rounded) {
-				return null;
-			}
-			await ctx.db.patch("conversation_ratings", existing._id, {
-				rating: rounded,
-				updatedAt: now,
-			});
-			await ctx.db.patch("xolacer_profiles", xolacer._id, {
-				ratingSum: (xolacer.ratingSum ?? 0) - existing.rating + rounded,
-				updatedAt: now,
-			});
-			return null;
-		}
-
-		await ctx.db.insert("conversation_ratings", {
-			conversationId: args.conversationId,
-			createdAt: now,
-			raterProfileId: profile._id,
-			rating: rounded,
-			updatedAt: now,
-			xolacerProfileId: conversation.xolacerProfileId,
-		});
-		await ctx.db.patch("xolacer_profiles", xolacer._id, {
-			ratingCount: (xolacer.ratingCount ?? 0) + 1,
-			ratingSum: (xolacer.ratingSum ?? 0) + rounded,
-			updatedAt: now,
-		});
+		await keepRating(ctx, conversation, { rating: rounded });
 		return null;
 	},
 	returns: v.null(),

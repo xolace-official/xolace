@@ -13,13 +13,12 @@ import {
 	NEEDS_CONNECTION,
 	useNeedsConnection,
 } from "@/lib/connection/use-needs-connection";
-import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { convexErrorCode } from "@/lib/convex-error-code";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
 import { COPY } from "../copy";
 import type { RequestScreenData } from "./request-data";
-import { type RequestRow, whyNot } from "./requests-model";
-import { useRequestsWaiting } from "./use-requests-waiting";
+import { type RequestRow, requestsWaiting, whyNot } from "./requests-model";
+import { useRequests } from "./use-requests";
 
 type Answer = "accept" | "decline";
 
@@ -60,7 +59,8 @@ export function useRequest(requestId: string): RequestScreenData {
 	}, [connected]);
 	const needs = useNeedsConnection();
 	const status = useQuery(api.chat.reads.status, {});
-	const requests = useRequestsWaiting(status?.live, useQueryNow(MINUTE_MS));
+	const answered = useRequests(status?.live);
+	const requests = answered && requestsWaiting(answered.incoming, answered.now);
 	const takeOn = useMutation(api.xolacers.requests.accept);
 	const turnDown = useMutation(api.xolacers.requests.decline);
 	/** Held as it was: the server's answer takes it out of `requests` before they have left. */

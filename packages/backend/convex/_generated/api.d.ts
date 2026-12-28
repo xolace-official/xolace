@@ -711,6 +711,7 @@ import type * as xolacers_moves from "../xolacers/moves.js";
 import type * as xolacers_myProfile from "../xolacers/myProfile.js";
 import type * as xolacers_notify from "../xolacers/notify.js";
 import type * as xolacers_quiet from "../xolacers/quiet.js";
+import type * as xolacers_ratings from "../xolacers/ratings.js";
 import type * as xolacers_read from "../xolacers/read.js";
 import type * as xolacers_requests from "../xolacers/requests.js";
 import type * as xolacers_roster from "../xolacers/roster.js";
@@ -1428,6 +1429,7 @@ declare const fullApi: ApiFromModules<{
   "xolacers/myProfile": typeof xolacers_myProfile;
   "xolacers/notify": typeof xolacers_notify;
   "xolacers/quiet": typeof xolacers_quiet;
+  "xolacers/ratings": typeof xolacers_ratings;
   "xolacers/read": typeof xolacers_read;
   "xolacers/requests": typeof xolacers_requests;
   "xolacers/roster": typeof xolacers_roster;

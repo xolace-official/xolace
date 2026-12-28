@@ -13,6 +13,7 @@ import type { AccountFlag } from "@/store/account-flags-slice";
 import type { Page } from "../asking/ask-model";
 import type { ServerItem } from "../item-text";
 import type { Incoming } from "../requests/requests-model";
+import type { FromMe } from "../waiting/waiting-model";
 import { ASH, INBOX, message, NOW, THREAD } from "./fixtures";
 
 export interface FakeFile {
@@ -93,6 +94,7 @@ export interface Chat {
 	items: ServerItem[];
 	thread: typeof THREAD;
 }
+type Requests = FromMe & { incoming: Incoming[] };
 const server = vi.hoisted(() => ({
 	/** What it knows of their age. */
 	age: "adult",
@@ -104,6 +106,8 @@ const server = vi.hoisted(() => ({
 	chats: {} as Record<string, Chat>,
 	/** How far its clock is ahead of the phone's. */
 	clockAhead: 0,
+	/** The requests they sent. One of them lapses by its clock, as those to them do. */
+	fromMe: { answered: [], outgoing: [] } as FromMe,
 	/** Each message `send` was given, however it answered. */
 	given: [] as Sent[],
 	/** Answers to one-off queries wait here while it is set. */
@@ -136,7 +140,7 @@ const server = vi.hoisted(() => ({
 	requests: [] as Incoming[],
 	/** What it last said of them: like Convex, it looks again only at other rows or arguments. */
 	requestsSaid: undefined as
-		| { asked: string; incoming: Incoming[]; rows: Incoming[] }
+		| { answer: Requests; asked: string; from: FromMe; rows: Incoming[] }
 		| undefined,
 	/** Archiving waits here for its answer while it is set. */
 	stateAnswer: undefined as Promise<unknown> | undefined,
@@ -206,18 +210,39 @@ function atOnce(query: unknown, args: unknown) {
 	return now;
 }
 
-/** The requests that haven't lapsed by the server's clock, whatever time the phone sends. */
+/** One nobody answered in time, as the server tells its seeker. */
+const ranOut = ({
+	name,
+	requestId,
+	xolacerProfileId,
+}: FromMe["outgoing"][number]): FromMe["answered"][number] => ({
+	answer: "expired",
+	canOpen: true,
+	name,
+	requestId,
+	shown: false,
+	xolacerProfileId,
+});
+
+/** The requests as they are by the server's clock, whatever time the phone sends. */
 function requestsNow(args: unknown) {
 	const asked = JSON.stringify(args);
-	const rows = server.requests;
-	if (
-		server.requestsSaid?.asked !== asked ||
-		server.requestsSaid.rows !== rows
-	) {
-		const incoming = rows.filter((one) => one.requestExpiresAt > Date.now());
-		server.requestsSaid = { asked, incoming, rows };
+	const { fromMe: from, requests: rows, requestsSaid: said } = server;
+	if (said?.asked === asked && said.from === from && said.rows === rows) {
+		return said.answer;
 	}
-	return { incoming: server.requestsSaid.incoming, outgoing: [] };
+	const waits = (one: { requestExpiresAt: number }) =>
+		one.requestExpiresAt > Date.now();
+	const fresh = {
+		answered: [
+			...from.answered,
+			...from.outgoing.filter((one) => !waits(one)).map(ranOut),
+		],
+		incoming: rows.filter(waits),
+		outgoing: from.outgoing.filter(waits),
+	};
+	server.requestsSaid = { answer: fresh, asked, from, rows };
+	return fresh;
 }
 
 function threadNow(at: Chat | undefined, now: number | undefined) {
@@ -344,6 +369,25 @@ function answered({ requestId }: { requestId: string }) {
 	);
 }
 
+/** What became of requests they sent has been in front of them, or they have opened it. */
+function fromMeSeen(name: string, args: unknown) {
+	const { requestId, requestIds = [] } = args as {
+		requestId?: string;
+		requestIds?: string[];
+	};
+	const { fromMe } = server;
+	if (name === "answersShown") {
+		const rows = fromMe.answered.map((one) =>
+			requestIds.includes(one.requestId) ? { ...one, shown: true } : one
+		);
+		server.fromMe = { ...fromMe, answered: rows };
+	}
+	if (name === "answerSeen") {
+		const rows = fromMe.answered.filter((one) => one.requestId !== requestId);
+		server.fromMe = { ...fromMe, answered: rows };
+	}
+}
+
 /** Their request reaches the Xolacer, once. */
 function askedFor({ xolacerProfileId }: { xolacerProfileId: string }) {
 	server.refuseAsk?.();
@@ -457,7 +501,11 @@ vi.mock("convex/react", async () => {
 		useMutation: (mutation: FunctionReference<"mutation">) => {
 			const [, name = ""] = getFunctionName(mutation).split(":");
 			const ask = (args: unknown) => {
-				phone.acted.push({ args, name });
+				// The time is the app's own question.
+				if (name !== "clock") {
+					phone.acted.push({ args, name });
+				}
+				fromMeSeen(name, args);
 				if (name === "introSeen") {
 					if (server.losesAnswers) {
 						return Promise.reject(new Error("Server Error"));
@@ -741,6 +789,7 @@ vi.mock("@/store/store", async () => {
 	});
 	return { useAppStore: (pick: (state: object) => unknown) => pick(now()) };
 });
+vi.mock("@/lib/chat-v1", () => ({ CHAT_V1: true }));
 vi.mock("../mounted", () => ({ CHAT_V1_MOUNTED: true }));
 
 /** Time goes by on the phone and the server, which share a clock. */
@@ -770,6 +819,7 @@ export async function launch(userId: string | null | undefined) {
 	const { useWhatsNew } = await import("../intro/use-intro");
 	const { useArchived } = await import("../list/use-archived");
 	const { useRequest } = await import("../requests/use-request");
+	const { useWaiting } = await import("../waiting/use-waiting");
 	const { usePrimer } = await import("../asking/use-primer");
 	const { useXolacer } = await import("../asking/use-xolacer");
 	const { useThread } = await import("../thread/use-thread");
@@ -849,6 +899,8 @@ export async function launch(userId: string | null | undefined) {
 			mounted(() => usePrimer({ profileId, stepId })),
 		/** A request's card. */
 		openRequest: (id: string) => mounted(() => useRequest(id)),
+		/** What a request of theirs in the strip opens. */
+		openWaiting: (id: string) => mounted(() => useWaiting(id)),
 		/** A Xolacer's page. */
 		openXolacer: (profileId: string, stepId?: string) =>
 			mounted(() => useXolacer({ profileId, stepId })),
@@ -1005,6 +1057,7 @@ beforeEach(() => {
 	server.xolacers = { ash: ASH };
 	server.requests = [];
 	server.requestsSaid = undefined;
+	server.fromMe = { answered: [], outgoing: [] };
 	server.refuseEdit = undefined;
 	server.moreArchived = false;
 	server.given = [];

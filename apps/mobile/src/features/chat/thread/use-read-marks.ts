@@ -1,9 +1,7 @@
-import { useIsFocused } from "expo-router/react-navigation";
 import { useEffect } from "react";
-import { useAppActive } from "@/components/shared/use-app-active";
-import { useNavigationHeld } from "@/lib/navigation-gate";
 import { useChatGeneration } from "../cache/chat-store";
 import { keepRead, type ReadPoint } from "../outbox/unsent";
+import { useInFront } from "../use-in-front";
 
 /**
  * Marks the thread read through what they have seen of it, but only while it is in front of
@@ -16,10 +14,7 @@ export function useReadMarks(
 	covered: boolean
 ) {
 	const mine = useChatGeneration();
-	const focused = useIsFocused();
-	const foreground = useAppActive();
-	const locked = useNavigationHeld();
-	const inFront = focused && foreground && !(locked || covered);
+	const inFront = useInFront() && !covered;
 	// biome-ignore lint/plugin/no-unreasoned-effect: keeps what has been read for the server, as the thread comes to the front or they see a message in it.
 	useEffect(() => {
 		if (inFront && conversationId && itemId && ordinal !== undefined) {

@@ -423,9 +423,12 @@ describe("wherever the chat stands", () => {
 		}
 	);
 
-	it.each(SIDES)(
-		"a second ask waiting goes with a block by the %s, for both, and nobody is told",
-		async (side) => {
+	it.each([
+		["seeker", "nobody is told", []],
+		["xolacer", "the seeker is told a plain no", ["chat_declined"]],
+	] as const)(
+		"a second ask waiting goes with a block by the %s, for both, and %s",
+		async (side, _, told) => {
 			const chat = await opened();
 			await act(chat.xolacer, rest, chat);
 			await ask(chat);
@@ -434,7 +437,7 @@ describe("wherever the chat stands", () => {
 
 			expect(await standing(chat)).toEqual(BLOCKED);
 			for (const { t } of [chat.seeker, chat.xolacer]) {
-				expect(await t.query(requests, {})).toEqual({
+				expect(await t.query(requests, {})).toMatchObject({
 					incoming: [],
 					outgoing: [],
 				});
@@ -449,7 +452,7 @@ describe("wherever the chat stands", () => {
 			vi.setSystemTime(NOW + 49 * 3_600_000);
 			await chat.root.mutation(internal.xolacerChat.sweep, {});
 			expect(await standing(chat)).toEqual(BLOCKED);
-			expect(await pushesIn(chat)).toEqual(pushes);
+			expect(await pushesIn(chat)).toEqual([...pushes, ...told]);
 		}
 	);
 
@@ -490,7 +493,7 @@ describe("two who are each the other's Xolacer", () => {
 		expect(blockEvents()).toHaveLength(1);
 	});
 
-	it("have a first ask the other way go too, with no push", async () => {
+	it("have a first ask the other way go too, as a plain no", async () => {
 		const chat = await opened();
 		await becomeXolacer(chat.seeker);
 		await declare(chat.xolacer);
@@ -503,7 +506,7 @@ describe("two who are each the other's Xolacer", () => {
 			ctx.db.get("xolacer_conversations", requestId)
 		);
 		expect(row).toMatchObject({ closedReason: "blocked", status: "closed" });
-		expect(await pushesIn(chat)).toEqual(pushes);
+		expect(await pushesIn(chat)).toEqual([...pushes, "chat_declined"]);
 	});
 });
 
