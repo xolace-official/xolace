@@ -299,8 +299,8 @@ behaviour in §9.2.
   blocked or no longer a Xolacer is on no roster and has no page. Age isn't in it: a
   missing or under-18 date of birth shows at the tap.
 - **Requests:** `requests` (query: incoming for a Xolacer, the caller's outgoing for a
-  seeker, with `requestExpiresAt`), `request`, `accept`, `decline`. `accept` is a
-  mutation now, with no Stream call. The app asks through `requestNow`, an action over
+  seeker, with `requestExpiresAt`), `requestNow`, `accept`, `decline`. `accept` is a
+  mutation now, with no Stream call. `requestNow` is an action over the internal
   `request`: one whose connection drops on the way fails, where a mutation would be sent
   again by itself later.
 - **Lifecycle:** `rest` (the Xolacer only), `pickBackUp`, `end` (the Xolacer leaving),

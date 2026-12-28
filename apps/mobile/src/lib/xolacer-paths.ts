@@ -1,7 +1,7 @@
 import type { Href } from "expo-router";
 import { CHAT_V1 } from "./chat-v1";
 
-/** What brought them here: a tag to look for, and the kindling step that asking completes. */
+/** What brought them here: a tag to look for, and the kindling twig that asking completes. */
 interface From {
 	specialty?: string;
 	stepId?: string;

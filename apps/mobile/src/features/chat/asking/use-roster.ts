@@ -14,7 +14,7 @@ import { useSheet } from "./use-sheet";
 export interface RosterRoute {
 	/** The tag to open on. */
 	specialty?: string;
-	/** The kindling step that asking one of them completes. */
+	/** The kindling twig that asking one of them completes. */
 	stepId?: string;
 }
 

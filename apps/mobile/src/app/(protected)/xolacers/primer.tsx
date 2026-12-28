@@ -9,7 +9,7 @@ export default function PrimerRoute() {
 		stepId?: string;
 	}>();
 	return profileId ? (
-		<PrimerData route={{ profileId, stepId }}>
+		<PrimerData key={profileId} route={{ profileId, stepId }}>
 			<PrimerScreen />
 		</PrimerData>
 	) : (

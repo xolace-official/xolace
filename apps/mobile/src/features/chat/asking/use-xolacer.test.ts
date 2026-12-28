@@ -57,7 +57,7 @@ describe("asking from a Xolacer's page", () => {
 		expect(await toasts()).toEqual(["Request sent"]);
 	});
 
-	it("ticks off the kindling step that led to it", async () => {
+	it("ticks off the kindling twig that led to it", async () => {
 		await tapAsk(await openAsh("step"));
 		expect(phone.acted).toContainEqual({
 			args: { stepId: "step" },

@@ -1,7 +1,13 @@
 import { type Infer, v } from "convex/values";
-import { api } from "../_generated/api";
+import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { action, mutation, type QueryCtx, query } from "../_generated/server";
+import {
+	action,
+	internalMutation,
+	mutation,
+	type QueryCtx,
+	query,
+} from "../_generated/server";
 import { requireAdult } from "../age/gate";
 import { requireChat } from "../chat/live";
 import { requireNoSanction } from "../chat/policy";
@@ -38,7 +44,7 @@ const requestArgs = {
  * for that one again, also while it rests. Asked already, or talking: the same id, and nothing
  * else happens. `clerkUserId`: who the phone asked as (`requireChat`).
  */
-export const request = mutation({
+export const request = internalMutation({
 	args: requestArgs,
 	handler: async (ctx, { clerkUserId, xolacerProfileId }) => {
 		const { profile, user } = await requireChat(ctx, clerkUserId);
@@ -84,7 +90,7 @@ export const request = mutation({
 export const requestNow = action({
 	args: requestArgs,
 	handler: async (ctx, args): Promise<Chat["_id"]> =>
-		await ctx.runMutation(api.xolacers.requests.request, args),
+		await ctx.runMutation(internal.xolacers.requests.request, args),
 	returns: v.id("xolacer_conversations"),
 });
 

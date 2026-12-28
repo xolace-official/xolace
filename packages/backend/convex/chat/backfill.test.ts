@@ -654,7 +654,7 @@ describe("a chat blocked before the switch", () => {
 			await declareAdult(pair.seeker);
 			await expectCode(
 				() =>
-					pair.seeker.t.mutation(api.xolacers.requests.request, {
+					pair.seeker.t.action(api.xolacers.requests.requestNow, {
 						xolacerProfileId: pair.xolacer.profileId,
 					}),
 				"not_taking"

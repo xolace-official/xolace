@@ -4,10 +4,9 @@ import { useAction, useConvex, useMutation } from "convex/react";
 import { ConvexError } from "convex/values";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "@/components/shared/toast";
-import { askAge } from "@/lib/age-ask";
+import { askAge, isAgeRefusal } from "@/lib/age-ask";
 import { useConnected } from "@/lib/connection/use-connection";
 import { NEEDS_CONNECTION } from "@/lib/connection/use-needs-connection";
-import { convexErrorCode } from "@/lib/convex-error-code";
 import { useMarkToolUsed } from "@/lib/tool-use/use-mark-tool-used";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
 import type { Page } from "./ask-model";
@@ -18,14 +17,9 @@ export interface Asked {
 	/** Absent until the page has loaded. */
 	name?: string;
 	profileId: Page["xolacerProfileId"];
-	/** The kindling step that asking completes. */
+	/** The kindling twig that asking completes. */
 	stepId?: string;
 }
-
-const isAge = (error: unknown) => {
-	const code = convexErrorCode(error);
-	return code === "age_required" || code === "age_restricted";
-};
 
 /**
  * Sends a Xolacer a request, now or not at all. `onSent` comes before the sheet closes. After a
@@ -93,7 +87,7 @@ export function useAsk(
 	};
 
 	const notSent = (error: unknown) => {
-		if (isAge(error) && sheet.inFront()) {
+		if (isAgeRefusal(error) && sheet.inFront()) {
 			askAge({ error, retry: ask, surface: "xolacer_chat" });
 			return;
 		}
