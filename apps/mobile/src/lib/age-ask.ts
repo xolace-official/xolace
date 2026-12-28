@@ -24,3 +24,24 @@ export function askAge(ask: AgeAsk): void {
 export function ageAskTaken(): void {
 	useAgeAsk.setState({ ask: null });
 }
+
+/** What a screen's `useNavigation` tells of it. */
+interface Screen {
+	addListener: (event: "focus", then: () => void) => () => void;
+	isFocused: () => boolean;
+}
+
+/**
+ * Runs it once this screen is in front: for a `retry` that navigates. The birth date sheet can be
+ * gone for whoever closed it and still be leaving here, for longer than a fast answer takes.
+ */
+export function onceInFront(screen: Screen, run: () => void): void {
+	if (screen.isFocused()) {
+		run();
+		return;
+	}
+	const stop = screen.addListener("focus", () => {
+		stop();
+		run();
+	});
+}

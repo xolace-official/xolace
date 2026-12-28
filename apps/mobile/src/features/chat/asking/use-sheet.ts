@@ -1,4 +1,5 @@
 import { type Href, useNavigation, useRouter } from "expo-router";
+import { onceInFront } from "@/lib/age-ask";
 import { pathsIn } from "../paths";
 
 /**
@@ -20,20 +21,7 @@ export function useSheet() {
 		},
 		/** Nothing has opened over this screen, and they haven't left it. */
 		inFront: () => navigation.isFocused(),
-		/**
-		 * Runs it once this screen is in front. What is over it can be gone for whoever closed it and
-		 * still be leaving here, for longer than a fast answer takes.
-		 */
-		onceInFront: (run: () => void) => {
-			if (navigation.isFocused()) {
-				run();
-				return;
-			}
-			const stop = navigation.addListener("focus", () => {
-				stop();
-				run();
-			});
-		},
+		onceInFront: (run: () => void) => onceInFront(navigation, run),
 		openHelp: () => router.push(pathsIn(false).help),
 		/** In the sheet's place, so that Back leads to where it was opened from. */
 		replaceWith: (href: Href) => {

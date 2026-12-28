@@ -40,6 +40,8 @@ const phone = vi.hoisted(() => ({
 	offline: false,
 	openURL: vi.fn(),
 	os: "ios",
+	/** What waits for the chat to be in front again. */
+	refocus: new Set<() => void>(),
 	send: vi.fn(),
 	tap: vi.fn(),
 	toast: vi.fn(),
@@ -180,7 +182,13 @@ vi.mock("@/lib/navigation-gate", () => ({
 	useNavigationHeld: () => phone.locked,
 }));
 vi.mock("expo-router", () => ({
-	useNavigation: () => ({ isFocused: () => phone.focused }),
+	useNavigation: () => ({
+		addListener: (_event: "focus", then: () => void) => {
+			phone.refocus.add(then);
+			return () => phone.refocus.delete(then);
+		},
+		isFocused: () => phone.focused,
+	}),
 	useRouter: () => ({ push: vi.fn() }),
 }));
 vi.mock("posthog-react-native", () => ({
@@ -304,6 +312,7 @@ beforeEach(async () => {
 	vi.resetAllMocks();
 	vi.useFakeTimers({ now: NOW, toFake: ["Date", "performance"] });
 	phone.focused = true;
+	phone.refocus.clear();
 	phone.locked = false;
 	phone.markRead.mockResolvedValue(null);
 	phone.cantReach = false;
@@ -1376,6 +1385,25 @@ describe("a chat that rests or ends while they have it open", () => {
 			"pickBackUp",
 		]);
 		expect(closedIn(thread)?.title).toBe("This chat is resting");
+	});
+
+	it("says why not when the birth date sheet was still leaving", async () => {
+		const thread = openResting();
+		refuse({ code: "age_required" });
+		await pickUp(thread);
+		server.age = "adult";
+		phone.focused = false;
+		refuse(FULL);
+		await start(() => asked()?.retry());
+		phone.focused = true;
+		await start(() => {
+			for (const then of phone.refocus) {
+				then();
+			}
+		});
+		expect(phone.announce).toHaveBeenLastCalledWith(
+			"You can't pick this up yet. They're full."
+		);
 	});
 
 	it.each(["13_17", "under_13"])(

@@ -6,7 +6,7 @@ import { useNavigation } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { toast } from "@/components/shared/toast";
-import { askAge } from "@/lib/age-ask";
+import { askAge, onceInFront } from "@/lib/age-ask";
 import { announce } from "@/lib/announce";
 import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { convexErrorCode } from "@/lib/convex-error-code";
@@ -102,7 +102,11 @@ export function useLifecycle(
 				variant: "danger",
 			});
 		} else if (why === needsBirthDate) {
-			askAge({ error, retry: pickUp, surface: "xolacer_chat" });
+			askAge({
+				error,
+				retry: () => onceInFront(navigation, pickUp),
+				surface: "xolacer_chat",
+			});
 		} else {
 			announce(`${COPY.composer.notYet}. ${why}`);
 		}
