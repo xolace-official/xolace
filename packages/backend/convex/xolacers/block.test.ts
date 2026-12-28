@@ -30,7 +30,7 @@ vi.mock("../revenuecat", () => revenuecatMock());
 
 const NOW = Date.UTC(2026, 11, 10, 12);
 const { block, end, pickBackUp, rest } = api.xolacers.lifecycle;
-const { accept, decline, request, requests } = api.xolacers.requests;
+const { accept, decline, requestNow, requests } = api.xolacers.requests;
 const old = api.xolacerChat;
 
 type Chat = Awaited<ReturnType<typeof openChat>>;
@@ -83,7 +83,7 @@ const act = (
 	{ conversationId }: Pick<Chat, "conversationId">
 ) => t.mutation(what, { conversationId });
 const ask = ({ seeker, xolacer }: Pick<Chat, "seeker" | "xolacer">) =>
-	seeker.t.mutation(request, { xolacerProfileId: xolacer.profileId });
+	seeker.t.action(requestNow, { xolacerProfileId: xolacer.profileId });
 const say = (
 	{ t }: SeededUser,
 	{ conversationId }: Pick<Chat, "conversationId">,
@@ -494,7 +494,7 @@ describe("two who are each the other's Xolacer", () => {
 		const chat = await opened();
 		await becomeXolacer(chat.seeker);
 		await declare(chat.xolacer);
-		const requestId = await chat.xolacer.t.mutation(request, {
+		const requestId = await chat.xolacer.t.action(requestNow, {
 			xolacerProfileId: chat.seeker.profileId,
 		});
 		const pushes = await pushesIn(chat);

@@ -32,7 +32,7 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const CAMPER = /^Camper [A-Z0-9]{4}$/;
 const NOW = Date.UTC(2026, 11, 10, 12);
-const { accept, decline, request, requests } = api.xolacers.requests;
+const { accept, decline, requestNow, requests } = api.xolacers.requests;
 
 type RequestId = Id<"xolacer_conversations">;
 type Row = Doc<"xolacer_conversations">;
@@ -50,7 +50,7 @@ afterEach(() => {
 });
 
 const ask = (seeker: SeededUser, { profileId }: SeededUser) =>
-	seeker.t.mutation(request, { xolacerProfileId: profileId });
+	seeker.t.action(requestNow, { xolacerProfileId: profileId });
 const rowOf = async ({ root }: SeededUser, requestId: RequestId) =>
 	await root.run((ctx) => ctx.db.get("xolacer_conversations", requestId));
 const change = (who: SeededUser, requestId: RequestId, row: Partial<Row>) =>
@@ -180,7 +180,7 @@ describe("asking for a chat", () => {
 			xolacerProfileId: xolacer.profileId,
 		});
 		expect(
-			await seeker.t.mutation(request, { xolacerProfileId: xolacer.profileId })
+			await seeker.t.action(requestNow, { xolacerProfileId: xolacer.profileId })
 		).toBe(asked);
 		await expectCode(
 			() =>

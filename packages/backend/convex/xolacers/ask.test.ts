@@ -30,7 +30,7 @@ const h = vi.hoisted(() => ({ plus: false }));
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const NOW = Date.UTC(2026, 11, 10, 12);
-const { accept, decline, request } = api.xolacers.requests;
+const { accept, decline, requestNow } = api.xolacers.requests;
 const { directory, profile } = api.xolacers.roster;
 
 type Row = Doc<"xolacer_conversations">;
@@ -49,7 +49,7 @@ afterEach(() => {
 });
 
 const askFor = ({ seeker, xolacer }: Pair) =>
-	seeker.t.mutation(request, { xolacerProfileId: xolacer.profileId });
+	seeker.t.action(requestNow, { xolacerProfileId: xolacer.profileId });
 const pageOf = ({ seeker, xolacer }: Pair) =>
 	seeker.t.query(profile, { xolacerProfileId: xolacer.profileId });
 async function cardOf({ seeker, xolacer }: Pair) {
