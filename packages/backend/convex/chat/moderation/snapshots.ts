@@ -111,6 +111,25 @@ async function earlierWords(
 	return { revisions };
 }
 
+/** What a report's staff are to see: the chat around a message, or a page. */
+export interface Evidence {
+	anchor?: Item | null;
+	/** The edit whose words it was about. */
+	editId?: Id<"chat_edits">;
+	now: number;
+	page?: Doc<"moderation_snapshots">["page"];
+}
+
+/** Whether a report has evidence. */
+export const isFrozen = async (
+	ctx: MutationCtx,
+	reportId: Id<"moderation_reports">
+) =>
+	(await ctx.db
+		.query("moderation_snapshots")
+		.withIndex("by_report_and_edit", (q) => q.eq("reportId", reportId))
+		.first()) !== null;
+
 /**
  * Keeps, for a report's staff, what everyone in the chat could see around this message: 10 before
  * it and 5 after, with what each said before. No message, in a chat where nobody has written, or
@@ -124,11 +143,7 @@ export async function freeze(
 		now,
 		page,
 		report: { _id: reportId, itemId, subjectProfileId },
-	}: {
-		anchor?: Item | null;
-		editId?: Id<"chat_edits">;
-		now: number;
-		page?: Doc<"moderation_snapshots">["page"];
+	}: Evidence & {
 		report: Pick<
 			Doc<"moderation_reports">,
 			"_id" | "itemId" | "subjectProfileId"

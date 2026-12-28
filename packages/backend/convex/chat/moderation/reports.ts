@@ -1,7 +1,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { raiseReported } from "../../escalation/events";
-import { freeze } from "./snapshots";
+import { type Evidence, freeze, isFrozen } from "./snapshots";
 
 type Report = Doc<"moderation_reports">;
 type ProfileId = Id<"emotional_profiles">;
@@ -61,34 +61,21 @@ export async function openReportOf(
 	return like.find((report) => report.otherText === otherText) ?? null;
 }
 
-/** Opens a report, with what staff may see of the chat around `anchor`. */
+/** Opens a report, with what staff may see of the chat, or with nothing. */
 export async function openReport(
 	ctx: MutationCtx,
 	report: NewReport,
-	{
-		anchor,
-		editId,
-		now,
-		page,
-	}: {
-		anchor?: Doc<"chat_items"> | null;
-		editId?: Id<"chat_edits">;
-		now: number;
-		page?: Doc<"moderation_snapshots">["page"];
-	}
+	evidence: Evidence | null,
+	now: number
 ): Promise<Report["_id"]> {
 	const _id = await ctx.db.insert("moderation_reports", {
 		...report,
 		createdAt: now,
 		status: "open",
 	});
-	await freeze(ctx, {
-		anchor,
-		editId,
-		now,
-		page,
-		report: { ...report, _id },
-	});
+	if (evidence) {
+		await freeze(ctx, { ...evidence, report: { ...report, _id } });
+	}
 	return _id;
 }
 
@@ -115,13 +102,23 @@ export async function isWorryDue(
 	return told === null;
 }
 
-/** Tells staff that someone may not be safe, by the report that says so. */
+/**
+ * Tells staff that someone may not be safe, by the report that says so. One that was kept with no
+ * evidence gets it first, as the chat is now.
+ */
 export async function tellOfWorry(
 	ctx: MutationCtx,
-	reportId: Report["_id"],
-	{ conversationId }: Pick<Report, "conversationId">,
-	now: number
+	report: Pick<
+		Report,
+		"_id" | "conversationId" | "itemId" | "subjectProfileId"
+	>,
+	evidence: Evidence
 ): Promise<void> {
+	const { _id: reportId, conversationId } = report;
+	const { now } = evidence;
+	if (!(await isFrozen(ctx, reportId))) {
+		await freeze(ctx, { ...evidence, report });
+	}
 	await ctx.db.patch("moderation_reports", reportId, { raisedAt: now });
 	await raiseReported(ctx, { conversationId, now, reportId });
 }

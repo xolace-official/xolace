@@ -94,8 +94,9 @@ export const chatModerationTables = {
 
 	/**
 	 * What staff may read of a chat (ADR 0016): copied as it was reported, never changed after, and
-	 * naming nobody but as the chat did. One a report, but for the check's: it adds another when it
-	 * hears the same in an edit (`snapshots.ts`).
+	 * naming nobody but as the chat did. One a report, but for the check's, which adds another when
+	 * it hears the same in an edit (`snapshots.ts`), and for a worry past its limit, which has none
+	 * unless staff are told of it (`reports.ts`).
 	 */
 	moderation_snapshots: defineTable({
 		/** On the check's: the edit whose words it was about. */

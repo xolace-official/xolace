@@ -738,6 +738,26 @@ describe("what a report does", () => {
 		expect(second?.items.map(({ text }) => text)).toEqual(["Said"]);
 	});
 
+	it("says whether they have blocked them, by this report or an earlier one", async () => {
+		const chat = await opened();
+		const { seeker } = chat;
+		const sent = { clientId: key() };
+		expect(await reportsPerson(seeker, chat, sent)).toEqual({ blocked: false });
+		const blocks = { ...sent, alsoBlock: true };
+		expect(await reportsPerson(seeker, chat, blocks)).toEqual({
+			blocked: true,
+		});
+		expect(await reportsPerson(seeker, chat, sent)).toEqual({ blocked: true });
+		expect(await reportsPerson(seeker, chat)).toEqual({ blocked: true });
+	});
+
+	it("doesn't say so to someone the other has blocked", async () => {
+		const chat = await opened();
+		const { conversationId, seeker, xolacer } = chat;
+		await xolacer.t.mutation(api.xolacers.lifecycle.block, { conversationId });
+		expect(await reportsPerson(seeker, chat)).toEqual({ blocked: false });
+	});
+
 	it("sends the reason and whether they blocked, never the words, and nothing of a worry", async () => {
 		const chat = await opened();
 		const { seeker } = chat;
@@ -897,7 +917,7 @@ describe("a worry about their safety", () => {
 		]);
 	});
 
-	it("is never refused, but keeps no more than 10 an hour once staff were told", async () => {
+	it("is always kept, but with no evidence past 10 an hour once staff were told", async () => {
 		const chat = await opened();
 		const { root, seeker, xolacer } = chat;
 		const reason = "safety_concern";
@@ -908,7 +928,11 @@ describe("a worry about their safety", () => {
 		for (const said of messages) {
 			await reportsItem(xolacer, chat, said, { reason });
 		}
+		expect((await reportsIn(chat)).map(({ itemId }) => itemId)).toEqual(
+			messages
+		);
 		expect(await snapshotsIn(chat)).toHaveLength(10);
+		expect(await escalationsIn(chat)).toHaveLength(1);
 		// Of someone else, staff haven't heard.
 		const other = await opened({
 			seeker: await asNewUser(8, root),
@@ -917,6 +941,31 @@ describe("a worry about their safety", () => {
 		await reportsPerson(xolacer, other, { reason });
 		expect(await snapshotsIn(chat)).toHaveLength(11);
 		expect(await escalationsIn(chat)).toHaveLength(2);
+	});
+
+	it("gives staff the evidence with the report they are told of, if it was kept without", async () => {
+		const chat = await opened();
+		const { seeker, xolacer } = chat;
+		const messages: Id<"chat_items">[] = [];
+		for (let n = 0; n < 11; n += 1) {
+			messages.push(await say(seeker, chat, `m${n}`));
+		}
+		const [last] = messages.slice(-1);
+		if (!last) {
+			throw new Error("Nothing was said");
+		}
+		const worry = (said: Id<"chat_items">) =>
+			reportsItem(xolacer, chat, said, { reason: "safety_concern" });
+		for (const said of messages) {
+			await worry(said);
+		}
+		later(DAY);
+		await worry(last);
+		const told = (await escalationsIn(chat)).at(-1);
+		const [kept] = (await snapshotsIn(chat)).slice(-1);
+		expect(await snapshotsIn(chat)).toHaveLength(11);
+		expect(kept?.reportId).toBe(told?.reportId);
+		expect(kept?.items.find(({ isReported }) => isReported)?.text).toBe("m10");
 	});
 });
 

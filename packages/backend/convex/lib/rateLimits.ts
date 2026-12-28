@@ -51,7 +51,7 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
 	 */
 	chatSendInConversation: { kind: "token bucket", period: MINUTE, rate: 20 },
 
-	/** One person's worries about others' safety. Past it they are thanked, and nothing more is kept. */
+	/** One person's worries about others' safety. Past it they are kept with no evidence. */
 	chatWorry: { kind: "fixed window", period: HOUR, rate: 10 },
 
 	concernReport: { kind: "fixed window", period: DAY, rate: 2 },

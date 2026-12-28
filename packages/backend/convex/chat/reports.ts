@@ -1,4 +1,4 @@
-import { type ObjectType, v } from "convex/values";
+import { type Infer, type ObjectType, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
@@ -9,6 +9,7 @@ import {
 import { captureXolacerChat } from "../xolacers/analytics";
 import { blockPair } from "../xolacers/moves";
 import { pauseIfReported, seekerCounted } from "../xolacers/pause";
+import { hasBlocked } from "./core/blocks";
 import {
 	counterpartOf,
 	type Membership,
@@ -46,6 +47,10 @@ export const saidArgs = {
 	otherText: v.optional(v.string()),
 	reason: memberReasonValidator,
 };
+/** Whether the caller has blocked them, by this or before: a phone can lose the answer that did. */
+export const filedValidator = v.object({ blocked: v.boolean() });
+export type Filed = Infer<typeof filedValidator>;
+
 const personArgs = { ...saidArgs, conversationId: v.id("chat_conversations") };
 const itemArgs = { ...personArgs, itemId: v.id("chat_items") };
 
@@ -67,7 +72,7 @@ export async function fileReport(
 	ctx: MutationCtx,
 	{ alsoBlock, clerkUserId, clientId, ...said }: ObjectType<typeof saidArgs>,
 	find: (callerId: Id<"emotional_profiles">, now: number) => Promise<About>
-): Promise<void> {
+): Promise<Filed> {
 	requireShortKey(clientId);
 	const { profile } = await requireChat(ctx, clerkUserId);
 	const { reason } = said;
@@ -78,16 +83,16 @@ export async function fileReport(
 		reporterProfileId: profile._id,
 	};
 	const now = Date.now();
-	const block = async (blocked: Id<"emotional_profiles">) => {
+	const block = async (them: Id<"emotional_profiles">) => {
 		if (alsoBlock) {
-			await blockPair(ctx, { blocked, blocker: profile._id, now });
+			await blockPair(ctx, { blocked: them, blocker: profile._id, now });
 		}
+		return { blocked: await hasBlocked(ctx, profile._id, them) };
 	};
 	// First, or a phone that lost the answer could be told that the chat isn't there.
 	const sent = await reportSentAs(ctx, key);
 	if (sent) {
-		await block(sent.subjectProfileId);
-		return;
+		return await block(sent.subjectProfileId);
 	}
 	const { anchor, conversationId, itemId, other, page } = await find(
 		profile._id,
@@ -107,13 +112,16 @@ export async function fileReport(
 	} as const;
 	const isWorry = reason === "safety_concern";
 	const isDue = isWorry && (await isWorryDue(ctx, report, now));
+	const evidence = { anchor, now, page };
 	let reportId = (await openReportOf(ctx, report))?._id;
-	if (!reportId && (await hasRoom(ctx, profile._id, { isDue, isWorry }))) {
+	if (!reportId) {
+		const isShown = await hasRoom(ctx, profile._id, { isDue, isWorry });
 		const countedFrom = await seekerCounted(ctx, report);
 		reportId = await openReport(
 			ctx,
 			{ ...report, countedFrom },
-			{ anchor, now, page }
+			isShown ? evidence : null,
+			now
 		);
 		if (!isWorry) {
 			// A crisis, in any form, sends no event.
@@ -126,15 +134,16 @@ export async function fileReport(
 			await pauseIfReported(ctx, other.profileId, now);
 		}
 	}
-	if (isDue && reportId) {
-		await tellOfWorry(ctx, reportId, report, now);
+	if (isDue) {
+		await tellOfWorry(ctx, { ...report, _id: reportId }, evidence);
 	}
-	await block(other.profileId);
+	return await block(other.profileId);
 }
 
 /**
- * Within the limit, or it is refused. Never a worry about someone's safety: past its own limit it is
- * thanked for, and adds nothing to what staff were told of that person within the day.
+ * Whether there is room for the evidence. Without it a report is refused, but never a worry about
+ * someone's safety: past its own limit it is kept with none, once staff were told of that person
+ * within the day.
  */
 async function hasRoom(
 	ctx: MutationCtx,
@@ -168,7 +177,7 @@ async function reportedMessage(
 /** In any chat the caller can read, whatever stops them writing there. */
 export const file = internalMutation({
 	args: { ...personArgs, itemId: v.optional(v.id("chat_items")) },
-	handler: async (ctx, { conversationId, itemId, ...said }) => {
+	handler: async (ctx, { conversationId, itemId, ...said }) =>
 		await fileReport(ctx, said, async (callerId, now) => {
 			const membership = await membershipOf(ctx, conversationId, callerId);
 			const other = membership && (await counterpartOf(ctx, membership));
@@ -179,10 +188,8 @@ export const file = internalMutation({
 				? await reportedMessage(ctx, membership, itemId, now)
 				: await latestMessage(ctx, conversationId);
 			return { anchor, conversationId, itemId, other };
-		});
-		return null;
-	},
-	returns: v.null(),
+		}),
+	returns: filedValidator,
 });
 
 /**
@@ -191,15 +198,15 @@ export const file = internalMutation({
  */
 export const reportItem = action({
 	args: itemArgs,
-	handler: async (ctx, item): Promise<null> =>
+	handler: async (ctx, item): Promise<Filed> =>
 		await ctx.runMutation(internal.chat.reports.file, item),
-	returns: v.null(),
+	returns: filedValidator,
 });
 
 /** The same of the person, with the latest of the chat. */
 export const reportPerson = action({
 	args: personArgs,
-	handler: async (ctx, person): Promise<null> =>
+	handler: async (ctx, person): Promise<Filed> =>
 		await ctx.runMutation(internal.chat.reports.file, person),
-	returns: v.null(),
+	returns: filedValidator,
 });
