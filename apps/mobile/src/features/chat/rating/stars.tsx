@@ -52,7 +52,6 @@ export function Stars({
 				text: stars === undefined ? RATING.stars.none : RATING.stars.of(stars),
 			}}
 			accessible
-			className="flex-row justify-center"
 			onAccessibilityAction={({ nativeEvent }) => {
 				const next = starsAfter(nativeEvent.actionName, stars);
 				if (next !== undefined && !disabled) {
@@ -61,21 +60,27 @@ export function Stars({
 			}}
 			testID="rating-stars"
 		>
-			{ALL.map((star) => {
-				const lit = stars !== undefined && star <= stars;
-				return (
-					<PressScale
-						className={cn("px-1.5 py-2", !lit && "opacity-30")}
-						disabled={disabled}
-						haptic={playSoftPress}
-						key={star}
-						onPress={() => onChoose(star)}
-						testID={`rating-star-${star}`}
-					>
-						<Star color={lit ? on : off} />
-					</PressScale>
-				);
-			})}
+			{/* For TalkBack too it is one thing, not five buttons with no name. */}
+			<View
+				className="flex-row justify-center"
+				importantForAccessibility="no-hide-descendants"
+			>
+				{ALL.map((star) => {
+					const lit = stars !== undefined && star <= stars;
+					return (
+						<PressScale
+							className={cn("px-1.5 py-2", !lit && "opacity-30")}
+							disabled={disabled}
+							haptic={playSoftPress}
+							key={star}
+							onPress={() => onChoose(star)}
+							testID={`rating-star-${star}`}
+						>
+							<Star color={lit ? on : off} />
+						</PressScale>
+					);
+				})}
+			</View>
 		</View>
 	);
 }
