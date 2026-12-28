@@ -13,6 +13,7 @@ import { addEvent } from "../chat/core/timeline";
 import { chatLive } from "../chat/live";
 import { isBlocked, isPairBlocked } from "../lib/conversationGating";
 import { captureXolacerChat } from "./analytics";
+import { notifyConversation } from "./notify";
 import { blockedOnStream, loadPairRows } from "./read";
 
 /**
@@ -87,12 +88,25 @@ export async function wakeChat(ctx: MutationCtx, row: Row, moved: Moved) {
 			// The wait was for this Xolacer's yes, or it is over.
 			declinedAt: undefined,
 			requestExpiresAt: undefined,
+			unseenAnswer: undefined,
 		}),
 	});
 	if (conversationId && (await statusOf(ctx, conversationId)) === "resting") {
 		await wakeConversation(ctx, conversationId);
 		await say(ctx, conversationId, "picked_back_up", moved);
 	}
+}
+
+/**
+ * What the row says of a request that waits as the Xolacer stops the chat for good. The seeker is
+ * told what any no tells them, the push too: with nothing said, it would give a block away.
+ */
+export async function refuseWaiting(ctx: MutationCtx, row: Row) {
+	if (!(row.status === "requested" && chatLive())) {
+		return {};
+	}
+	await notifyConversation(ctx, "chat_declined", row._id, row.userProfileId);
+	return { unseenAnswer: "declined" as const };
 }
 
 /**
@@ -125,8 +139,8 @@ async function takeChats(
 
 /**
  * One person blocks the other, for good: every chat the two have ends, both ways round, and a
- * request waiting in one goes with it. The timeline says it ended, as after an End, and
- * nothing else is told to anybody. Where the one who blocks is the seeker, the Xolacer loses the chat
+ * request waiting in one goes with it. The timeline says it ended, as after an End, a seeker
+ * whose request goes is told no (`refuseWaiting`), and nothing else is told to anybody. Where the one who blocks is the seeker, the Xolacer loses the chat
  * too, also one that had ended already (`takeChats`). A channel they had on Stream freezes too, since an old
  * build can still write there: scheduled here, so that no block goes without it.
  */
@@ -157,6 +171,8 @@ export async function blockPair(
 			await ctx.db.patch("xolacer_conversations", row._id, {
 				closedReason: "blocked",
 				status: "closed",
+				...(row.xolacerProfileId === blocker &&
+					(await refuseWaiting(ctx, row))),
 				...(conversationId && {
 					blockedByProfileId: blocker,
 					requestExpiresAt: undefined,

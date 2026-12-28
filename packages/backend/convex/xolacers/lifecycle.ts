@@ -15,7 +15,7 @@ import { ERROR_CODES } from "../lib/shared";
 import { declineWaiting } from "./answer";
 import { lapseWaiting, requestLapsed } from "./expiry";
 import { openLimitReached } from "./limits";
-import { blockPair, restChat, say, wakeChat } from "./moves";
+import { blockPair, refuseWaiting, restChat, say, wakeChat } from "./moves";
 import {
 	blockedOnStream,
 	getXolacerProfileByProfileId,
@@ -113,6 +113,7 @@ export const end = mutation({
 			requestExpiresAt: undefined,
 			restingReason: undefined,
 			status: "closed",
+			...(await refuseWaiting(ctx, row)),
 		});
 		if (!isOver) {
 			const now = Date.now();

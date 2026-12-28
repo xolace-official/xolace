@@ -96,6 +96,8 @@ const ASKED: Record<string, (who: SeededUser, chat: Chat) => Promise<unknown>> =
 			t.query(api.chat.states.get, { conversationId }),
 		"typing.get": ({ t }, { conversationId }) =>
 			t.query(api.chat.typing.get, { conversationId }),
+		"xolacers/ratings.mine": ({ t }, { conversationId }) =>
+			t.query(api.xolacers.ratings.mine, { conversationId }),
 		"xolacers/requests.requests": ({ t }) =>
 			t.query(api.xolacers.requests.requests, {}),
 		"xolacers/roster.directory": ({ t }) =>
@@ -111,7 +113,11 @@ const ASKED: Record<string, (who: SeededUser, chat: Chat) => Promise<unknown>> =
 	};
 
 const modules = import.meta.glob<Record<string, unknown>>(
-	["./*.ts", "../xolacers/{lifecycle,requests,roster}.ts", "!./*.test.ts"],
+	[
+		"./*.ts",
+		"../xolacers/{lifecycle,ratings,requests,roster}.ts",
+		"!./*.test.ts",
+	],
 	{ eager: true }
 );
 const PATH = /^\.+\/(.+)\.ts$/;

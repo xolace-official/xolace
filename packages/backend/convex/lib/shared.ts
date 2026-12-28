@@ -29,6 +29,8 @@ export const ERROR_CODES = {
 	chatNotFound: "chat_not_found",
 	/** Chat v1 while `CHAT_V1_LIVE` is off. */
 	chatNotLive: "not_live",
+	/** A chat this person can't rate, or can't any more. It never says why. */
+	chatNotRateable: "not_rateable",
 	/** A Xolacer who can't be asked now. It never says why: full, paused, or blocked. */
 	chatNotTaking: "not_taking",
 	/** Something in a Xolacer chat that only its Xolacer can do: rest it, or end it. */

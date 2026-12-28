@@ -1,6 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { statusOf } from "../chat/core/lifecycle";
+import { chatLive } from "../chat/live";
 import { presentProfileIds } from "../presence";
 import { captureXolacerChat } from "./analytics";
 import { restCore } from "./moves";
@@ -42,6 +43,7 @@ export async function closeWaiting(
 		...why,
 		requestExpiresAt: undefined,
 		status: "closed",
+		unseenAnswer: chatLive() ? why.closedReason : undefined,
 		...(rests && { closedReason: undefined, status: "resting" }),
 	});
 	if (rests) {

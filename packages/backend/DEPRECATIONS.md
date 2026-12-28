@@ -61,9 +61,9 @@ Ledger for the Store-Gap Rule in `CLAUDE.md` (Deferred Deprecations). Add a line
   - `xolacerChat.blockConversation` — replaced by `xolacers/lifecycle.block`. Both go through `blockPair` (`xolacers/moves.ts`), which also has the pair's Stream channels frozen after the block, tried again by itself if Stream fails. Only the old path works while the switch is off.
   - `xolacerChat.archiveConversation` — replaced by `chat/states.archive`.
   - `xolacerChat.unarchiveConversation` — replaced by `chat/states.unarchive`.
-  - `xolacerChat.deleteConversation` — nothing takes its place: Chat v1 lists no declined or expired request.
+  - `xolacerChat.deleteConversation` — nothing takes its place: in Chat v1 a declined or expired request leaves by itself, or once opened (`xolacers/requests.answerSeen`).
   - `xolacerChat.touchConversation` — nothing takes its place: the core keeps when a chat last spoke.
-  - `xolacerChat.rateConversation` — its Chat v1 place comes with #1314.
+  - `xolacerChat.rateConversation` — replaced by `xolacers/ratings.rateNow` (#1314). Both write through `keepRating`: once a rating is kept aside (`countedRating`), neither brings it back into the public score.
   - `xolacerChat.getStreamToken` — nothing takes its place. Refuses once `STREAM_GONE` is on, not at the flip: announcements stay on Stream until it is deleted.
   - `productFeedbackFlags.flagMessage` — flags a message on Stream; reports take its place with #1315.
   - `POST /webhooks/stream` — while the switch is on, a Xolacer message is counted and checked for a crisis, but not pushed. Once `STREAM_GONE` is on, 200 and nothing else. `integrations/stream.ts`, `streamSetup.ts` and `ai/chat/moderate.ts` go with it.

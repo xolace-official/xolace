@@ -1,6 +1,7 @@
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { chatLive } from "../chat/live";
 import { rankDelete } from "../lib/aggregates";
 import { deleteConversationRow } from "../lib/conversationErasure";
 import {
@@ -8,6 +9,8 @@ import {
 	profilePushDevices,
 	pushNotifications,
 } from "../lib/pushNotifications";
+import { notifyConversation } from "../xolacers/notify";
+import { countedIn } from "../xolacers/ratings";
 import { queueClerkUserDeletion } from "./clerkUserDeletion";
 
 export const BATCH_SIZE = 100;
@@ -40,6 +43,14 @@ export const drainConversations: DrainStep = async (ctx, profileId) => {
 	for (const conversation of asXolacer) {
 		if (!(await deleteConversationRow(ctx, conversation._id))) {
 			deferred = true;
+		} else if (conversation.status === "requested" && chatLive()) {
+			// It would vanish from their screen without a word.
+			await notifyConversation(
+				ctx,
+				"chat_declined",
+				undefined,
+				conversation.userProfileId
+			);
 		}
 	}
 
@@ -54,16 +65,17 @@ export const drainRatingsGiven: DrainStep = async (ctx, profileId) => {
 		.withIndex("by_rater", (q) => q.eq("raterProfileId", profileId))
 		.take(BATCH_SIZE);
 	for (const rating of ratings) {
+		const counted = countedIn(rating);
 		const rated = await ctx.db
 			.query("xolacer_profiles")
 			.withIndex("by_profile", (q) =>
 				q.eq("emotionalProfileId", rating.xolacerProfileId)
 			)
 			.unique();
-		if (rated) {
+		if (rated && counted !== null) {
 			await ctx.db.patch("xolacer_profiles", rated._id, {
 				ratingCount: Math.max(0, (rated.ratingCount ?? 0) - 1),
-				ratingSum: Math.max(0, (rated.ratingSum ?? 0) - rating.rating),
+				ratingSum: Math.max(0, (rated.ratingSum ?? 0) - counted),
 				updatedAt: Date.now(),
 			});
 		}

@@ -145,6 +145,21 @@ export const messageSentAs = (
 		)
 		.first();
 
+/** When the last message that everyone has was let through. */
+export async function lastMessageReleasedAt(
+	ctx: QueryCtx,
+	{ _id, lastOrdinal }: Doc<"chat_conversations">
+): Promise<number | undefined> {
+	// The events after it share its ordinal, and were written later.
+	const item = await ctx.db
+		.query("chat_items")
+		.withIndex("by_conversation_and_ordinal", (q) =>
+			q.eq("conversationId", _id).eq("ordinal", lastOrdinal)
+		)
+		.first();
+	return item?.type === "message" ? item.releasedAt : undefined;
+}
+
 /** What a message says. */
 export const textOf = ({ parts }: Pick<Item, "parts">) =>
 	parts.map((part) => part.text).join("\n");
