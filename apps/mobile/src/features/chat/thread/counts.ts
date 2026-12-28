@@ -4,6 +4,9 @@ import type { TimelineItem } from "../item-text";
 /** How many reacted to an announcement, and with what: the most used, and the others together. */
 export type Counts = NonNullable<TimelineItem["counts"]>;
 
+/** How many emoji are shown at the most, mine always among them, as on the server. */
+const SHOWN = 10;
+
 const NONE: Counts = { others: 0, shown: [] };
 
 /** The same with my one reaction as this, or taken off with null. Counted once, asked again too. */
@@ -23,13 +26,18 @@ export function countsWith(
 	if (emoji === null) {
 		return { ...counts, shown: rest };
 	}
-	const known = rest.some((one) => one.emoji === emoji);
-	const shown = known ? rest : [...rest, { count: 0, emoji, mine: false }];
+	if (rest.some((one) => one.emoji === emoji)) {
+		return {
+			...counts,
+			shown: rest.map((one) =>
+				one.emoji === emoji ? { ...one, count: one.count + 1, mine: true } : one
+			),
+		};
+	}
+	const others = rest.slice(SHOWN - 1);
 	return {
-		...counts,
-		shown: shown.map((one) =>
-			one.emoji === emoji ? { ...one, count: one.count + 1, mine: true } : one
-		),
+		others: others.reduce((sum, { count }) => sum + count, counts.others),
+		shown: [...rest.slice(0, SHOWN - 1), { count: 1, emoji, mine: true }],
 	};
 }
 

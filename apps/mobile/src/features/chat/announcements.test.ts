@@ -322,6 +322,24 @@ describe("its reactions", () => {
 		expect(countsIn(screen)).toEqual(["👍 1300", "🌱 7 mine"]);
 	});
 
+	it("stay ten when mine is another, whose place the least used of them gives up", async () => {
+		const ten = [..."👍🎉🌊🌙💜😮🔥🌱☕🌸"].map((emoji, index) => ({
+			count: 20 - index,
+			emoji,
+			mine: false,
+		}));
+		announced(withCounts(...ten));
+		holdsAnswers();
+		const screen = await (await launch(ME)).open(ID);
+		await react(screen, "🙏");
+		const counts = cardsIn(screen)[0]?.announcement?.counts;
+		expect(counts?.shown).toEqual([
+			...ten.slice(0, 9),
+			{ count: 1, emoji: "🙏", mine: true },
+		]);
+		expect(counts?.others).toBe(45 + 11);
+	});
+
 	it("keep their order while the server, which has mine already, is still to answer", async () => {
 		announced(FIRST);
 		holdsAnswers();
