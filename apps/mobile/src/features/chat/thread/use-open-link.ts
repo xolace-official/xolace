@@ -32,10 +32,11 @@ export function useOpenLink(saved: boolean) {
 		} else if (saved) {
 			toast(NEEDS_CONNECTION);
 		} else if (IN_TABS.test(path)) {
-			// Pushed, it would be a second set of tabs over this thread.
-			router.dismissTo(`/${path}` as Href);
+			// Pushed, it would be a second set of tabs over this thread. One inside a tab that hasn't
+			// been opened yet gets the tab's first screen under it, to go back to.
+			router.dismissTo(`/${path}` as Href, { withAnchor: true });
 		} else {
-			// One inside settings gets the settings under it, to go back to.
+			// One inside settings gets the settings under it, for the same reason.
 			router.push(`/${path}` as Href, { withAnchor: true });
 		}
 	};

@@ -290,6 +290,14 @@ describe("a link", () => {
 		}
 	);
 
+	it("to a screen inside a tab brings the tab's first along, to go back to", async () => {
+		const screen = await (await launch(ME)).open(ID);
+		const path = "explore/library";
+		screen.result().actions.openLink({ kind: "screen", path });
+		expect(phone.dismissed).toEqual([{ href: `/${path}`, withAnchor: true }]);
+		expect(phone.pushed).toEqual([]);
+	});
+
 	it.each(ANNOUNCEMENT_SCREENS)("to %s has a screen to go to", (path) => {
 		const app = join(import.meta.dirname, "../../app/(protected)");
 		const files = ["", "(tabs)"].flatMap((group) => [

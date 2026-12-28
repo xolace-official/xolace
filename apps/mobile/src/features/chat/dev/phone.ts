@@ -41,6 +41,9 @@ const phone = vi.hoisted(() => ({
 	/** Something has opened over the screen they are on. */
 	covered: false,
 	decline: vi.fn(),
+	/** What was opened over the screen they were on, and whether it brought the screen it goes back to. */
+	/** What `dismissTo` was asked. */
+	dismissed: [] as { href: unknown; withAnchor?: boolean }[],
 	edit: vi.fn(),
 	files: new Map<string, unknown>(),
 	/** What each account on it has seen, as the app's store has it. */
@@ -70,7 +73,6 @@ const phone = vi.hoisted(() => ({
 	/** What the last screen that opened was given. */
 	params: undefined as object | undefined,
 	pathname: "/",
-	/** What was opened over the screen they were on, and whether it brought the screen it goes back to. */
 	pushed: [] as { href: unknown; withAnchor?: boolean }[],
 	/** Rates a chat's Xolacer. */
 	rate: vi.fn(),
@@ -793,7 +795,10 @@ vi.mock("expo-router", async () => {
 		useRouter: () => ({
 			back: () => phone.went.push("back"),
 			canGoBack: () => !phone.startedHere,
-			dismissTo: (href: unknown) => phone.went.push(href),
+			dismissTo: (href: unknown, options?: { withAnchor?: boolean }) => {
+				phone.dismissed.push({ href, ...options });
+				phone.went.push(href);
+			},
 			push: (
 				href: string | { params?: object; pathname: string },
 				options?: { withAnchor?: boolean }
@@ -1087,6 +1092,7 @@ beforeEach(() => {
 	phone.refocus.clear();
 	phone.startedHere = false;
 	phone.went = [];
+	phone.dismissed = [];
 	phone.pushed = [];
 	phone.sqlcipher = true;
 	phone.os = "ios";

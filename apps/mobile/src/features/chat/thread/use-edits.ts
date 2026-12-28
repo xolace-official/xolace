@@ -1,7 +1,6 @@
 import { api } from "@xolace/backend/api";
 import { ERROR_CODES } from "@xolace/backend/shared";
 import { useMutation } from "convex/react";
-import { useIsFocused } from "expo-router/react-navigation";
 import { useEffect, useRef } from "react";
 import { toast } from "@/components/shared/toast";
 import { announce } from "@/lib/announce";
@@ -22,6 +21,7 @@ import {
 	sendEdit,
 } from "../outbox/drafts";
 import { changeDraft, draftIn } from "../outbox/unsent";
+import { useInFront } from "../use-in-front";
 import type { AskSure } from "./ask-sure";
 import { editReasonText, editRefusalOf } from "./refusal";
 import type { Said } from "./said";
@@ -80,16 +80,16 @@ export function useEdits(
 		connectedNow.current = connected;
 	}, [connected]);
 
-	const focused = useIsFocused();
-	/** Something is open over the chat. Not once they have left it, when nothing else would tell them. */
+	const inFront = useInFront();
+	/** Something is over the chat, the app lock too. Not once they have left it, when nothing else would tell them. */
 	const covered = useRef(false);
 	// biome-ignore lint/plugin/no-unreasoned-effect: keeps whether the chat is in front for the server's answer to an edit, which can come after they have left.
 	useEffect(() => {
-		covered.current = !focused;
+		covered.current = !inFront;
 		return () => {
 			covered.current = false;
 		};
-	}, [focused]);
+	}, [inFront]);
 
 	/** With what each of them names, or nothing where it can't be asked. */
 	const about = (itemId: ItemId) => {
