@@ -60,9 +60,9 @@ export const ASKING = {
 		next: "Next",
 		pages: {
 			help: {
-				body: "Something urgent? Tap the red lifebuoy at the top, any time.",
+				body: "Something urgent? In any chat, tap the red lifebuoy at the top.",
 				spoken:
-					"Something urgent? Tap the Get help now button at the top, any time.",
+					"Something urgent? In any chat, tap the Get help now button at the top.",
 				title: "Help is always there",
 			},
 			person: {
@@ -98,8 +98,7 @@ export const ASKING = {
 			title: (name: string) => `You can't ask ${name} again`,
 		},
 		notTaking: {
-			body: (name: string) =>
-				`${name} isn't taking new chats right now. Nothing to do with you.`,
+			body: (name: string) => `${name} can't take on anyone new right now.`,
 			title: "Not taking new chats",
 		},
 		pendingLimit: {
