@@ -346,6 +346,40 @@ describe("someone who was blocked", () => {
 		).toBeNull();
 	});
 
+	it.each([
+		["an open chat", openChat],
+		["a request", requestedPair],
+	] as const)(
+		"leaves the Xolacer who blocked them with %s from before Chat v1 first went on",
+		async (_, start) => {
+			const chat = await start();
+			switchTo(false);
+			const args = { conversationId: chat.requestId };
+			const block = () => chat.xolacer.t.action(old.blockConversation, args);
+			await block();
+			const before = await everythingOf(chat);
+
+			// An answer that got lost has the app try again.
+			expect(await block()).toBeNull();
+			expect(await everythingOf(chat)).toEqual(before);
+			for (const live of [false, true]) {
+				switchTo(live);
+				expect(
+					await chat.xolacer.t.query(old.getConversation, args)
+				).toMatchObject({
+					closedReason: "blocked",
+					role: "xolacer",
+					status: "closed",
+				});
+				expect(
+					(await chat.xolacer.t.query(old.myConversations, {})).filter(
+						({ kind }) => kind === "pair"
+					)
+				).toEqual([]);
+			}
+		}
+	);
+
 	it("nor by a block from before anybody recorded whose it was", async () => {
 		const chat = await requestedPair();
 		await change(chat, { closedReason: "blocked", status: "closed" });

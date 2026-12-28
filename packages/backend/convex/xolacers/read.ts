@@ -81,7 +81,8 @@ export function roleIn(
 /**
  * The same, for what may be shown or done: null too for a Xolacer the chat was taken from
  * (`takeAccess`), or whose seeker blocked them before there was one to take. A request waiting in it
- * is theirs to answer all the same: only their yes gives the chat back.
+ * is theirs to answer all the same: only their yes gives the chat back. So is one they ended by
+ * blocking the seeker, which took it from both before Chat v1 first went on (`takeChats`).
  */
 export async function sideOf(
 	ctx: QueryCtx,
@@ -92,11 +93,18 @@ export async function sideOf(
 	if (role !== "xolacer" || row.status === "requested") {
 		return role;
 	}
-	const has = row.conversationId
-		? await membershipOf(ctx, row.conversationId, profileId)
+	const { closedReason, conversationId, userProfileId } = row;
+	if (
+		isBlocked(closedReason) &&
+		(await hasBlocked(ctx, profileId, userProfileId))
+	) {
+		return role;
+	}
+	const has = conversationId
+		? await membershipOf(ctx, conversationId, profileId)
 		: !(
-				isBlocked(row.closedReason) &&
-				(await hasBlocked(ctx, row.userProfileId, profileId))
+				isBlocked(closedReason) &&
+				(await hasBlocked(ctx, userProfileId, profileId))
 			);
 	return has ? role : null;
 }
