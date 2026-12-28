@@ -15,6 +15,7 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "./mocks.helpers";
+import { must } from "./must.helpers";
 
 const MIRROR =
 	"Your dad, mostly. He takes up more of the week than you let on.";
@@ -274,10 +275,76 @@ describe("who reads the opening", () => {
 		expect(asked?.user).toContain(`Xolace asked: "${QUESTION.text}"`);
 		expect(asked?.user.endsWith(`:\n${WROTE}`)).toBe(true);
 		expect(asked?.system).not.toContain(QUESTION.text);
-		const line = await extract(await mirror(LINE));
+		const ref = await seedSession(user.root, user.profileId, {
+			rawInput: LINE.text,
+			state: "completed",
+		});
+		const line = await extract(await mirror({ ...LINE, ref }));
 		expect(line?.user).toContain(
 			`their own, written another time: "${LINE.text}"`
 		);
+	});
+
+	it("a line from a session extraction skips never reaches it", async () => {
+		const other = await asNewUser(2, user.root);
+		const source = (
+			fields: Parameters<typeof seedSession>[2],
+			profileId = user.profileId
+		) =>
+			seedSession(user.root, profileId, {
+				rawInput: LINE.text,
+				state: "completed",
+				...fields,
+			});
+		const resumedAt = Date.now() - 1000;
+		await user.root.run(async (ctx) => {
+			const prefs = await ctx.db
+				.query("preferences")
+				.withIndex("by_profile", (q) =>
+					q.eq("emotionalProfileId", user.profileId)
+				)
+				.unique();
+			await ctx.db.patch("preferences", must(prefs, "their preferences")._id, {
+				personalMemoryResumedAt: resumedAt,
+			});
+		});
+		const gone = await source({});
+		await user.root.run((ctx) => ctx.db.delete("sessions", gone));
+		const good = await source({});
+		const skipped: Record<string, Opening> = {
+			"a crisis": { ...LINE, ref: await source({ safeguardLevel: "crisis" }) },
+			"a deleted one": { ...LINE, ref: gone },
+			"a discarded one": { ...LINE, ref: await source({ kept: false }) },
+			"a private talk": {
+				...LINE,
+				ref: await source({ entryType: "talk", safeguardLevel: "elevated" }),
+			},
+			"a quote reply": { ...LINE, ref: good, source: "quote_reply" },
+			"an unscreened one": { ...LINE, ref: await source({ state: "error" }) },
+			"before memory resumed": {
+				...LINE,
+				ref: await source({ createdAt: resumedAt - 1 }),
+			},
+			"no ref": LINE,
+			"not an id": { ...LINE, ref: "event123" },
+			"someone else's": { ...LINE, ref: await source({}, other.profileId) },
+		};
+		for (const [why, opening] of Object.entries(skipped)) {
+			const read = await extract(await mirror(opening));
+			expect(read?.user, why).toContain(WROTE);
+			expect(read?.user, why).not.toContain(LINE.text);
+		}
+		expect(stub.extraction).toHaveLength(Object.keys(skipped).length);
+		const read = await extract(await mirror({ ...LINE, ref: good }));
+		expect(read?.user).toContain(LINE.text);
+	});
+
+	it("a tag lifted from a curly opening is dropped, though the model straightens it", async () => {
+		stub.tags.push("I wasn't", "my dad", "😭");
+		await mirror(LINE);
+		const distill = scheduled(await scheduledCalls(user.root), "distill");
+		expect(distill?.args.userLanguageTags).toEqual(["my dad", "😭"]);
+		expect(stub.mirror[0]?.system).not.toContain("I wasn't");
 	});
 
 	it("moderation, embeddings, the distiller and analytics never do", async () => {

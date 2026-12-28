@@ -1,3 +1,4 @@
+import { plainWords } from "../../memory/itemPolicy";
 import type { Opening } from "../../sessions/opening";
 
 /** The opening as a quoted fact. JSON-quoted, so its text can't close the quote. */
@@ -33,6 +34,7 @@ export const openingForMemory = (opening: Opening): string =>
 /**
  * A reading without any "their words" it lifted from the opening: those are
  * shown and kept as the user's own (the mirror, the distiller, memory).
+ * Compared as plain words: a model straightens the opening's curly apostrophes.
  */
 export function withoutOpeningWords<T extends { userLanguageTags: string[] }>(
 	reading: T,
@@ -42,13 +44,13 @@ export function withoutOpeningWords<T extends { userLanguageTags: string[] }>(
 	if (!opening) {
 		return reading;
 	}
-	const shown = opening.text.toLowerCase();
-	const said = entry.toLowerCase();
+	const shown = plainWords(opening.text);
+	const said = ` ${plainWords(entry)} `;
 	return {
 		...reading,
 		userLanguageTags: reading.userLanguageTags.filter((tag) => {
-			const words = tag.toLowerCase();
-			return said.includes(words) || !shown.includes(words);
+			const words = plainWords(tag);
+			return !words || said.includes(` ${words} `) || !shown.includes(words);
 		}),
 	};
 }
