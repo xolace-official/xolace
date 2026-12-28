@@ -52,14 +52,19 @@ const PICKED: Opening = {
 };
 
 const props = (current: Opening, text: string, pickedAt?: number) => ({
+	asked: current,
 	current,
 	pickedAt,
 	text,
 });
+/** A line arriving over the question Reflect would ask without it. */
+const over = (asked: Opening, text: string, pickedAt?: number) => ({
+	...props(LINE, text, pickedAt),
+	asked,
+});
 const mount = (first: ReturnType<typeof props>) =>
 	renderHook(
-		({ current, ...rest }: ReturnType<typeof props>) =>
-			useHeldOpening(current, { ...rest, screen: "typing" }),
+		(p: ReturnType<typeof props>) => useHeldOpening({ ...p, screen: "typing" }),
 		first
 	);
 /** Writes under `opening`, then leaves Reflect, which saves the draft. */
@@ -101,16 +106,42 @@ describe("the opening a draft was written under", () => {
 	});
 
 	it("gives way to a question picked since, not to one already waiting", () => {
-		const before = Date.now() - 1;
-		leaveDraft(LINE);
-		const waiting = mount(props(PICKED, "still do", before));
+		const hook = mount(props(LINE, "", 5));
+		hook.rerender(props(LINE, "still do", 5));
+		hook.unmount();
+		const waiting = mount(props(PICKED, "still do", 5));
 		expect(waiting.result()).toEqual(LINE);
 		waiting.unmount();
-		vi.advanceTimersByTime(1000);
-		const picked = mount(props(PICKED, "still do", Date.now()));
+		const picked = mount(props(PICKED, "still do", 6));
 		expect(picked.result()).toEqual(PICKED);
 		picked.unmount();
 		expect(mount(props(DEFAULT, "still do")).result()).toEqual(PICKED);
+	});
+
+	it("takes a pick made before the clock was moved back", () => {
+		leaveDraft(LINE);
+		const later = Date.now() + 86_400_000;
+		const hook = mount(props(PICKED, "still do", later));
+		expect(hook.result()).toEqual(PICKED);
+		hook.rerender(props(PICKED, "still do, yes", later));
+		expect(hook.result()).toEqual(PICKED);
+	});
+
+	it("isn't replaced by a question they only read", () => {
+		leaveDraft(LINE);
+		expect(mount(props(PICKED, "still do")).result()).toEqual(LINE);
+	});
+
+	it("is never a line that arrives after the words", async () => {
+		leaveDraft(DEFAULT, "long day");
+		const picked = mount(over(PICKED, "long day", 7));
+		expect(picked.result()).toEqual(PICKED);
+		picked.unmount();
+		await zustandJSONStorage.setItem(
+			KEY,
+			JSON.stringify({ savedAt: Date.now(), text: "old", userId: "user_1" })
+		);
+		expect(mount(over(DEFAULT, "old")).result()).toEqual(DEFAULT);
 	});
 
 	it("goes when the words do", () => {

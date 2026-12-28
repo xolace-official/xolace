@@ -1,55 +1,60 @@
 import { useAuth } from "@clerk/expo";
 import { useState } from "react";
-import { readReflectDraft, usePersistReflectDraft } from "../reflect-draft";
+import {
+	type HeldOpening,
+	readReflectDraft,
+	usePersistReflectDraft,
+} from "../reflect-draft";
 import type { Opening } from "../reflect-model";
 import type { ReflectionStateName } from "./types";
 
-interface Held {
-	at: number;
-	opening: Opening;
-	userId: string | null | undefined;
-}
-
-function restore(userId: Held["userId"]): Held | null {
-	const draft = readReflectDraft(userId);
-	return draft?.opening
-		? { at: draft.savedAt, opening: draft.opening, userId }
-		: null;
-}
-
 /**
  * The opening their words are written under. It stays with the words, and in the
- * saved draft, until they are sent or cleared: only a question picked since
- * replaces it. With nothing written it is `current`, what Reflect would show now.
+ * saved draft, until they are sent or cleared: only a question they chose to
+ * answer since replaces it. With nothing written it is `current`.
  */
-export function useHeldOpening(
-	current: Opening,
-	{
-		pickedAt = 0,
-		screen,
-		text,
-	}: {
-		pickedAt: number | undefined;
-		screen: ReflectionStateName;
-		text: string;
-	}
-): Opening {
+export function useHeldOpening({
+	asked,
+	current,
+	pickedAt,
+	screen,
+	text,
+}: {
+	/** The question Reflect would ask now. Words already there never get a line. */
+	asked: Opening;
+	/** What Reflect would show now: a line, if there is one, else `asked`. */
+	current: Opening;
+	/** Tells one pick from another. Never compared as a time: clocks move back. */
+	pickedAt: number | undefined;
+	screen: ReflectionStateName;
+	text: string;
+}): Opening {
 	const { userId } = useAuth();
-	const [stored, setStored] = useState(() => restore(userId));
-	let held = stored;
-	if (text.trim()) {
-		if (held && held.userId !== userId) {
-			held = restore(userId);
-		}
-		if (!held || pickedAt > held.at) {
-			held = { at: Date.now(), opening: current, userId };
-		}
-	} else {
+	const restore = (): HeldOpening => {
+		const draft = readReflectDraft(userId);
+		return draft?.opening
+			? { opening: draft.opening, pickedAt: draft.pickedAt }
+			: { opening: asked, pickedAt };
+	};
+	const writing = text.trim().length > 0;
+	const [stored, setStored] = useState(() => ({
+		held: writing ? restore() : null,
+		userId,
+	}));
+	let { held } = stored;
+	if (!writing) {
 		held = null;
+	} else if (stored.userId !== userId) {
+		held = restore();
+	} else if (!held) {
+		held = { opening: current, pickedAt };
 	}
-	if (held !== stored) {
-		setStored(held);
+	if (held && pickedAt !== undefined && pickedAt !== held.pickedAt) {
+		held = { opening: asked, pickedAt };
 	}
-	usePersistReflectDraft(userId, text, held?.opening ?? null, screen);
+	if (held !== stored.held || userId !== stored.userId) {
+		setStored({ held, userId });
+	}
+	usePersistReflectDraft(userId, text, held, screen);
 	return held?.opening ?? current;
 }

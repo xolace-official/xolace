@@ -49,7 +49,7 @@ export interface PendingEventPrompt {
 	expiresAt: number;
 	fromEntryId?: Id<"library_entries">;
 	label?: string;
-	/** When they picked it, stamped by the store. */
+	/** When they chose to answer it; unset if they only read it. A new one replaces a draft's opening. */
 	pickedAt?: number;
 	text: string;
 }
@@ -183,10 +183,7 @@ export const useAppStore = create<AppState>()(
 				setLibraryIntroSeen: (v) => set({ libraryIntroSeen: v }),
 				setMusicIntroSeen: (v) => set({ musicIntroSeen: v }),
 				setNightModeEnabled: (v) => set({ nightModeEnabled: v }),
-				setPendingEventPrompt: (prompt) =>
-					set({
-						pendingEventPrompt: prompt && { ...prompt, pickedAt: Date.now() },
-					}),
+				setPendingEventPrompt: (prompt) => set({ pendingEventPrompt: prompt }),
 				setPreviousTheme: (t) => set({ previousTheme: t }),
 				setSeatHeld: (v) => set({ seatHeld: v }),
 				setShakeHintSeen: (v) => set({ shakeHintSeen: v }),

@@ -6,9 +6,14 @@ import type { Opening } from "@/features/reflect/reflect-model";
 import type { ReflectionStateName } from "@/features/reflect/session/types";
 import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 
-interface StoredDraft {
-	/** What Reflect showed as they wrote it. Drafts saved by an older app have none. */
-	opening?: Opening;
+/** The opening some words are written under, and which pick was waiting by then. */
+export interface HeldOpening {
+	opening: Opening;
+	pickedAt?: number;
+}
+
+/** Drafts saved by an older app have no opening. */
+interface StoredDraft extends Partial<HeldOpening> {
 	savedAt: number;
 	text: string;
 	userId: string;
@@ -75,7 +80,7 @@ export function onReflectDraftWiped(listener: () => void) {
 export function usePersistReflectDraft(
 	userId: string | null | undefined,
 	text: string,
-	opening: Opening | null,
+	held: HeldOpening | null,
 	screen: ReflectionStateName
 ) {
 	const composing = COMPOSE_SCREENS.includes(screen);
@@ -95,7 +100,7 @@ export function usePersistReflectDraft(
 			pendingWrite = undefined;
 			pendingSave = undefined;
 			const draft: StoredDraft = {
-				...(opening ? { opening } : {}),
+				...held,
 				savedAt: Date.now(),
 				text,
 				userId,
@@ -120,7 +125,7 @@ export function usePersistReflectDraft(
 			}
 			sub.remove();
 		};
-	}, [userId, text, opening, composing]);
+	}, [userId, text, held, composing]);
 }
 
 export function ReflectDraftGuard() {

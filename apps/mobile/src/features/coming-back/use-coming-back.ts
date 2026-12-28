@@ -231,6 +231,7 @@ export function useWelcomeBack(): WelcomeBack {
 				eventId: event._id,
 				expiresAt: Date.now() + EVENT_PROMPT_CARRY_MS,
 				label: event.title,
+				...(choice === "written" ? { pickedAt: Date.now() } : {}),
 				text: event.sessionPrompt,
 			});
 		}

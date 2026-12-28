@@ -120,14 +120,14 @@ export function useReflectData(): ReflectValue {
 		: null;
 	const shownLines = versions.mv === 2 && revised ? revised : first;
 	const paired = pairPhrases(scaffold ? "" : sent, shownLines);
-	const opening = useHeldOpening(
-		openingFor({
-			chosen: pending && pending.expiresAt > Date.now() ? pending : null,
-			late,
-			line: replySeed,
-		}),
-		{ pickedAt: pending?.pickedAt, screen: s.screen, text: s.entryText }
-	);
+	const chosen = pending && pending.expiresAt > Date.now() ? pending : null;
+	const opening = useHeldOpening({
+		asked: openingFor({ chosen, late, line: null }),
+		current: openingFor({ chosen, late, line: replySeed }),
+		pickedAt: chosen?.pickedAt,
+		screen: s.screen,
+		text: s.entryText,
+	});
 	const nq = s.screen === "clarify" && s.lastFeedbackType === "not_quite";
 	const sayMore = s.screen === "clarify" && s.lastFeedbackType === "say_more";
 
