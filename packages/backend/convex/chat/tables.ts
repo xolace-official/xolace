@@ -25,7 +25,10 @@ import {
 export const chatTables = {
 	chat_blocks: defineTable({
 		blockedProfileId: v.id("emotional_profiles"),
-		/** Absent on a pair carried over from Stream, where nobody recorded who blocked. */
+		/**
+		 * Every row has it. A block from before Chat v1, which nobody recorded who made, has no row:
+		 * the chat's own `closedReason` says it (`docs/plan/chat-v1.md` §5.1).
+		 */
 		blockerProfileId: v.optional(v.id("emotional_profiles")),
 		createdAt: v.number(),
 	})
@@ -63,6 +66,9 @@ export const chatTables = {
 		.index("by_kind_status_and_lastItemAt", ["kind", "status", "lastItemAt"])
 		.index("by_status_and_closesAt", ["status", "closesAt"])
 		.index("by_status_and_opensAt", ["status", "opensAt"]),
+
+	/** One row: when `CHAT_V1_LIVE` was first found on. It never moves (`core/cutover.ts`). */
+	chat_cutover: defineTable({ flippedAt: v.number() }),
 
 	/**
 	 * Edits of messages others have, one row each (`core/edits.ts`). Never read for anyone but

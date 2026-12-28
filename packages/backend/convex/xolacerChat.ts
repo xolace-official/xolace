@@ -747,9 +747,8 @@ export const markAccepted = internalMutation({
 			status: "open",
 			streamChannelId: args.streamChannelId,
 		});
-		if (conversation.conversationId) {
-			await startConversation(ctx, conversation, now);
-		}
+		// Whether or not Chat v1 is on: nobody is shown the core until it is.
+		await startConversation(ctx, conversation, now);
 		await captureRequestAccepted(ctx, conversation);
 		const xolacer = await getXolacerProfileByProfileId(
 			ctx,

@@ -1,6 +1,8 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import { membershipOf } from "../chat/core/conversations";
+import { flippedAt } from "../chat/core/cutover";
 import { isAtOpenCap, isPairBlocked } from "../lib/conversationGating";
 
 export const closedReasonValidator = v.optional(
@@ -84,6 +86,31 @@ export async function loadPairRows(
 	return { forward, reverse };
 }
 
+/** The pair's row of a conversation in the core. */
+export const rowOf = (
+	ctx: QueryCtx,
+	conversationId: Id<"chat_conversations">
+): Promise<Doc<"xolacer_conversations"> | null> =>
+	ctx.db
+		.query("xolacer_conversations")
+		.withIndex("by_conversation", (q) => q.eq("conversationId", conversationId))
+		.unique();
+
+/**
+ * Whether the two talked on Stream before Chat v1 first went on, which this chat can't show.
+ * Neither `streamChannelId` nor when the row was made moves, and a second accept moves `acceptedAt`.
+ */
+export async function talkedBeforeFlip(
+	ctx: QueryCtx,
+	conversationId: Id<"chat_conversations">
+): Promise<boolean> {
+	const row = await rowOf(ctx, conversationId);
+	return (
+		row?.streamChannelId !== undefined &&
+		row._creationTime < ((await flippedAt(ctx)) ?? Number.POSITIVE_INFINITY)
+	);
+}
+
 export async function loadPairBlocked(
 	ctx: QueryCtx,
 	userProfileId: Id<"emotional_profiles">,
@@ -142,10 +169,11 @@ export async function xolacerOpenTo(
 }
 
 /**
- * Whether this person has had a Xolacer chat on Stream, on either side of it. Only the accept
- * from before Chat v1 gives a row its `streamChannelId`.
+ * Whether this person has a Xolacer chat from Stream among theirs, on either side of it. One they
+ * can't open here doesn't count, since the intro says that their chats are here: one not carried
+ * over (`chat/backfill.ts`), and one that was taken from them.
  */
-export async function hadStreamChat(
+export async function hasStreamChat(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">
 ): Promise<boolean> {
@@ -158,8 +186,12 @@ export async function hadStreamChat(
 			q.eq("xolacerProfileId", profileId)
 		);
 	for (const chats of [asSeeker, asXolacer]) {
-		for await (const { streamChannelId } of chats) {
-			if (streamChannelId !== undefined) {
+		for await (const { conversationId, streamChannelId } of chats) {
+			if (
+				streamChannelId !== undefined &&
+				conversationId &&
+				(await membershipOf(ctx, conversationId, profileId))
+			) {
 				return true;
 			}
 		}

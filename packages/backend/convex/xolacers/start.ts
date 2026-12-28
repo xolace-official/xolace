@@ -1,5 +1,5 @@
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { createConversation } from "../chat/core/conversations";
 import { recentPrivateCard } from "../chat/core/privateCards";
 import { reopenConversation } from "../chat/core/reopen";
@@ -14,6 +14,29 @@ const EVENTS = {
 const SAFETY_TIPS =
 	"Xolacers are trained peers, not therapists. Keep your full name, number, socials and address to yourself. Need help now? Tap Get help now, the red lifebuoy at the top, any time.";
 
+/** The two people of a Xolacer chat, as the other sees each. */
+export async function membersOf(
+	ctx: QueryCtx,
+	chat: Doc<"xolacer_conversations">
+) {
+	const xolacer = await getXolacerProfileByProfileId(
+		ctx,
+		chat.xolacerProfileId
+	);
+	return [
+		{
+			nameShown: camperName(camperTagOf(chat)),
+			profileId: chat.userProfileId,
+			role: "seeker" as const,
+		},
+		{
+			nameShown: xolacer?.displayName ?? "Xolacer",
+			profileId: chat.xolacerProfileId,
+			role: "xolacer" as const,
+		},
+	];
+}
+
 /**
  * Opens a Xolacer chat's one conversation at an accept (ADR 0015): made at the first, with a
  * member and a state row for each side, and the same one opened again at any later. The seeker
@@ -25,23 +48,8 @@ export async function startConversation(
 	chat: Doc<"xolacer_conversations">,
 	now: number
 ): Promise<Id<"chat_conversations">> {
-	const xolacer = await getXolacerProfileByProfileId(
-		ctx,
-		chat.xolacerProfileId
-	);
 	const seeker = chat.userProfileId;
-	const members = [
-		{
-			nameShown: camperName(camperTagOf(chat)),
-			profileId: seeker,
-			role: "seeker" as const,
-		},
-		{
-			nameShown: xolacer?.displayName ?? "Xolacer",
-			profileId: chat.xolacerProfileId,
-			role: "xolacer" as const,
-		},
-	];
+	const members = await membersOf(ctx, chat);
 	const again = chat.conversationId;
 	const conversationId =
 		again ??

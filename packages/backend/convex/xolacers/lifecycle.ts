@@ -19,6 +19,7 @@ import { blockPair, restChat, say, wakeChat } from "./moves";
 import {
 	getXolacerProfileByProfileId,
 	otherIn,
+	rowOf,
 	xolacerAvailable,
 } from "./read";
 import { canStillTalk, isXolacerNow, NOT_ASKED, refusal } from "./standing";
@@ -38,15 +39,6 @@ const args = {
 	clerkUserId: v.optional(v.string()),
 	conversationId: v.id("chat_conversations"),
 };
-
-export const rowOf = (
-	ctx: QueryCtx,
-	conversationId: ConversationId
-): Promise<Row | null> =>
-	ctx.db
-		.query("xolacer_conversations")
-		.withIndex("by_conversation", (q) => q.eq("conversationId", conversationId))
-		.unique();
 
 const over = () => refusal(ERROR_CODES.chatEnded, "This chat has ended.");
 

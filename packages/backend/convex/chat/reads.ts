@@ -6,7 +6,7 @@ import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, type QueryCtx, query } from "../_generated/server";
 import { queryNowArg, serverNow } from "../lib/queryClock";
-import { memberAvatar } from "../xolacers/read";
+import { memberAvatar, talkedBeforeFlip } from "../xolacers/read";
 import { archivedIdsOf, archivedPageFor, countArchived } from "./core/archive";
 import { blockedByThem } from "./core/blocks";
 import {
@@ -221,6 +221,9 @@ export const thread = query({
 			membership && {
 				...(await headerOf(ctx, membership)),
 				composer: await composerOf(ctx, membership, serverNow()),
+				...((await talkedBeforeFlip(ctx, membership.conversation._id)) && {
+					historyBeforeFlip: true,
+				}),
 				role: membership.member.role,
 				theirReadOrdinal: await (await receiptsFor(ctx, profile._id))(
 					membership
@@ -234,6 +237,8 @@ export const thread = query({
 		v.object({
 			...headerFields,
 			composer: composerValidator,
+			/** They talked on Stream before: the timeline starts later than the two of them did. */
+			historyBeforeFlip: v.optional(v.boolean()),
 			/** What the caller is in it: only its Xolacer can rest and end a chat. */
 			role: memberRoleValidator,
 			/**

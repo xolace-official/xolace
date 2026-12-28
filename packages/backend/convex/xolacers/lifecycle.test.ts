@@ -970,7 +970,7 @@ describe.each([
 		});
 	});
 
-	it("moves a chat that is on Stream alone as it always has", async () => {
+	it("moves a chat that is on Stream alone as it always has, until an accept gives it a core", async () => {
 		const chat = await opened();
 		await change(chat, {
 			conversationId: undefined,
@@ -991,11 +991,21 @@ describe.each([
 		});
 		await change(chat, { status: "requested" });
 		await oldAccept(chat);
-		expect(
-			await chat.root.run((ctx) => ctx.db.query("chat_conversations").collect())
-		).toHaveLength(1);
-		expect(await standing(chat)).toMatchObject({ core: "open", row: "open" });
+		const made = await chat.root.run(
+			async (ctx) =>
+				(await ctx.db.get("xolacer_conversations", chat.requestId))
+					?.conversationId
+		);
+		if (!made) {
+			throw new Error("The accept made no conversation");
+		}
+		// The one from before is as it was: nothing led to it.
+		expect(made).not.toBe(chat.conversationId);
 		expect(await toldOf(chat)).toEqual(["accepted"]);
+		expect(await standing({ ...chat, conversationId: made })).toEqual({
+			core: "open",
+			row: "open",
+		});
 	});
 });
 

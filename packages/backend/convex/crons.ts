@@ -99,6 +99,13 @@ crons.interval(
 );
 
 crons.interval(
+	"record when chat went on",
+	isProd ? { minutes: 1 } : { minutes: 5 },
+	internal.chat.cutover.record,
+	{}
+);
+
+crons.interval(
 	"review kits whose content is gone",
 	isProd ? { hours: 1 } : { hours: 12 },
 	internal.kits.goneContent.sweep,
