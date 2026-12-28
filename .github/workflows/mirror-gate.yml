@@ -55,8 +55,9 @@ jobs:
           turbo-cache: "false"
 
       # Compare against the base branch's baseline, not this PR's: a PR that
-      # records its own would otherwise always pass. A PR that has to (new cases,
-      # a changed judge, a rule traded away on purpose) says why in its body and
+      # records its own would otherwise always pass. A PR that has to (many
+      # changed cases, any elevated or crisis one, a changed judge, a rule traded
+      # away on purpose) says why in its body and
       # gets the `mirror-baseline-change` label. The label is read live, so after
       # adding it, re-run this job.
       - name: Choose the baseline

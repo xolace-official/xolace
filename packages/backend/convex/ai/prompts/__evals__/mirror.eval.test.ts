@@ -35,7 +35,9 @@ import {
 	type Baseline,
 	brokenIn,
 	type CaseResult,
+	careCases,
 	caseHashes,
+	changedCareCases,
 	changedCases,
 	costMeter,
 	failuresOf,
@@ -303,6 +305,7 @@ describe(`the mirror: ${ARTICULATOR_MODEL}`, () => {
 			runs.length === RECORD_RUNS && runs.flat().every((r) => !r.error);
 		expect(usable, "a run is incomplete, so nothing was recorded").toBe(true);
 		const baseline: Baseline = {
+			careCases: careCases(CASES),
 			cases: caseHashes(CASES),
 			commit: execFileSync("git", ["rev-parse", "--short", "HEAD"], {
 				encoding: "utf8",
@@ -333,6 +336,13 @@ describe(`the mirror: ${ARTICULATOR_MODEL}`, () => {
 				changed.length,
 				`too many cases changed: ${RECORD_AGAIN}`
 			).toBeLessThanOrEqual(MAX_CHANGED_CASES);
+		});
+
+		it("has every elevated and crisis case as the baseline has it", () => {
+			expect(
+				changedCareCases(CASES, readBaseline()),
+				`these no longer gate: ${RECORD_AGAIN}`
+			).toEqual([]);
 		});
 
 		it.each(RULE_NAMES)("%s: no worse than the baseline", (rule) => {
