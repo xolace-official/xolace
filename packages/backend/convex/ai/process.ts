@@ -158,7 +158,6 @@ export const generateMirror = internalAction({
 				session.textures,
 				session.opening
 			);
-			console.log("classifier prompt ", classifierPrompt);
 
 			const [moderationResult, classified, [episodic, exerciseSimilarity]] =
 				await Promise.all([
@@ -190,14 +189,11 @@ export const generateMirror = internalAction({
 							),
 				]);
 			const episodicMatches = episodic.matches;
-			const classification = {
-				...classified,
-				userLanguageTags: withoutOpeningWords(
-					classified.userLanguageTags,
-					session.opening,
-					entry
-				),
-			};
+			const classification = withoutOpeningWords(
+				classified,
+				session.opening,
+				entry
+			);
 
 			const safeguard = withTalkPeak(
 				evaluateSafeguard(

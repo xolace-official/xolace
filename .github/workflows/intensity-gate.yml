@@ -2,7 +2,7 @@ name: Intensity gate
 
 # #533: a classifier model, prompt or offset change must re-measure the
 # intensity shift against INTENSITY_OFFSET before it ships. Calls the live
-# model (135 classifier requests per run), so it only runs when one of these moves.
+# model (159 classifier requests per run), so it only runs when one of these moves.
 # A model swap without a version bump is caught by the always-on unit test
 # in packages/backend/convex/compounding/steadiness.test.ts.
 on:
@@ -11,6 +11,7 @@ on:
     paths:
       - packages/backend/convex/ai/providers/anthropic.ts
       - packages/backend/convex/ai/prompts/classifier.ts
+      - packages/backend/convex/ai/prompts/opening.ts
       - packages/backend/convex/ai/cachedActions.ts
       - packages/backend/convex/lib/understandingVocab.ts
       - packages/backend/convex/compounding/readings.ts

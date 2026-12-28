@@ -24,8 +24,8 @@ export const openingValidator = v.object({
 
 export type Opening = Infer<typeof openingValidator>;
 
-/** Well past any question or line the app shows, so only a tampered one is cut. */
-export const OPENING_MAX_CHARS = 300;
+/** Admin sets no limit on a question, so this sits well past any real one: only a tampered one is cut. */
+export const OPENING_MAX_CHARS = 1000;
 const OPENING_REF_MAX_CHARS = 64;
 
 /** The opening to store. A long or blank one never costs them the reflection. */

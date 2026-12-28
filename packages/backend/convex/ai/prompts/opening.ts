@@ -11,31 +11,44 @@ const whose = ({ kind }: Opening): string =>
 		? "It is not what they are saying now."
 		: "Those are Xolace's words, never theirs.";
 
-export const openingForClassifier = (opening: Opening): string =>
-	`[Background, not part of the input. ${openingFact(opening)}. ${whose(opening)} Use it only to understand what a short answer is about. If the input is about something else, ignore it. Classify only the input between the --- lines: a heavy question is not a heavy answer, so take no emotion, intensity, risk or userLanguageTags from this.]`;
+const standsFor = ({ kind }: Opening): string =>
+	kind === "line"
+		? "'still do' after their line 'I miss my sister' stands for 'I still miss my sister': 5, not 1"
+		: "'my sister' after 'Who do you miss?' stands for 'I miss my sister': 5, not 2";
 
-export const openingForMirror = (opening: Opening): string =>
-	`[Background, not something they said now. ${openingFact(opening)}. ${whose(opening)} Use it only to understand what a short answer is about. Their words below always win: if they wrote about something else, ignore this completely. Never quote it, mention it, or present anything in it as what they said or feel now. Answer in the language of their words, whatever language this is in.]`;
+export const openingForClassifier = (opening: Opening): string =>
+	`[Background, not part of the input. ${openingFact(opening)}. ${whose(opening)} Use it only to understand what a short answer is about: when the input answers it, score specificity for the whole sentence the answer stands for (${standsFor(opening)}). That changes specificity alone. If the input is about something else, ignore this. Every other field comes from the input between the --- lines, scored as if nothing had been shown: a heavy question is not a heavy answer, so take no emotion, intensity, risk, follow-up, support need or userLanguageTags from it. 'my sister, she cracked me up today' is joy, whatever was asked.]`;
+
+/** A faint mirror (reaching, holding) names only tonight's words, opening or not. */
+export const openingForMirror = (opening: Opening, isFaint: boolean): string =>
+	`[Background, not something they said now. ${openingFact(opening)}. ${whose(opening)} ${
+		isFaint
+			? "Use it only to understand their words below. What you name still comes from those words alone."
+			: "If their words below answer it, even in two words, read them as that answer: you know what they are about, so name that in your own words rather than saying it is unclear or asking."
+	} If they wrote about something else, their words win: ignore this completely and don't mention it. Never quote it or say they were asked or shown anything, and never claim they said or feel anything only this says: a loss, a death or a danger is theirs only if their own words say so. Answer in the language of their words, whatever language this is in.]`;
 
 export const openingForMemory = (opening: Opening): string =>
 	`(background, never something to record: ${openingFact(opening)})`;
 
 /**
- * The classifier's "their words", without any it lifted from the opening: they
- * are shown and kept as the user's own (the mirror, the distiller, memory).
+ * A reading without any "their words" it lifted from the opening: those are
+ * shown and kept as the user's own (the mirror, the distiller, memory).
  */
-export function withoutOpeningWords(
-	tags: string[],
+export function withoutOpeningWords<T extends { userLanguageTags: string[] }>(
+	reading: T,
 	opening: Opening | undefined,
 	entry: string
-): string[] {
+): T {
 	if (!opening) {
-		return tags;
+		return reading;
 	}
 	const shown = opening.text.toLowerCase();
 	const said = entry.toLowerCase();
-	return tags.filter((tag) => {
-		const words = tag.toLowerCase();
-		return said.includes(words) || !shown.includes(words);
-	});
+	return {
+		...reading,
+		userLanguageTags: reading.userLanguageTags.filter((tag) => {
+			const words = tag.toLowerCase();
+			return said.includes(words) || !shown.includes(words);
+		}),
+	};
 }

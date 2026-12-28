@@ -206,14 +206,8 @@ export const handleClarification = internalAction({
 						: Promise.resolve(null),
 				]);
 
-			const reclassified = read && {
-				...read,
-				userLanguageTags: withoutOpeningWords(
-					read.userLanguageTags,
-					session.opening,
-					accumulatedInput
-				),
-			};
+			const reclassified =
+				read && withoutOpeningWords(read, session.opening, accumulatedInput);
 			const classification = reclassified ?? {
 				followUpReason: undefined,
 				granularLabel: metadata.granularLabel,

@@ -65,8 +65,8 @@ The kept question is switched on by itself, so its effect isn't mixed with the r
 - **Opening lines are different.** An opening line ("You wrote: …") is the person's own words
   from another time. It is labelled as that, not as tonight's words.
 - **Which one shows:** their opening line, then a question they chose (kept, library, monthly),
-  then the late-night question, then one picked for them, then the default. Today late night
-  hides a question they chose (`promptFor`, `apps/mobile/src/features/reflect/reflect-model.ts`).
+  then the late-night question, then one picked for them, then the default (`openingFor`,
+  `apps/mobile/src/features/reflect/reflect-model.ts`).
 - **Kept with the session, exactly as shown,** displayed above their words when they look back,
   and deleted with the session.
 

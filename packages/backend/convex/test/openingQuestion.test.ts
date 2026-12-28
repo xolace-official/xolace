@@ -3,8 +3,8 @@ import batchWorkerTest from "@convex-dev/batch-worker/test";
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
-import type { Doc, Id } from "../_generated/dataModel";
-import { OPENING_MAX_CHARS } from "../sessions/opening";
+import type { Id } from "../_generated/dataModel";
+import { OPENING_MAX_CHARS, type Opening } from "../sessions/opening";
 import { scheduled, scheduledCalls, seedSession } from "./fixtures.helpers";
 import { asNewUser, type SeededUser } from "./harness.helpers";
 import {
@@ -15,8 +15,6 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "./mocks.helpers";
-
-type Opening = NonNullable<Doc<"sessions">["opening"]>;
 
 const MIRROR =
 	"Your dad, mostly. He takes up more of the week than you let on.";
@@ -42,6 +40,7 @@ const stub = vi.hoisted(() => ({
 	extraction: [] as { system: string; user: string }[],
 	mirror: [] as { system: string; user: string }[],
 	moderation: [] as string[],
+	specificity: [] as number[],
 	tags: [] as string[],
 }));
 
@@ -83,7 +82,10 @@ vi.mock("../ai/cached", async () => {
 			) => {
 				stub.classifier.push(args);
 				return Promise.resolve(
-					classificationResult({ userLanguageTags: stub.tags })
+					classificationResult({
+						specificity: stub.specificity[0] ?? 6,
+						userLanguageTags: stub.tags,
+					})
 				);
 			},
 		},
@@ -241,6 +243,16 @@ describe("who reads the opening", () => {
 			);
 			expect(prompt).not.toContain("Xolace asked");
 		}
+	});
+
+	it("only a mirror with enough to go on may name what the opening was about", async () => {
+		await mirror(QUESTION);
+		expect(stub.mirror[0]?.user).toContain("name that in your own words");
+		stub.specificity.push(1);
+		await mirror(QUESTION);
+		expect(stub.mirror[1]?.system).toContain("Claim Strength: Reaching");
+		expect(stub.mirror[1]?.user).toContain("from those words alone");
+		expect(stub.mirror[1]?.user).not.toContain("name that in your own words");
 	});
 
 	it.each(["not_quite", "say_more"] as const)(
