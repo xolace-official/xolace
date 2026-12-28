@@ -1064,6 +1064,7 @@ announcements included, on every build from 1.8.0).
   `ConvexError({ code: "chat_moved" })` and "Update Xolace to keep chatting".
 - `blockConversation` closes the Convex rows first, then freezes Stream best-effort, tried
   again by itself a few times (this fix ships in the dark deploy, whatever the switch says).
+  A block from v1 freezes the pair's Stream channels too, since an old build can write there.
 - `/webhooks/stream` stops pushing Xolacer chat messages; announcement pushes to old
   builds continue until the Stream channel freezes.
 - The other 24 functions keep their shapes.

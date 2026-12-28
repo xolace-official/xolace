@@ -1,3 +1,4 @@
+import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { addBlock, takeAccess } from "../chat/core/blocks";
@@ -93,7 +94,8 @@ export async function wakeChat(ctx: MutationCtx, row: Row, moved: Moved) {
  * One person blocks the other, for good: every chat the two have ends, both ways round, and a
  * request waiting in one goes with it. The timeline says it ended, as after an End, and
  * nothing else is told to anybody. Where the one who blocks is the seeker, the Xolacer loses the chat
- * too, also one that had ended already.
+ * too, also one that had ended already. A channel they had on Stream freezes too, since an old
+ * build can still write there: scheduled here, so that no block goes without it.
  */
 export async function blockPair(
 	ctx: MutationCtx,
@@ -109,7 +111,13 @@ export async function blockPair(
 		if (!row) {
 			continue;
 		}
-		const { conversationId } = row;
+		const { conversationId, streamChannelId } = row;
+		if (streamChannelId) {
+			await ctx.scheduler.runAfter(0, internal.xolacerChat.freezeBlocked, {
+				channelId: streamChannelId,
+				tries: 0,
+			});
+		}
 		if (!isBlocked(row.closedReason)) {
 			await ctx.db.patch("xolacer_conversations", row._id, {
 				closedReason: "blocked",

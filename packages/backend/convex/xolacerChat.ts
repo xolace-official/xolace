@@ -2,7 +2,6 @@ import { ConvexError, type Infer, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
-	type ActionCtx,
 	action,
 	internalAction,
 	internalMutation,
@@ -961,46 +960,41 @@ export const markBlocked = internalMutation({
 		const blocker = profile._id;
 		const blocked = otherIn(conversation, blocker);
 		await blockPair(ctx, { blocked, blocker, now: Date.now() });
-		const { forward, reverse } = await loadPairRows(ctx, blocker, blocked);
-		return [forward, reverse].flatMap((row) => row?.streamChannelId ?? []);
+		return null;
 	},
-	returns: v.array(v.string()),
+	returns: v.null(),
 });
 
 /** How long until each next try to freeze a blocked chat's channel. */
 const FREEZE_AGAIN_MS = [5000, 60_000, 10 * 60_000, 60 * 60_000];
 
-/** Freezes a blocked chat's channel, or has it tried again later. `tries`: how many failed. */
-async function freeze(ctx: ActionCtx, channelId: string, tries: number) {
-	try {
-		await freezeStreamChannel(channelId);
-	} catch {
-		const wait = FREEZE_AGAIN_MS[tries];
-		if (wait === undefined) {
-			// Never the error: Stream's names the channel, which is the chat's id.
-			console.error("[xolacerChat] a blocked chat wasn't frozen on Stream");
-			return;
-		}
-		await ctx.scheduler.runAfter(wait, internal.xolacerChat.freezeAgain, {
-			channelId,
-			tries: tries + 1,
-		});
-	}
-}
-
-export const freezeAgain = internalAction({
+/** Freezes a blocked chat's channel, or tries again later. `tries`: how many failed. */
+export const freezeBlocked = internalAction({
 	args: { channelId: v.string(), tries: v.number() },
 	handler: async (ctx, { channelId, tries }) => {
-		await freeze(ctx, channelId, tries);
+		try {
+			await freezeStreamChannel(channelId);
+		} catch {
+			const wait = FREEZE_AGAIN_MS[tries];
+			if (wait === undefined) {
+				// Never the error: Stream's names the channel, which is the chat's id.
+				console.error("[xolacerChat] a blocked chat wasn't frozen on Stream");
+				return null;
+			}
+			await ctx.scheduler.runAfter(wait, internal.xolacerChat.freezeBlocked, {
+				channelId,
+				tries: tries + 1,
+			});
+		}
 		return null;
 	},
 	returns: v.null(),
 });
 
 /**
- * Block the other party: every chat the pair holds closes, on the core too (`blockPair`), then
- * their Stream channels freeze. The block holds though Stream fails, which the server tries again
- * (`freezeAgain`): the chat has left the list of the one who blocked, so they can't. There is no
+ * Block the other party: every chat the pair holds closes, on the core too, and their Stream
+ * channels freeze right after (`blockPair`). The block holds though Stream fails, which the server
+ * tries again: the chat has left the list of the one who blocked, so they can't. There is no
  * unblock.
  *
  * @deprecated Call `xolacers/lifecycle:block`.
@@ -1012,13 +1006,9 @@ export const blockConversation = action({
 		if (!chatEnabled()) {
 			throw new Error("Xolacer chat is not available");
 		}
-		const channelIds: string[] = await ctx.runMutation(
-			internal.xolacerChat.markBlocked,
-			{ conversationId: args.conversationId }
-		);
-		for (const channelId of channelIds) {
-			await freeze(ctx, channelId, 0);
-		}
+		await ctx.runMutation(internal.xolacerChat.markBlocked, {
+			conversationId: args.conversationId,
+		});
 		return null;
 	},
 	returns: v.null(),
