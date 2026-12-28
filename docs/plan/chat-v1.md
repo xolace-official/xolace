@@ -296,7 +296,8 @@ behaviour in §9.2.
   "accepted" | "expired" | "cooldown" | "left" | "not_taking"` or one of `askAnyone`'s,
   `until?, requestExpiresAt?, max? }`, by the server's clock and by the same function
   `request` goes by (`xolacers/askable.ts`). A decline is `cooldown`, then `can`. Someone
-  blocked or no longer a Xolacer is on no roster and has no page. Age isn't in it: a
+  blocked or no longer a Xolacer is on no roster and has no page, though who stopped being
+  one keeps it for a seeker they have a request or an open chat with. Age isn't in it: a
   missing or under-18 date of birth shows at the tap.
 - **Requests:** `requests` (query: incoming for a Xolacer, the caller's outgoing for a
   seeker, with `requestExpiresAt`), `requestNow`, `accept`, `decline`. `accept` is a
