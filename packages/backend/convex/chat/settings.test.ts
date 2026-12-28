@@ -106,6 +106,11 @@ describe("whether they had chats before", () => {
 			[true, false],
 		],
 		["one that wasn't carried over", [{}, false], [false, false]],
+		[
+			"one that was blocked, by nobody on record",
+			[{ closedReason: "blocked", status: "closed" }],
+			[false, false],
+		],
 	])("agrees with their list: %s", async (_, args, had) => {
 		const { seeker, xolacer } = await oldChat(...args);
 		for (const [n, who] of [seeker, xolacer].entries()) {

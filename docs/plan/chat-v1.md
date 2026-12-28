@@ -528,8 +528,10 @@ Xolacer blocks, the seeker keeps reading. There is no unblock in v1. An End and 
 block read the same to whoever didn't do it, "This chat has ended": the server says only that
 it wasn't them. The Xolacer who ended a chat reads "You ended this chat".
 A block needs no approval, age or good standing. A block made on a Stream-era chat before the
-flip (no `blockedByProfileId`) carries over as a pair block in both directions, and both keep
-reading, as they do today: the row's `closedReason` alone says it, with no `chat_blocks` row.
+flip, with nobody on record as its maker, carries over as a pair block in both directions: the row's
+`closedReason` alone says it, with no `chat_blocks` row. There
+is nothing in it to read, so it stays hidden from both, as in the old list: each has `access`
+`none`, and it counts nowhere, the intro's word on old chats included.
 It closed only that row. The pair's other chat, the other way round, can still be open or
 resting: it is carried over as it stands, and reads as ended to both (`blockedOnStream`), with
 nothing said in it. It keeps its place on both sides until it goes quiet.
@@ -1256,8 +1258,8 @@ Small gaps the tickets left. Change them in review if they're wrong.
   a minute per device; reply, 20 a minute per device.
 - **Old builds get no session-end offer** after the flip, the same reasoning as `directory`
   returning `[]`.
-- **Stream-era blocks** carry over as pair blocks with both keeping read access, since
-  nobody recorded who blocked.
+- **Stream-era blocks** carry over as pair blocks, hidden from both, since nobody recorded
+  who blocked and there is nothing in them to read.
 - **The flip time** is written by a once-a-minute cron that finds the switch on, not by
   hand.
 - **Search** on Connect filters by the name shown, on the device. Searching message text

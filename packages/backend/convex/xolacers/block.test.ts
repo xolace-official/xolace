@@ -539,8 +539,8 @@ it("keeps the block when the event can't be sent", async () => {
 	expect(await standing(chat)).toEqual(BLOCKED);
 });
 
-/** A pair blocked on Stream: nobody recorded by whom. #1326 gives it its core, closed. */
-it("reads a block from Stream as one both ways, where both go on reading", async () => {
+/** Nobody recorded who blocked, as on Stream. */
+it("reads a block with nobody on record as one both ways, told to neither", async () => {
 	const { back, there } = await bothWays();
 	await act(there.xolacer, end, there);
 	await there.root.run((ctx) =>

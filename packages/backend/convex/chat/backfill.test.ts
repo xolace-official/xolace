@@ -169,7 +169,6 @@ describe("carrying a chat over", () => {
 			{ status: "resting" },
 			"resting",
 		],
-		["blocked", { closedReason: "blocked", status: "closed" }, "closed"],
 		[
 			"asked for again as it rested",
 			{ ...askedAgain, restingReason: "manual" },
@@ -600,7 +599,7 @@ describe("a chat blocked before it had a conversation", () => {
 		]);
 		live(true);
 		for (const side of SIDES) {
-			for (const { _id } of conversations) {
+			for (const { _id, status } of conversations) {
 				await expectCode(
 					() =>
 						pair[side].t.mutation(api.chat.messages.send, {
@@ -608,9 +607,43 @@ describe("a chat blocked before it had a conversation", () => {
 							conversationId: _id,
 							text: "Hi",
 						}),
-					"ended"
+					// The one that was blocked isn't theirs to open, and the other reads as ended.
+					status === "closed" ? "chat_not_found" : "ended"
 				);
 			}
+		}
+	});
+
+	it("keeps one nobody recorded a blocker for hidden from both, as the old list did", async () => {
+		const pair = await streamChat({
+			archivedByUserAt: NOW,
+			closedReason: "blocked",
+			status: "closed",
+		});
+		await migrate(pair.root);
+		await migrate(pair.root);
+		const { conversationId } = await rowOf(pair);
+		if (!conversationId) {
+			throw new Error("No conversation");
+		}
+		const { states } = await tables(pair.root);
+		expect(states.map(({ archivedAt }) => archivedAt)).toEqual([
+			undefined,
+			undefined,
+		]);
+		live(true);
+		for (const side of SIDES) {
+			const { t } = pair[side];
+			expect(await rowIn(pair[side])).toEqual({ archived: [], list: [] });
+			expect(await t.query(api.chat.reads.archivedCount, {})).toMatchObject({
+				count: 0,
+			});
+			expect(await t.query(api.chat.reads.badge, {})).toMatchObject({
+				unread: 0,
+			});
+			expect(
+				await t.query(api.chat.reads.thread, { conversationId })
+			).toBeNull();
 		}
 	});
 });

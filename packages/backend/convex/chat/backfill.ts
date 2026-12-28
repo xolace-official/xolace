@@ -9,7 +9,7 @@ import {
 } from "../_generated/server";
 import { isArchivedFor, isBlocked } from "../lib/conversationGating";
 import { membersOf } from "../xolacers/start";
-import { hasBlocked } from "./core/blocks";
+import { blockedBetween, hasBlocked } from "./core/blocks";
 import { catchUp } from "./core/catchUp";
 import { createConversation } from "./core/conversations";
 import { chatLive } from "./live";
@@ -65,14 +65,28 @@ const lastTalkedAt = ({ _creationTime, acceptedAt, lastMessageAt }: Row) =>
 	Math.max(acceptedAt ?? _creationTime, lastMessageAt ?? 0);
 
 /**
+ * Who a block takes the chat from: the Xolacer, when the seeker made it (`xolacers/moves.ts`).
+ * With nobody on record it is hidden from both, as the old list did: it holds nothing to read.
+ */
+async function lostToBlock(ctx: QueryCtx, row: Row) {
+	if (!isBlocked(row.closedReason)) {
+		return { seeker: false, xolacer: false };
+	}
+	const { userProfileId: seeker, xolacerProfileId: xolacer } = row;
+	const isUnrecorded = !(await blockedBetween(ctx, seeker, xolacer));
+	return {
+		seeker: isUnrecorded,
+		xolacer: isUnrecorded || (await hasBlocked(ctx, seeker, xolacer)),
+	};
+}
+
+/**
  * The two people, with what the row knows of each one's own list. Who deleted it from theirs, or
- * was blocked by the seeker, has no access, and so no place for it in their archive (`takeAccess`).
+ * lost it to a block, has no access, and so no place for it in their archive (`takeAccess`).
  */
 async function membersNow(ctx: QueryCtx, row: Row) {
 	const [seeker, xolacer] = await membersOf(ctx, row);
-	const lostIt =
-		isBlocked(row.closedReason) &&
-		(await hasBlocked(ctx, row.userProfileId, row.xolacerProfileId));
+	const lost = await lostToBlock(ctx, row);
 	const listed = (gone: boolean | undefined, archivedAt?: number) =>
 		gone
 			? { access: "none" as const, archivedAt: undefined }
@@ -81,14 +95,14 @@ async function membersNow(ctx: QueryCtx, row: Row) {
 		{
 			...seeker,
 			...listed(
-				row.deletedByUser,
+				lost.seeker || row.deletedByUser,
 				isArchivedFor(row, "user") ? row.archivedByUserAt : undefined
 			),
 		},
 		{
 			...xolacer,
 			...listed(
-				lostIt || row.deletedByXolacer,
+				lost.xolacer || row.deletedByXolacer,
 				isArchivedFor(row, "xolacer") ? row.archivedByXolacerAt : undefined
 			),
 		},
