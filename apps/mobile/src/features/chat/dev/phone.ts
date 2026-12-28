@@ -917,7 +917,8 @@ export async function launch(userId: string | null | undefined) {
 		linksOpen: async () => (await mounted(useSavedChatsOpen)).result(),
 		/** What the question before a sign-out goes by. */
 		onlyHere: async () => (await mounted(useOnlyHere)).result(),
-		open: (id: string) => mounted(() => useThread(id)),
+		open: (id: string, covered = false) =>
+			mounted(() => useThread(id, { covered })),
 		/** What they read before their first ask, over a Xolacer's page. */
 		openPrimer: (profileId: string, stepId?: string) =>
 			mounted(() => usePrimer({ profileId, stepId })),

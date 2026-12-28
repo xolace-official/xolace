@@ -125,6 +125,19 @@ describe("rising by itself", () => {
 		expect(phone.went).toEqual([SHEET]);
 	});
 
+	it("never comes under the launch cover, nor for an account that signed out", async () => {
+		const app = await launch(ME);
+		const under = await app.open("river", true);
+		await aMoment(under);
+		expect(phone.went).toEqual([]);
+		under.unmount();
+		await app.open("river");
+		await app.signedInAs(null);
+		phone.went = [];
+		await pass(5000);
+		expect(phone.went).toEqual([]);
+	});
+
 	it("waits for a message's open menu", async () => {
 		const thread = await openRiver();
 		act(() => thread.result().actions.holdRating(true));
@@ -301,6 +314,26 @@ describe("the sheet", () => {
 		server.ratings = {};
 		other.rerender(null);
 		expect(other.result().state.phase).toBe("gone");
+	});
+
+	it("says nothing of a failure to whoever is signed in next", async () => {
+		const app = await launch(ME);
+		const sheet = await app.openRating("river");
+		choose(sheet, 3);
+		let fails: () => void = () => undefined;
+		phone.rate.mockImplementation(
+			() =>
+				new Promise<void>((_, reject) => {
+					fails = () => reject(new Error("Server Error"));
+				})
+		);
+		await send(sheet);
+		await app.signedInAs(null);
+		await act(async () => {
+			fails();
+			await settle();
+		});
+		expect(await toasts()).toEqual([]);
 	});
 
 	it("does nothing for an account that signed out meanwhile", async () => {

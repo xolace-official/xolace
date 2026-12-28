@@ -51,7 +51,7 @@ export function useRises(
 		rating?.rises === true &&
 		connected &&
 		inFront &&
-		!(covered || held || open || writing);
+		!(covered || held || writing);
 	// biome-ignore lint/plugin/no-unreasoned-effect: opens the native sheet a moment after the chat stops, unless something else has come up by then.
 	useEffect(() => {
 		if (!(rises && id)) {
