@@ -173,6 +173,8 @@ const server = vi.hoisted(() => ({
 	unread: {} as Record<string, number>,
 	/** Mutations Convex holds until Xolace can be reached. */
 	waiting: [] as Array<() => void>,
+	/** By name, what is asked in one go: the inbox, and each chat where someone may be typing. */
+	watched: [] as string[],
 	/** Each hears of any news, as `watchQuery` does outside React. */
 	watching: new Set<() => void>(),
 	/** The Xolacers there are, by profile. */
@@ -613,6 +615,7 @@ vi.mock("convex/react", async () => {
 		useQueries: (
 			queries: Partial<Record<string, { args: unknown; query: unknown }>>
 		) => {
+			server.watched.push(...Object.keys(queries));
 			const inbox = useAnswer(
 				queries.inbox?.query,
 				queries.inbox?.args ?? "skip"
@@ -1138,6 +1141,7 @@ beforeEach(() => {
 	server.marked = [];
 	server.unread = {};
 	server.waiting = [];
+	server.watched = [];
 	server.asked = [];
 	server.held = null;
 	server.intro = { hadOldChats: false, seen: true };

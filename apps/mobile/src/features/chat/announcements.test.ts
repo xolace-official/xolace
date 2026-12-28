@@ -144,6 +144,14 @@ describe("its thread", () => {
 		});
 	});
 
+	it("never asks who is typing in it, here or in the list", async () => {
+		const app = await launch(ME);
+		await app.connect();
+		await app.open(ID);
+		expect(server.watched).toContain("river");
+		expect(server.watched).not.toContain(ID);
+	});
+
 	it("offers Copy alone, of the title and the text", async () => {
 		const [, titled] = cardsIn(await (await launch(ME)).open(ID));
 		if (!titled) {
@@ -198,6 +206,16 @@ describe("one that comes while its thread is open", () => {
 		await covers(screen, true);
 		await covers(screen, false);
 		expect(said()).toEqual([line("New kits")]);
+	});
+
+	it("isn't said when it was taken away meanwhile", async () => {
+		const screen = await (await launch(ME)).open(ID);
+		await covers(screen, true);
+		await shows(screen, NEWS, TITLED, FIRST);
+		const gone = { ...NEWS, parts: [], removed: "deleted", title: undefined };
+		await shows(screen, gone as ServerItem, TITLED, FIRST);
+		await covers(screen, false);
+		expect(said()).toEqual([]);
 	});
 
 	it("waits while the phone is locked, then is said once", async () => {

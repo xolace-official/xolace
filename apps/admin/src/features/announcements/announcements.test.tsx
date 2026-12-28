@@ -18,12 +18,10 @@ import { NewAnnouncementScreen } from "./new-announcement-screen";
 const server = vi.hoisted(() => ({
 	list: { loadMore: vi.fn(), results: [] as unknown[], status: "Exhausted" },
 	publish: vi.fn(),
-	push: vi.fn(),
+	router: { push: vi.fn() },
 	toast: { error: vi.fn(), success: vi.fn() },
 }));
-vi.mock("next/navigation", () => ({
-	useRouter: () => ({ push: server.push }),
-}));
+vi.mock("next/navigation", () => ({ useRouter: () => server.router }));
 vi.mock("sonner", () => ({ toast: server.toast }));
 vi.mock("convex/react", () => ({
 	useConvexAuth: () => ({ isAuthenticated: true }),
@@ -50,13 +48,13 @@ const dialog = () => screen.findByRole("alertdialog");
 const sent = () => server.publish.mock.calls.map(([args]) => args);
 
 /** The form, on a page with a link beside it as the sidebar is. */
-const openForm = () =>
-	render(
-		<>
-			<a href="/feedback">Feedback</a>
-			<NewAnnouncementScreen />
-		</>
-	);
+const page = () => (
+	<>
+		<a href="/feedback">Feedback</a>
+		<NewAnnouncementScreen />
+	</>
+);
+const openForm = () => render(page());
 
 describe("publishing an announcement", () => {
 	it("asks once more, then publishes what the preview showed", async () => {
@@ -82,7 +80,7 @@ describe("publishing an announcement", () => {
 			},
 		]);
 		expect(server.toast.success).toHaveBeenCalledWith("Announcement published");
-		expect(server.push).toHaveBeenCalledWith("/announcements");
+		expect(server.router.push).toHaveBeenCalledWith("/announcements");
 	});
 
 	it("publishes nothing when they go back to editing", async () => {
@@ -97,7 +95,7 @@ describe("publishing an announcement", () => {
 
 	it("keeps the draft when it fails, and tries again under the same key", async () => {
 		server.publish.mockRejectedValueOnce(new Error("offline"));
-		openForm();
+		const { rerender } = openForm();
 		type("Text", "Hello");
 		await click("Publish");
 		await dialog();
@@ -107,14 +105,47 @@ describe("publishing an announcement", () => {
 				"What you wrote is still here. Check your connection and try again.",
 		});
 		expect(box("Text").value).toBe("Hello");
-		expect(server.push).not.toHaveBeenCalled();
+		expect(server.router.push).not.toHaveBeenCalled();
 
+		rerender(page());
 		await click("Publish");
 		await dialog();
 		await click("Publish to everyone");
 		const [first, second] = sent();
 		expect(second).toEqual(first);
 		expect(first).not.toHaveProperty("title");
+	});
+
+	it("can't be asked twice while it is on its way, and leaves them where they went", async () => {
+		let arrives: (sent: { itemId: string }) => void = () => undefined;
+		server.publish.mockReturnValueOnce(
+			new Promise((resolve) => {
+				arrives = resolve;
+			})
+		);
+		openForm();
+		type("Text", "Hello");
+		await click("Publish");
+		await dialog();
+		await click("Publish to everyone");
+		expect(button("Publish")).toHaveProperty("disabled", true);
+
+		const before = window.location.pathname;
+		window.history.pushState(null, "", "/kits");
+		arrives({ itemId: "i1" });
+		await vi.waitFor(() => expect(server.toast.success).toHaveBeenCalled());
+		expect(server.router.push).not.toHaveBeenCalled();
+		window.history.pushState(null, "", before);
+	});
+
+	it("leaves out a title that shows nothing", async () => {
+		openForm();
+		type("Title (optional)", "\u200b");
+		type("Text", "Hello");
+		await click("Publish");
+		await dialog();
+		await click("Publish to everyone");
+		expect(sent()[0]).not.toHaveProperty("title");
 	});
 
 	it("says what the server refused", async () => {
@@ -198,13 +229,44 @@ describe("leaving", () => {
 		await follow();
 		expect((await dialog()).textContent).toContain("Leave without publishing?");
 		await click("Keep editing");
-		expect(server.push).not.toHaveBeenCalled();
+		expect(server.router.push).not.toHaveBeenCalled();
 		expect(box("Text").value).toBe("Hello");
 
 		await follow();
 		await dialog();
 		await click("Leave");
-		expect(server.push).toHaveBeenCalledWith("/feedback");
+		expect(server.router.push).toHaveBeenCalledWith("/feedback");
+	});
+
+	it("lets a click that opens another tab through", () => {
+		openForm();
+		type("Text", "Hello");
+		fireEvent.click(screen.getByText("Feedback"), { metaKey: true });
+		expect(screen.queryByRole("alertdialog")).toBeNull();
+	});
+
+	it("asks before the back button too, then goes where it was going", async () => {
+		const navigation = Object.assign(new EventTarget(), {
+			traverseTo: vi.fn(),
+		});
+		vi.stubGlobal("navigation", navigation);
+		/** Whether the browser goes there at once. */
+		const goes = (navigationType: string) =>
+			navigation.dispatchEvent(
+				Object.assign(new Event("navigate", { cancelable: true }), {
+					destination: { key: "before" },
+					navigationType,
+				})
+			);
+		openForm();
+		type("Text", "Hello");
+		expect(goes("push")).toBe(true);
+		expect(goes("traverse")).toBe(false);
+		await dialog();
+		await click("Leave");
+		expect(navigation.traverseTo).toHaveBeenCalledWith("before");
+		expect(goes("traverse")).toBe(true);
+		vi.unstubAllGlobals();
 	});
 
 	it("doesn't ask when nothing is", async () => {
