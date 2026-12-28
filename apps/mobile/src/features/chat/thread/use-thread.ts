@@ -141,8 +141,9 @@ export function useThread(
 	const checking = items && stillChecked(items, outgoing, sentEdits);
 	const left = useGone(linkId, thread, checking);
 	const [said] = useState(saidTracker);
+	const official = thread ? isAnnouncements(thread) : false;
 	const { through, unseen } = useArrivals(
-		{ items, loading, outgoing, sentEdits },
+		{ items, loading, official, outgoing, sentEdits },
 		list,
 		part,
 		said
@@ -183,7 +184,6 @@ export function useThread(
 	});
 	const askSure = askSureWith(holdRating);
 
-	const official = thread ? isAnnouncements(thread) : false;
 	const { asked, react } = useReact(thread?.conversationId, canAct);
 	const { canAsk, deleteMessage, discardEdit, editMessage } = useEdits(
 		thread?.conversationId,

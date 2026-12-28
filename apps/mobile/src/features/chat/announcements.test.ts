@@ -1,6 +1,7 @@
 /** What Xolace tells everyone: its row in Connect, its thread, its links, and this phone's copy. */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import type { LegendListRef } from "@legendapp/list/react-native";
 import { ANNOUNCEMENT_SCREENS } from "@xolace/backend/shared";
 import { act } from "react";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -459,6 +460,23 @@ describe("one that staff edit or delete", () => {
 		expect(menu()).toBeNull();
 		expect(textsNow(screen)).toEqual(["Quiet hours are back tonight."]);
 		expect(phone.announce).not.toHaveBeenCalled();
+	});
+
+	it("isn't counted as new below once it is gone, while they read further up", async () => {
+		const screen = await (await launch(ME)).open(ID);
+		const state = { isWithinMaintainScrollAtEndThreshold: false };
+		const list = { getState: () => ({ ...state, listen: () => vi.fn() }) };
+		act(() =>
+			screen.result().actions.setList(list as unknown as LegendListRef)
+		);
+		const third = announcement(3, "Third.");
+		const fourth = announcement(4, "Fourth.");
+		await shows(screen, fourth, third, TITLED, FIRST);
+		expect(screen.result().state.unseen).toBe(2);
+		await shows(screen, fourth, TITLED, FIRST);
+		expect(screen.result().state.unseen).toBe(1);
+		await shows(screen, TITLED, FIRST);
+		expect(screen.result().state.unseen).toBe(0);
 	});
 
 	it("says that there are none once the only one is deleted, but not while it is still asked", async () => {
