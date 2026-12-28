@@ -30,7 +30,7 @@ export function WaitStage() {
 	const unreachable = reach === "reachable" ? null : reach;
 	const { late, reduced, live, low } = useReflectDraw();
 	const y = useBoardY();
-	const { width } = useWindowDimensions();
+	const { height, width } = useWindowDimensions();
 	const landed = stage === "land";
 	const face = useFace(FACE.watch, live);
 	const { to, nod, look } = face;
@@ -146,10 +146,14 @@ export function WaitStage() {
 				<Animated.View
 					className="absolute"
 					entering={fadeUp(0, CARD_IN.ms, CARD_IN.rise, reduced)}
+					pointerEvents="box-none"
+					// Sits at `top`, and grows up from the bottom where a short screen or large text
+					// would push its buttons off.
 					style={{
+						bottom: LAYOUT.slow.bottom,
 						left: LAYOUT.slow.side,
+						minHeight: height - y(LAYOUT.slow.top) - LAYOUT.slow.bottom,
 						right: LAYOUT.slow.side,
-						top: y(LAYOUT.slow.top),
 					}}
 				>
 					<SlowCard {...card} />
