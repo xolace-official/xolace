@@ -112,6 +112,29 @@ export const MOMENT_SESSION: MomentSession = {
 	toneUsed: "poetic",
 };
 
+export const QUESTION_SESSION: MomentSession = {
+	...MOMENT_SESSION,
+	granularLabel: "torn",
+	mirrorText:
+		"Your dad is the first person you thought of. Something there still matters to you.",
+	opening: {
+		kind: "question",
+		text: "Who in your family do you find it hardest to be honest with?",
+	},
+	rawInput: "My dad, mostly.",
+};
+
+export const LINE_SESSION: MomentSession = {
+	...MOMENT_SESSION,
+	mirrorText:
+		"The pace hasn't changed, but you have. You asked for help this time.",
+	opening: {
+		kind: "line",
+		text: "Everyone keeps moving and I'm still stuck on the same week.",
+	},
+	rawInput: "Still true, but I told my sister about it today and she got it.",
+};
+
 export const TALK_SESSION: MomentSession = {
 	companionName: "Haven",
 	createdAt: at(17, 18, 5),
