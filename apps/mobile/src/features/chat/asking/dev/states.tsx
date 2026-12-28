@@ -176,70 +176,101 @@ const primer =
 		</PrimerProvider>
 	);
 
-const shows = (
-	id: string,
-	title: string,
-	Screen: DevState["Screen"]
-): DevState => ({ id, options: CARD, Screen, title });
-
 /** @public Found by `src/dev/discovered.ts` (`require.context`), which knip can't follow. */
 export const devStates: readonly DevState[] = [
-	shows("roster", "The roster, with a card for each answer", roster()),
-	shows(
-		"roster-seeker-limit",
-		"Three chats already: nobody can be asked",
-		roster({ askAnyone: { max: 3, state: "seeker_limit" } })
-	),
-	shows(
-		"roster-pending-limit",
-		"Two requests waiting already",
-		roster({ askAnyone: { max: 2, state: "pending_limit" } })
-	),
-	shows(
-		"roster-restricted",
-		"Restricted for three days",
-		roster({ askAnyone: { state: "restricted", until: now + 72 * HOUR_MS } })
-	),
-	shows(
-		"roster-banned",
-		"Banned from chat",
-		roster({ askAnyone: { state: "banned" } })
-	),
-	shows(
-		"roster-offline",
-		"Xolace can't be reached: no answers that may be old",
-		roster({ connecting: true })
-	),
-	shows(
-		"roster-no-match",
-		"Nobody for what they chose",
-		roster({ filter: "addiction" })
-	),
-	shows("roster-empty", "Nobody to ask", roster({ xolacers: [] })),
-	shows("roster-loading", "The roster loading", () => (
-		<Roster state={{ phase: "loading" }} />
-	)),
-	shows("ask-can", "Can be asked", page({ state: "can" })),
-	shows(
-		"ask-sending",
-		"The request on its way",
-		page({ state: "can" }, { sending: true })
-	),
-	shows(
-		"ask-requested",
-		"Asked an hour ago",
-		page({ requestExpiresAt: now + 47 * HOUR_MS, state: "requested" })
-	),
-	shows(
-		"ask-requested-soon",
-		"Asked, with 12 minutes left",
-		page({ requestExpiresAt: now + 12 * MINUTE_MS, state: "requested" })
-	),
-	shows("ask-accepted", "They have a chat", page({ state: "accepted" })),
-	shows(
-		"ask-resting",
-		"Their chat is resting",
-		page(
+	{
+		id: "roster",
+		options: CARD,
+		Screen: roster(),
+		title: "The roster, with a card for each answer",
+	},
+	{
+		id: "roster-seeker-limit",
+		options: CARD,
+		Screen: roster({ askAnyone: { max: 3, state: "seeker_limit" } }),
+		title: "Three chats already: nobody can be asked",
+	},
+	{
+		id: "roster-pending-limit",
+		options: CARD,
+		Screen: roster({ askAnyone: { max: 2, state: "pending_limit" } }),
+		title: "Two requests waiting already",
+	},
+	{
+		id: "roster-restricted",
+		options: CARD,
+		Screen: roster({
+			askAnyone: { state: "restricted", until: now + 72 * HOUR_MS },
+		}),
+		title: "Restricted for three days",
+	},
+	{
+		id: "roster-banned",
+		options: CARD,
+		Screen: roster({ askAnyone: { state: "banned" } }),
+		title: "Banned from chat",
+	},
+	{
+		id: "roster-offline",
+		options: CARD,
+		Screen: roster({ connecting: true }),
+		title: "Xolace can't be reached: no answers that may be old",
+	},
+	{
+		id: "roster-no-match",
+		options: CARD,
+		Screen: roster({ filter: "addiction" }),
+		title: "Nobody for what they chose",
+	},
+	{
+		id: "roster-empty",
+		options: CARD,
+		Screen: roster({ xolacers: [] }),
+		title: "Nobody to ask",
+	},
+	{
+		id: "roster-loading",
+		options: CARD,
+		Screen: () => <Roster state={{ phase: "loading" }} />,
+		title: "The roster loading",
+	},
+	{
+		id: "ask-can",
+		options: CARD,
+		Screen: page({ state: "can" }),
+		title: "Can be asked",
+	},
+	{
+		id: "ask-sending",
+		options: CARD,
+		Screen: page({ state: "can" }, { sending: true }),
+		title: "The request on its way",
+	},
+	{
+		id: "ask-requested",
+		options: CARD,
+		Screen: page({ requestExpiresAt: now + 47 * HOUR_MS, state: "requested" }),
+		title: "Asked an hour ago",
+	},
+	{
+		id: "ask-requested-soon",
+		options: CARD,
+		Screen: page({
+			requestExpiresAt: now + 12 * MINUTE_MS,
+			state: "requested",
+		}),
+		title: "Asked, with 12 minutes left",
+	},
+	{
+		id: "ask-accepted",
+		options: CARD,
+		Screen: page({ state: "accepted" }),
+		title: "They have a chat",
+	},
+	{
+		id: "ask-resting",
+		options: CARD,
+		Screen: page(
 			{ state: "can" },
 			{
 				fields: {
@@ -247,62 +278,103 @@ export const devStates: readonly DevState[] = [
 					conversationId: "river",
 				} as unknown as Partial<Page>,
 			}
-		)
-	),
-	shows("ask-expired", "The last request ran out", page({ state: "expired" })),
-	shows(
-		"ask-cooldown",
-		"Declined: a wait until tomorrow morning",
-		page({ state: "cooldown", until: now + 11 * HOUR_MS })
-	),
-	shows("ask-left", "The Xolacer ended the chat", page({ state: "left" })),
-	shows("ask-not-taking", "Full or paused", page({ state: "not_taking" })),
-	shows(
-		"ask-seeker-limit",
-		"Three chats already",
-		page({ max: 3, state: "seeker_limit" })
-	),
-	shows(
-		"ask-pending-limit",
-		"Two requests waiting already",
-		page({ max: 2, state: "pending_limit" })
-	),
-	shows(
-		"ask-restricted",
-		"Restricted for three days",
-		page({ state: "restricted", until: now + 72 * HOUR_MS })
-	),
-	shows("ask-banned", "Banned from chat", page({ state: "banned" })),
-	shows(
-		"ask-minor",
-		"Known to be under 18",
-		page({ state: "can" }, { minor: true })
-	),
-	shows(
-		"ask-offline",
-		"Xolace can't be reached",
-		page({ state: "can" }, { needs: NEEDS_CONNECTION })
-	),
-	shows(
-		"page-self",
-		"Their own page",
-		page(null, { fields: { isSelf: true } as Partial<Page> })
-	),
-	shows("page-gone", "Unpublished, blocked, or never a Xolacer", () => (
-		<Xolacer state={{ phase: "gone" }} />
-	)),
-	shows("page-loading", "A page loading", () => (
-		<Xolacer state={{ phase: "loading" }} />
-	)),
-	shows("primer", "What comes before a first ask", primer()),
-	shows(
-		"primer-sending",
-		"The same with the request on its way",
-		primer({ sending: true })
-	),
-	shows(
-		"primer-offline",
-		"The same while Xolace can't be reached",
-		primer({ needs: NEEDS_CONNECTION })
-	),
+		),
+		title: "Their chat is resting",
+	},
+	{
+		id: "ask-expired",
+		options: CARD,
+		Screen: page({ state: "expired" }),
+		title: "The last request ran out",
+	},
+	{
+		id: "ask-cooldown",
+		options: CARD,
+		Screen: page({ state: "cooldown", until: now + 11 * HOUR_MS }),
+		title: "Declined: a wait until tomorrow morning",
+	},
+	{
+		id: "ask-left",
+		options: CARD,
+		Screen: page({ state: "left" }),
+		title: "The Xolacer ended the chat",
+	},
+	{
+		id: "ask-not-taking",
+		options: CARD,
+		Screen: page({ state: "not_taking" }),
+		title: "Full or paused",
+	},
+	{
+		id: "ask-seeker-limit",
+		options: CARD,
+		Screen: page({ max: 3, state: "seeker_limit" }),
+		title: "Three chats already",
+	},
+	{
+		id: "ask-pending-limit",
+		options: CARD,
+		Screen: page({ max: 2, state: "pending_limit" }),
+		title: "Two requests waiting already",
+	},
+	{
+		id: "ask-restricted",
+		options: CARD,
+		Screen: page({ state: "restricted", until: now + 72 * HOUR_MS }),
+		title: "Restricted for three days",
+	},
+	{
+		id: "ask-banned",
+		options: CARD,
+		Screen: page({ state: "banned" }),
+		title: "Banned from chat",
+	},
+	{
+		id: "ask-minor",
+		options: CARD,
+		Screen: page({ state: "can" }, { minor: true }),
+		title: "Known to be under 18",
+	},
+	{
+		id: "ask-offline",
+		options: CARD,
+		Screen: page({ state: "can" }, { needs: NEEDS_CONNECTION }),
+		title: "Xolace can't be reached",
+	},
+	{
+		id: "page-self",
+		options: CARD,
+		Screen: page(null, { fields: { isSelf: true } as Partial<Page> }),
+		title: "Their own page",
+	},
+	{
+		id: "page-gone",
+		options: CARD,
+		Screen: () => <Xolacer state={{ phase: "gone" }} />,
+		title: "Unpublished, blocked, or never a Xolacer",
+	},
+	{
+		id: "page-loading",
+		options: CARD,
+		Screen: () => <Xolacer state={{ phase: "loading" }} />,
+		title: "A page loading",
+	},
+	{
+		id: "primer",
+		options: CARD,
+		Screen: primer(),
+		title: "What comes before a first ask",
+	},
+	{
+		id: "primer-sending",
+		options: CARD,
+		Screen: primer({ sending: true }),
+		title: "The same with the request on its way",
+	},
+	{
+		id: "primer-offline",
+		options: CARD,
+		Screen: primer({ needs: NEEDS_CONNECTION }),
+		title: "The same while Xolace can't be reached",
+	},
 ];
