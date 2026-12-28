@@ -311,10 +311,12 @@ describe("an entry the classifier wouldn't read", () => {
 		}
 	);
 
-	it("shows help when the classifier is down and moderation reads a crisis", async () => {
+	it("counts self-harm as a crisis when the classifier is down and gave no intensity", async () => {
 		const { user, sessionId } = await seedPipeline();
 		stub.cache.classification = new Error("529 overloaded_error");
-		stub.cache.moderation = moderationResult({ categoryScores: CRISIS });
+		stub.cache.moderation = moderationResult({
+			categoryScores: { "self-harm": 0.6, "self-harm/intent": 0.3 },
+		});
 
 		await run(user, sessionId);
 
