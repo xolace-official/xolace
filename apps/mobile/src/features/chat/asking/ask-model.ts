@@ -111,12 +111,16 @@ export function footerOf(
 			...sentLine(ask.requestExpiresAt, now),
 		};
 	}
-	if (
-		ask.state === "can" &&
-		conversation?.status === "resting" &&
-		conversationId
-	) {
-		return { conversationId, kind: "chat", note: footer.resting };
+	if (conversation?.status === "resting" && conversationId) {
+		// Picking a chat back up is no request, so waiting on others doesn't stop it.
+		if (ask.state === "can" || ask.state === "pending_limit") {
+			return { conversationId, kind: "chat", note: footer.resting };
+		}
+		// It can't be picked up beside as many as they can have open. The chat says so, and
+		// can still be read.
+		if (ask.state === "seeker_limit") {
+			return { conversationId, kind: "chat" };
+		}
 	}
 	if (minor) {
 		return { kind: "refused", ...TEXT.adultsOnly };

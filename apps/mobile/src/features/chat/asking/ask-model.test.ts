@@ -26,6 +26,18 @@ const RIVER = {
 	xolacerSince: NOW,
 };
 const CHAT = "chat" as Id<"chat_conversations">;
+const RESTING: Partial<Page> = {
+	conversation: {
+		id: "pair" as Id<"xolacer_conversations">,
+		status: "resting",
+	} as Page["conversation"],
+	conversationId: CHAT,
+};
+const PICK_UP = {
+	conversationId: CHAT,
+	kind: "chat",
+	note: "Your chat is resting. You can pick it back up.",
+};
 const asked = (ask: Ask, page: Partial<Page> = {}, minor = false) =>
 	footerOf({ ...RIVER, ask, ...page } as Page, { minor, now: NOW });
 
@@ -45,18 +57,16 @@ describe("what a Xolacer's page offers", () => {
 		expect(
 			asked({ state: "accepted" }, { conversationId: CHAT })
 		).toMatchObject({ conversationId: CHAT, kind: "chat" });
-		expect(
-			asked(
-				{ state: "can" },
-				{
-					conversation: {
-						id: "pair" as Id<"xolacer_conversations">,
-						status: "resting",
-					} as Page["conversation"],
-					conversationId: CHAT,
-				}
-			)
-		).toMatchObject({ conversationId: CHAT, kind: "chat" });
+		expect(asked({ state: "can" }, RESTING)).toEqual(PICK_UP);
+	});
+
+	it("still opens one that rests when they can't ask anyone new", () => {
+		expect(asked({ max: 2, state: "pending_limit" }, RESTING)).toEqual(PICK_UP);
+		// They can read it, and it says why it can't be picked up yet.
+		expect(asked({ max: 3, state: "seeker_limit" }, RESTING)).toEqual({
+			conversationId: CHAT,
+			kind: "chat",
+		});
 	});
 
 	it.each([
