@@ -95,9 +95,12 @@ Indexes: `by_kind_and_status`, `by_kind_status_and_lastItemAt` (quiet rest),
 `by_status_and_opensAt`, `by_status_and_closesAt` (the v2 window sweep; cheap to have now).
 
 **`chat_announcements`**: one row, made with the first announcement: `conversationId`,
-`lastItemId`, `lastOrdinal`, `revision`. The badge and Connect's row run for everyone, so
-they read this and never the conversation, whose `revision` a reaction rollup moves. A
-publish moves it; an edit or a delete will too.
+`lastItemId` (absent while every one is deleted), `lastOrdinal`, `deleted` (the ordinals of
+those deleted, which nobody has left to read), `revision`. The badge and Connect's row run for
+everyone, so they read this and never the conversation, whose `revision` a reaction rollup
+moves. A publish, an edit and a delete move it, of an older one too: that is how a phone
+hears that its copy is old. New reaction counts alone don't, so a copy gets those when the
+thread is opened.
 
 **`chat_members`**: the roster, which rarely changes. Announcements have none.
 
@@ -172,7 +175,7 @@ read it.
 
 | Field | Type | Notes |
 |---|---|---|
-| `itemId`, `conversationId`, `authorProfileId` | | |
+| `itemId`, `conversationId`, `authorProfileId` | | An announcement's has no `authorProfileId`, but `staff` (who wrote these words, and when) and `title`. Its last 50 versions are kept, each for the 30 days |
 | `editId` | optional id | The edit that brought these words; absent as they were sent. The check before delivery finds replaced words by it (§3.2) |
 | `parts` | as `chat_items.parts` | |
 | `reason` | `"deleted" \| "edited" \| "hidden" \| "account_deleted"` | `edited` rows are the revisions, one per edit |
@@ -184,11 +187,18 @@ Indexes: `by_item_and_edit`, `by_purgeAfter`, `by_author`, `by_conversation` (er
 **`chat_reactions`**: one row per person per item. `itemId`, `conversationId`,
 `profileId`, `emoji` (a string holding one emoji grapheme; the long-press grid allows any),
 `at`. Indexes: `by_conversation`, for erasure, and `by_item_and_profile`, which also gives an
-item's.
+item's. `by_profile` is for reactions to announcements when an account is deleted.
 
 **`chat_reaction_totals`**: announcements only. `itemId`, `counts: { emoji, count }[]`,
 `updatedAt`. Written by a debounced rollup so the feed never reads a live counter
 ([Scale architecture](https://github.com/xolace-official/xolace/issues/1258)).
+
+**`chat_reaction_changes`**: a reaction to an announcement that the totals don't have yet:
+`itemId`, `profileId` (absent once the account is deleted), `was` (what the totals count them
+as). A reaction writes only its person's own rows. The first to wait schedules the rollup, 10
+seconds on; it counts up to 1,000 at once, in the same transaction that takes them off, and
+runs again while any is left. An hourly job starts it again if it was lost. A reader sees the
+totals with their own change made, so theirs counts once at every moment.
 
 **`chat_typing`**: `conversationId`, `profileId`, `until` (now + 5s). Written at most
 every 3s while composing and deleted as their message is released (§3.1). Index
@@ -267,13 +277,13 @@ Errors use stable codes; the client maps codes to copy.
 | `archivedCount` | query | The number on the Archived row: as many as the pages hold, up to 100 |
 | `badge` | query | Unread messages across Xolacer chats that aren't ended, plus unread announcements. Muted chats count, and so do archived ones (the owner's decision). `except` leaves out the chat being read, for the number on its back button |
 | `thread` | query | The header and composer for one conversation: kind, counterpart, lifecycle, the caller's `role`, `composer` (§2.4), `theirReadOrdinal`, the other member's read position (only when both have read receipts on), `historyBeforeFlip` |
-| `items` | paginated query | The timeline, newest first, by `seq`, which it doesn't return: the page's order is the order. Filters per viewer: `audience`, pending and blocked items for their author only, `joinedAtSeq`. Joins reactions (announcements: `chat_reaction_totals` plus the caller's own) and each quote's live original, judged for the reader: null, with no reason, when they can't be shown it |
+| `items` | paginated query | The timeline, newest first, by `seq`, which it doesn't return: the page's order is the order. Filters per viewer: `audience`, pending and blocked items for their author only, `joinedAtSeq`. Joins reactions (announcements: `counts`, the ten most used from `chat_reaction_totals` with the caller's own as it is now, and `others`) and each quote's live original, judged for the reader: null, with no reason, when they can't be shown it |
 | `around` | query | Args `{ conversationId, itemId }`. The part of the timeline around one item (35 shared items each side), for jump-to-quote when the original isn't loaded, with `hasNewer` and `hasOlder`. Null alike for an item that isn't there and one the caller can't see |
 | `send` | mutation | §3. Args `{ conversationId, clientId, text, quoteOf? }`; later fields are optional. With `replaces` and no `quoteOf`, the edit keeps the blocked message's, unless that original has gone since |
 | `edit` | mutation | Within 15 minutes of release, own released messages only, by someone who can send there now; counts as a send. The last one accepted wins, so there is no `expectedRevision`. Checked again before others see it (§3.4) |
 | `dropEdit` | mutation | Gives up the caller's edit that is held or was blocked, by its id: nothing happens once another has taken its place |
 | `remove` | mutation | Delete for everyone, any time, own messages, by someone who can't send there too. Tombstone; text to `chat_removed_text`; reactions cleared. One the others never had goes without a trace |
-| `react` | mutation | `{ conversationId, itemId, emoji \| null }`. Any single emoji (the grid allows any). One per person per item; another replaces it; `null` removes. Released items only, and only from someone who can send there now (a block, a rest, an end, a lock or a sanction stops both reacting and taking one back: the owner's decision, #1308). `message_unavailable` alike for every item the caller can't react to |
+| `react` | mutation | `{ conversationId, itemId, emoji \| null }`. Any single emoji (the grid allows any). One per person per item; another replaces it; `null` removes. Released items only, and only from someone who can send there now (a block, a rest, an end, a lock or a sanction stops both reacting and taking one back: the owner's decision, #1308). Nobody can send in the announcements, so there only a sanction stops it; `thread` says so with `canReact`. `message_unavailable` alike for every item the caller can't react to |
 | `markRead` | mutation | `{ conversationId, throughItemId }`. Clamped and monotonic. Patches only the caller's state row, never the conversation; clears `markedUnread` unless something from someone else came after. Schedules a badge-only push to the caller's other devices |
 | `markUnread` | mutation | `{ conversationId }`. Sets `markedUnread`; moves no read position and changes no badge |
 | `typing.set` | mutation | Throttled on the device to every 3s. Takes `typedAt` and drops what was typed over 3s ago, which waited for a connection; answers the server's time, so a phone with a slow clock or connection corrects its next one. Does nothing where the caller can't send. `chat_not_found` for the announcements, where nobody types |

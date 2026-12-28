@@ -5,6 +5,7 @@ import { drainListenProgress } from "../audio/progress";
 import { forgetAnnouncementsRead } from "../chat/core/announcements";
 import { drainChatBlocks } from "../chat/core/erasure";
 import { drainRestrictions } from "../chat/moderation/restrictions";
+import { drainReactions } from "../chat/reactionTotals";
 import { drainCreditRecords } from "../credits/erasure";
 import { drainFollowUpCards } from "../followUps/erasure";
 import {
@@ -123,6 +124,7 @@ export const purgeUser = internalMutation({
 			drainConversations,
 			drainChatBlocks,
 			forgetAnnouncementsRead,
+			drainReactions,
 			drainRestrictions,
 			drainRatingsGiven,
 			drainRatingsReceived,
