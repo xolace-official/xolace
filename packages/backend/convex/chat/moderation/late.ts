@@ -79,7 +79,8 @@ async function reportOf(
 			source: "classifier",
 			subjectProfileId,
 		},
-		{ anchor: item, editId, now }
+		{ anchor: item, editId, now },
+		now
 	);
 }
 

@@ -255,6 +255,15 @@ describe("blocking before there is a chat", () => {
 		}
 	);
 
+	it("says so of a block that an earlier try made", async () => {
+		const pair = await requestedPair();
+		const sent = { clientId: "lost-answer" };
+		await reportAsker(pair.xolacer, pair, { ...sent, alsoBlock: true });
+		expect(await reportAsker(pair.xolacer, pair, sent)).toEqual({
+			blocked: true,
+		});
+	});
+
 	it.each(["alone", "with a report"])(
 		"takes a Xolacer from everywhere a seeker could meet them (%s)",
 		async (how) => {

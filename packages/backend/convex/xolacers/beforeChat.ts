@@ -8,7 +8,12 @@ import {
 	mutation,
 } from "../_generated/server";
 import { chatNotFound, requireChat } from "../chat/live";
-import { fileReport, saidArgs } from "../chat/reports";
+import {
+	type Filed,
+	filedValidator,
+	fileReport,
+	saidArgs,
+} from "../chat/reports";
 import { ERROR_CODES } from "../lib/shared";
 import { blockPair } from "./moves";
 import { getXolacerProfileByProfileId } from "./read";
@@ -55,21 +60,19 @@ async function pageOf(
 
 export const fileAsker = internalMutation({
 	args: { ...saidArgs, ...requestArgs },
-	handler: async (ctx, { requestId, ...said }) => {
+	handler: async (ctx, { requestId, ...said }) =>
 		await fileReport(ctx, said, async (callerId) => ({
 			other: {
 				profileId: await askerOf(ctx, requestId, callerId),
 				role: "seeker",
 			},
-		}));
-		return null;
-	},
-	returns: v.null(),
+		})),
+	returns: filedValidator,
 });
 
 export const fileXolacer = internalMutation({
 	args: { ...saidArgs, ...pageArgs },
-	handler: async (ctx, { xolacerProfileId, ...said }) => {
+	handler: async (ctx, { xolacerProfileId, ...said }) =>
 		await fileReport(ctx, said, async (callerId) => {
 			const page = await pageOf(ctx, xolacerProfileId, callerId);
 			return {
@@ -81,26 +84,24 @@ export const fileXolacer = internalMutation({
 					specialties: page.specialties ?? [],
 				},
 			};
-		});
-		return null;
-	},
-	returns: v.null(),
+		}),
+	returns: filedValidator,
 });
 
 /** A Xolacer reports who asked them for a chat. Now or not at all, as `reportPerson` is. */
 export const reportAsker = action({
 	args: { ...saidArgs, ...requestArgs },
-	handler: async (ctx, args): Promise<null> =>
+	handler: async (ctx, args): Promise<Filed> =>
 		await ctx.runMutation(internal.xolacers.beforeChat.fileAsker, args),
-	returns: v.null(),
+	returns: filedValidator,
 });
 
 /** Reports a Xolacer from their page, which staff see as it is now. */
 export const reportXolacer = action({
 	args: { ...saidArgs, ...pageArgs },
-	handler: async (ctx, args): Promise<null> =>
+	handler: async (ctx, args): Promise<Filed> =>
 		await ctx.runMutation(internal.xolacers.beforeChat.fileXolacer, args),
-	returns: v.null(),
+	returns: filedValidator,
 });
 
 /** A Xolacer blocks who asked them for a chat, whose request gets a no (`blockPair`). */

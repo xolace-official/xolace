@@ -300,7 +300,7 @@ Errors use stable codes; the client maps codes to copy.
 | `states.mute` | mutation | `{ conversationId, duration \| null }`: 1 hour, 8 hours, 1 week or until turned back on, by the server's clock; `null` unmutes |
 | `states.archive`, `states.unarchive` | mutations | Per person. `archive` takes `seenItemId`, the last of the other person's messages that the phone showed: with a later one released, the chat stays in the list |
 | `states.get` | query | `{ archived, mute? }` for the open chat's menu. Apart from `thread`, so that reading re-runs nothing else |
-| `reports.reportItem`, `reports.reportPerson` | actions | §5.4. `{ conversationId, itemId (the first only), clientId, reason, otherText?, alsoBlock }`. Actions, so that a dropped connection fails and the phone keeps what was written, where a mutation would be sent later. The report, its snapshot and the block are one mutation. A message no longer held is `message_unavailable` |
+| `reports.reportItem`, `reports.reportPerson` | actions | §5.4. `{ conversationId, itemId (the first only), clientId, reason, otherText?, alsoBlock }` → `{ blocked }`: whether the caller has blocked them, by this or before. Actions, so that a dropped connection fails and the phone keeps what was written, where a mutation would be sent later. The report, its snapshot and the block are one mutation. A message no longer held is `message_unavailable` |
 | `settings.get`, `settings.setReadReceipts` | query, mutation | The reciprocal switch, kept on the account |
 | `introSeen` | mutation | Stamps `preferences.chat.introSeenAt` |
 
@@ -665,8 +665,8 @@ the owner before the flip.
   each person in each chat, counted from the last one raised, and apart from what the check
   raises. The same worry a day later raises another, by the report still open. It is never
   refused: the limit of 10 reports an hour isn't for it. Past 10 worries an hour of its own, one
-  about somebody staff were told of within the day is thanked for and not kept. It sends no
-  analytics event. The escalation names the report and not the
+  about somebody staff were told of within the day is kept with no snapshot, and gets one if staff
+  are told of it later. It sends no analytics event. The escalation names the report and not the
   person, whom outreach would otherwise hold back from. They get nothing: no help card, no
   follow-up and no push. The email says so.
 - The sheet offers **Also block**, unticked. Reporting alone never ends the chat.
