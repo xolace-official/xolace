@@ -13,6 +13,7 @@ import { cn } from "@/lib/cn";
 import { useHeaderOptions } from "@/lib/header-options";
 import { useTokenColor } from "@/lib/use-token-color";
 import { KIT_PAGE } from "../copy";
+import { BackOverSheet } from "../top/back-over-sheet";
 import { YOUR_KITS } from "./copy";
 import { InstalledKitTile } from "./installed-kit-tile";
 import { KitNotices } from "./kit-notices";
@@ -134,9 +135,12 @@ function Installed() {
 export function YourKitsScreen() {
 	const { state } = useYourKitsScreen();
 	const header = (
-		<Stack.Screen
-			options={{ ...useHeaderOptions("small"), title: YOUR_KITS.title }}
-		/>
+		<>
+			<Stack.Screen
+				options={{ ...useHeaderOptions("small"), title: YOUR_KITS.title }}
+			/>
+			<BackOverSheet />
+		</>
 	);
 	if (state.phase !== "ready") {
 		return (
