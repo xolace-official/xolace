@@ -1,4 +1,5 @@
 import type { Id } from "../_generated/dataModel";
+import type { ChatReportReason } from "../lib/shared";
 import type { ConversationOrigin } from "../lib/xolacerSuggestion";
 import { posthog } from "../posthog";
 
@@ -6,6 +7,11 @@ import { posthog } from "../posthog";
 interface XolacerChatEvents {
 	/** Either of the two blocked the other, once a block. */
 	chat_blocked: Record<never, never>;
+	/** One of the two reported the other. Never sent for a worry about their safety. */
+	chat_report_submitted: {
+		also_block: boolean;
+		reason: Exclude<ChatReportReason, "safety_concern">;
+	};
 	xolacer_request_accepted: { latencyMs: number; recipientPresent: boolean };
 	xolacer_request_sent: { origin: ConversationOrigin };
 }
@@ -13,6 +19,7 @@ type XolacerChatEvent = keyof XolacerChatEvents;
 
 const XOLACER_CHAT_EVENT_KEYS = {
 	chat_blocked: [],
+	chat_report_submitted: ["also_block", "reason"],
 	xolacer_request_accepted: ["latencyMs", "recipientPresent"],
 	xolacer_request_sent: ["origin"],
 } as const satisfies {

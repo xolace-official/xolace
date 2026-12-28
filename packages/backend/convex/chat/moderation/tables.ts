@@ -1,13 +1,58 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
-import { findingsFields, verdictSourceValidator } from "./validators";
+import { memberRoleValidator, removedReasonValidator } from "../validators";
+import {
+	findingsFields,
+	reportReasonValidator,
+	verdictSourceValidator,
+} from "./validators";
 
 /**
  * Chat's moderation tables (`docs/plan/chat-v1.md` §1.2). Named `moderation_*`, not
- * `chat_*`, so they stay outside the core's wall. The plan's other tables, and a
- * restriction's `reportId` and `byClerkUserId`, arrive with the tickets that write them.
+ * `chat_*`, so they stay outside the core's wall. The plan's other tables, a restriction's
+ * `reportId` and `byClerkUserId`, and what closing a report leaves on it and on its snapshots
+ * (`purgeAfter` among it), arrive with the tickets that write them.
  */
 export const chatModerationTables = {
+	/** One a report by a person, or by the check of a message already let through. */
+	moderation_reports: defineTable({
+		/** The reporter's own key for sending it again. */
+		clientId: v.optional(v.string()),
+		conversationId: v.id("chat_conversations"),
+		createdAt: v.number(),
+		/** The message reported. Absent on a report of a person. */
+		itemId: v.optional(v.id("chat_items")),
+		/** On a report of a person: the latest message there was, if any. */
+		latestItemId: v.optional(v.id("chat_items")),
+		/** What they wrote under `something_else`. */
+		otherText: v.optional(v.string()),
+		/** The order of the queue: a `severe` result of the check, a report of a Xolacer, the rest. */
+		priority: v.union(
+			v.literal("severe"),
+			v.literal("xolacer"),
+			v.literal("normal")
+		),
+		reason: reportReasonValidator,
+		/** Absent on the check's, and once their account is deleted. */
+		reporterProfileId: v.optional(v.id("emotional_profiles")),
+		source: v.union(v.literal("member"), v.literal("classifier")),
+		status: v.union(
+			v.literal("open"),
+			v.literal("actioned"),
+			v.literal("dismissed")
+		),
+		/** Kept past their account: deleting it can't take back what was reported (ADR 0016). */
+		subjectProfileId: v.id("emotional_profiles"),
+	})
+		.index("by_item", ["itemId"])
+		.index("by_reporter_and_clientId", ["reporterProfileId", "clientId"])
+		.index("by_status_priority_and_createdAt", [
+			"status",
+			"priority",
+			"createdAt",
+		])
+		.index("by_subject_and_createdAt", ["subjectProfileId", "createdAt"]),
+
 	/** Every `restrict` row is a strike. */
 	moderation_restrictions: defineTable({
 		by: v.union(v.literal("staff"), v.literal("auto")),
@@ -18,6 +63,47 @@ export const chatModerationTables = {
 		/** None on a ban. */
 		until: v.optional(v.number()),
 	}).index("by_profile_and_createdAt", ["profileId", "createdAt"]),
+
+	/**
+	 * What staff may read of a chat (ADR 0016): copied as it was reported, never changed after, and
+	 * naming nobody but as the chat did. One a report, but for the check's: it adds another when it
+	 * hears the same in an edit (`snapshots.ts`).
+	 */
+	moderation_snapshots: defineTable({
+		/** On the check's: the edit whose words it was about. */
+		editId: v.optional(v.id("chat_edits")),
+		frozenAt: v.number(),
+		/** In the chat's own order. None when nobody had written yet. */
+		items: v.array(
+			v.object({
+				by: v.object({ name: v.string(), role: memberRoleValidator }),
+				deletedAt: v.optional(v.number()),
+				editedAt: v.optional(v.number()),
+				hiddenAt: v.optional(v.number()),
+				/** Only the start of `text` is here. */
+				isCut: v.optional(v.boolean()),
+				/** It had more versions than are here. */
+				isMissingRevisions: v.optional(v.boolean()),
+				isReported: v.boolean(),
+				/** By the person reported. */
+				isSubject: v.boolean(),
+				/** What it said before that, the newest first. */
+				revisions: v.array(
+					v.object({
+						isCut: v.optional(v.boolean()),
+						reason: removedReasonValidator,
+						removedAt: v.number(),
+						text: v.string(),
+					})
+				),
+				sentAt: v.number(),
+				seq: v.number(),
+				/** What it said then, or last said. Empty once that is no longer held. */
+				text: v.string(),
+			})
+		),
+		reportId: v.id("moderation_reports"),
+	}).index("by_report", ["reportId"]),
 
 	/** One row per check result, of a message or an edit of one, and one for a release no check decided. */
 	moderation_verdicts: defineTable({

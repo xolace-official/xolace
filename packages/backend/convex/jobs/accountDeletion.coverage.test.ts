@@ -71,6 +71,7 @@ const ERASED: Record<string, string> = {
 	memory_outcome_events: "memory/items.ts",
 	memory_profile_queue: "memory/profileStore.ts",
 	memory_profiles: "memory/profileStore.ts",
+	moderation_reports: "chat/moderation/reports.ts",
 	moderation_restrictions: "chat/moderation/restrictions.ts",
 	monthly_event_states: "monthlyEvents/prompt.ts",
 	notification_log: "jobs/accountDeletionSteps.ts",

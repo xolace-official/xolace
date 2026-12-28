@@ -85,6 +85,7 @@ import {
 	countOpen,
 	findRating,
 	getXolacerProfileByProfileId,
+	isPaused,
 	loadPairBlocked,
 	loadPairRows,
 	otherIn,
@@ -275,7 +276,7 @@ async function specialtyCandidates(
 		if (!xolacer.specialties?.includes(specialty)) {
 			continue;
 		}
-		if (!meetsRatingFloor(xolacer)) {
+		if (!meetsRatingFloor(xolacer) || isPaused(xolacer)) {
 			continue;
 		}
 		declaring.push(xolacer);

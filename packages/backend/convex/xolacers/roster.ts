@@ -73,7 +73,8 @@ const published = (ctx: QueryCtx) =>
 		.query("xolacer_profiles")
 		.withIndex("by_complete_and_active", (q) =>
 			q.eq("complete", true).eq("active", true)
-		);
+		)
+		.filter((q) => q.eq(q.field("moderationPausedAt"), undefined));
 
 export const directoryValidator = v.array(directoryRowValidator);
 

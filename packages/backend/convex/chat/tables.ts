@@ -18,8 +18,7 @@ import {
 /**
  * The conversation core's tables (`docs/plan/chat-v1.md` §1.1). Only `chat/core/`
  * reads or writes them (ADR 0018, `boundary.test.ts`). The plan's other `chat_*`
- * tables, and the `reportId` on a lock or a hide, arrive with the tickets that first
- * write them.
+ * tables, and the `reportId` on a lock, arrive with the tickets that first write them.
  */
 
 export const chatTables = {
@@ -141,7 +140,12 @@ export const chatTables = {
 		 */
 		fallbackText: v.optional(v.string()),
 		/** Xolace's "removed by Xolace" tombstone. */
-		hidden: v.optional(v.object({ at: v.number() })),
+		hidden: v.optional(
+			v.object({
+				at: v.number(),
+				reportId: v.optional(v.id("moderation_reports")),
+			})
+		),
 		/** The conversation's `lastOrdinal` once this item released. None on a private card. */
 		ordinal: v.optional(v.number()),
 		parts: v.array(itemPartValidator),
@@ -246,7 +250,7 @@ export const chatTables = {
 		.index("by_item_and_profile", ["itemId", "profileId"])
 		.index("by_profile", ["profileId"]),
 
-	/** What messages said before they were deleted or edited (ADR 0016). No client reads it. */
+	/** What messages said before they were deleted, edited or hidden (ADR 0016). No client reads it. */
 	chat_removed_text: defineTable({
 		/** Absent on an announcement, which has `staff`. */
 		authorProfileId: v.optional(v.id("emotional_profiles")),
@@ -267,6 +271,7 @@ export const chatTables = {
 		.index("by_author", ["authorProfileId"])
 		.index("by_conversation", ["conversationId"])
 		.index("by_item_and_edit", ["itemId", "editId"])
+		.index("by_item_and_removedAt", ["itemId", "removedAt"])
 		.index("by_purgeAfter", ["purgeAfter"]),
 
 	/** Apart from `chat_members`, so marking read never re-runs a roster read. */

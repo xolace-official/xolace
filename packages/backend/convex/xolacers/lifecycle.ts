@@ -132,6 +132,23 @@ export const end = mutation({
 	returns: v.null(),
 });
 
+/** One of the two blocks the other. That they are one of them is the caller's to check. */
+export async function blockIn(
+	ctx: MutationCtx,
+	conversationId: ConversationId,
+	blocker: Id<"emotional_profiles">
+) {
+	const row = await rowOf(ctx, conversationId);
+	if (!row) {
+		throw chatNotFound();
+	}
+	await blockPair(ctx, {
+		blocked: otherIn(row, blocker),
+		blocker,
+		now: Date.now(),
+	});
+}
+
 /**
  * Either of the two blocks the other, wherever the chat stands (`blockPair`). Nothing Xolace
  * holds against a person, and no age or approval, keeps them from protecting themself.
@@ -144,15 +161,7 @@ export const block = mutation({
 			conversationId,
 			clerkUserId
 		);
-		const row = await rowOf(ctx, conversationId);
-		if (!row) {
-			throw chatNotFound();
-		}
-		await blockPair(ctx, {
-			blocked: otherIn(row, profile._id),
-			blocker: profile._id,
-			now: Date.now(),
-		});
+		await blockIn(ctx, conversationId, profile._id);
 		return null;
 	},
 	returns: v.null(),

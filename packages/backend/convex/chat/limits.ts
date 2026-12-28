@@ -5,6 +5,8 @@ import { rateLimiter } from "../lib/rateLimits";
 import {
 	CHAT_EDIT_WINDOW_MS,
 	CHAT_MESSAGE_MAX_CHARS,
+	CHAT_REPORT_TEXT_MAX_CHARS,
+	type ChatReportReason,
 	ERROR_CODES,
 	hasVisibleText,
 } from "../lib/shared";
@@ -74,6 +76,41 @@ export async function countReaction(
 			retryAfter,
 		});
 	}
+}
+
+/** Counts a report against whoever makes it. */
+export async function countReport(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<void> {
+	const { ok, retryAfter } = await rateLimiter.limit(ctx, "chatReport", {
+		key: profileId,
+	});
+	if (!ok) {
+		throw refuse(ERROR_CODES.rateLimited, "You've sent a lot of reports.", {
+			retryAfter,
+		});
+	}
+}
+
+/** What they wrote of a reason that needs saying, within the limit. None with any other. */
+export function reportText({
+	otherText = "",
+	reason,
+}: {
+	otherText?: string;
+	reason: ChatReportReason;
+}): string | undefined {
+	if (reason !== "something_else") {
+		return;
+	}
+	if (!hasVisibleText(otherText)) {
+		throw refuse(ERROR_CODES.chatEmpty, "Say what happened.");
+	}
+	if (isLongerThan(CHAT_REPORT_TEXT_MAX_CHARS, otherText)) {
+		throw refuse(ERROR_CODES.chatTooLong, "This is too long.");
+	}
+	return otherText;
 }
 
 /** From when the others got it: how long the check held it isn't counted. */

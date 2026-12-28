@@ -148,6 +148,13 @@ export const triggerTypeValidator = v.union(
 	v.literal("user_requested")
 );
 
+/** Why an escalation was raised: what was read in someone's words, or what another person said. */
+export const escalationTriggerValidator = v.union(
+	...triggerTypeValidator.members,
+	/** Someone they were chatting with reported being worried about them. */
+	v.literal("reported_concern")
+);
+
 export const talkPeakValidator = v.object({
 	fromHistory: v.optional(v.boolean()),
 	level: v.union(v.literal("elevated"), v.literal("crisis")),

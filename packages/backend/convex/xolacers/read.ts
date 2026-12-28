@@ -236,6 +236,10 @@ export async function getXolacerProfileByProfileId(
 		.unique();
 }
 
+/** Kept from being found or asked until staff have looked (`pause.ts`). They aren't told. */
+export const isPaused = (xolacer: Doc<"xolacer_profiles"> | null) =>
+	xolacer?.moderationPausedAt !== undefined;
+
 /**
  * A Xolacer's profile as this person may open it: null while the chat is off, for
  * one who hasn't finished setting up, and when either of the two blocked the other.

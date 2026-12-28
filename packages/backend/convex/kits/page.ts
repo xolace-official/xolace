@@ -5,7 +5,7 @@ import type { AgeSubject } from "../age/status";
 import { requireAuth } from "../lib/auth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 import { memoryAccess } from "../memory/gate";
-import { xolacerOpenTo } from "../xolacers/read";
+import { isPaused, xolacerOpenTo } from "../xolacers/read";
 import { contentAvailable } from "./content";
 import { delistingOf } from "./delist";
 import { howItsGoing, howItsGoingValidator } from "./howItsGoing";
@@ -549,7 +549,10 @@ async function xolacerBehind(
 		makerUserId &&
 		shelf === "listed" &&
 		(await xolacerOpenTo(ctx, viewerId, makerUserId));
-	return open ? { xolacerProfileId: makerUserId } : {};
+	// Nor while their page is off, which only they aren't told.
+	return open && (viewerId === makerUserId || !isPaused(open))
+		? { xolacerProfileId: makerUserId }
+		: {};
 }
 
 /** The items the page draws: none of a kit taken down, nor one that's gone or was taken down (#1248). */

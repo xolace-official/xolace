@@ -162,6 +162,23 @@ describe("a Xolacer's kit on the shelf", () => {
 		expect(await makerShown(other, kitId)).toEqual({ type: "xolacer" });
 	});
 
+	it("doesn't lead to a Xolacer who is paused, but for themself", async () => {
+		const { kitId, maker, other } = await xolacerWithKit();
+		await maker.root.run(async (ctx) => {
+			const page = await ctx.db.query("xolacer_profiles").first();
+			if (page) {
+				await ctx.db.patch("xolacer_profiles", page._id, {
+					moderationPausedAt: NOW,
+				});
+			}
+		});
+		expect(await makerShown(other, kitId)).toEqual({ type: "xolacer" });
+		expect(await makerShown(maker, kitId)).toEqual({
+			type: "xolacer",
+			xolacer: maker.profileId,
+		});
+	});
+
 	it("keeps their credit on the words Xolace checked when they share it by link after, and not on what they write next", async () => {
 		const { kitId, maker, other } = await xolacerWithKit();
 		await other.t.mutation(api.kits.install.add, { kitId });

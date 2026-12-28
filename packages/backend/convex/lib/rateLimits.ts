@@ -40,6 +40,9 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
 	/** One person's reactions, in all their conversations together. */
 	chatReact: { kind: "token bucket", period: MINUTE, rate: 60 },
 
+	/** One person's reports of others, but for those who say someone isn't safe. */
+	chatReport: { kind: "fixed window", period: HOUR, rate: 10 },
+
 	/** One person's messages, in all their conversations together. */
 	chatSend: { capacity: 20, kind: "token bucket", period: MINUTE, rate: 60 },
 	/**
