@@ -3,7 +3,8 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
 import { ERROR_CODES } from "../lib/shared";
-import { membershipOf } from "./core/conversations";
+import { announcementsReadBy } from "./core/announcements";
+import { membershipOf, type Reading } from "./core/conversations";
 
 /** The switch for Chat v1: the Convex env var `CHAT_V1_LIVE` (ADR 0019). */
 export const chatLive = () => process.env.CHAT_V1_LIVE === "true";
@@ -53,4 +54,23 @@ export async function requireMembership(
 		throw chatNotFound();
 	}
 	return { membership, profile, user };
+}
+
+/**
+ * `requireChat`, for one conversation the caller may read: one they are in, or the announcements,
+ * which are everyone's. Only for reading: whatever writes asks `requireMembership`, so it answers
+ * for the announcements as for a conversation that isn't there.
+ */
+export async function requireReading(
+	ctx: QueryCtx | MutationCtx,
+	conversationId: Id<"chat_conversations">
+): Promise<Reading> {
+	const { profile } = await requireChat(ctx);
+	const reading =
+		(await membershipOf(ctx, conversationId, profile._id)) ??
+		(await announcementsReadBy(ctx, conversationId, profile._id));
+	if (!reading) {
+		throw chatNotFound();
+	}
+	return reading;
 }

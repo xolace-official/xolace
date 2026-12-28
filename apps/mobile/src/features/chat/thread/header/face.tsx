@@ -1,16 +1,29 @@
 import { View } from "react-native";
+import { XolaceMark } from "@/components/shared/xolace-mark";
 import { PersonAvatar } from "../../person-avatar";
 
 const SIZE = 54;
 
 /** Whose thread this is. The name beside it speaks for it. */
-export function Face({ name, photoUrl }: { name: string; photoUrl?: string }) {
+export function Face({
+	name,
+	official,
+	photoUrl,
+}: {
+	name: string;
+	official?: boolean;
+	photoUrl?: string;
+}) {
 	return (
 		<View
 			accessibilityElementsHidden
 			importantForAccessibility="no-hide-descendants"
 		>
-			<PersonAvatar name={name} photoUrl={photoUrl} size={SIZE} />
+			{official ? (
+				<XolaceMark size={SIZE} />
+			) : (
+				<PersonAvatar name={name} photoUrl={photoUrl} size={SIZE} />
+			)}
 		</View>
 	);
 }

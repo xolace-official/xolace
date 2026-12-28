@@ -34,7 +34,7 @@ export interface Said {
 	text: string;
 }
 
-const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+export const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
 function kindOf(item: ServerItem): Preview["kind"] {
 	if (item.blocked) {

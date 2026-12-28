@@ -114,7 +114,7 @@ export function useRating(
 				? {
 						avatarUrl: thread.counterpart?.avatarUrl,
 						changes,
-						name: nameOf(thread.counterpart),
+						name: nameOf(thread),
 						needs,
 						phase: "ready",
 						sending: sending !== null,

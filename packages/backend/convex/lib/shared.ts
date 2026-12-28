@@ -132,6 +132,104 @@ export const LIBRARY_HELPED_FLOOR = 15;
 
 /** The longest chat message, in characters as a person counts them. */
 export const CHAT_MESSAGE_MAX_CHARS = 4000;
+/** An announcement's title, counted the same way. Its text may be as long as a message. */
+export const ANNOUNCEMENT_TITLE_MAX_CHARS = 80;
+/** The most links in one announcement. */
+export const ANNOUNCEMENT_LINKS_MAX = 20;
+const ANNOUNCEMENT_LINK_MAX_CHARS = 2000;
+/**
+ * The screens an announcement may open, by path. Each is there for everyone, whatever they have
+ * done or bought, and does nothing by itself as it opens. A build knows only those it was made with
+ * and says it can't open another, so one may be added here, and `library/<slug>` is one too.
+ */
+export const ANNOUNCEMENT_SCREENS = [
+	"today",
+	"explore",
+	"explore/library",
+	"make",
+	"you",
+	"letters",
+	"quotes",
+	"kindling",
+	"moments",
+	"achievements",
+	"feedback",
+	"crisis-resources",
+	"settings/notifications",
+] as const;
+const LINK_SITE =
+	"(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\\.)+[A-Za-z][A-Za-z0-9-]*";
+/** Plain characters only: no space, nothing invisible, and no backslash, which reads as a slash. */
+const LINK_REST = "[!-[\\]-~]*";
+const WEB_LINK = new RegExp(
+	`^https://${LINK_SITE}(?::\\d{1,5})?(?:[/?#]${LINK_REST})?$`
+);
+const MAIL_LINK = new RegExp(
+	`^mailto:[A-Za-z0-9._+-]+@${LINK_SITE}(?:\\?${LINK_REST})?$`
+);
+const SCREEN_LINK = /^xolace:\/\/([a-z0-9/-]+)$/;
+const LIBRARY_ENTRY = /^library\/[a-z0-9-]+$/;
+
+/** Where an announcement's link goes: out of the app, or to one of its screens. */
+export type AnnouncementLink =
+	| { kind: "mail" | "web"; url: string }
+	| { kind: "screen"; path: string };
+
+/**
+ * What this address opens, or null for one no announcement may have. The server refuses to publish
+ * it, admin says so first, and the app doesn't open it. It is matched whole, exactly as written:
+ * what is only nearly right, like a scheme in capitals, is refused and never put right.
+ */
+export function announcementLinkOf(url: string): AnnouncementLink | null {
+	if (url.length > ANNOUNCEMENT_LINK_MAX_CHARS) {
+		return null;
+	}
+	if (WEB_LINK.test(url)) {
+		return { kind: "web", url };
+	}
+	if (MAIL_LINK.test(url)) {
+		return { kind: "mail", url };
+	}
+	const path = SCREEN_LINK.exec(url)?.[1] ?? "";
+	return (ANNOUNCEMENT_SCREENS as readonly string[]).includes(path) ||
+		LIBRARY_ENTRY.test(path)
+		? { kind: "screen", path }
+		: null;
+}
+/** Some of an announcement's words, and what they open. */
+export interface AnnouncementRun {
+	/** Where they start in the text. */
+	at: number;
+	link: AnnouncementLink | null;
+	words: string;
+}
+
+/**
+ * An announcement's text, cut where its links start and end, for the app to draw and admin to
+ * preview. A link this build can't read, or one that isn't on words of its own, is plain words.
+ */
+export function announcementRuns(
+	text: string,
+	links: readonly { end: number; start: number; url?: string }[]
+): AnnouncementRun[] {
+	const runs: AnnouncementRun[] = [];
+	let from = 0;
+	const cutAt = (to: number, link: AnnouncementLink | null) => {
+		if (to > from) {
+			runs.push({ at: from, link, words: text.slice(from, to) });
+			from = to;
+		}
+	};
+	for (const { end, start, url } of links) {
+		const link = announcementLinkOf(url ?? "");
+		if (link && start >= from && end > start && end <= text.length) {
+			cutAt(start, null);
+			cutAt(end, link);
+		}
+	}
+	cutAt(text.length, null);
+	return runs;
+}
 /** How long a message can be edited, from when the others got it. */
 export const CHAT_EDIT_WINDOW_MS = 15 * 60_000;
 /** The most requests a seeker can have waiting on Xolacers. */

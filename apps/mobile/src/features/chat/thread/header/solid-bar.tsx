@@ -3,6 +3,7 @@ import { AppText } from "@/components/shared/app-text";
 import { goBack } from "@/components/shared/back-button";
 import { Icon, type IconName } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
+import { VERIFIED } from "@/components/shared/xolace-mark";
 import { cn } from "@/lib/cn";
 import { useTokenColor } from "@/lib/use-token-color";
 import { MUTED_ICON } from "../../acts/acts";
@@ -76,11 +77,14 @@ function Circle({
 export interface NamePillProps {
 	muted?: boolean;
 	name: string;
+	/** It is Xolace itself. */
+	official?: boolean;
 	subtitle?: string;
 }
 
-export function SolidName({ muted, name, subtitle }: NamePillProps) {
+export function SolidName({ muted, name, official, subtitle }: NamePillProps) {
 	const quiet = useTokenColor("muted");
+	const accent = useTokenColor("accent");
 	return (
 		<SolidPill className="min-h-7 items-center justify-center px-3 py-1">
 			<View className="flex-row items-center gap-1">
@@ -92,6 +96,7 @@ export function SolidName({ muted, name, subtitle }: NamePillProps) {
 				>
 					{name}
 				</AppText>
+				{official ? <Icon color={accent} name={VERIFIED} size={12} /> : null}
 				{muted ? <Icon color={quiet} name={MUTED_ICON} size={12} /> : null}
 			</View>
 			{subtitle ? (

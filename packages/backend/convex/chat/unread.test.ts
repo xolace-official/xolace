@@ -760,27 +760,4 @@ describe("the badge", () => {
 		await say(xolacer, { conversationId, root } as Chat);
 		expect(await badgeFor(seeker)).toBe(200);
 	});
-
-	it("counts every announcement for someone who has never opened them", async () => {
-		const { root, seeker, xolacer } = await openChat();
-		await root.run(async (ctx) => {
-			const conversationId = await createConversation(ctx, {
-				kind: "announcements",
-				members: [],
-				now: 0,
-				postingPolicy: "staff_only",
-			});
-			await ctx.db.patch("chat_conversations", conversationId, {
-				lastOrdinal: 3,
-			});
-			await ctx.db.insert("chat_states", {
-				conversationId,
-				profileId: xolacer.profileId,
-				readOrdinal: 2,
-				readSeq: 2,
-			});
-		});
-		expect(await badgeFor(seeker)).toBe(3);
-		expect(await badgeFor(xolacer)).toBe(1);
-	});
 });

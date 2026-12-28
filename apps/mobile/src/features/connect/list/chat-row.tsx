@@ -2,10 +2,11 @@ import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { Icon } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
+import { VERIFIED, XolaceMark } from "@/components/shared/xolace-mark";
 import { useTokenColor } from "@/lib/use-token-color";
 import { COPY } from "../copy";
 import { StatusChip, UnreadPill } from "../parts/chips";
-import { XolaceMark, XolacerAvatar } from "../parts/xolacer-avatar";
+import { XolacerAvatar } from "../parts/xolacer-avatar";
 import type { ChannelRowView, PairRowView } from "./chats-model";
 
 export const ROW =
@@ -16,7 +17,6 @@ export const ROW =
  * still presses in on release.
  */
 export const ROW_PRESS_DELAY_MS = 130;
-const VERIFIED = { android: "verified", ios: "checkmark.seal.fill" } as const;
 /**
  * Where the name starts: the row's `px-1`, the 48 pt avatar, then `gap-3`. The row's extra
  * bottom point is the rule's height, so rows keep the height the old full-width border gave them.

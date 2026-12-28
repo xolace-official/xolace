@@ -42,8 +42,9 @@ long-lived hybrid.
    per-person state, reads and unread, reactions, typing, blocks, message states and the
    moderation lock.
 2. **Kinds in their own folders.** `xolacers/` keeps the Xolacer chat lifecycle on the
-   core; `announcements/` holds announcements. Public functions: `api.chat.*` for what
-   every conversation shares, `api.xolacers.*` for the Xolacer chat lifecycle.
+   core; announcements have no lifecycle, so `admin/announcements.ts` publishes them.
+   Public functions: `api.chat.*` for what every conversation shares, `api.xolacers.*` for
+   the Xolacer chat lifecycle.
 3. **A send path checked before delivery** (ADR 0017): a message is written pending, a
    scheduled check releases or blocks it, and it fails open after about 1.5s. Push and
    unread fire on release.
@@ -92,6 +93,11 @@ slice B1).
 
 Indexes: `by_kind_and_status`, `by_kind_status_and_lastItemAt` (quiet rest),
 `by_status_and_opensAt`, `by_status_and_closesAt` (the v2 window sweep; cheap to have now).
+
+**`chat_announcements`**: one row, made with the first announcement: `conversationId`,
+`lastItemId`, `lastOrdinal`, `revision`. The badge and Connect's row run for everyone, so
+they read this and never the conversation, whose `revision` a reaction rollup moves. A
+publish moves it; an edit or a delete will too.
 
 **`chat_members`**: the roster, which rarely changes. Announcements have none.
 
@@ -270,7 +276,7 @@ Errors use stable codes; the client maps codes to copy.
 | `react` | mutation | `{ conversationId, itemId, emoji \| null }`. Any single emoji (the grid allows any). One per person per item; another replaces it; `null` removes. Released items only, and only from someone who can send there now (a block, a rest, an end, a lock or a sanction stops both reacting and taking one back: the owner's decision, #1308). `message_unavailable` alike for every item the caller can't react to |
 | `markRead` | mutation | `{ conversationId, throughItemId }`. Clamped and monotonic. Patches only the caller's state row, never the conversation; clears `markedUnread` unless something from someone else came after. Schedules a badge-only push to the caller's other devices |
 | `markUnread` | mutation | `{ conversationId }`. Sets `markedUnread`; moves no read position and changes no badge |
-| `typing.set` | mutation | Throttled on the device to every 3s. Takes `typedAt` and drops what was typed over 3s ago, which waited for a connection; answers the server's time, so a phone with a slow clock or connection corrects its next one. Does nothing where the caller can't send, announcements included |
+| `typing.set` | mutation | Throttled on the device to every 3s. Takes `typedAt` and drops what was typed over 3s ago, which waited for a connection; answers the server's time, so a phone with a slow clock or connection corrects its next one. Does nothing where the caller can't send. `chat_not_found` for the announcements, where nobody types |
 | `typing.get` | query | Whether the other person is typing in one conversation: `{ until }` or `null`. A query of its own, so a keystroke re-runs nothing else |
 | `states.mute` | mutation | `{ conversationId, duration \| null }`: 1 hour, 8 hours, 1 week or until turned back on, by the server's clock; `null` unmutes |
 | `states.archive`, `states.unarchive` | mutations | Per person. `archive` takes `seenItemId`, the last of the other person's messages that the phone showed: with a later one released, the chat stays in the list |
@@ -316,6 +322,8 @@ behaviour in §9.2.
   (`{ title?, text, facets?, push }`), `edit`, `remove`. A title is at most 80 graphemes
   and text at most 4,000, counted as chat counts them; admin says "too long" and never cuts.
   Links may be only `https`, `mailto` or Xolace's in-app links; others are refused on save.
+  In-app links are `xolace://` and a screen from `ANNOUNCEMENT_SCREENS` (`lib/shared.ts`),
+  or one Lantern entry: `xolace://library/<slug>`.
   `list` is newest first with the author, the edit history and reaction counts, and **no
   read counts**. Staff can edit at any time (labelled "Edited", unlike a chat message's 15
   minutes); an edit never pushes and never makes it unread again. Delete leaves no
@@ -325,7 +333,7 @@ behaviour in §9.2.
   `restrict`'s duration), `listRestrictions`, `liftRestriction`. Follows
   `admin/letters.ts`'s `listQueue`/`openReview`/`decide`.
 - Campers read announcements through `api.chat.inbox`, `thread`, `items` and `react`; there
-  is no camper function under `announcements/`.
+  is no camper function of their own.
 
 ### 2.4 The composer state
 

@@ -18,6 +18,7 @@ import {
 	LibraryBigIcon,
 	ListChecksIcon,
 	type LucideIcon,
+	MegaphoneIcon,
 	MessageSquareWarningIcon,
 	MusicIcon,
 	PackageIcon,
@@ -77,6 +78,7 @@ export const NAV: NavGroup[] = [
 	{
 		items: [
 			{ href: "/events", icon: CalendarHeartIcon, label: "Events" },
+			{ href: "/announcements", icon: MegaphoneIcon, label: "Announcements" },
 			{
 				href: "/feedback",
 				icon: MessageSquareWarningIcon,

@@ -10,6 +10,15 @@ export interface Membership {
 	member: Member;
 }
 
+/**
+ * What reading a conversation takes. Announcements have no members, so whoever reads them has only
+ * this: what asks for a `Membership` can't be handed one.
+ */
+export interface Reading {
+	conversation: Conversation;
+	member: Pick<Member, "joinedAtSeq" | "profileId">;
+}
+
 export type NewMember = Pick<Member, "nameShown" | "profileId" | "role"> &
 	Partial<Pick<Member, "access">> &
 	Pick<Doc<"chat_states">, "archivedAt">;

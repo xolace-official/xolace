@@ -29,6 +29,7 @@ import { WaitingProvider } from "../waiting/waiting-data";
 import { type FromMe, rowOf, sheetOf, stripOf } from "../waiting/waiting-model";
 import { WaitingScreen } from "../waiting/waiting-screen";
 import {
+	ANNOUNCEMENTS,
 	ANSWERED_INBOX,
 	ASKED_AGAIN,
 	at,
@@ -61,6 +62,8 @@ import {
 	TYPING,
 	UNREAD_INBOX,
 	UNSENT,
+	XOLACE_THREAD,
+	xolaceRow,
 } from "./fixtures";
 
 const LIVE = { live: true };
@@ -183,6 +186,7 @@ const thread =
 					loadNewer: noop,
 					loadOlder: noop,
 					openHelp: noop,
+					openLink: noop,
 					pickUp: noop,
 					reach: noop,
 					react: noop,
@@ -300,6 +304,21 @@ export const devStates: readonly DevState[] = [
 		id: "list-answered",
 		Screen: list({ inbox: ANSWERED_INBOX, typing: TYPING }),
 		title: "Your last message read, one not read, and one who is typing",
+	},
+	{
+		id: "list-xolace",
+		Screen: list({ inbox: [xolaceRow(undefined, 2), ...UNREAD_INBOX] }),
+		title: "The Xolace row with something unread, over the chats",
+	},
+	{
+		id: "list-xolace-alone",
+		Screen: list({ inbox: [xolaceRow(ANNOUNCEMENTS[1])] }),
+		title: "The same read, with no title, and no chats yet",
+	},
+	{
+		id: "announcements",
+		Screen: thread(XOLACE_THREAD, ANNOUNCEMENTS, [], { own: undefined }),
+		title: "What Xolace tells everyone: every link, and one as long as it gets",
 	},
 	{
 		id: "list-carried-over",

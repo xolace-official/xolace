@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { GlassButton } from "@/components/shared/glass-button";
+import { Icon } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
 import { cn } from "@/lib/cn";
 import { tap } from "@/lib/haptics";
@@ -12,9 +13,11 @@ import { dropWords, unsentWords } from "../../outbox/drafts";
 import { useThreadScreen } from "../thread-data";
 import { Fade } from "./fade";
 
+const LOCK = { android: "lock", ios: "lock.fill" } as const;
+
 /** Where the composer would be, when they can't send: why, and the way back when there is one. */
 export function ClosedNote({
-	closed: { canPickUp, ended, text, title },
+	closed: { canPickUp, ended, locked, text, title },
 	onHeight,
 	rest,
 }: {
@@ -42,15 +45,28 @@ export function ClosedNote({
 					</AppText>
 				) : null}
 				{text ? (
-					<AppText center color="muted" testID="chat-closed" variant="footnote">
-						{text}
-					</AppText>
+					<View className="flex-row items-center gap-1.5">
+						{locked ? <Lock /> : null}
+						<AppText
+							center
+							className="shrink"
+							color="muted"
+							testID="chat-closed"
+							variant="footnote"
+						>
+							{text}
+						</AppText>
+					</View>
 				) : null}
 				{canPickUp ? <PickUp /> : null}
 				{ended ? <LeftDraft /> : null}
 			</View>
 		</View>
 	);
+}
+
+function Lock() {
+	return <Icon color={useTokenColor("muted")} name={LOCK} size={13} />;
 }
 
 function PickUp() {

@@ -233,17 +233,16 @@ export async function hasNewsAfter(
 }
 
 /**
- * The number for the app icon: what this person has still to read in every conversation that
- * isn't ended, muted ones too, and in the announcements. Reads only the conversations with
- * something unread, and not without limit, since it runs for everyone, all the time. `except`
- * is left out: the one they are reading.
+ * What this person has still to read in every conversation they are in that isn't ended, muted
+ * ones too. Reads only the conversations with something unread, and not without limit, since it
+ * runs for everyone, all the time. `except` is left out: the one they are reading.
  */
 export async function unreadInAll(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
 	except?: Id<"chat_conversations">
 ): Promise<number> {
-	let total = await unreadAnnouncements(ctx, profileId, except);
+	let total = 0;
 	const states = await ctx.db
 		.query("chat_states")
 		.withIndex("by_profile_and_unread", (q) =>
@@ -261,28 +260,6 @@ export async function unreadInAll(
 		}
 	}
 	return total;
-}
-
-/**
- * Announcements have no members to count for, and nobody reading them writes one: every one
- * released past the person's read position is unread, and all of them until they first open it.
- */
-async function unreadAnnouncements(
-	ctx: QueryCtx,
-	profileId: Id<"emotional_profiles">,
-	except?: Id<"chat_conversations">
-): Promise<number> {
-	const announcements = await ctx.db
-		.query("chat_conversations")
-		.withIndex("by_kind_status_and_lastItemAt", (q) =>
-			q.eq("kind", "announcements").eq("status", "open")
-		)
-		.first();
-	if (!announcements || announcements._id === except) {
-		return 0;
-	}
-	const state = await stateFor(ctx, announcements._id, profileId);
-	return announcements.lastOrdinal - (state?.readOrdinal ?? 0);
 }
 
 /**

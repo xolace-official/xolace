@@ -1,8 +1,9 @@
 // @vitest-environment edge-runtime
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
 import { becomeXolacer, openChat } from "../test/fixtures.helpers";
-import { asNewUser, type SeededUser } from "../test/harness.helpers";
+import { asAdmin, asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, rateLimiterMock } from "../test/mocks.helpers";
 import { FAIL_OPEN_AFTER_MS } from "./moderation/ask";
 
@@ -231,4 +232,27 @@ describe("deleting an account", () => {
 			expect(event).not.toHaveProperty("emotionalProfileId");
 		}
 	);
+
+	it("takes how far they read the announcements, and leaves those, and everyone else's", async () => {
+		const leaver = await asNewUser(1);
+		const stays = await asNewUser(2, leaver.root);
+		const { root } = leaver;
+		await asAdmin(9, root).mutation(api.admin.announcements.publish, {
+			clientId: "a1",
+			text: "The tent opens at six.",
+		});
+		for (const { t } of [leaver, stays]) {
+			const [row] = await t.query(api.chat.reads.inbox, {});
+			await t.mutation(api.chat.reads.markRead, {
+				conversationId: row?.conversationId as Id<"chat_conversations">,
+				throughItemId: row?.readThrough?.itemId as Id<"chat_items">,
+			});
+		}
+		await deleteAccount(leaver);
+		const states = await root.run((ctx) =>
+			ctx.db.query("chat_states").collect()
+		);
+		expect(states.map(({ profileId }) => profileId)).toEqual([stays.profileId]);
+		expect(await inboxOf(stays)).toHaveLength(1);
+	});
 });

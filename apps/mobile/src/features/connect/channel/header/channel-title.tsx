@@ -1,6 +1,6 @@
 import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
-import { XolaceMark } from "../../parts/xolacer-avatar";
+import { XolaceMark } from "@/components/shared/xolace-mark";
 import { CHANNEL } from "../copy";
 
 const MARK = 38;

@@ -1,6 +1,6 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import type { Membership } from "./conversations";
+import type { Reading } from "./conversations";
 import { stoppedBy } from "./delivery";
 import { holdText } from "./removedText";
 import { loadConversation } from "./timeline";
@@ -132,7 +132,7 @@ export async function blockEdit(
 /** This member's own edits not let through in this conversation, the newest, by their message. */
 export async function openEditsBy(
 	ctx: QueryCtx,
-	{ conversation, member }: Membership
+	{ conversation, member }: Reading
 ): Promise<ReadonlyMap<Id<"chat_items">, Edit>> {
 	const edits = await ctx.db
 		.query("chat_edits")

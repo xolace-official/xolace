@@ -125,6 +125,8 @@ export const itemViewValidator = v.object({
 	/** Taken back by its author, or removed by Xolace: what it said is told to nobody. */
 	removed: v.optional(v.union(v.literal("deleted"), v.literal("hidden"))),
 	state: itemStateValidator,
+	/** An announcement's, if it has one. */
+	title: v.optional(v.string()),
 	type: itemTypeValidator,
 });
 
@@ -219,6 +221,7 @@ export function itemView(
 			: undefined,
 		removed,
 		state: item.state,
+		title: removed ? undefined : item.title,
 		type: item.type,
 	};
 }

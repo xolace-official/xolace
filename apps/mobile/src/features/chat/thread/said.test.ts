@@ -1,4 +1,4 @@
-/** What a chat tells a screen reader while something, such as Help, is open over it. */
+/** What a chat tells a screen reader while something, such as Help or the app lock, is over it. */
 import { ConvexError } from "convex/values";
 import { act } from "react";
 import { describe, expect, it } from "vitest";
@@ -57,39 +57,49 @@ const covers = async (thread: Screen, covered: boolean) => {
 	thread.rerender(null);
 	await settle();
 };
+const locks = async (thread: Screen, locked: boolean) => {
+	phone.locked = locked;
+	thread.rerender(null);
+	await settle();
+};
+/** What can be over the chat. The app lock leaves it focused. */
+const OVER = { Help: covers, "the app lock": locks };
 const said = () => phone.announce.mock.calls;
 
-/** River's chat, with these in it, and Help open over it. */
-const underHelp = async (...items: ServerItem[]) => {
+/** River's chat, with these in it, and that over it. */
+const under = async (over: typeof covers, ...items: ServerItem[]) => {
 	server.chats.river = { ...chat("river", "River"), items };
 	const app = await openedRiver();
 	const thread = await app.open("river");
-	await covers(thread, true);
+	await over(thread, true);
 	return thread;
 };
-/** They come back from Help, and go there and back once more: nothing is said twice. */
-const backAndForth = async (thread: Screen) => {
-	await covers(thread, false);
-	await covers(thread, true);
-	await covers(thread, false);
+const underHelp = (...items: ServerItem[]) => under(covers, ...items);
+/** They come back from it, and go there and back once more: nothing is said twice. */
+const backAndForth = async (thread: Screen, over = covers) => {
+	await over(thread, false);
+	await over(thread, true);
+	await over(thread, false);
 };
 
-describe("a chat with Help open over it", () => {
+describe.each(Object.entries(OVER))("a chat with %s over it", (_, over) => {
 	it.each([
 		["a blocked message", [PENDING, THEIRS], [STOPPED, THEIRS], BLOCKED],
 		["a blocked edit", [EDITED, THEIRS], [EDIT_STOPPED, THEIRS], EDIT_BLOCKED],
 		["a card", [MINE, THEIRS], [HELP_CARD, MINE, THEIRS], CARD],
 	])(
 		"keeps %s until they are back, and says it once",
-		async (_, before, after, line) => {
-			const thread = await underHelp(...before);
+		async (_what, before, after, line) => {
+			const thread = await under(over, ...before);
 			await shows(thread, ...after);
 			expect(said()).toEqual([]);
-			await backAndForth(thread);
+			await backAndForth(thread, over);
 			expect(said()).toEqual([queued(line)]);
 		}
 	);
+});
 
+describe("a chat with Help open over it", () => {
 	it("says all of it in one go, since on Android the next would cut off the last", async () => {
 		const thread = await underHelp(PENDING, THEIRS);
 		await shows(thread, HELP_CARD, STOPPED, THEIRS);
@@ -166,18 +176,21 @@ describe("an edit the server refuses", () => {
 		};
 	};
 
-	it("is told of once they are back from Help", async () => {
-		const thread = await underHelp(MINE, THEIRS);
-		await covers(thread, false);
-		const answered = await refuses(thread);
-		await covers(thread, true);
-		await answered();
-		expect(said()).toEqual([]);
-		await backAndForth(thread);
-		expect(said()).toEqual([
-			[expect.stringContaining(REFUSED), { queue: true }],
-		]);
-	});
+	it.each(Object.entries(OVER))(
+		"is told of once they are back from %s",
+		async (_, over) => {
+			const thread = await under(over, MINE, THEIRS);
+			await over(thread, false);
+			const answered = await refuses(thread);
+			await over(thread, true);
+			await answered();
+			expect(said()).toEqual([]);
+			await backAndForth(thread, over);
+			expect(said()).toEqual([
+				[expect.stringContaining(REFUSED), { queue: true }],
+			]);
+		}
+	);
 
 	it("is told of at once in front of them, and after they have left the chat", async () => {
 		const thread = await underHelp(MINE, THEIRS);

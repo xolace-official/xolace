@@ -14,6 +14,7 @@ import { useChatGeneration, useChatsOpening } from "../cache/chat-store";
 import {
 	connectionText,
 	countOf,
+	isAnnouncements,
 	nameOf,
 	readThrough,
 	type Thread,
@@ -48,6 +49,7 @@ import { onItsWay, stillChecked, useGone } from "./use-gone";
 import { useItems } from "./use-items";
 import { useJump } from "./use-jump";
 import { useLifecycle } from "./use-lifecycle";
+import { useOpenLink } from "./use-open-link";
 import { useOwn } from "./use-own";
 import { useReact, withAsked } from "./use-react";
 import { useReadMarks } from "./use-read-marks";
@@ -62,6 +64,10 @@ function urlFor({ how, number, word }: Reach): string {
 	const mark = Platform.OS === "ios" ? "&" : "?";
 	return word ? `sms:${number}${mark}body=${word}` : `sms:${number}`;
 }
+
+/** Nobody types in what Xolace tells everyone. */
+const typingIn = (live: Thread | undefined) =>
+	live && !isAnnouncements(live) ? [live.conversationId] : [];
 
 /** Why what came before isn't here. `whole`: what is shown goes back to the start of the chat. */
 function earlierIn(
@@ -154,8 +160,9 @@ export function useThread(
 		saved || !connected,
 		covered
 	);
-	const typing = useTyping(conversationId ? [conversationId] : []);
+	const typing = useTyping(typingIn(live));
 	const typed = useTellTyping(conversationId);
+	const openLink = useOpenLink(saved);
 	const elsewhere = useQuery(
 		api.chat.reads.badge,
 		conversationId ? { except: conversationId } : "skip"
@@ -220,6 +227,7 @@ export function useThread(
 			loadNewer: jump.loadNewer,
 			loadOlder: jump.loadOlder,
 			openHelp: () => router.push(pathsIn(saved).help),
+			openLink,
 			pickUp: lifecycle.pickUp,
 			reach: async (line) => {
 				try {
@@ -266,7 +274,7 @@ export function useThread(
 			pickingUp: lifecycle.pickingUp,
 			replyingTo: replyingTo(
 				replyTo,
-				thread ? nameOf(thread.counterpart) : undefined,
+				thread ? nameOf(thread) : undefined,
 				showing.items,
 				shown
 			),

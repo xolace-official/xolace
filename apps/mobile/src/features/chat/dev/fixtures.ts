@@ -1,6 +1,6 @@
 import type { Id } from "@xolace/backend/dataModel";
 import type { Page } from "../asking/ask-model";
-import type { InboxRow, ThreadState } from "../chat-model";
+import type { InboxRow, Thread, ThreadState } from "../chat-model";
 import type { TimelineItem } from "../item-text";
 import type { Draft } from "../outbox/drafts";
 import type { UnsentMessage } from "../outbox/queue";
@@ -393,6 +393,51 @@ export const DELETED_ONES: TimelineItem[] = [
 	ACCEPTED,
 ];
 
+/** Where each kind of link goes, and the words it is on. */
+const LINKED =
+	"Write to someone you miss. Read how we made it, or tell us what you think.";
+const linkOn = (words: string, url: string) => {
+	const start = LINKED.indexOf(words);
+	return { end: start + words.length, start, style: "link", url };
+};
+export const announcement = (
+	place: number,
+	text: string,
+	fields: Partial<TimelineItem> = {},
+	createdAt = at(0, 9) + place * 1000
+): TimelineItem => ({ ...message(place, false, text, createdAt), ...fields });
+
+/** Newest first: a long title and text, one with no title, and one with every kind of link. */
+export const ANNOUNCEMENTS: TimelineItem[] = [
+	announcement(
+		3,
+		Array.from(
+			{ length: 12 },
+			() =>
+				"This one runs long, to see how a card holds more than a screen of words, line after line, with nothing cut."
+		).join("\n\n"),
+		{
+			title:
+				"A title as long as one may be, which wraps over more than one line of its card",
+		}
+	),
+	announcement(2, "Quiet hours are back tonight."),
+	announcement(1, LINKED, {
+		parts: [
+			{
+				facets: [
+					linkOn("Write to someone you miss", "xolace://letters"),
+					linkOn("how we made it", "https://example.com/letters"),
+					linkOn("tell us", "mailto:hello@example.com"),
+				],
+				text: LINKED,
+				type: "text",
+			},
+		],
+		title: "Letters are here",
+	}),
+];
+
 const HEADER = {
 	conversationId: CONVERSATION,
 	counterpart: RIVER,
@@ -421,6 +466,39 @@ export const INBOX = [
 		unread: 0,
 	},
 ];
+
+/** What everyone reads and nobody answers. */
+export const XOLACE_THREAD: Thread = {
+	...THREAD,
+	composer: {
+		state: "read_only",
+		text: "You can read here, but not write.",
+	},
+	conversationId: "announcements" as Id<"chat_conversations">,
+	counterpart: null,
+	kind: "announcements",
+	role: "participant",
+};
+/** Its row in the inbox, with this as the last announced. */
+export const xolaceRow = (
+	lastItem: TimelineItem | undefined = ANNOUNCEMENTS[0],
+	unread = 0
+): InboxRow => ({
+	conversationId: XOLACE_THREAD.conversationId,
+	counterpart: null,
+	kind: "announcements",
+	lastItem: lastItem ?? null,
+	lastItemAt: lastItem?.createdAt ?? 0,
+	lastItemRead: false,
+	markedUnread: false,
+	readThrough:
+		unread > 0 && lastItem
+			? { itemId: lastItem.itemId, ordinal: lastItem.ordinal ?? 0 }
+			: undefined,
+	revision: 1,
+	status: "open",
+	unread,
+});
 
 /** Your own last message, read and not, and one who is typing (`TYPING`). */
 export const ANSWERED_INBOX = [

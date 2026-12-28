@@ -43,6 +43,9 @@ type Composer = Infer<typeof composerValidator>;
 
 const stopped = (state: Stopped): Composer => ({ state, text: STOPPED[state] });
 
+/** For whoever only reads: what stops them from sending elsewhere is no news here. */
+export const readOnly = () => stopped(ERROR_CODES.chatReadOnly);
+
 /** The conversation's own gate, once nothing stops the person themself and it hasn't ended. */
 function gateOf({ conversation, member }: Membership): Composer {
 	// Before resting: picking a locked one back up would let nobody write.
@@ -56,7 +59,7 @@ function gateOf({ conversation, member }: Membership): Composer {
 		conversation.status === "open" &&
 		conversation.postingPolicy === "members" &&
 		member.access === "read_write";
-	return open ? { state: "can_send" } : stopped(ERROR_CODES.chatReadOnly);
+	return open ? { state: "can_send" } : readOnly();
 }
 
 /** What Xolace stops this person themself with, in any chat. */

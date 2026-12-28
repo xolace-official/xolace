@@ -11,6 +11,7 @@ import { afterAll, beforeEach, onTestFinished, vi } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
 import type { AccountFlag } from "@/store/account-flags-slice";
 import type { Page } from "../asking/ask-model";
+import type { Thread } from "../chat-model";
 import type { ServerItem } from "../item-text";
 import type { Incoming } from "../requests/requests-model";
 import type { FromMe } from "../waiting/waiting-model";
@@ -40,6 +41,9 @@ const phone = vi.hoisted(() => ({
 	/** Something has opened over the screen they are on. */
 	covered: false,
 	decline: vi.fn(),
+	/** What was opened over the screen they were on, and whether it brought the screen it goes back to. */
+	/** What `dismissTo` was asked. */
+	dismissed: [] as { href: unknown; withAnchor?: boolean }[],
 	edit: vi.fn(),
 	files: new Map<string, unknown>(),
 	/** What each account on it has seen, as the app's store has it. */
@@ -51,6 +55,8 @@ const phone = vi.hoisted(() => ({
 	/** What the key store gives out waits here while it is set. */
 	keyWaits: null as Array<() => void> | null,
 	loadMore: vi.fn(),
+	/** The app lock is over it all. */
+	locked: false,
 	markRead: vi.fn(),
 	/** What the clock of the screens that tick by the minute says. */
 	minute: 0,
@@ -61,10 +67,13 @@ const phone = vi.hoisted(() => ({
 	notices: "all" as "all" | "nothing" | "not connected",
 	/** Databases wait here to open while it is set. */
 	opening: null as Array<() => void> | null,
+	/** The phone's way out of the app. */
+	openURL: vi.fn(),
 	os: "ios",
 	/** What the last screen that opened was given. */
 	params: undefined as object | undefined,
 	pathname: "/",
+	pushed: [] as { href: unknown; withAnchor?: boolean }[],
 	/** Rates a chat's Xolacer. */
 	rate: vi.fn(),
 	/** What waits for the screen they are on to be in front again. */
@@ -80,6 +89,7 @@ const phone = vi.hoisted(() => ({
 	/** A link opened the app on the screen they are on, with nothing beneath it. */
 	startedHere: false,
 	tap: vi.fn(),
+	toast: vi.fn(),
 	/** Where `dismissTo` took them. */
 	went: [] as unknown[],
 	/** Whom Clerk has signed in. */
@@ -98,7 +108,7 @@ export interface Sent {
 }
 export interface Chat {
 	items: ServerItem[];
-	thread: typeof THREAD;
+	thread: Thread;
 }
 type Requests = FromMe & { incoming: Incoming[] };
 const server = vi.hoisted(() => ({
@@ -165,6 +175,8 @@ const server = vi.hoisted(() => ({
 	unread: {} as Record<string, number>,
 	/** Mutations Convex holds until Xolace can be reached. */
 	waiting: [] as Array<() => void>,
+	/** By name, what is asked in one go: the inbox, and each chat where someone may be typing. */
+	watched: [] as string[],
 	/** Each hears of any news, as `watchQuery` does outside React. */
 	watching: new Set<() => void>(),
 	/** The Xolacers there are, by profile. */
@@ -180,6 +192,7 @@ const rowOf = ({ items, thread }: Chat) => ({
 	...INBOX[0],
 	conversationId: thread.conversationId,
 	counterpart: thread.counterpart,
+	kind: thread.kind,
 	lastItem: items[0] ?? null,
 	lastItemAt: items[0]?.createdAt ?? 0,
 	lastItemRead: true,
@@ -604,6 +617,7 @@ vi.mock("convex/react", async () => {
 		useQueries: (
 			queries: Partial<Record<string, { args: unknown; query: unknown }>>
 		) => {
+			server.watched.push(...Object.keys(queries));
 			const inbox = useAnswer(
 				queries.inbox?.query,
 				queries.inbox?.args ?? "skip"
@@ -743,7 +757,7 @@ vi.mock("react-native", () => ({
 		addEventListener: () => ({ remove: () => undefined }),
 		currentState: "active",
 	},
-	Linking: {},
+	Linking: { openURL: phone.openURL },
 	Platform: {
 		get OS() {
 			return phone.os;
@@ -757,7 +771,7 @@ vi.mock("expo-router/react-navigation", () => ({
 }));
 vi.mock("@/lib/navigation-gate", () => ({
 	sendRoute: ({ href }: { href: unknown }) => phone.routes.push(href),
-	useNavigationHeld: () => false,
+	useNavigationHeld: () => phone.locked,
 }));
 vi.mock("expo-router", async () => {
 	const { useEffect } = await import("react");
@@ -781,8 +795,15 @@ vi.mock("expo-router", async () => {
 		useRouter: () => ({
 			back: () => phone.went.push("back"),
 			canGoBack: () => !phone.startedHere,
-			dismissTo: (href: unknown) => phone.went.push(href),
-			push: (href: string | { params?: object; pathname: string }) => {
+			dismissTo: (href: unknown, options?: { withAnchor?: boolean }) => {
+				phone.dismissed.push({ href, ...options });
+				phone.went.push(href);
+			},
+			push: (
+				href: string | { params?: object; pathname: string },
+				options?: { withAnchor?: boolean }
+			) => {
+				phone.pushed.push({ href, ...options });
 				phone.went.push(typeof href === "string" ? href : href.pathname);
 				phone.params = typeof href === "string" ? undefined : href.params;
 			},
@@ -792,7 +813,7 @@ vi.mock("expo-router", async () => {
 vi.mock("posthog-react-native", () => ({
 	usePostHog: () => ({ capture: phone.capture }),
 }));
-vi.mock("@/components/shared/toast", () => ({ toast: vi.fn() }));
+vi.mock("@/components/shared/toast", () => ({ toast: phone.toast }));
 vi.mock("@/lib/haptics", () => ({ tap: phone.tap }));
 vi.mock("@/lib/announce", () => ({ announce: phone.announce }));
 vi.mock("@/lib/connection/use-connection", () => ({
@@ -1071,6 +1092,8 @@ beforeEach(() => {
 	phone.refocus.clear();
 	phone.startedHere = false;
 	phone.went = [];
+	phone.dismissed = [];
+	phone.pushed = [];
 	phone.sqlcipher = true;
 	phone.os = "ios";
 	phone.pathname = "/";
@@ -1078,6 +1101,7 @@ beforeEach(() => {
 	phone.writes = null;
 	phone.minute = 0;
 	phone.covered = false;
+	phone.locked = false;
 	phone.accept.mockImplementation(
 		mutate((args: { requestId: string }) => {
 			answered(args);
@@ -1123,6 +1147,7 @@ beforeEach(() => {
 	server.marked = [];
 	server.unread = {};
 	server.waiting = [];
+	server.watched = [];
 	server.asked = [];
 	server.held = null;
 	server.intro = { hadOldChats: false, seen: true };

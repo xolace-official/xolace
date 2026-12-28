@@ -22,6 +22,7 @@ import {
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { goBack } from "@/components/shared/back-button";
 import { ThemedHost } from "@/components/shared/themed-host";
+import { VERIFIED } from "@/components/shared/xolace-mark";
 import { clearOf } from "@/design/clear-of";
 import { useThemeFaces } from "@/design/fonts";
 import { useTokenColor } from "@/lib/use-token-color";
@@ -131,9 +132,15 @@ function Circle({
 	);
 }
 
-function GlassName({ muted: isMuted, name, subtitle }: NamePillProps) {
+function GlassName({
+	muted: isMuted,
+	name,
+	official,
+	subtitle,
+}: NamePillProps) {
 	const foreground = useTokenColor("foreground");
 	const muted = useTokenColor("muted");
+	const accent = useTokenColor("accent");
 	const faces = useThemeFaces();
 	return (
 		<ThemedHost matchContents>
@@ -154,6 +161,9 @@ function GlassName({ muted: isMuted, name, subtitle }: NamePillProps) {
 					>
 						{name}
 					</Text>
+					{official ? (
+						<Image color={accent} size={11} systemName={VERIFIED.ios} />
+					) : null}
 					{isMuted ? (
 						<Image color={muted} size={10} systemName={MUTED_ICON.ios} />
 					) : null}

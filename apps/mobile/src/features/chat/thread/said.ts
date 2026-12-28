@@ -1,7 +1,7 @@
 import type { announce } from "@/lib/announce";
-import { closedIn, type Thread } from "../chat-model";
+import { closedIn, isAnnouncements, type Thread } from "../chat-model";
 import { COPY } from "../copy";
-import type { TimelineItem } from "../item-text";
+import { itemText, type TimelineItem } from "../item-text";
 import type { Draft } from "../outbox/drafts";
 import { type Arrivals, keyOf } from "./arrivals";
 import { editReasonText } from "./refusal";
@@ -12,7 +12,7 @@ type Line = Parameters<typeof announce>;
 export interface Standing {
 	/** It was taken from them while they had it open. */
 	gone: boolean;
-	/** Nothing is open over it. */
+	/** Nothing is open over it, and the phone is unlocked with the app in front. */
 	inFront: boolean;
 	items: TimelineItem[] | undefined;
 	sentEdits: Draft["sentEdits"];
@@ -30,14 +30,16 @@ function fieldOf(thread: Thread) {
 
 /**
  * What a screen reader is told of a chat they have open, each thing once. While something is over
- * the chat it is kept: Android can't queue it, so it would cut off a line read out in Help. Once
- * they are back, what still stands is said in one go, for the same reason.
+ * the chat it is kept: Android can't queue it, so it would cut off a line read out in Help, and the
+ * app lock drops it. Once they are back, what still stands is said in one go, for the same reason.
  */
 export function saidTracker() {
 	/** Not said yet: messages by key, cards by item, edits by their own id. */
 	const blocked = new Set<string>();
 	const blockedEdits = new Set<string>();
 	const cards = new Set<string>();
+	/** What Xolace tells everyone. Nobody's messages in any other chat are read out. */
+	const announced = new Set<string>();
 	/** By message, the edits the server didn't take. */
 	const refusedEdits = new Set<string>();
 	/** The field, as they last knew it. */
@@ -45,6 +47,19 @@ export function saidTracker() {
 	let toldGone = false;
 	let wasCovered = false;
 
+	/** In one line, the first to come first. */
+	const fromXolace = (items: TimelineItem[]): Line[] => {
+		const lines = items
+			.filter((item) => announced.delete(item.itemId) && !item.removed)
+			.map((item) =>
+				COPY.announcements.arrived(
+					item.title ?? itemText(item, COPY.announcements.name)
+				)
+			);
+		return lines.length > 0
+			? [[lines.reverse().join(" "), { queue: true }]]
+			: [];
+	};
 	const fromItems = (items: TimelineItem[]): Line[] => {
 		const messages: Line[] = [];
 		const edits: Line[] = [];
@@ -80,7 +95,7 @@ export function saidTracker() {
 	};
 
 	return {
-		arrived: (now: Pick<Arrivals, "blocked" | "blockedEdits" | "cards">) => {
+		arrived: (now: Omit<Arrivals, "sent">) => {
 			for (const key of now.blocked) {
 				blocked.add(key);
 			}
@@ -89,6 +104,9 @@ export function saidTracker() {
 			}
 			for (const id of now.cards) {
 				cards.add(id);
+			}
+			for (const id of now.theirs) {
+				announced.add(id);
 			}
 		},
 		/** For one that isn't said as it is refused. */
@@ -102,6 +120,7 @@ export function saidTracker() {
 				return [];
 			}
 			const lines = [
+				...(thread && isAnnouncements(thread) ? fromXolace(items ?? []) : []),
 				...fromItems(items ?? []),
 				...fromEdits(sentEdits),
 				...(thread ? fromField(thread) : []),

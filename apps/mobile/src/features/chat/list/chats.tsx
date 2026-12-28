@@ -12,7 +12,12 @@ import { AboveChats } from "./above-chats";
 import { ChatItem } from "./chat-item";
 import { useChatListScreen } from "./chat-list-data";
 import { FIND_ROOM, FindXolacer } from "./find-xolacer";
-import { type ChatRow, type Filter, listShown } from "./list-model";
+import {
+	type ChatRow,
+	type Filter,
+	listShown,
+	xolaceShown,
+} from "./list-model";
 import type { Notice } from "./notices";
 import { ListSkeleton } from "./skeleton";
 import { UnreadBelow } from "./unread-below";
@@ -47,6 +52,9 @@ export function Chats({
 	const all = ready ? state.rows : NONE;
 	const rows = listShown(all, filter, query);
 	const searching = query.trim() !== "";
+	/** Pinned over the rows, so with nothing else to show there is still something. */
+	const pinned =
+		ready && xolaceShown(state.xolace, filter, query) !== undefined;
 	const { away, below, list, scroll, toBelow } = useListScroll(rows, filter, {
 		covered: state.saved ? 0 : UNDER_TABS,
 		onPull:
@@ -78,6 +86,7 @@ export function Chats({
 				ListEmptyComponent={
 					ready ? (
 						<Nothing
+							beside={pinned}
 							filter={filter}
 							onFilter={onFilter}
 							onFind={state.saved ? undefined : actions.findXolacer}
@@ -90,17 +99,18 @@ export function Chats({
 				ListFooterComponent={
 					!searching &&
 					(filter === "requests" ||
-						(filter === "unread" && rows.length > 0)) ? (
+						(filter === "unread" && (rows.length > 0 || pinned))) ? (
 						<ShowAll onPress={() => onFilter("all")} />
 					) : null
 				}
 				ListHeaderComponent={
-					ready && !searching ? (
+					ready ? (
 						<AboveChats
 							away={away}
 							filter={filter}
 							notices={notices}
 							onFilter={onFilter}
+							query={query.trim()}
 						/>
 					) : null
 				}
@@ -141,17 +151,23 @@ export function Chats({
 }
 
 function Nothing({
+	beside,
 	filter,
 	onFilter,
 	onFind,
 	query,
 }: {
+	/** What Xolace tells everyone is over it: found, or unread. */
+	beside: boolean;
 	filter: Filter;
 	onFilter: (filter: Filter) => void;
 	/** Not from the saved chats, which lead nowhere else. */
 	onFind?: () => void;
 	query: string;
 }) {
+	if (beside && (query || filter === "unread")) {
+		return null;
+	}
 	if (query) {
 		return (
 			<AppText center className="px-8 py-14" color="muted" variant="callout">

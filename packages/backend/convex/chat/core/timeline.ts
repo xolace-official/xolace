@@ -1,13 +1,13 @@
 import type { PaginationOptions } from "convex/server";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import type { Membership } from "./conversations";
+import type { Reading } from "./conversations";
 import { privateCardsIn, type Stretch } from "./privateCards";
 
 type Item = Doc<"chat_items">;
 type ConversationId = Id<"chat_conversations">;
 
-const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 1;
 /** A member's held or blocked messages in one page: more than they send between two others. */
 const OWN_LIMIT = 200;
 
@@ -27,7 +27,7 @@ export async function loadConversation(
  * only once it is let through: every live query reads the conversation, so a change to it
  * would tell the others' phones that one was sent and held.
  */
-async function nextSeq(
+export async function nextSeq(
 	ctx: QueryCtx,
 	{ _id, lastSeq }: Doc<"chat_conversations">
 ): Promise<number> {
@@ -202,7 +202,7 @@ export async function writeMessage(
  * author's only, until they send another in place of a blocked one. A private card isn't
  * one of them, not even for the member it is for: only a page adds it.
  */
-export function visibleTo(item: Item, member: Membership["member"]): boolean {
+export function visibleTo(item: Item, member: Reading["member"]): boolean {
 	const theirs =
 		item.authorProfileId === member.profileId && item.deletedAt === undefined;
 	return item.audience === undefined && (item.state === "released" || theirs);
@@ -211,7 +211,7 @@ export function visibleTo(item: Item, member: Membership["member"]): boolean {
 /** What everyone here sees: never read through what only one of them does. */
 const sharedItems = (
 	ctx: QueryCtx,
-	{ conversation, member }: Membership,
+	{ conversation, member }: Reading,
 	after = member.joinedAtSeq - 1,
 	upTo?: number
 ) =>
@@ -233,7 +233,7 @@ const sharedItems = (
  */
 export async function lastItemFor(
 	ctx: QueryCtx,
-	membership: Membership
+	membership: Reading
 ): Promise<Item | null> {
 	const { conversation, member } = membership;
 	const released = sharedItems(ctx, membership).order("desc");
@@ -266,7 +266,7 @@ export async function lastItemFor(
  */
 export async function lastMessageFor(
 	ctx: QueryCtx,
-	membership: Membership
+	membership: Reading
 ): Promise<Item | null> {
 	const { conversation, member } = membership;
 	const released = sharedItems(ctx, membership).order("desc");
@@ -294,7 +294,7 @@ export async function lastMessageFor(
 /** This member's own messages in this stretch that were never let through. */
 async function ownUnreleasedIn(
 	ctx: QueryCtx,
-	{ conversation, member }: Membership,
+	{ conversation, member }: Reading,
 	{ before, from }: Stretch
 ): Promise<Item[]> {
 	const own = await Promise.all(
@@ -323,7 +323,7 @@ async function ownUnreleasedIn(
  */
 export async function pageFor(
 	ctx: QueryCtx,
-	membership: Membership,
+	membership: Reading,
 	paginationOpts: PaginationOptions
 ) {
 	const result = await sharedItems(ctx, membership)
@@ -343,7 +343,7 @@ export async function pageFor(
 /** These shared items, newest first, with what only this member sees between them. */
 async function withPrivate(
 	ctx: QueryCtx,
-	membership: Membership,
+	membership: Reading,
 	page: Item[],
 	stretch: Stretch
 ): Promise<Item[]> {
@@ -368,7 +368,7 @@ const AROUND = 35;
  */
 export async function pageAround(
 	ctx: QueryCtx,
-	membership: Membership,
+	membership: Reading,
 	{ seq }: Item
 ) {
 	const newer = await sharedItems(ctx, membership, seq)
@@ -399,7 +399,7 @@ export async function pageAround(
 /** What a page covers: down from the page before it, so each private item is in just one. */
 async function stretchOf(
 	ctx: QueryCtx,
-	membership: Membership,
+	membership: Reading,
 	{ isDone, isFirst, page }: { isDone: boolean; isFirst: boolean; page: Item[] }
 ): Promise<Stretch> {
 	const newer = isFirst

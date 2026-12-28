@@ -47,7 +47,7 @@ export function useArrivals(
 	useEffect(() => {
 		const arrived = track({ items, loading, outgoing, sentEdits });
 		said.arrived(arrived);
-		if (arrived.sent || (focused && arrived.theirs > 0)) {
+		if (arrived.sent || (focused && arrived.theirs.length > 0)) {
 			tap();
 		}
 		const atEnd = away ? false : list && atNewest(list);
@@ -55,7 +55,7 @@ export function useArrivals(
 			const now = {
 				...before,
 				last: readThrough(items ?? []) ?? before.last,
-				unseen: before.unseen + arrived.theirs,
+				unseen: before.unseen + arrived.theirs.length,
 			};
 			// With no list on screen they are where they were. A thread opens at the newest.
 			const after = (atEnd ?? !isBehind(before)) ? allOf(now) : now;

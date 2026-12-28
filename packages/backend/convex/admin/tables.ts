@@ -21,9 +21,11 @@ export const adminTables = {
 			v.literal("kit_takedown"),
 			v.literal("kit_item_takedown"),
 			v.literal("kit_maker_pause"),
-			v.literal("kit_maker_lift")
+			v.literal("kit_maker_lift"),
+			v.literal("announcement_published")
 		),
 		adminClerkUserId: v.string(),
+		announcementId: v.optional(v.id("chat_items")),
 		at: v.number(),
 		backfillId: v.optional(v.id("memory_backfills")),
 		kitId: v.optional(v.id("kits")),
