@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { requestLapsed } from "../lib/conversationGating";
 import { declineWaiting } from "./answer";
@@ -28,40 +28,76 @@ const hadChat = async (
 	(await loadPairRows(ctx, seeker, xolacer)).forward?.acceptedAt !== undefined;
 
 /**
- * The seekers with a report of them open. Only one who has or had a chat with them counts, so new
- * accounts can't pause anyone. A worry about someone's safety says nothing against them.
+ * The seeker a report counts from, if it counts: one about the Xolacer as a Xolacer, by someone who
+ * has or had a chat with them by then, so new accounts can't pause anyone. A worry about someone's
+ * safety says nothing against them. Kept on the report, so that no other one is read.
  */
-async function seekersReporting(
+export async function seekerCounted(
+	ctx: MutationCtx,
+	{
+		conversationId,
+		priority,
+		reason,
+		reporterProfileId,
+		subjectProfileId,
+	}: Pick<
+		Doc<"moderation_reports">,
+		| "conversationId"
+		| "priority"
+		| "reason"
+		| "reporterProfileId"
+		| "subjectProfileId"
+	>
+): Promise<ProfileId | undefined> {
+	const counts =
+		reporterProfileId &&
+		priority === "xolacer" &&
+		reason !== "safety_concern" &&
+		(conversationId ||
+			(await hadChat(ctx, reporterProfileId, subjectProfileId)));
+	return counts ? reporterProfileId : undefined;
+}
+
+/** Whether enough seekers have a report of them open. It goes from seeker to seeker, however many reports each made. */
+async function isReportedEnough(
 	ctx: MutationCtx,
 	xolacerProfileId: ProfileId,
 	now: number
-): Promise<Set<ProfileId>> {
-	const seekers = new Set<ProfileId>();
-	for await (const report of ctx.db
-		.query("moderation_reports")
-		.withIndex("by_subject_and_createdAt", (q) =>
-			q
-				.eq("subjectProfileId", xolacerProfileId)
-				.gte("createdAt", now - WITHIN_MS)
-		)) {
-		const { conversationId, priority, reason, reporterProfileId, status } =
-			report;
-		if (
-			reporterProfileId &&
-			(conversationId ||
-				(await hadChat(ctx, reporterProfileId, xolacerProfileId))) &&
-			// Of them as a Xolacer: they can be someone's seeker too.
-			priority === "xolacer" &&
-			reason !== "safety_concern" &&
-			status === "open"
-		) {
-			seekers.add(reporterProfileId);
+): Promise<boolean> {
+	let found = 0;
+	let last: ProfileId | undefined;
+	while (found < SEEKERS) {
+		const next = await ctx.db
+			.query("moderation_reports")
+			.withIndex("by_subject_status_countedFrom_and_createdAt", (q) =>
+				q
+					.eq("subjectProfileId", xolacerProfileId)
+					.eq("status", "open")
+					.gt("countedFrom", last)
+			)
+			.first();
+		if (!next?.countedFrom) {
+			return false;
+		}
+		last = next.countedFrom;
+		const recent = await ctx.db
+			.query("moderation_reports")
+			.withIndex("by_subject_status_countedFrom_and_createdAt", (q) =>
+				q
+					.eq("subjectProfileId", xolacerProfileId)
+					.eq("status", "open")
+					.eq("countedFrom", last)
+					.gte("createdAt", now - WITHIN_MS)
+			)
+			.first();
+		if (recent) {
+			found += 1;
 		}
 	}
-	return seekers;
+	return true;
 }
 
-/** Call it after each report of someone. */
+/** Call it after each report that counts. */
 export async function pauseIfReported(
 	ctx: MutationCtx,
 	profileId: ProfileId,
@@ -71,7 +107,7 @@ export async function pauseIfReported(
 	if (
 		!xolacer ||
 		xolacer.moderationPausedAt !== undefined ||
-		(await seekersReporting(ctx, profileId, now)).size < SEEKERS
+		!(await isReportedEnough(ctx, profileId, now))
 	) {
 		return;
 	}
@@ -112,10 +148,11 @@ export const declineWaitingFor = internalMutation({
 			)
 			.take(BATCH);
 		for (const chat of waiting) {
-			await (requestLapsed(chat, now) ? lapseWaiting : declineWaiting)(
-				ctx,
-				chat
-			);
+			if (requestLapsed(chat, now)) {
+				await lapseWaiting(ctx, chat);
+			} else {
+				await declineWaiting(ctx, chat, { isTheirs: false });
+			}
 		}
 		if (waiting.length === BATCH) {
 			await ctx.scheduler.runAfter(

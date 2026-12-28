@@ -148,6 +148,13 @@ export function doubtIn(
 	);
 }
 
+/**
+ * Whether contact details were heard, and not only feared: before a message goes out, no answer
+ * blocks it too (`decisionsFindings`). Once it is out, that is nothing to report.
+ */
+export const hearsContact = (scores: Probabilities["scores"]): boolean =>
+	(scores.contact_details ?? 0) > CONTACT_CLEAR_AT;
+
 export const QUESTIONS: Predicate[] = DECISIONS.map(
 	({ instructions, name }) => ({ instructions, name })
 );

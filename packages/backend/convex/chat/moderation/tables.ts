@@ -21,6 +21,8 @@ export const chatModerationTables = {
 		clientId: v.optional(v.string()),
 		/** Absent on one made before there was a chat: from a request, or a Xolacer's page. */
 		conversationId: v.optional(v.id("chat_conversations")),
+		/** The seeker who made it, where it counts towards a pause (`xolacers/pause.ts`). */
+		countedFrom: v.optional(v.id("emotional_profiles")),
 		createdAt: v.number(),
 		/** The message reported. Absent on a report of a person. */
 		itemId: v.optional(v.id("chat_items")),
@@ -34,6 +36,8 @@ export const chatModerationTables = {
 			v.literal("xolacer"),
 			v.literal("normal")
 		),
+		/** When it last told staff that someone may not be safe. */
+		raisedAt: v.optional(v.number()),
 		reason: reportReasonValidator,
 		/** Absent on the check's, and once their account is deleted. */
 		reporterProfileId: v.optional(v.id("emotional_profiles")),
@@ -46,14 +50,36 @@ export const chatModerationTables = {
 		/** Kept past their account: deleting it can't take back what was reported (ADR 0016). */
 		subjectProfileId: v.id("emotional_profiles"),
 	})
-		.index("by_item", ["itemId"])
+		.index("by_item_source_and_reason", ["itemId", "source", "reason"])
 		.index("by_reporter_and_clientId", ["reporterProfileId", "clientId"])
+		.index("by_reporter_subject_conversation_and_raisedAt", [
+			"reporterProfileId",
+			"subjectProfileId",
+			"conversationId",
+			"raisedAt",
+		])
+		/** What was said, but for the words. */
+		.index("by_reporter_status_and_said", [
+			"reporterProfileId",
+			"status",
+			"subjectProfileId",
+			"conversationId",
+			"itemId",
+			"latestItemId",
+			"reason",
+		])
 		.index("by_status_priority_and_createdAt", [
 			"status",
 			"priority",
 			"createdAt",
 		])
-		.index("by_subject_and_createdAt", ["subjectProfileId", "createdAt"]),
+		.index("by_subject_and_createdAt", ["subjectProfileId", "createdAt"])
+		.index("by_subject_status_countedFrom_and_createdAt", [
+			"subjectProfileId",
+			"status",
+			"countedFrom",
+			"createdAt",
+		]),
 
 	/** Every `restrict` row is a strike. */
 	moderation_restrictions: defineTable({
@@ -114,7 +140,7 @@ export const chatModerationTables = {
 			})
 		),
 		reportId: v.id("moderation_reports"),
-	}).index("by_report", ["reportId"]),
+	}).index("by_report_and_edit", ["reportId", "editId"]),
 
 	/** One row per check result, of a message or an edit of one, and one for a release no check decided. */
 	moderation_verdicts: defineTable({

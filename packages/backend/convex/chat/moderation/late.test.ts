@@ -1,8 +1,8 @@
 // @vitest-environment edge-runtime
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { api } from "../../_generated/api";
+import { api, internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
-import { openChat } from "../../test/fixtures.helpers";
+import { manyOf, openChat, pairWithLimits } from "../../test/fixtures.helpers";
 import type { SeededUser } from "../../test/harness.helpers";
 import {
 	aggregatesMock,
@@ -13,6 +13,7 @@ import {
 // The fake clock doesn't wait for a job's module to load, so it is loaded already.
 import "../../followUps/chatCrisis";
 import { fakeOpenai, openai } from "./openai.helpers";
+import { contactFindings, decisionsFindings } from "./rules";
 
 vi.mock("../../lib/aggregates", () => aggregatesMock());
 vi.mock("../../lib/rateLimits", () => rateLimiterMock());
@@ -299,6 +300,81 @@ describe("harm the check hears once a message is out", () => {
 		expect((await kept(chat)).reports).toEqual([
 			expect.objectContaining({ priority: "normal", reason: "violence" }),
 		]);
+	});
+
+	it("reports no contact details for want of an answer", async () => {
+		const chat = await openChat();
+		const { root, xolacer } = chat;
+		const text = "It reminds me of our Instagram days";
+		const { itemId } = await cleared(xolacer, chat, "Words");
+		for (const [answer, found] of [
+			[null, 0],
+			[{ model: "m", scores: { contact_details: 0.4 } }, 1],
+		] as const) {
+			const findings = decisionsFindings(answer, { cut: false, text });
+			expect(findings.reason).toBe("contact_details");
+			await root.mutation(internal.chat.moderation.check.settle, {
+				...findings,
+				check: "decisions",
+				itemId,
+			});
+			expect((await kept(chat)).reports).toHaveLength(found);
+		}
+		// The regex gives no score, and is sure.
+		const other = await cleared(xolacer, chat, "Words");
+		await root.mutation(internal.chat.moderation.check.settle, {
+			...contactFindings("Call me on 202 555 0187"),
+			check: "regex",
+			itemId: other.itemId,
+		});
+		expect((await kept(chat)).reports).toHaveLength(2);
+	});
+
+	it("hides it however much is kept of it already, and still brings help", async () => {
+		const chat = await openChat(await pairWithLimits());
+		const { conversationId, root, seeker } = chat;
+		const said = await outTooSoon(seeker, chat, { ...THREAT, crisis: 0.9 });
+		const { itemId } = said;
+		const report = {
+			conversationId,
+			createdAt: NOW,
+			itemId,
+			priority: "normal",
+			reason: "threat",
+			status: "open",
+			subjectProfileId: seeker.profileId,
+		} as const;
+		await manyOf(root, "moderation_reports", () => ({
+			...report,
+			source: "member" as const,
+		}));
+		const reportId = await root.run((ctx) =>
+			ctx.db.insert("moderation_reports", { ...report, source: "classifier" })
+		);
+		const editId = await root.run((ctx) =>
+			ctx.db.insert("chat_edits", {
+				conversationId,
+				createdAt: NOW,
+				itemId,
+				open: false,
+				parts: [],
+				profileId: seeker.profileId,
+				state: "released",
+			})
+		);
+		await manyOf(root, "moderation_snapshots", () => ({
+			editId,
+			frozenAt: NOW,
+			items: [],
+			reportId,
+		}));
+		await pass(SLOW);
+		expect(await viewOf(chat.xolacer, chat, said)).toMatchObject({
+			removed: "hidden",
+		});
+		expect(
+			await root.run((ctx) => ctx.db.query("escalation_events").first())
+		).not.toBeNull();
 	});
 
 	it("does nothing with less than that, with a crisis, or with what moderation alone suspects", async () => {

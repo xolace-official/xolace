@@ -93,6 +93,14 @@ export async function countReport(
 	}
 }
 
+/** Counts a worry about someone's safety, which nothing refuses. False past the limit. */
+export async function countWorry(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<boolean> {
+	return (await rateLimiter.limit(ctx, "chatWorry", { key: profileId })).ok;
+}
+
 /** What they wrote of a reason that needs saying, within the limit. None with any other. */
 export function reportText({
 	otherText = "",

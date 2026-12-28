@@ -22,6 +22,7 @@ import {
 	type SeededUser,
 } from "../test/harness.helpers";
 import { aggregatesMock, chatCheckMock } from "../test/mocks.helpers";
+import { hideMessage } from "./core/removal";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("./moderation/check", (check) => chatCheckMock(check));
@@ -104,6 +105,19 @@ describe("sending again with the same key", () => {
 			() => send(chat.seeker, chat, { clientId: "once", text: "Bye" }),
 			"IDEMPOTENCY_CONFLICT"
 		);
+	});
+
+	it("answers with one that Xolace removed meanwhile, whose words are gone", async () => {
+		const chat = await openChat();
+		const message = { clientId: "once", text: "A threat" };
+		const { itemId } = await send(chat.seeker, chat, message);
+		await chat.root.run(async (ctx) => {
+			const item = await ctx.db.get("chat_items", itemId);
+			if (item) {
+				await hideMessage(ctx, item, { now: Date.now() });
+			}
+		});
+		expect(await send(chat.seeker, chat, message)).toMatchObject({ itemId });
 	});
 
 	it("is another person's own message when they use the same key", async () => {

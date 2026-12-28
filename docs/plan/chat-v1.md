@@ -233,8 +233,13 @@ Named `moderation_*`, not `chat_*`, so they sit outside the core's wall.
   their account), `subjectProfileId`, `reason` (the seven reasons in §5.4, or a
   classifier category), `otherText?`, `priority` (`severe | xolacer | normal`),
   `status` (`open | actioned | dismissed`), `action?`, `createdAt`, `resolvedAt?`,
-  `resolvedByClerkUserId?`, `reporterToldAt?`. Indexes: `by_status_priority_and_createdAt`,
-  `by_subject_and_createdAt`, `by_reporter_and_clientId`, `by_item`.
+  `resolvedByClerkUserId?`, `reporterToldAt?`, `countedFrom?` (the seeker, where it counts towards
+  a pause), `raisedAt?` (when it last told staff of a worry). Indexes:
+  `by_status_priority_and_createdAt`, `by_subject_and_createdAt`, `by_reporter_and_clientId`,
+  `by_item_source_and_reason`, `by_reporter_status_and_said`,
+  `by_reporter_subject_conversation_and_raisedAt`, `by_subject_status_countedFrom_and_createdAt`.
+  Whatever a new report looks up is found by one of these: reports are never read through, so
+  that no number of them stops the next.
 - **`moderation_snapshots`**: the evidence snapshot. `reportId`, `editId?` (the edit a late check
   heard harm in), `items` (each: `seq`, type, the name shown, text, time, state flags,
   revisions), `page?` (the Xolacer's page, on a report made from it), `frozenAt`,
@@ -406,7 +411,7 @@ The heart of v1. ADR 0017 fixes the rules; this is the order.
    client has by then.
    **Idempotency.** Look up `(conversationId, authorProfileId, clientId)`. The same text
    returns the existing `{ createdAt, itemId, state }`; different text throws
-   `IDEMPOTENCY_CONFLICT`. Outbox retries and notification replies rely on this. It comes
+   `IDEMPOTENCY_CONFLICT`, unless the message was edited, deleted or hidden since. Outbox retries and notification replies rely on this. It comes
    before policy: a phone that lost the answer must not call a message "not sent" because
    the chat has rested since.
 2. Policy, in `chat/`: an active ban or restriction refuses (`banned`,
@@ -491,7 +496,7 @@ details in the same message still do (ADR 0017).
   have blocked the message hides it ("removed by Xolace") and opens a `severe` classifier
   report. A lower one opens a report and leaves it up: 0.5 from the Decisions API, 0.3 for
   minors (guesses that no eval has measured; moderation's own scores don't count here). So do
-  contact details, whatever the score. Crisis signals drive §5.3, on a message hidden meanwhile too.
+  contact details that a check heard (more than 0.15), and not for want of an answer. Crisis signals drive §5.3, on a message hidden meanwhile too.
   - Harm in an **edit** hides the whole message, not back to the words before.
   - One open classifier report a message and cause. A surer answer makes it `severe`.
   - Words that staff have already decided on, in a closed report for that cause, are left as
@@ -657,19 +662,24 @@ the owner before the flip.
   anyone a Xolacer, from their page (`xolacers/beforeChat.ts`). Such a report has no
   `conversationId`. Its snapshot holds no message: from a page, it holds the page.
 - **"I'm worried about their safety"** raises an escalation (§5.3), never a strike: one a day for
-  each person in each chat, apart from what the check raises. The limit of 10 reports an hour
-  never stops it, and it sends no analytics event. The escalation names the report and not the
+  each person in each chat, counted from the last one raised, and apart from what the check
+  raises. The same worry a day later raises another, by the report still open. It is never
+  refused: the limit of 10 reports an hour isn't for it. Past 10 worries an hour of its own, one
+  about somebody staff were told of within the day is thanked for and not kept. It sends no
+  analytics event. The escalation names the report and not the
   person, whom outreach would otherwise hold back from. They get nothing: no help card, no
   follow-up and no push. The email says so.
 - The sheet offers **Also block**, unticked. Reporting alone never ends the chat.
 - **The same again** (the reason, words, and message or person) while the first is open makes no
-  second report. It still blocks, if asked.
+  second report. It still blocks, if asked, and so does a retry with the same `clientId`. With
+  that key and another reason or other words, it is another report.
 - **Reports against a Xolacer** go to the top of the queue. Two open reports from
   different seekers within 30 days pause the Xolacer (`moderationPausedAt`) pending review:
   off the roster, their page, suggestions and their kits' link, and nobody can ask them. Asks
   already waiting are declined, and don't come back if the pause is lifted. Their chats stay
-  open, and one that rests can be picked back up. A report from someone who never had a chat
-  with them, a worry about their safety and the check's own reports don't count, nor does one
+  open, and one that rests can be picked back up, at once also where the pause declined an ask in
+  it: that no isn't the Xolacer's, and starts no 24 hours. A report from someone who had had no
+  chat with them when they made it, a worry about their safety and the check's own reports don't count, nor does one
   whose reporter has deleted their account. The Xolacer isn't told. Staff lift it with
   `unpause` (`xolacers/pause.ts`).
 - The reporter gets a private `report_outcome` card when the report closes ("We looked

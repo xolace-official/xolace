@@ -11,31 +11,31 @@ import { freeze } from "./snapshots";
 
 type Report = Doc<"moderation_reports">;
 
-/** The check's own reports of this message for this cause. */
-const heardOf = async (
+/** The check's own reports of this message for this cause. A handful: one is open at a time. */
+const heardOf = (
 	ctx: MutationCtx,
 	itemId: Id<"chat_items">,
 	cause: BlockReason
 ): Promise<Report[]> =>
-	(
-		await ctx.db
-			.query("moderation_reports")
-			.withIndex("by_item", (q) => q.eq("itemId", itemId))
-			.collect()
-	).filter(({ reason, source }) => source === "classifier" && reason === cause);
+	ctx.db
+		.query("moderation_reports")
+		.withIndex("by_item_source_and_reason", (q) =>
+			q.eq("itemId", itemId).eq("source", "classifier").eq("reason", cause)
+		)
+		.collect();
 
 /** Whether a report shows these words: the message's own, or an edit's. */
-async function shows(
+const shows = async (
 	ctx: MutationCtx,
 	{ _id }: Report,
 	{ editId }: Checked["key"]
-): Promise<boolean> {
-	const snapshots = await ctx.db
+): Promise<boolean> =>
+	(await ctx.db
 		.query("moderation_snapshots")
-		.withIndex("by_report", (q) => q.eq("reportId", _id))
-		.collect();
-	return snapshots.some((snapshot) => snapshot.editId === editId);
-}
+		.withIndex("by_report_and_edit", (q) =>
+			q.eq("reportId", _id).eq("editId", editId)
+		)
+		.first()) !== null;
 
 /** The report that says this, with these words in it. Null when staff have already closed one. */
 async function reportOf(
