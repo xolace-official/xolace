@@ -15,9 +15,9 @@ import { useScreenReaderFocus } from "@/lib/use-screen-reader-focus";
 import { FooterButton } from "../asking/footer-button";
 import { COPY } from "../copy";
 import { Quiet } from "../small-sheet";
-import { Asking } from "./asking";
 import { REPORT } from "./copy";
 import { useReportScreen } from "./report-data";
+import { ReportForm } from "./report-form";
 
 const IOS = process.env.EXPO_OS === "ios";
 
@@ -38,7 +38,7 @@ export function ReportScreen() {
 					onPress={actions.close}
 				/>
 			</Stack.Toolbar>
-			{state.phase === "asking" ? <Asking {...state} /> : null}
+			{state.phase === "asking" ? <ReportForm {...state} /> : null}
 			{state.phase === "loading" ? (
 				<View className="flex-1 justify-center">
 					<Loading>

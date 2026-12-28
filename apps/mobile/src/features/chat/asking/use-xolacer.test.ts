@@ -365,7 +365,9 @@ describe("blocking a Xolacer from their page", () => {
 		act(() => page.result().actions.block());
 	const confirm = async (page: XolacerPage) => {
 		const [, , buttons] = phone.alert.mock.calls.at(-1) ?? [];
-		await act(() => buttons.at(-1).onPress());
+		act(() => {
+			buttons.at(-1).onPress();
+		});
 		await settle();
 		page.rerender(null);
 	};
@@ -416,6 +418,57 @@ describe("blocking a Xolacer from their page", () => {
 		});
 	});
 
+	it("waits to leave until they are back from what opened over the page", async () => {
+		const page = await openAsh();
+		await tapBlock(page);
+		phone.covered = true;
+		await confirm(page);
+		expect(phone.went).toEqual([]);
+		phone.covered = false;
+		act(() => {
+			for (const then of phone.refocus) {
+				then();
+			}
+		});
+		expect(phone.went).toHaveLength(1);
+	});
+
+	it.each([true, false])(
+		"tells the next account on the phone nothing (they were blocked: %s)",
+		async (through) => {
+			const { promise, reject, resolve } = Promise.withResolvers<void>();
+			server.refuseBlock = () => promise;
+			const app = await launch(ME);
+			const page = await app.openXolacer("ash");
+			await tapBlock(page);
+			await confirm(page);
+			await app.signedInAs(SOMEONE_ELSE);
+			if (through) {
+				resolve();
+			} else {
+				reject(new Error("Connection lost"));
+			}
+			await settle();
+			expect(await toasts()).toEqual([]);
+			expect(phone.went).toEqual([]);
+		}
+	);
+
+	it("doesn't ask without a connection, nor again once they are blocked", async () => {
+		const page = await openAsh();
+		server.online = false;
+		page.rerender(null);
+		await tapBlock(page);
+		expect(phone.alert).not.toHaveBeenCalled();
+		expect(await toasts()).toEqual(["Needs a connection"]);
+		server.online = true;
+		page.rerender(null);
+		await tapBlock(page);
+		await confirm(page);
+		await tapBlock(page);
+		expect(phone.alert).toHaveBeenCalledOnce();
+	});
+
 	it("isn't handed to Convex when the connection dropped as they were asked", async () => {
 		const page = await openAsh();
 		await tapBlock(page);
@@ -436,6 +489,23 @@ describe("blocking a Xolacer from their page", () => {
 		expect(await toasts()).toEqual(["Couldn't save that"]);
 		expect(phone.went).toEqual([]);
 		expect(page.result().state).toMatchObject({ blocking: false });
+	});
+
+	it("blames the connection only for what it did", async () => {
+		const page = await openAsh();
+		const said = async () => {
+			await tapBlock(page);
+			await confirm(page);
+			return phone.toast.mock.lastCall?.[1].description;
+		};
+		server.refuseBlock = () => {
+			throw new Error("Connection lost");
+		};
+		expect(await said()).toBe("Check your connection and try again.");
+		server.refuseBlock = () => {
+			throw new ConvexError({ code: "chat_not_found" });
+		};
+		expect(await said()).toBeUndefined();
 	});
 
 	it("opens the report sheet with what brought them, once", async () => {

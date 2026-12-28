@@ -2,9 +2,13 @@ import {
 	CHAT_REPORT_REASONS,
 	CHAT_REPORT_TEXT_MAX_CHARS,
 	type ChatReportReason,
+	ERROR_CODES,
 	hasVisibleText,
 } from "@xolace/backend/shared";
+import type { Page } from "../asking/ask-model";
+import { ASKING } from "../asking/copy";
 import { COPY } from "../copy";
+import type { ReportRoute } from "../paths";
 import { REPORT } from "./copy";
 
 /** A chat with them, and what a block does to it. */
@@ -29,6 +33,12 @@ export interface Reported {
 	/** What staff will see of them. */
 	sees: "chat" | "page" | "person";
 }
+
+/** From their page a block ends the chat the two have, so it says what that does. */
+export const placeOf = ({ conversation, conversationId }: Page): Place =>
+	conversationId
+		? { ended: conversation?.status === "closed", in: "chat", role: "seeker" }
+		: { in: "page" };
 
 export function blockBody(name: string, place: Place): string {
 	switch (place.in) {
@@ -75,3 +85,27 @@ export const isComplete = (
 	text: string
 ): reason is ChatReportReason =>
 	reason !== undefined && (reason !== "something_else" || hasVisibleText(text));
+
+/** Why it can't be sent from here at all. */
+export type Refused = "gone" | "not held";
+
+/** What is said in the sheet's place, once what it is about can't be found. */
+export function goneFrom({ requestId, xolacerProfileId }: ReportRoute) {
+	if (requestId) {
+		return COPY.requests.gone;
+	}
+	return xolacerProfileId ? ASKING.page.gone : { title: COPY.gone.left.title };
+}
+
+export const refusedBy = (code: string | undefined): Refused | undefined => {
+	switch (code) {
+		case ERROR_CODES.chatMessageUnavailable:
+		case ERROR_CODES.chatNotReportable:
+			return "not held";
+		case ERROR_CODES.chatNotFound:
+		case ERROR_CODES.chatRequestGone:
+			return "gone";
+		default:
+			return;
+	}
+};

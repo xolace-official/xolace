@@ -10,8 +10,7 @@ import { NEEDS_CONNECTION } from "@/lib/connection/use-needs-connection";
 import { convexErrorCode } from "@/lib/convex-error-code";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
 import { COPY } from "../copy";
-import { blockBody } from "../report/report-model";
-import { placeOf } from "../report/use-reported";
+import { blockBody, placeOf } from "../report/report-model";
 import type { Page } from "./ask-model";
 
 /**

@@ -26,7 +26,7 @@ import {
 } from "../dev/fixtures";
 import type { TimelineItem } from "../item-text";
 import { startEdit } from "../outbox/drafts";
-import { offersOf } from "./menu/offers";
+import { apartFrom, needsServer, offersOf } from "./menu/offers";
 
 const phone = vi.hoisted(() => ({
 	acted: vi.fn(),
@@ -2327,6 +2327,9 @@ describe("what they sent, changed or taken back", () => {
 		expect(offered(SENT)).not.toContain("report");
 		expect(offered(theirs)).toEqual(["reply", "copy", "report"]);
 		expect(offered(theirs, false)).toEqual(["copy", "report"]);
+		// Under the divider, and off without a connection.
+		expect(apartFrom(offered(theirs))).toBe(2);
+		expect(needsServer("report")).toBe(true);
 		const gone = { ...theirs, parts: [] };
 		expect(offered({ ...gone, removed: "deleted" })).toEqual(["report"]);
 		expect(offered({ ...gone, removed: "hidden" })).toEqual([]);

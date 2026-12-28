@@ -3,21 +3,22 @@ import { useQuery } from "convex/react";
 import { useState } from "react";
 import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
-import type { Page } from "../asking/ask-model";
 import { canBlockIn, closedOf, nameOf } from "../chat-model";
 import type { ReportRoute } from "../paths";
 import { useRequests } from "../requests/use-requests";
 import { useItems } from "../thread/use-items";
-import type { Place, Reported } from "./report-model";
+import { placeOf, type Reported } from "./report-model";
 
 /** Null: not theirs to open, or taken from them. Undefined until the server says. */
 type Known = Reported | null | undefined;
 
 function useInChat(conversationId: string | undefined): Known {
-	const thread = useStableQuery(
+	const last = useStableQuery(
 		api.chat.reads.thread,
 		conversationId ? { conversationId } : "skip"
 	);
+	// Its last answer stays once it is skipped, and Chat v1 off would refuse to read its messages.
+	const thread = conversationId ? last : undefined;
 	const { empty } = useItems(conversationId ?? "", thread ?? undefined);
 	if (!thread) {
 		return thread;
@@ -52,12 +53,6 @@ function useAsker(requestId: string | undefined): Known {
 			}
 		: null;
 }
-
-/** From their page a block ends the chat the two have, so it says what that does. */
-export const placeOf = ({ conversation, conversationId }: Page): Place =>
-	conversationId
-		? { ended: conversation?.status === "closed", in: "chat", role: "seeker" }
-		: { in: "page" };
 
 function useOnPage(xolacerProfileId: string | undefined): Known {
 	const now = useQueryNow(MINUTE_MS);

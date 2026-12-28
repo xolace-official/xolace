@@ -62,7 +62,7 @@ export function useOwn(
 			canBlock: thread ? canBlockIn(thread) : false,
 			muted: isMuted(known, new Date(now)),
 			rates,
-			reports: thread?.kind === "xolacer_chat" ? nameOf(thread) : undefined,
+			reports: thread ? nameOf(thread) : undefined,
 			stops: thread ? stopsIn(thread) : [],
 		},
 	};

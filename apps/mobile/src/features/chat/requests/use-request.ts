@@ -110,6 +110,9 @@ export function useRequest(requestId: string): RequestScreenData {
 		setAnswering({ answer: which, request });
 		try {
 			const go = await tell({ clerkUserId, requestId: request.id });
+			if (ownerOf(mine) === null) {
+				return;
+			}
 			if (navigation.isFocused()) {
 				go();
 			} else {
@@ -118,6 +121,9 @@ export function useRequest(requestId: string): RequestScreenData {
 				setAnswering(null);
 			}
 		} catch (error) {
+			if (ownerOf(mine) === null) {
+				return;
+			}
 			busy.current = false;
 			setAnswering(null);
 			const code = convexErrorCode(error);
@@ -158,7 +164,9 @@ export function useRequest(requestId: string): RequestScreenData {
 	const block = (name: string) =>
 		answer("block", async (args) => {
 			await blockAsker(args);
-			toast(COPY.composer.blocked(name));
+			if (ownerOf(mine) !== null) {
+				toast(COPY.composer.blocked(name));
+			}
 			return close;
 		});
 	/** Asks first. */

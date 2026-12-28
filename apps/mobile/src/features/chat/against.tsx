@@ -1,7 +1,7 @@
 import { ActivityIndicator, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { PressScale } from "@/components/shared/press-scale";
-import { REPORT } from "./copy";
+import { REPORT } from "./report/copy";
 
 /** Under a request, and under a Xolacer's page: what can be done about the person. */
 export function Against({

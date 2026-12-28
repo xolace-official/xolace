@@ -3,7 +3,7 @@ import { ConvexError } from "convex/values";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { REQUESTS } from "../dev/fixtures";
-import { launch, ME, phone, server, settle } from "../dev/phone";
+import { launch, ME, phone, SOMEONE_ELSE, server, settle } from "../dev/phone";
 
 const [SOON, LATER] = REQUESTS;
 
@@ -21,7 +21,9 @@ const tap = async (card: Card, answer: "accept" | "block" | "decline") => {
 /** They choose Decline when they are asked whether they mean it. */
 const confirm = async (card: Card) => {
 	const [, , buttons] = phone.alert.mock.calls.at(-1) ?? [];
-	await act(() => buttons.at(-1).onPress());
+	act(() => {
+		buttons.at(-1).onPress();
+	});
 	await settle();
 	card.rerender(null);
 };
@@ -206,6 +208,27 @@ describe("blocking whoever asks", () => {
 		expect(phone.went).toEqual([]);
 		expect(card.result().state).toMatchObject({ phase: "ready" });
 	});
+
+	it.each([true, false])(
+		"tells the next account on the phone nothing (they were blocked: %s)",
+		async (through) => {
+			const { promise, reject, resolve } = Promise.withResolvers<void>();
+			server.refuseBlock = () => promise;
+			const app = await launch(ME);
+			const card = await app.openRequest(SOON.requestId);
+			await tap(card, "block");
+			await confirm(card);
+			await app.signedInAs(SOMEONE_ELSE);
+			if (through) {
+				resolve();
+			} else {
+				reject(new Error("Connection lost"));
+			}
+			await settle();
+			expect(await toasts()).toEqual([]);
+			expect(phone.went).toEqual([]);
+		}
+	);
 
 	it("opens the report sheet on the request, once", async () => {
 		const card = await openCard();

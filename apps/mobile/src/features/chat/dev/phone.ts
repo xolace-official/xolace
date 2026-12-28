@@ -165,8 +165,8 @@ const server = vi.hoisted(() => ({
 	refuseAnswer: undefined as (() => void) | undefined,
 	/** Refuses to pass on a request to a Xolacer by throwing. */
 	refuseAsk: undefined as (() => void) | undefined,
-	/** Refuses to block someone by throwing. */
-	refuseBlock: undefined as (() => void) | undefined,
+	/** Refuses to block someone by throwing, or takes as long as its promise. */
+	refuseBlock: undefined as (() => Promise<void> | void) | undefined,
 	/** Refuses an edit by throwing. */
 	refuseEdit: undefined as ((text: string) => void) | undefined,
 	/** Refuses a rating by throwing. */
@@ -586,11 +586,7 @@ vi.mock("convex/react", async () => {
 				}
 				fromMeSeen(name, args);
 				if (name.startsWith("block")) {
-					try {
-						server.refuseBlock?.();
-					} catch (error) {
-						return Promise.reject(error);
-					}
+					return Promise.resolve().then(() => server.refuseBlock?.());
 				}
 				if (name === "introSeen") {
 					if (server.losesAnswers) {

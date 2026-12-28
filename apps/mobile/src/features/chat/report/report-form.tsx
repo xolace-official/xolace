@@ -23,7 +23,7 @@ const CHOSEN = {
 const OPEN = { android: "radio_button_unchecked", ios: "circle" } as const;
 
 /** What is wrong, whether to block them too, and Send pinned under it. */
-export function Asking(state: Props) {
+export function ReportForm(state: Props) {
 	const { actions } = useReportScreen();
 	const { block, canSend, line, name, needs, reason, reasons, sending, title } =
 		state;

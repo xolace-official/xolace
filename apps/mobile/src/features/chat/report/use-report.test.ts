@@ -2,7 +2,7 @@
 import { ConvexError } from "convex/values";
 import { act } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
-import { REQUESTS } from "../dev/fixtures";
+import { ASH, REQUESTS } from "../dev/fixtures";
 import {
 	type Chat,
 	launch,
@@ -137,6 +137,14 @@ describe("before it can go", () => {
 		});
 	});
 
+	it("says how much still fits only near the end", async () => {
+		const sheet = await openOn(MESSAGE);
+		await say(sheet, "something_else", "a".repeat(899));
+		expect(now(sheet).left).toBeUndefined();
+		await say(sheet, "something_else", "a".repeat(960));
+		expect(now(sheet).left).toBe("40 characters left");
+	});
+
 	it("leaves out words written for another reason", async () => {
 		const sheet = await openOn(MESSAGE);
 		await say(sheet, "something_else", "Never mind.");
@@ -202,6 +210,20 @@ describe("one that didn't get through", () => {
 		expect(server.reports).toHaveLength(1);
 	});
 
+	it("makes one report of two tries that also block", async () => {
+		const sheet = await openOn(PERSON);
+		await alsoBlock(sheet);
+		await say(sheet, "harassment");
+		server.losesAnswers = true;
+		await send(sheet);
+		server.losesAnswers = false;
+		// The first one got through, and the chat has its block.
+		riverIs({ youBlocked: true });
+		sheet.rerender(null);
+		await send(sheet);
+		expect(server.reports).toHaveLength(1);
+	});
+
 	it("is another report once they say something else", async () => {
 		const sheet = await openOn(MESSAGE);
 		await say(sheet, "harassment");
@@ -259,7 +281,74 @@ describe("one that didn't get through", () => {
 	});
 });
 
+describe("while it is on its way", () => {
+	/** Sends one whose answer comes, or doesn't, when the test says. */
+	const waits = (sheet: Sheet) => {
+		const { promise, reject, resolve } = Promise.withResolvers<void>();
+		phone.tell.mockReturnValue(promise);
+		act(() => {
+			sheet.result().actions.send();
+		});
+		return { reject, resolve };
+	};
+
+	it("shows them as they were, though the chat has the block first", async () => {
+		const sheet = await openOn(PERSON);
+		await alsoBlock(sheet);
+		await say(sheet, "harassment");
+		waits(sheet);
+		riverIs({ youBlocked: true });
+		sheet.rerender(null);
+		expect(now(sheet)).toMatchObject({ block: { on: true }, sending: true });
+	});
+
+	it.each([true, false])(
+		"tells the next account on the phone nothing (it got through: %s)",
+		async (through) => {
+			const app = await launch(ME);
+			const sheet = await app.openReport(MESSAGE);
+			await say(sheet, "harassment");
+			const { reject, resolve } = waits(sheet);
+			await app.signedInAs(SOMEONE_ELSE);
+			sheet.unmount();
+			if (through) {
+				resolve();
+			} else {
+				reject(new Error("Connection lost"));
+			}
+			await settle();
+			expect(phone.toast).not.toHaveBeenCalled();
+		}
+	);
+
+	it("says in a toast what went wrong where they closed it first", async () => {
+		const sheet = await openOn(MESSAGE);
+		await say(sheet, "harassment");
+		const { reject } = waits(sheet);
+		sheet.unmount();
+		reject(new ConvexError({ code: "message_unavailable", message: "No." }));
+		await settle();
+		// A better connection wouldn't change the server's no.
+		expect(phone.toast).toHaveBeenCalledWith("Couldn't send your report", {
+			description: undefined,
+			variant: "danger",
+		});
+	});
+});
+
 describe("what goes while it is open", () => {
+	it("asks for nothing while Chat v1 is off, and says so", async () => {
+		const sheet = await openOn(PERSON);
+		server.live = false;
+		sheet.rerender(null);
+		expect(sheet.result().state.phase).toBe("gone");
+	});
+
+	it("has nothing to say of their own page", async () => {
+		server.xolacers = { ash: { ...ASH, isSelf: true } };
+		expect((await openOn(PAGE)).result().state.phase).toBe("gone");
+	});
+
 	it("says so when the chat is taken from them", async () => {
 		const sheet = await openOn(PERSON);
 		server.chats = {};
@@ -308,6 +397,10 @@ describe("blocking them too", () => {
 		riverIs({ role: "xolacer" });
 		expect(await body(PERSON)).toBe(
 			"The chat ends for good, and you can't start another. You can both still read it. River isn't told you blocked them."
+		);
+		riverIs({ composer: { state: "ended" } });
+		expect(await body(PERSON)).toBe(
+			"This is for good, and you can't start another chat. You can both still read this one. River isn't told you blocked them."
 		);
 		expect(await body(REQUEST)).toBe(
 			`Their request is declined, and they can't ask you again. ${ASKER.name} isn't told you blocked them.`

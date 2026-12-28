@@ -8,9 +8,9 @@ import { Loading } from "@/components/shared/loading";
 import { cn } from "@/lib/cn";
 import { useHeaderOptions } from "@/lib/header-options";
 import { useTokenColor } from "@/lib/use-token-color";
+import { Against } from "../against";
 import { COPY, type Tip } from "../copy";
 import { PersonAvatar } from "../person-avatar";
-import { Against } from "../report/against";
 import { type RequestScreenData, useRequestScreen } from "./request-data";
 
 const AVATAR = 72;
