@@ -1,6 +1,7 @@
 import {
 	countOf,
 	type InboxRow,
+	isAnnouncements,
 	isMuted,
 	type LiveRow,
 	nameOf,
@@ -9,9 +10,10 @@ import {
 	type Waiting,
 } from "../chat-model";
 import { COPY } from "../copy";
+import { itemText } from "../item-text";
 import type { ReadPoint, Unsent } from "../outbox/unsent";
 import { clockTime, daysAgo } from "../times";
-import { type Preview, previewOf, type Said, saidIn } from "./preview";
+import { oneLine, type Preview, previewOf, type Said, saidIn } from "./preview";
 
 export interface ChatRow {
 	archived: boolean;
@@ -32,6 +34,13 @@ export interface ChatRow {
 	unread?: Unread;
 }
 
+/** What Xolace told everyone last. It is no chat: it can't be muted, archived or marked unread. */
+export interface XolaceRow
+	extends Pick<ChatRow, "id" | "readThrough" | "time" | "unread"> {
+	text: string;
+	title?: string;
+}
+
 /** The one-time intro, which comes before the list. */
 export interface IntroShown {
 	/** They had chats on the old chat, whose messages aren't here. */
@@ -42,7 +51,12 @@ export interface IntroShown {
 export type ChatListState =
 	| Waiting
 	| IntroShown
-	| { phase: "ready"; rows: ChatRow[] };
+	| {
+			phase: "ready";
+			rows: ChatRow[];
+			/** Once something was announced. */
+			xolace?: XolaceRow;
+	  };
 
 /** Which chats the list shows. */
 export type Filter = "all" | "requests" | "unread";
@@ -109,6 +123,22 @@ const STATUS: Partial<Record<InboxRow["status"], string>> = {
 	resting: COPY.status.resting,
 };
 
+function xolaceRowOf(
+	row: InboxRow,
+	now: Date,
+	reads: Unsent["reads"]
+): XolaceRow {
+	const { conversationId: id, lastItem, lastItemAt, readThrough } = row;
+	return {
+		id,
+		readThrough,
+		text: lastItem ? oneLine(itemText(lastItem, COPY.announcements.name)) : "",
+		time: whenOf(lastItemAt, now),
+		title: lastItem?.title,
+		unread: unreadOf(row, reads.get(id)),
+	};
+}
+
 export function chatListState({
 	archived = false,
 	inbox,
@@ -127,10 +157,13 @@ export function chatListState({
 	if (!inbox) {
 		return { phase: "loading" };
 	}
-	const listed = inbox.filter((row) => !row.archiving);
+	const xolace = inbox.find(isAnnouncements);
+	const listed = inbox.filter(
+		(row) => !(row.archiving || isAnnouncements(row))
+	);
 	const rows = listed.map((row) => {
 		const id = row.conversationId;
-		const name = nameOf(row.counterpart);
+		const name = nameOf(row);
 		const preview = previewOf(row, name, unsent, typing.has(id));
 		return {
 			// The server sorts by when each chat's last message was let through. One of their own that
@@ -155,7 +188,11 @@ export function chatListState({
 	if (!archived) {
 		rows.sort((a, b) => b.at - a.at);
 	}
-	return { phase: "ready", rows: rows.map(({ row }) => row) };
+	return {
+		phase: "ready",
+		rows: rows.map(({ row }) => row),
+		xolace: xolace && xolaceRowOf(xolace, now, unsent.reads),
+	};
 }
 
 /** For search: "Zoë" is found by "zoe", and by "ZOË". */
@@ -181,6 +218,19 @@ export function listShown(
 	return filter === "unread" ? rows.filter(({ unread }) => unread) : rows;
 }
 
+/** Where the row for what Xolace tells everyone is: pinned over the chats, or found by its name. */
+export function xolaceShown(
+	row: XolaceRow | undefined,
+	filter: Filter,
+	query: string
+): XolaceRow | undefined {
+	const wanted = plain(query);
+	const shows = wanted
+		? plain(COPY.announcements.name).includes(wanted)
+		: filter === "all" || (filter === "unread" && row?.unread);
+	return shows ? row : undefined;
+}
+
 /**
  * The unread chats after the last one on screen, for the pill. A muted one doesn't ask.
  * `onScreen`: the ids of those on screen, from when that last changed. Chats move up past them,
@@ -194,6 +244,14 @@ export function belowFold(rows: ChatRow[], onScreen: string[], covered = 0) {
 	const asks = (row: ChatRow, index: number) =>
 		known && index > lastSeen && row.unread !== undefined && !row.muted;
 	return { count: rows.filter(asks).length, first: rows.findIndex(asks) };
+}
+
+export function spokenXolace({ text, time, title, unread }: XolaceRow) {
+	const { unread: howMany, verified } = COPY.announcements;
+	const name = unread?.count
+		? `${verified}, ${howMany(unread.count)}`
+		: verified;
+	return [name, title, text, time].filter(Boolean).join(". ");
 }
 
 /** What a screen reader says of a row: all that it shows. */

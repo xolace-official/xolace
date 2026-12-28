@@ -1,4 +1,9 @@
-import { CHAT_EDIT_WINDOW_MS, ERROR_CODES } from "@xolace/backend/shared";
+import {
+	type AnnouncementRun,
+	announcementRuns,
+	CHAT_EDIT_WINDOW_MS,
+	ERROR_CODES,
+} from "@xolace/backend/shared";
 import { startOfDay } from "@/lib/date";
 import type { Closed } from "../../chat-model";
 import { COPY } from "../../copy";
@@ -12,9 +17,18 @@ import { type Quote, quoteShown } from "../quote";
 import { asOfNow, canSendAgain, reasonText } from "../refusal";
 import { type CardRow, cardRow } from "./card-row";
 
+/** What the card of an announcement shows. */
+export interface Announcement {
+	/** Its text, cut where its links are. */
+	runs: AnnouncementRun[];
+	title?: string;
+}
+
 export interface MessageRow {
 	/** It wasn't sent, and can still go if they ask. */
 	again?: boolean;
+	/** From Xolace to everyone: a card, with no bubble. `text` is then all of it, title first. */
+	announcement?: Announcement;
 	/** One to three emoji and nothing else: drawn large, with no bubble. */
 	big: boolean;
 	/** The check before delivery blocked it, and why, in the server's words. */
@@ -207,6 +221,19 @@ function opensDay(down: Entry[], index: number): boolean {
 	return !(last && sameDay(last, item));
 }
 
+/** One that was taken back is drawn as any message is. */
+function announcementOf({ parts, removed, title }: TimelineItem) {
+	const text = parts.map((part) => part.text).join("\n");
+	// Whoever publishes one puts it all in one part, which its links go by.
+	const facets = parts.length === 1 ? parts[0]?.facets : undefined;
+	return removed
+		? undefined
+		: {
+				card: { runs: announcementRuns(text, facets ?? []), title },
+				text: title ? `${title}\n\n${text}` : text,
+			};
+}
+
 /** Its author reads the new words of an edit at once, with a clock, as they do a new message. */
 function wordsOf(item: TimelineItem, otherName: string) {
 	const said = itemText(item, otherName);
@@ -217,6 +244,7 @@ function wordsOf(item: TimelineItem, otherName: string) {
 
 /** `items` newest first, as the server pages them; the rows read down, oldest first. */
 export function timelineRows({
+	announcements = false,
 	closed,
 	earlier,
 	hasNewer,
@@ -227,6 +255,8 @@ export function timelineRows({
 	outgoing,
 	theirReadOrdinal,
 }: {
+	/** These are what Xolace tells everyone. */
+	announcements?: boolean;
 	/** Why they can't write here, when they can't. */
 	closed: Closed | undefined;
 	/** Why there are no messages above these. */
@@ -258,12 +288,14 @@ export function timelineRows({
 		const before = down[index - 1];
 		const { edit } = item;
 		const { original, text } = wordsOf(item, otherName);
+		const announced = announcements ? announcementOf(item) : undefined;
 		const theyHaveIt = item.state === "released" && !item.removed;
 		const row: TimelineRow =
 			item.type === "message"
 				? {
 						again: entry.again,
-						big: BIG.test(text.trim()),
+						announcement: announced?.card,
+						big: !announced && BIG.test(text.trim()),
 						blocked: item.blocked && {
 							itemId: item.itemId,
 							reason: item.blocked.text,
@@ -290,7 +322,7 @@ export function timelineRows({
 						reactions: item.reactions,
 						receipt: receiptFor(item),
 						removed: item.removed,
-						text,
+						text: announced?.text ?? text,
 						time: clockTime(item.createdAt),
 						unsentEdit: edit?.blocked && {
 							reason: edit.blocked.text,

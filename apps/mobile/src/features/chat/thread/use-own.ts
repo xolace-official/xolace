@@ -3,7 +3,13 @@ import { useQuery } from "convex/react";
 import type { Act } from "../acts/acts";
 import { useActs } from "../acts/use-acts";
 import { useCachedInbox } from "../cache/chat-cache";
-import { canBlockIn, isMuted, stopsIn, type Thread } from "../chat-model";
+import {
+	canBlockIn,
+	isAnnouncements,
+	isMuted,
+	stopsIn,
+	type Thread,
+} from "../chat-model";
 import type { TimelineItem } from "../item-text";
 import { useRises } from "../rating/use-rises";
 
@@ -30,7 +36,9 @@ export function useOwn(
 		sending: boolean;
 	}
 ) {
-	const id = thread?.conversationId;
+	// In no list of their own: there is nothing they can do with it.
+	const id =
+		thread && !isAnnouncements(thread) ? thread.conversationId : undefined;
 	const { act, connected } = useActs(saved);
 	const answer = useQuery(
 		api.chat.states.get,

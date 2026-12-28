@@ -2,12 +2,12 @@ import { createContext, type ReactNode, use } from "react";
 import type { Act } from "../acts/acts";
 import type { RequestRow } from "../requests/requests-model";
 import type { StripRow } from "../waiting/waiting-model";
-import type { ChatListState, ChatRow } from "./list-model";
+import type { ChatListState, ChatRow, XolaceRow } from "./list-model";
 import { useChatList } from "./use-chat-list";
 
 export interface ChatListScreenData {
 	actions: {
-		act: (row: ChatRow, act: Act) => void;
+		act: (row: ChatRow | XolaceRow, act: Act) => void;
 		/** On from the one-time intro, for good. */
 		continueIntro: () => void;
 		editProfile: () => void;

@@ -8,6 +8,7 @@ import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { rosterHref, xolacerHref } from "@/lib/xolacer-paths";
 import { useActs } from "../acts/use-acts";
 import { useCachedInbox } from "../cache/chat-cache";
+import { isAnnouncements } from "../chat-model";
 import { COPY } from "../copy";
 import { openChatPolicy, useFirstVisit } from "../intro/use-intro";
 import {
@@ -41,7 +42,9 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 		saved ? undefined : status,
 		listed !== undefined
 	);
-	const open = (inbox ?? []).filter((row) => row.status === "open");
+	const open = (inbox ?? []).filter(
+		(row) => row.status === "open" && !isAnnouncements(row)
+	);
 	const typing = useTyping(open.map((row) => row.conversationId));
 	// Each minute: the times move on, and a mute runs out.
 	const now = useQueryNow(MINUTE_MS);

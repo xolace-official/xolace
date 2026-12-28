@@ -51,6 +51,26 @@ export const COPY = {
 			week: "Mute for 1 week",
 		},
 	},
+	/** What Xolace tells everyone, which nobody answers. */
+	announcements: {
+		/** To a screen reader, as one comes while they read. `what`: its title, or its text. */
+		arrived: (what: string) => `New from Xolace. ${what}`,
+		/** Where the composer would be, beside a lock. */
+		closed: "Only Xolace can write here.",
+		link: {
+			cant: "Couldn't open that link",
+			/** What a link does, to a screen reader. */
+			inside: "Opens in Xolace",
+			outside: "Opens outside Xolace",
+		},
+		name: "Xolace",
+		/** A card, to a screen reader. */
+		spoken: (title: string | undefined, text: string, time: string) =>
+			["Announcement", title, text, time].filter(Boolean).join(". "),
+		unread: (count: string) => `${count} unread`,
+		/** The name with its seal, to a screen reader. */
+		verified: "Xolace, verified",
+	},
 	archived: {
 		body: "Chats you archive wait here. One comes back when they write to you again.",
 		empty: "Nothing archived",

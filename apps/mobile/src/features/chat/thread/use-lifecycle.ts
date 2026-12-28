@@ -125,8 +125,9 @@ export function useLifecycle(
 
 	/** From the answer until the server has it, so that a second tap asks nothing. */
 	const doing = useRef<Act | null>(null);
-	const question = ({ composer, counterpart, role }: Thread) => {
-		const name = nameOf(counterpart);
+	const question = (chat: Thread) => {
+		const { composer, role } = chat;
+		const name = nameOf(chat);
 		return {
 			block: {
 				...COPY.block,

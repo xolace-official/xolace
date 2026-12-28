@@ -7,7 +7,6 @@ import { AppText } from "@/components/shared/app-text";
 import { shortFade } from "@/design/entering";
 import { PLAY_AS_CHOSEN } from "@/design/springs";
 import { cn } from "@/lib/cn";
-import { playAffirmativePress } from "@/lib/haptics";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { useScreenReaderFocus } from "@/lib/use-screen-reader-focus";
 import { COPY } from "../../copy";
@@ -15,9 +14,11 @@ import type { TimelineItem as TimelineItemData } from "../../item-text";
 import { serverTime } from "../../server-clock";
 import { HoldTarget } from "../menu/hold-target";
 import { type Action, offersOf } from "../menu/offers";
+import { openMenuOver } from "../menu/open-menu";
 import { ACTIONS } from "../menu/panel";
 import type { Hold } from "../menu/use-message-menu";
 import type { Marked } from "../use-jump";
+import { AnnouncementItem } from "./announcement-item";
 import { Bubble } from "./bubble";
 import { type EditOne, Fate, fateOf } from "./fate";
 import { Light } from "./light";
@@ -58,7 +59,16 @@ interface Props {
 
 export function TimelineItem({ row, ...rest }: Props & { row: TimelineRow }) {
 	if (row.kind === "message") {
-		return <Message row={row} {...rest} />;
+		return row.announcement ? (
+			<AnnouncementItem
+				announcement={row.announcement}
+				hold={rest.hold}
+				onAct={rest.onAct}
+				row={row}
+			/>
+		) : (
+			<Message row={row} {...rest} />
+		);
 	}
 	if (row.kind !== "day" && row.kind !== "note") {
 		return <PrivateCard otherName={rest.otherName} row={row} />;
@@ -99,18 +109,7 @@ function Message({
 	const bubble = useScreenReaderFocus<ViewInstance>(lit ?? false);
 	const canSend = onReply !== undefined;
 	const offers = offersOf(row, canSend, serverTime(now));
-	const openMenu = () =>
-		bubble.current?.measureInWindow((x, y, width, height) => {
-			playAffirmativePress();
-			const at = serverTime(Date.now());
-			hold.open({
-				at,
-				frame: { height, width, x, y },
-				id: row.id,
-				offers: offersOf(row, canSend, at),
-				text,
-			});
-		});
+	const openMenu = () => openMenuOver(bubble.current, row, canSend, hold);
 	return (
 		<Animated.View entering={fresh ? enter : undefined}>
 			<SwipeToReply onReply={reply}>

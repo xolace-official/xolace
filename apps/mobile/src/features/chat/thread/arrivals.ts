@@ -12,8 +12,8 @@ export interface Arrivals {
 	cards: string[];
 	/** One of yours that you watched being sent is with the other person now. */
 	sent: boolean;
-	/** How many messages of theirs. */
-	theirs: number;
+	/** Each message of theirs, by item. */
+	theirs: TimelineItem["itemId"][];
 }
 
 export interface Update {
@@ -45,7 +45,7 @@ export function arrivalsTracker() {
 			blockedEdits: [],
 			cards: [],
 			sent: false,
-			theirs: 0,
+			theirs: [],
 		};
 		if (!items) {
 			wasLoading = true;
@@ -148,6 +148,6 @@ function note(arrived: Arrivals, item: TimelineItem, watched: boolean) {
 	} else if (card) {
 		arrived.cards.push(itemId);
 	} else if (type === "message" && !mine) {
-		arrived.theirs += 1;
+		arrived.theirs.push(itemId);
 	}
 }

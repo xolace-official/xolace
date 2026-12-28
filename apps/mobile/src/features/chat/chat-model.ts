@@ -35,6 +35,8 @@ export interface Closed {
 	canPickUp?: boolean;
 	/** For good, so what they were writing can only be copied. */
 	ended?: boolean;
+	/** Nobody but Xolace writes here. */
+	locked?: boolean;
 	/** Empty where the title says it all. */
 	text: string;
 	title?: string;
@@ -53,13 +55,23 @@ export type ThreadState =
 			/** Why there is no composer. Absent while they can send. */
 			closed?: Closed;
 			name: string;
+			/** What Xolace tells everyone. */
+			official?: boolean;
 			phase: "ready";
 			/** Oldest first. */
 			rows: TimelineRow[];
 	  };
 
-export const nameOf = (counterpart: InboxRow["counterpart"]) =>
-	counterpart?.nameShown ?? COPY.someone;
+type Header = Pick<InboxRow, "counterpart" | "kind">;
+
+/** What Xolace tells everyone: read by all, answered by nobody, and in no list of their own. */
+export const isAnnouncements = ({ kind }: Pick<Header, "kind">) =>
+	kind === "announcements";
+
+export const nameOf = (chat: Header) =>
+	isAnnouncements(chat)
+		? COPY.announcements.name
+		: (chat.counterpart?.nameShown ?? COPY.someone);
 
 /**
  * What a chat says under the name while Xolace can't be reached. It says "network" only when
@@ -132,17 +144,17 @@ export function closedOf(
  * The same of a whole chat: only the one who blocked the other is told of a block. It is for good,
  * so it comes before whatever Xolace stops them with, which the server says first.
  */
-export function closedIn(
-	{ composer, counterpart, youBlocked }: Thread,
-	refused?: string
-): Closed | undefined {
-	return youBlocked
+export function closedIn(thread: Thread, refused?: string): Closed | undefined {
+	if (isAnnouncements(thread)) {
+		return { locked: true, text: COPY.announcements.closed };
+	}
+	return thread.youBlocked
 		? {
 				ended: true,
 				...COPY.composer.ended,
-				title: COPY.composer.blocked(nameOf(counterpart)),
+				title: COPY.composer.blocked(nameOf(thread)),
 			}
-		: closedOf(composer, refused);
+		: closedOf(thread.composer, refused);
 }
 
 /** Either person can block the other, wherever the chat stands, and once. */
@@ -193,7 +205,8 @@ export function threadState(
 	if (!(thread && items)) {
 		return { phase: "loading" };
 	}
-	const name = nameOf(thread.counterpart);
+	const name = nameOf(thread);
+	const official = isAnnouncements(thread);
 	const why = closedIn(thread, refused);
 	// "You can still read it": not where there is nothing to read.
 	const closed = why?.ended && empty ? { ...why, text: "" } : why;
@@ -201,8 +214,10 @@ export function threadState(
 		avatarUrl: thread.counterpart?.avatarUrl,
 		closed,
 		name,
+		official,
 		phase: "ready",
 		rows: timelineRows({
+			announcements: official,
 			closed,
 			earlier,
 			hasNewer,

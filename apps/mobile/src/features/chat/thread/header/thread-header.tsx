@@ -37,7 +37,7 @@ export function ThreadHeader({
 }: {
 	/** A message's menu is open over it, so Android's screen reader is kept out of it. */
 	behindMenu: boolean;
-	who?: { avatarUrl?: string; name: string };
+	who?: { avatarUrl?: string; name: string; official?: boolean };
 }) {
 	const insets = useSafeAreaInsets();
 	const page = useTokenColor("background");
@@ -69,7 +69,11 @@ export function ThreadHeader({
 							className="absolute top-0 right-20 left-20 items-center"
 							pointerEvents="box-none"
 						>
-							<Who name={who.name} photoUrl={who.avatarUrl} />
+							<Who
+								name={who.name}
+								official={who.official}
+								photoUrl={who.avatarUrl}
+							/>
 						</View>
 					) : null}
 				</View>
@@ -79,17 +83,30 @@ export function ThreadHeader({
 }
 
 /** Tapping it opens what they can do with the chat, once it is known what they did. */
-function Who({ name, photoUrl }: { name: string; photoUrl?: string }) {
+function Who({
+	name,
+	official,
+	photoUrl,
+}: {
+	name: string;
+	official?: boolean;
+	photoUrl?: string;
+}) {
 	const { actions, state } = useThreadScreen();
 	const { connected, connection, own, typing } = state;
-	const spoken = spokenName(name, connection, typing);
+	const spoken = spokenName(
+		official ? COPY.announcements.verified : name,
+		connection,
+		typing
+	);
 	const who = (
 		<View className="items-center">
-			<Face name={name} photoUrl={photoUrl} />
+			<Face name={name} official={official} photoUrl={photoUrl} />
 			<View className="-mt-2.5">
 				<NamePill
 					muted={own?.muted}
 					name={name}
+					official={official}
 					subtitle={connection ?? (typing ? COPY.typing : undefined)}
 				/>
 			</View>

@@ -11,6 +11,7 @@ import { afterAll, beforeEach, onTestFinished, vi } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
 import type { AccountFlag } from "@/store/account-flags-slice";
 import type { Page } from "../asking/ask-model";
+import type { Thread } from "../chat-model";
 import type { ServerItem } from "../item-text";
 import type { Incoming } from "../requests/requests-model";
 import type { FromMe } from "../waiting/waiting-model";
@@ -59,8 +60,10 @@ const phone = vi.hoisted(() => ({
 	 * before the app says so), or nothing yet.
 	 */
 	notices: "all" as "all" | "nothing" | "not connected",
-	/** Databases wait here to open while it is set. */
 	opening: null as Array<() => void> | null,
+	/** Databases wait here to open while it is set. */
+	/** The phone's way out of the app. */
+	openURL: vi.fn(),
 	os: "ios",
 	/** What the last screen that opened was given. */
 	params: undefined as object | undefined,
@@ -80,6 +83,7 @@ const phone = vi.hoisted(() => ({
 	/** A link opened the app on the screen they are on, with nothing beneath it. */
 	startedHere: false,
 	tap: vi.fn(),
+	toast: vi.fn(),
 	/** Where `dismissTo` took them. */
 	went: [] as unknown[],
 	/** Whom Clerk has signed in. */
@@ -98,7 +102,7 @@ export interface Sent {
 }
 export interface Chat {
 	items: ServerItem[];
-	thread: typeof THREAD;
+	thread: Thread;
 }
 type Requests = FromMe & { incoming: Incoming[] };
 const server = vi.hoisted(() => ({
@@ -180,6 +184,7 @@ const rowOf = ({ items, thread }: Chat) => ({
 	...INBOX[0],
 	conversationId: thread.conversationId,
 	counterpart: thread.counterpart,
+	kind: thread.kind,
 	lastItem: items[0] ?? null,
 	lastItemAt: items[0]?.createdAt ?? 0,
 	lastItemRead: true,
@@ -743,7 +748,7 @@ vi.mock("react-native", () => ({
 		addEventListener: () => ({ remove: () => undefined }),
 		currentState: "active",
 	},
-	Linking: {},
+	Linking: { openURL: phone.openURL },
 	Platform: {
 		get OS() {
 			return phone.os;
@@ -792,7 +797,7 @@ vi.mock("expo-router", async () => {
 vi.mock("posthog-react-native", () => ({
 	usePostHog: () => ({ capture: phone.capture }),
 }));
-vi.mock("@/components/shared/toast", () => ({ toast: vi.fn() }));
+vi.mock("@/components/shared/toast", () => ({ toast: phone.toast }));
 vi.mock("@/lib/haptics", () => ({ tap: phone.tap }));
 vi.mock("@/lib/announce", () => ({ announce: phone.announce }));
 vi.mock("@/lib/connection/use-connection", () => ({

@@ -10,6 +10,8 @@ import {
 	NOW,
 	UNSENT_HERE,
 	unsentMessage,
+	XOLACE_THREAD,
+	xolaceRow,
 } from "../dev/fixtures";
 import {
 	belowFold,
@@ -17,6 +19,8 @@ import {
 	chatListState,
 	listShown,
 	spokenRow,
+	spokenXolace,
+	xolaceShown,
 } from "./list-model";
 
 const LIVE = { live: true };
@@ -395,5 +399,76 @@ describe("the pill", () => {
 		expect(belowFold(rowsOf(both), seen, 1).count).toBe(0);
 		const more = [...both, chat("c", { unread: 1 })];
 		expect(belowFold(rowsOf(more), seen)).toEqual({ count: 1, first: 2 });
+	});
+});
+
+describe("the row for what Xolace tells everyone", () => {
+	const xolaceIn = (row: InboxRow, around: Partial<ChatListInput> = {}) => {
+		const state = chatListState({
+			inbox: [row, RIVER],
+			now: NOW,
+			status: LIVE,
+			...around,
+		});
+		const shown = state.phase === "ready" ? state.xolace : undefined;
+		if (!shown) {
+			throw new Error("no row");
+		}
+		return shown;
+	};
+	const TITLED = {
+		...message(2, false, "Write one\ntonight", at(0, 9, 5)),
+		title: "Letters are here",
+	};
+	const read = xolaceIn(xolaceRow(TITLED));
+	const unread = xolaceIn(xolaceRow(TITLED, 2));
+
+	it("is in All, in Unread while something is, and never among the requests", () => {
+		expect(xolaceShown(read, "all", "")).toBe(read);
+		expect(xolaceShown(read, "unread", "")).toBeUndefined();
+		expect(xolaceShown(unread, "unread", "")).toBe(unread);
+		expect(xolaceShown(unread, "requests", "")).toBeUndefined();
+		expect(xolaceShown(undefined, "all", "")).toBeUndefined();
+	});
+
+	it("is found by its name, whatever the filter", () => {
+		expect(xolaceShown(read, "unread", " xoL")).toBe(read);
+		expect(xolaceShown(read, "all", "river")).toBeUndefined();
+	});
+
+	it("says its text on one line, and when it came", () => {
+		expect(read).toMatchObject({
+			text: "Write one tonight",
+			time: expect.stringContaining("05"),
+			title: "Letters are here",
+		});
+	});
+
+	it("is spoken with its seal, and what is unread", () => {
+		const { time } = read;
+		expect(spokenXolace(unread)).toBe(
+			`Xolace, verified, 2 unread. Letters are here. Write one tonight. ${time}`
+		);
+		expect(spokenXolace(read)).toBe(
+			`Xolace, verified. Letters are here. Write one tonight. ${time}`
+		);
+		expect(spokenXolace(xolaceIn(xolaceRow(TITLED, 100)))).toContain(
+			"Xolace, verified, 99+ unread."
+		);
+	});
+
+	it("is read once this phone knows it was, before the server does", () => {
+		const point = {
+			conversationId: XOLACE_THREAD.conversationId,
+			itemId: TITLED.itemId,
+			ordinal: 2,
+			queued: true,
+		};
+		const reads = new Map([[point.conversationId, point]]);
+		expect(
+			xolaceIn(xolaceRow(TITLED, 2), {
+				unsent: { ...UNSENT_HERE, reads: reads as never },
+			}).unread
+		).toBeUndefined();
 	});
 });

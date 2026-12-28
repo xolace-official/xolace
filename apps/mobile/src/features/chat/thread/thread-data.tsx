@@ -1,3 +1,4 @@
+import type { AnnouncementLink } from "@xolace/backend/shared";
 import { createContext, type ReactNode, use } from "react";
 import type { Act, ActsOn } from "../acts/acts";
 import type { ThreadState, Unread } from "../chat-model";
@@ -30,7 +31,7 @@ export type ThreadScreenState = ThreadState & {
 	minute: number;
 	/** Why what needs the server can't be done now. */
 	needs?: string;
-	/** What they did with this chat in their own list. Not here until it is known. */
+	/** What they did with this chat in their own list. Not here until it is known, nor of what Xolace tells everyone. */
 	own?: Pick<ActsOn, "archived" | "canBlock" | "muted" | "rates" | "stops">;
 	/** What the timeline shows. */
 	part: Part;
@@ -73,6 +74,8 @@ export interface ThreadScreenData {
 		loadNewer: () => void;
 		loadOlder: () => void;
 		openHelp: () => void;
+		/** Opens what a link in an announcement leads to, or says why it can't. */
+		openLink: (link: AnnouncementLink) => void;
 		/** Opens a resting chat again. A refusal takes the composer's place, with the reason. */
 		pickUp: () => void;
 		/** Opens the phone's calls, or a text ready to send, for a line on a card. */

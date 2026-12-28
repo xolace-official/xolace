@@ -129,8 +129,8 @@ export type RowAct = Exclude<
 >;
 
 /** The acts to a screen reader, which can't swipe a row, nor hold it. */
-export const spokenActs = (chat: ActsOn, onAct: (act: Act) => void) => ({
-	accessibilityActions: flatActs(chat).map((act) => ({
+export const spokenActs = (acts: Act[], onAct: (act: Act) => void) => ({
+	accessibilityActions: acts.map((act) => ({
 		label: labelOf(act),
 		name: act,
 	})),
@@ -139,7 +139,7 @@ export const spokenActs = (chat: ActsOn, onAct: (act: Act) => void) => ({
 	}: {
 		nativeEvent: { actionName: string };
 	}) => {
-		const act = flatActs(chat).find((name) => name === nativeEvent.actionName);
+		const act = acts.find((name) => name === nativeEvent.actionName);
 		if (act) {
 			onAct(act);
 		}

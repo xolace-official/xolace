@@ -4,12 +4,16 @@ import { AppText } from "@/components/shared/app-text";
 import { cn } from "@/lib/cn";
 import { useTokenColor } from "@/lib/use-token-color";
 import { RemovedIcon } from "../../removed-icon";
+import { AnnouncementCard } from "./announcement-card";
 import type { MessageRow } from "./rows";
 
 const TAIL = { height: 17, overhang: 5, width: 12 };
 const TAIL_PATH = "M0 0 V10 C0 14 3 17 12 17 C7 15 5 11 5 0 Z";
 
 export function Bubble({ row }: { row: MessageRow }) {
+	if (row.announcement) {
+		return <AnnouncementCard announcement={row.announcement} time={row.time} />;
+	}
 	if (row.big) {
 		return (
 			<AppText className="text-[46px] leading-[54px]" variant="body">

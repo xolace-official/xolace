@@ -5,8 +5,7 @@ const ART = [
 	["connect-art-teal-from", "connect-art-teal-to"],
 	["connect-art-rose-from", "connect-art-rose-to"],
 ] as const;
-const FLAME = ["connect-flame-1", "connect-flame-2", "connect-flame-3"];
-const ALL = [...ART.flat(), ...FLAME];
+const ALL = ART.flat();
 const HASH_MUL = 31;
 
 function artIndex(id: string): number {
@@ -22,9 +21,7 @@ export function useConnectColors() {
 	const pairs = ART.map(
 		(_, i) => [c[i * 2], c[i * 2 + 1]] as readonly [string, string]
 	);
-	const at = ART.length * 2;
 	return {
 		art: (id: string) => pairs[artIndex(id)] ?? pairs[0],
-		flame: [c[at], c[at + 1], c[at + 2]] as const,
 	};
 }
