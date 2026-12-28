@@ -1,7 +1,8 @@
 // @vitest-environment edge-runtime
 /** The one-time intro: once a person, and what it says about the old chat. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { api } from "../_generated/api";
+import { api, internal } from "../_generated/api";
+import type { Doc } from "../_generated/dataModel";
 import { ERROR_CODES } from "../lib/shared";
 import {
 	becomeXolacer,
@@ -56,27 +57,82 @@ describe("the intro", () => {
 });
 
 describe("whether they had chats before", () => {
-	/** As `xolacerChat.markAccepted` leaves the row: a chat on Stream. */
-	async function oldChat(ended = false) {
+	/** A chat on Stream alone, then carried over, unless told not to. */
+	async function oldChat(
+		row: Partial<Doc<"xolacer_conversations">> = {},
+		carriedOver = true
+	) {
 		const pair = await requestedPair();
 		await pair.root.run((ctx) =>
 			ctx.db.patch("xolacer_conversations", pair.requestId, {
 				acceptedAt: 0,
-				status: ended ? "closed" : "open",
+				status: "open",
 				streamChannelId: "xolacer_1",
-				...(ended && { closedReason: "blocked" as const, deletedByUser: true }),
+				...row,
 			})
 		);
+		if (carriedOver) {
+			await pair.root.mutation(internal.migrations.carryOverChats, {
+				cursor: null,
+				dryRun: false,
+				oneBatchOnly: true,
+			});
+		}
 		return pair;
 	}
+	/** Whether there is anything in their list, or archived. */
+	const hasAny = async ({ t }: SeededUser) =>
+		(await t.query(api.chat.reads.inbox, {})).length +
+			(await t.query(api.chat.reads.archivedCount, {})).count >
+		0;
+	const gone = { closedReason: "expired", status: "closed" } as const;
 
-	it.each([
-		["one that is open", false],
-		["one that has ended, and is gone from their list", true],
-	])("both had: %s", async (_, ended) => {
-		const { seeker, xolacer } = await oldChat(ended);
-		expect((await introFor(seeker)).hadOldChats).toBe(true);
-		expect((await introFor(xolacer)).hadOldChats).toBe(true);
+	it.each<[string, Parameters<typeof oldChat>, [boolean, boolean]]>([
+		["one that is open", [], [true, true]],
+		["one that rests", [{ status: "resting" }], [true, true]],
+		[
+			"one that is archived",
+			[{ archivedByUserAt: Date.UTC(2100, 0) }],
+			[true, true],
+		],
+		[
+			"one the seeker deleted",
+			[{ ...gone, deletedByUser: true }],
+			[false, true],
+		],
+		[
+			"one the Xolacer deleted",
+			[{ ...gone, deletedByXolacer: true }],
+			[true, false],
+		],
+		["one that wasn't carried over", [{}, false], [false, false]],
+		[
+			"one that was blocked, by nobody on record",
+			[{ closedReason: "blocked", status: "closed" }],
+			[false, false],
+		],
+	])("agrees with their list: %s", async (_, args, had) => {
+		const { seeker, xolacer } = await oldChat(...args);
+		for (const [n, who] of [seeker, xolacer].entries()) {
+			expect((await introFor(who)).hadOldChats).toBe(had[n]);
+			expect(await hasAny(who)).toBe(had[n]);
+		}
+	});
+
+	it("they hadn't, once either blocked the other in the only one", async () => {
+		const pair = await oldChat({}, false);
+		vi.stubEnv("XOLACER_CHAT_ENABLED", "true");
+		await pair.seeker.t.mutation(internal.xolacerChat.markBlocked, {
+			conversationId: pair.requestId,
+		});
+		await pair.root.mutation(internal.migrations.carryOverChats, {
+			cursor: null,
+			dryRun: false,
+			oneBatchOnly: true,
+		});
+		expect((await introFor(pair.xolacer)).hadOldChats).toBe(false);
+		expect(await hasAny(pair.xolacer)).toBe(false);
+		expect((await introFor(pair.seeker)).hadOldChats).toBe(false);
 	});
 
 	it("they hadn't, with only a request, one that was declined, or a chat from now", async () => {

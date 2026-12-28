@@ -1,15 +1,17 @@
 import { v } from "convex/values";
-import type { Id } from "./_generated/dataModel";
 import { internalAction, mutation } from "./_generated/server";
 import { flagStreamUser } from "./integrations/stream";
 import { requireAuth } from "./lib/auth";
+import { streamGone } from "./lib/oldChat";
 import { contextValidator } from "./productFeedback";
+import { otherIn, sideOf } from "./xolacers/read";
 
 /**
  * Flag one message from a conversation the caller is in. Lighter than a
  * concern: no text, no budget. The subject is always the counterpart, derived
  * here rather than accepted from the client.
  */
+// DEPRECATED(remove-after: app >= first version with Chat v1): only builds on Stream flag a message; reports take its place (#1315).
 export const flagMessage = mutation({
 	args: {
 		context: contextValidator,
@@ -25,12 +27,7 @@ export const flagMessage = mutation({
 		if (!conversation) {
 			throw new Error("Conversation not found");
 		}
-		let subjectProfileId: Id<"emotional_profiles">;
-		if (conversation.userProfileId === profile._id) {
-			subjectProfileId = conversation.xolacerProfileId;
-		} else if (conversation.xolacerProfileId === profile._id) {
-			subjectProfileId = conversation.userProfileId;
-		} else {
+		if (!(await sideOf(ctx, conversation, profile._id))) {
 			throw new Error("Conversation does not belong to this user");
 		}
 
@@ -42,7 +39,7 @@ export const flagMessage = mutation({
 			kind: "flag",
 			messageId: args.messageId,
 			status: "new",
-			subjectProfileId,
+			subjectProfileId: otherIn(conversation, profile._id),
 			text: "",
 		});
 		return null;
@@ -56,6 +53,9 @@ export const flagSubjectOnStream = internalAction({
 		subjectProfileId: v.id("emotional_profiles"),
 	},
 	handler: async (_ctx, args) => {
+		if (streamGone()) {
+			return null;
+		}
 		try {
 			await flagStreamUser(args.subjectProfileId, args.reporterProfileId);
 		} catch (error) {

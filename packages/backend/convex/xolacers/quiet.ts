@@ -4,8 +4,8 @@ import { internalMutation } from "../_generated/server";
 import { quietSince, statusOf } from "../chat/core/lifecycle";
 import { chatLive } from "../chat/live";
 import { isBlocked } from "../lib/conversationGating";
-import { rowOf } from "./lifecycle";
 import { restChat } from "./moves";
+import { rowOf } from "./read";
 
 const QUIET_AFTER_MS = 14 * 24 * 60 * 60 * 1000;
 const BATCH = 50;

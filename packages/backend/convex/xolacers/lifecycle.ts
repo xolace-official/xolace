@@ -17,8 +17,10 @@ import { lapseWaiting, requestLapsed } from "./expiry";
 import { openLimitReached } from "./limits";
 import { blockPair, restChat, say, wakeChat } from "./moves";
 import {
+	blockedOnStream,
 	getXolacerProfileByProfileId,
 	otherIn,
+	rowOf,
 	xolacerAvailable,
 } from "./read";
 import { canStillTalk, isXolacerNow, NOT_ASKED, refusal } from "./standing";
@@ -38,15 +40,6 @@ const args = {
 	clerkUserId: v.optional(v.string()),
 	conversationId: v.id("chat_conversations"),
 };
-
-export const rowOf = (
-	ctx: QueryCtx,
-	conversationId: ConversationId
-): Promise<Row | null> =>
-	ctx.db
-		.query("xolacer_conversations")
-		.withIndex("by_conversation", (q) => q.eq("conversationId", conversationId))
-		.unique();
 
 const over = () => refusal(ERROR_CODES.chatEnded, "This chat has ended.");
 
@@ -86,7 +79,7 @@ export const rest = mutation({
 			conversationId,
 			clerkUserId
 		);
-		if (status === "closed" || isBlocked(row.closedReason)) {
+		if (status === "closed" || (await blockedOnStream(ctx, conversationId))) {
 			throw over();
 		}
 		const now = Date.now();
@@ -124,7 +117,10 @@ export const end = mutation({
 		if (!isOver) {
 			const now = Date.now();
 			await endConversation(ctx, conversationId, now);
-			await say(ctx, conversationId, "ended", { by, now });
+			// To both it ended already.
+			if (!(await blockedOnStream(ctx, conversationId))) {
+				await say(ctx, conversationId, "ended", { by, now });
+			}
 		}
 		return null;
 	},

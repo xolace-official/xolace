@@ -7,6 +7,7 @@ import { addEvent, givePrivateCard, writeMessage } from "../chat/core/timeline";
 import {
 	allScheduledCalls,
 	becomeXolacer,
+	blockOnStream,
 	expectCode,
 	openChat,
 } from "../test/fixtures.helpers";
@@ -266,17 +267,6 @@ const suspend = ({ root }: Chat, { userId }: SeededUser) =>
 	root.run((ctx) =>
 		ctx.db.patch("users", userId, { accountStatus: "suspended" })
 	);
-const blockOnStream = (chat: Chat) =>
-	chat.root.run((ctx) =>
-		ctx.db.insert("xolacer_conversations", {
-			closedReason: "blocked",
-			requestedAt: 0,
-			status: "closed",
-			userProfileId: chat.xolacer.profileId,
-			xolacerProfileId: chat.seeker.profileId,
-		})
-	);
-
 describe("picking a chat back up", () => {
 	it.each(SIDES)(
 		"lets both write again, when the %s does it, and leaves their lists alone",
@@ -413,7 +403,7 @@ describe("picking a chat back up", () => {
 			"one had blocked the other on the old chat",
 			"seeker",
 			blockOnStream,
-			"not_taking",
+			"ended",
 		],
 		[
 			"the seeker is restricted",
@@ -446,7 +436,7 @@ describe("picking a chat back up", () => {
 			(c) => suspend(c, c.seeker),
 			"not_taking",
 		],
-		["one had blocked the other", "xolacer", blockOnStream, "not_taking"],
+		["one had blocked the other", "xolacer", blockOnStream, "ended"],
 		["they are no longer a Xolacer", "xolacer", demote, "not_taking"],
 		[
 			"the Xolacer is restricted",
@@ -641,6 +631,7 @@ describe("asking again in a chat that rests", () => {
 				clientVersion: "1.20.0",
 				conversationId: chat.requestId,
 			});
+		vi.stubEnv("CHAT_V1_LIVE", "false");
 		vi.setSystemTime(NOW + DAY - 1);
 		expect(await resume()).toEqual({ resumed: false });
 		expect(await standing(chat)).toMatchObject({
@@ -868,10 +859,7 @@ async function split(
 	);
 }
 
-describe.each([
-	["on", "true"],
-	["off", "false"],
-])("what an old build does, with Chat v1 %s", (_, live) => {
+describe("what an old build does", () => {
 	const old = api.xolacerChat;
 	const args = ({ requestId }: Chat) => ({ conversationId: requestId });
 	const oldRest = (chat: Chat) =>
@@ -892,16 +880,18 @@ describe.each([
 			...args(chat),
 			streamChannelId: "xolacer_1",
 		});
-	const setLive = () => vi.stubEnv("CHAT_V1_LIVE", live);
+	/** While chat is still on Stream. Once it has moved, these are refused (`test/xolacerChat.test.ts`). */
+	const switchOff = () => vi.stubEnv("CHAT_V1_LIVE", "false");
+	const EITHER_WAY = ["true", "false"];
 	/** What the two are told in the new chat. */
 	const toldOf = (chat: Chat) => {
 		vi.stubEnv("CHAT_V1_LIVE", "true");
 		return kindsFor(chat.seeker, chat);
 	};
 
-	it("rests it in both", async () => {
+	it.each(EITHER_WAY)("rests it in both, Chat v1 on: %s", async (live) => {
 		const chat = await opened();
-		setLive();
+		vi.stubEnv("CHAT_V1_LIVE", live);
 		expect(await oldRest(chat)).toBeNull();
 		expect(await standing(chat)).toEqual({
 			core: "resting",
@@ -914,7 +904,7 @@ describe.each([
 
 	it.each(SIDES)("resumes it in both, by the %s", async (side) => {
 		const chat = await rested();
-		setLive();
+		switchOff();
 		vi.setSystemTime(NOW + HOUR);
 		expect(await oldResume(chat, side)).toEqual({ resumed: true });
 		expect(await standing(chat)).toEqual({ core: "open", row: "open" });
@@ -936,7 +926,7 @@ describe.each([
 				createdAt: NOW,
 			})
 		);
-		setLive();
+		switchOff();
 		expect(await oldResume(chat)).toEqual({ resumed: false });
 		expect(await standing(chat)).toMatchObject({
 			core: "resting",
@@ -946,7 +936,7 @@ describe.each([
 
 	it("reopens it in both, asked for as it rests", async () => {
 		const chat = await rested();
-		setLive();
+		switchOff();
 		expect(await oldAsk(chat)).toBe(chat.requestId);
 		expect(await standing(chat)).toEqual({ core: "open", row: "open" });
 		expect(await toldOf(chat)).toContain("picked_back_up");
@@ -954,29 +944,32 @@ describe.each([
 
 	it("accepts a second ask in both", async () => {
 		const chat = await askedAgain();
-		setLive();
+		switchOff();
 		await oldAccept(chat);
 		expect(await standing(chat)).toEqual({ core: "open", row: "open" });
 		expect(await toldOf(chat)).toEqual(["accepted", "rested", "asked_again"]);
 	});
 
-	it("declines a second ask in both", async () => {
-		const chat = await askedAgain();
-		setLive();
-		await chat.xolacer.t.mutation(old.declineRequest, args(chat));
-		expect(await standing(chat)).toMatchObject({
-			core: "resting",
-			row: "resting",
-		});
-	});
+	it.each(EITHER_WAY)(
+		"declines a second ask in both, Chat v1 on: %s",
+		async (live) => {
+			const chat = await askedAgain();
+			vi.stubEnv("CHAT_V1_LIVE", live);
+			await chat.xolacer.t.mutation(old.declineRequest, args(chat));
+			expect(await standing(chat)).toMatchObject({
+				core: "resting",
+				row: "resting",
+			});
+		}
+	);
 
-	it("moves a chat that is on Stream alone as it always has", async () => {
+	it("moves a chat that is on Stream alone as it always has, until an accept gives it a core", async () => {
 		const chat = await opened();
 		await change(chat, {
 			conversationId: undefined,
 			declinedAt: NOW - 3 * DAY,
 		});
-		setLive();
+		switchOff();
 		await oldRest(chat);
 		expect((await standing(chat)).row).toBe("resting");
 		vi.setSystemTime(NOW + HOUR);
@@ -991,11 +984,21 @@ describe.each([
 		});
 		await change(chat, { status: "requested" });
 		await oldAccept(chat);
-		expect(
-			await chat.root.run((ctx) => ctx.db.query("chat_conversations").collect())
-		).toHaveLength(1);
-		expect(await standing(chat)).toMatchObject({ core: "open", row: "open" });
+		const made = await chat.root.run(
+			async (ctx) =>
+				(await ctx.db.get("xolacer_conversations", chat.requestId))
+					?.conversationId
+		);
+		if (!made) {
+			throw new Error("The accept made no conversation");
+		}
+		// The one from before is as it was: nothing led to it.
+		expect(made).not.toBe(chat.conversationId);
 		expect(await toldOf(chat)).toEqual(["accepted"]);
+		expect(await standing({ ...chat, conversationId: made })).toEqual({
+			core: "open",
+			row: "open",
+		});
 	});
 });
 

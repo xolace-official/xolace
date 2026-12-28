@@ -21,6 +21,8 @@ export const ERROR_CODES = {
 	chatLocked: "locked",
 	/** A message that isn't there, or that the caller can't react to: they read the same. */
 	chatMessageUnavailable: "message_unavailable",
+	/** What a build from before Chat v1 can't do once chat has moved. */
+	chatMoved: "chat_moved",
 	/** A reaction that isn't exactly one emoji. */
 	chatNotAnEmoji: "not_an_emoji",
 	/** A conversation that isn't there, or isn't the caller's: they read the same. */

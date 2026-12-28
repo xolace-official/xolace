@@ -10,12 +10,20 @@ export interface Membership {
 	member: Member;
 }
 
-/** An open conversation, with a member row and a state row for each person. */
+export type NewMember = Pick<Member, "nameShown" | "profileId" | "role"> &
+	Partial<Pick<Member, "access">> &
+	Pick<Doc<"chat_states">, "archivedAt">;
+
+/**
+ * An open conversation, with a member row and a state row for each person. `since`: how one
+ * stands that began before the core did.
+ */
 export async function createConversation(
 	ctx: MutationCtx,
 	args: Pick<Conversation, "kind" | "postingPolicy"> & {
-		members: Pick<Member, "nameShown" | "profileId" | "role">[];
+		members: NewMember[];
 		now: number;
+		since?: Pick<Conversation, "createdAt" | "lastItemAt" | "status">;
 	}
 ): Promise<Id<"chat_conversations">> {
 	const conversationId = await ctx.db.insert("chat_conversations", {
@@ -27,18 +35,21 @@ export async function createConversation(
 		postingPolicy: args.postingPolicy,
 		revision: 0,
 		status: "open",
+		...args.since,
 	});
-	for (const { nameShown, profileId, role } of args.members) {
+	for (const member of args.members) {
+		const { access = "read_write", archivedAt, nameShown, profileId } = member;
 		await ctx.db.insert("chat_members", {
-			access: "read_write",
+			access,
 			conversationId,
 			joinedAtSeq: 1,
 			nameShown,
 			profileId,
-			role,
+			role: member.role,
 			state: "active",
 		});
 		await ctx.db.insert("chat_states", {
+			archivedAt,
 			conversationId,
 			profileId,
 			readOrdinal: 0,

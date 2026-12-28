@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { mutation, query } from "../_generated/server";
 import { preferencesRow, requirePreferencesRow } from "../preferences/row";
-import { hadStreamChat } from "../xolacers/read";
+import { hasStreamChat } from "../xolacers/read";
 import { requireChat } from "./live";
 import { tellsReads } from "./receipts";
 
@@ -41,7 +41,7 @@ export const intro = query({
 		const { profile } = await requireChat(ctx);
 		const preferences = await preferencesRow(ctx, profile._id);
 		return {
-			hadOldChats: await hadStreamChat(ctx, profile._id),
+			hadOldChats: await hasStreamChat(ctx, profile._id),
 			seen: preferences?.chat?.introSeenAt !== undefined,
 		};
 	},

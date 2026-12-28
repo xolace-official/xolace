@@ -137,6 +137,8 @@ export const COPY = {
 		/** Beside it. "Delete" alone could be read as the chat. */
 		endedDraftDelete: "Delete draft",
 		field: "Message",
+		/** Why it can't be picked back up, until they say when they were born. */
+		needsBirthDate: "Add your date of birth to pick this back up.",
 		/** Over the server's reason, when it refuses to pick the chat back up. */
 		notYet: "You can't pick this up yet",
 		/** To a screen reader, as it comes back. */
@@ -165,8 +167,13 @@ export const COPY = {
 		title: "Delete this message?",
 	},
 	draft: (text: string) => `Draft: ${text}`,
-	/** Over the oldest message on this phone, while the server can't be asked for more. */
-	earlier: "Connect to see earlier messages",
+	/** Over the oldest message shown. Never both: there is more to load, or there isn't. */
+	earlier: {
+		/** While the server can't be asked for more. */
+		connect: "Connect to see earlier messages",
+		/** At the start of a chat that began on the old chat. Its row says it too, until they talk. */
+		gone: "Earlier messages aren't available",
+	},
 	/** Under a message that was changed after it was sent. */
 	edited: "Edited",
 	/** The groups in the emoji grid. */

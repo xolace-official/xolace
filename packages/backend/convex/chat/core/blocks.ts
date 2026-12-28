@@ -5,7 +5,8 @@ import { stateFor } from "./unread";
 
 type ProfileId = Id<"emotional_profiles">;
 
-const hasBlocked = async (
+/** Whether the first of the two blocked the other. */
+export const hasBlocked = async (
 	ctx: QueryCtx,
 	blocker: ProfileId,
 	blocked: ProfileId

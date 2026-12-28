@@ -34,6 +34,7 @@ import {
 	EDITED_ONES,
 	EDITING,
 	ENDED,
+	ENDED_EMPTY,
 	FIRST_VIEW,
 	FOR_XOLACER,
 	IN_CRISIS,
@@ -135,7 +136,6 @@ const thread =
 				ThreadScreenState,
 				| "connected"
 				| "connection"
-				| "cutShort"
 				| "editing"
 				| "elsewhere"
 				| "needs"
@@ -148,7 +148,12 @@ const thread =
 			>
 		> = {},
 		draft: Draft = NO_DRAFT,
-		told: { left?: string; refused?: string } = {}
+		told: {
+			earlier?: string;
+			empty?: boolean;
+			left?: string;
+			refused?: string;
+		} = {}
 	) =>
 	() => (
 		<ThreadProvider
@@ -179,7 +184,6 @@ const thread =
 				state: {
 					...threadState(LIVE, conversation, items, outgoing, NOW, told),
 					connected: true,
-					cutShort: false,
 					list: null,
 					minute: NOW.getTime(),
 					own: {
@@ -241,6 +245,13 @@ export const devStates: readonly DevState[] = [
 		id: "list-answered",
 		Screen: list({ inbox: ANSWERED_INBOX, typing: TYPING }),
 		title: "Your last message read, one not read, and one who is typing",
+	},
+	{
+		id: "list-carried-over",
+		Screen: list({
+			inbox: INBOX.map((row) => ({ ...row, lastItem: null })),
+		}),
+		title: "A chat from the old chat, with nothing said here yet",
 	},
 	{
 		id: "list-connecting",
@@ -511,6 +522,13 @@ export const devStates: readonly DevState[] = [
 		title: "Refused: they have 3 chats open",
 	},
 	{
+		id: "thread-needs-birth-date",
+		Screen: thread(RESTING, RESTED, [], {}, NO_DRAFT, {
+			refused: COPY.composer.needsBirthDate,
+		}),
+		title: "Refused: nobody knows when they were born",
+	},
+	{
 		id: "thread-xolacer-full",
 		Screen: thread(RESTING, RESTED, [], {}, NO_DRAFT, {
 			refused:
@@ -537,6 +555,18 @@ export const devStates: readonly DevState[] = [
 			{ ...NO_DRAFT, own: "I was going to say" }
 		),
 		title: "The same, with a draft they had in it",
+	},
+	{
+		id: "thread-ended-empty",
+		Screen: thread(
+			{ ...THREAD, composer: { state: "ended" }, status: "closed" },
+			ENDED_EMPTY,
+			[],
+			{},
+			NO_DRAFT,
+			{ empty: true }
+		),
+		title: "The same, where nobody had written anything",
 	},
 	{
 		id: "thread-unknown-state",
@@ -579,11 +609,29 @@ export const devStates: readonly DevState[] = [
 	},
 	{
 		id: "thread-cut-short",
-		Screen: thread(THREAD, MESSAGES, [], {
-			connection: COPY.waitingForNetwork,
-			cutShort: true,
-		}),
+		Screen: thread(
+			THREAD,
+			MESSAGES,
+			[],
+			{ connection: COPY.waitingForNetwork },
+			NO_DRAFT,
+			{ earlier: COPY.earlier.connect }
+		),
 		title: "Offline, with earlier messages that aren't on this phone",
+	},
+	{
+		id: "thread-carried-over-empty",
+		Screen: thread(THREAD, [], [], {}, NO_DRAFT, {
+			earlier: COPY.earlier.gone,
+		}),
+		title: "A chat from the old chat, with nothing said here yet",
+	},
+	{
+		id: "thread-carried-over",
+		Screen: thread(THREAD, MESSAGES, [], {}, NO_DRAFT, {
+			earlier: COPY.earlier.gone,
+		}),
+		title: "The same, once they have talked here",
 	},
 	{
 		id: "thread-gone",

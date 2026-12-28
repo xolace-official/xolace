@@ -31,13 +31,13 @@ Decided in [The switch-over plan](https://github.com/xolace-official/xolace/issu
 
 **After the flip**
 - Each store's minimum supported version goes up to v1 as soon as v1 is live there, outside the usual every-fifth-minor cadence. Builds from 1.18 on then show "Update to continue".
-- 30 days after both minimums are raised, the Stream app is deleted and the switch can no longer go back.
-- The old public functions and `/webhooks/stream` stay alive without Stream:
+- 30 days after both minimums are raised, a person sets the Convex env var `STREAM_GONE`, the Stream app is deleted and the switch can no longer go back.
+- The old public functions and `/webhooks/stream` stay alive without Stream, once `STREAM_GONE` is on:
   - `getStreamToken` throws a clean "chat has moved" error.
   - The webhook returns 200 and does nothing.
   - The rest keep their flip-day answers.
   - Each gets a `DEPRECATIONS.md` entry, `remove-after: app >= <first Chat v1 version>`.
-- `integrations/stream.ts`, the Stream SDK, and the Stream-only moderation (the `contact_leak` blocklist, URL detection, the Haiku `moderateChatMessage` path) are removed. They stop running at the flip, because no Xolacer message reaches Stream after it.
+- `integrations/stream.ts`, the Stream SDK, and the Stream-only moderation (the `contact_leak` blocklist, URL detection, the Haiku `moderateChatMessage` path) are removed. After the flip they run only for what two old builds with a chat open still write to each other there.
 - Stream comes off the sub-processor list.
 
 ## Considered options

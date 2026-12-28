@@ -6,7 +6,11 @@ import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, type QueryCtx, query } from "../_generated/server";
 import { queryNowArg, serverNow } from "../lib/queryClock";
-import { memberAvatar } from "../xolacers/read";
+import {
+	blockedOnStreamWith,
+	memberAvatar,
+	talkedBeforeFlip,
+} from "../xolacers/read";
 import { archivedIdsOf, archivedPageFor, countArchived } from "./core/archive";
 import { blockedByThem } from "./core/blocks";
 import {
@@ -33,7 +37,7 @@ import {
 	unreadInAll,
 } from "./core/unread";
 import { chatLive, requireChat, requireMembership } from "./live";
-import { composerOf, composerValidator } from "./policy";
+import { composerOf, composerValidator, standingOf } from "./policy";
 import { receiptsFor, receiptsSince } from "./receipts";
 import {
 	conversationKindValidator,
@@ -53,9 +57,8 @@ const counterpartValidator = v.object({
 
 async function counterpartView(
 	ctx: QueryCtx,
-	membership: Membership
+	counterpart: Doc<"chat_members"> | null
 ): Promise<Infer<typeof counterpartValidator> | null> {
-	const counterpart = await counterpartOf(ctx, membership);
 	return (
 		counterpart && {
 			avatarUrl: await memberAvatar(ctx, counterpart),
@@ -104,14 +107,26 @@ const inboxRowValidator = v.object({
 	unread: v.number(),
 });
 
-async function headerOf(ctx: QueryCtx, membership: Membership) {
+/** `endedWith`: whom a block on Stream ended every chat with, for a list, which looks once. */
+async function headerOf(
+	ctx: QueryCtx,
+	membership: Membership,
+	endedWith?: ReadonlySet<Id<"emotional_profiles">>
+) {
 	const { conversation } = membership;
+	const counterpart = await counterpartOf(ctx, membership);
+	let { status: standing } = conversation;
+	if (!endedWith) {
+		standing = await standingOf(ctx, conversation);
+	} else if (counterpart && endedWith.has(counterpart.profileId)) {
+		standing = "closed";
+	}
 	return {
 		conversationId: conversation._id,
-		counterpart: await counterpartView(ctx, membership),
+		counterpart: await counterpartView(ctx, counterpart),
 		kind: conversation.kind,
 		revision: conversation.revision,
-		status: conversation.status,
+		status: standing,
 	};
 }
 
@@ -127,6 +142,7 @@ async function rowsOf(
 	memberships: Membership[]
 ) {
 	const theirReadOrdinal = await receiptsFor(ctx, profileId);
+	const endedWith = await blockedOnStreamWith(ctx, profileId);
 	const rows: Infer<typeof inboxRowValidator>[] = [];
 	for (const membership of memberships) {
 		const { archived: _, ...state } = await ownStateOf(ctx, membership);
@@ -138,7 +154,7 @@ async function rowsOf(
 		const own =
 			lastItem?.type === "message" && lastItem.authorProfileId === profileId;
 		rows.push({
-			...(await headerOf(ctx, membership)),
+			...(await headerOf(ctx, membership, endedWith)),
 			...state,
 			lastItem: lastItem && itemView(lastItem, profileId),
 			lastItemAt: membership.conversation.lastItemAt,
@@ -221,6 +237,9 @@ export const thread = query({
 			membership && {
 				...(await headerOf(ctx, membership)),
 				composer: await composerOf(ctx, membership, serverNow()),
+				...((await talkedBeforeFlip(ctx, membership.conversation._id)) && {
+					historyBeforeFlip: true,
+				}),
 				role: membership.member.role,
 				theirReadOrdinal: await (await receiptsFor(ctx, profile._id))(
 					membership
@@ -234,6 +253,8 @@ export const thread = query({
 		v.object({
 			...headerFields,
 			composer: composerValidator,
+			/** They talked on Stream before: the timeline starts later than the two of them did. */
+			historyBeforeFlip: v.optional(v.boolean()),
 			/** What the caller is in it: only its Xolacer can rest and end a chat. */
 			role: memberRoleValidator,
 			/**

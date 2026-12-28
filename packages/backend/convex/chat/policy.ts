@@ -2,6 +2,7 @@ import { ConvexError, type Infer, v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { ERROR_CODES } from "../lib/shared";
+import { blockedOnStream } from "../xolacers/read";
 import { blockedWithin } from "./core/blocks";
 import type { Membership } from "./core/conversations";
 import { sanctionOn } from "./moderation/restrictions";
@@ -42,11 +43,8 @@ type Composer = Infer<typeof composerValidator>;
 
 const stopped = (state: Stopped): Composer => ({ state, text: STOPPED[state] });
 
-/** The conversation's own gate, once nothing stops the person themself. */
+/** The conversation's own gate, once nothing stops the person themself and it hasn't ended. */
 function gateOf({ conversation, member }: Membership): Composer {
-	if (conversation.status === "closed") {
-		return stopped(ERROR_CODES.chatEnded);
-	}
 	// Before resting: picking a locked one back up would let nobody write.
 	if (conversation.lock) {
 		return stopped(ERROR_CODES.chatLocked);
@@ -79,6 +77,13 @@ async function sanctioned(
 	);
 }
 
+/** Where the conversation stands, for the two in it. */
+export const standingOf = async (
+	ctx: QueryCtx,
+	{ _id, status }: Membership["conversation"]
+): Promise<Membership["conversation"]["status"]> =>
+	status !== "closed" && (await blockedOnStream(ctx, _id)) ? "closed" : status;
+
 export async function composerOf(
 	ctx: QueryCtx,
 	membership: Membership,
@@ -89,8 +94,10 @@ export async function composerOf(
 		return sanction;
 	}
 	// A block ends the chat, and one that ended says only that: `blocked` would tell of the block.
-	return membership.conversation.status !== "closed" &&
-		(await blockedWithin(ctx, membership))
+	if ((await standingOf(ctx, membership.conversation)) === "closed") {
+		return stopped(ERROR_CODES.chatEnded);
+	}
+	return (await blockedWithin(ctx, membership))
 		? stopped(ERROR_CODES.chatBlocked)
 		: gateOf(membership);
 }

@@ -108,6 +108,7 @@ describe("lib/shared, the values every client bundles", () => {
 			    "chatIdempotencyConflict": "IDEMPOTENCY_CONFLICT",
 			    "chatLocked": "locked",
 			    "chatMessageUnavailable": "message_unavailable",
+			    "chatMoved": "chat_moved",
 			    "chatNotAnEmoji": "not_an_emoji",
 			    "chatNotFound": "chat_not_found",
 			    "chatNotLive": "not_live",

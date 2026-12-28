@@ -64,6 +64,9 @@ old repo deployed to prod Convex; after that, never deploy Convex from the old
 - Telegram: prod's bot is set up by hand once (`TELEGRAM_BOT_TOKEN`, then
   `configureBot`), never by the release. See [telegram.md](./telegram.md).
 
+- Chat v1: before `CHAT_V1_LIVE` goes on, a person carries the chats over from Stream, by
+  hand. See [chat-carry-over.md](./chat-carry-over.md).
+
 ## Step 1: Convex deploy key → GitHub
 
 1. Convex dashboard → project `xolace-app` → switch to the **Production** deployment →

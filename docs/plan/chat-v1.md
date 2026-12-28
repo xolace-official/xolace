@@ -190,14 +190,15 @@ every 3s while composing and deleted as their message is released (§3.1). Index
 one that ran out stays until they type again or a message of theirs is released, and goes
 with the conversation.
 
-**`chat_blocks`**: person to person. `blockerProfileId` (absent on pairs carried over
-from Stream, where nobody recorded who blocked), `blockedProfileId`, `createdAt`.
+**`chat_blocks`**: person to person. `blockerProfileId`, `blockedProfileId`, `createdAt`.
+A pair blocked on Stream, where nobody recorded who blocked, has no row here (§5.1).
 Indexes: `by_blocker_and_blocked`, `by_blocked_and_blocker`.
 
 **`chat_cutover`**: one row, `{ flippedAt }`, written by a once-a-minute cron
 (`chat/cutover.ts`) the first time it finds `CHAT_V1_LIVE` on. Until the row exists,
-reads treat every chat as started before the flip. A Xolacer chat whose `acceptedAt` is before it shows the line
-"Earlier messages aren't available".
+reads treat every chat as started before the flip. A Xolacer chat that had a Stream channel
+(`streamChannelId`) and whose row was made before it shows the line "Earlier messages aren't
+available". Not `acceptedAt`: a second accept moves it.
 
 ### 1.2 Moderation (`convex/chat/moderation/tables.ts`)
 
@@ -299,8 +300,9 @@ behaviour in §9.2.
   mutation now, with no Stream call.
 - **Lifecycle:** `rest` (the Xolacer only), `pickBackUp`, `end` (the Xolacer leaving),
   `block`, `rate`.
-- **Session offer:** `sessionSuggestion` stays where it is
-  (`ai.xolacers.suggest.sessionSuggestion`), unchanged for v1.
+- **Session offer:** `ai.xolacers.suggest.sessionOffer`, over the same core as the old
+  `sessionSuggestion` beside it. Each offers nobody while the other's chat is the one open
+  (§9.2).
 
 ### 2.3 Announcements and admin
 
@@ -526,9 +528,18 @@ Xolacer, sets the Xolacer's `access` to `none`, in a chat that had already ended
 Xolacer blocks, the seeker keeps reading. There is no unblock in v1. An End and a
 block read the same to whoever didn't do it, "This chat has ended": the server says only that
 it wasn't them. The Xolacer who ended a chat reads "You ended this chat".
-A block needs no approval, age or good standing. A block made on a Stream-era chat before the
-flip (no `blockedByProfileId`) carries over as a pair block in both directions, and both keep
-reading, as they do today: the row's `closedReason` alone says it, with no `chat_blocks` row.
+A block needs no approval, age or good standing.
+
+A chat blocked before the switch first went on is hidden from both, whoever blocked, as in the
+old list, since there is nothing in it to read: each has `access` `none`, and it counts nowhere,
+the intro's word on old chats included. The backfill does it for a row without a conversation,
+and `blockPair` for one that has its conversation already. The block holds both ways.
+
+Where nobody recorded who made a block on Stream, the row's `closedReason` alone says it, with
+no `chat_blocks` row. It closed only that row. The pair's other chat, the other way round, can
+still be open or resting: it is carried over as it stands, and reads as ended to both
+(`blockedOnStream`), with nothing said in it. It keeps its place on both sides until it goes
+quiet.
 
 ### 5.2 Locks, warnings, restrictions, bans
 
@@ -1044,9 +1055,10 @@ the other person's id or a conversation id. Keep `xolacer_primer_shown` and
 - **Dark-deploy writes:** while the switch is off, old builds still accept requests through
   `xolacerChat.acceptRequest`. From the dark deploy on, its `markAccepted` also creates the
   core rows (invisible to old builds), and a one-off migration
-  (`chat/backfill.ts`, `@convex-dev/migrations`) creates core rows for every chat
-  accepted before it. A person runs the migration on prod; an agent never does. At the
-  flip every carried-over chat has its core row.
+  (`migrations:carryOverChats`, over `chat/backfill.ts`) creates core rows for every chat
+  accepted before it. A person runs the migration on prod
+  (`docs/setup/chat-carry-over.md`); an agent never does. At the flip every carried-over
+  chat has its core row.
 - **The old quiet sweep** (`xolacerChat.sweep`) reads `lastMessageAt`, which v1 never
   writes. With the switch on it stands down and `xolacers/`'s sweep on the core's
   `lastItemAt` takes over; with it off, the reverse.
@@ -1065,11 +1077,17 @@ announcements included, on every build from 1.8.0).
 - `blockConversation` closes the Convex rows first, then freezes Stream best-effort, tried
   again by itself a few times (this fix ships in the dark deploy, whatever the switch says).
   A block from v1 freezes the pair's Stream channels too, since an old build can write there.
-- `/webhooks/stream` stops pushing Xolacer chat messages; announcement pushes to old
-  builds continue until the Stream channel freezes.
-- The other 24 functions keep their shapes.
+- `/webhooks/stream` stops pushing Xolacer chat messages, which two old builds with a chat
+  open can still send; it goes on counting them and checking them for a crisis. Announcement
+  pushes to old builds continue until the Stream channel freezes.
+- Every pair's Stream channel freezes right after the flip (§10 step 6), so that nobody
+  writes on Stream what the other person, on v1, never gets. Switching back off unfreezes
+  them, but for those of a closed chat: a blocked one stays frozen.
+- The others keep their shapes. Whatever the switch says, a Xolacer whose chat was taken from
+  them gets what someone who was never in it gets, and `getConversation` tells the person who
+  was blocked `xolacer_left`.
 
-After Stream is deleted: `getStreamToken` throws `chat_moved`; the webhook returns 200 and
+After Stream is deleted (its own check, the env var `STREAM_GONE`): `getStreamToken` throws `chat_moved`; the webhook returns 200 and
 does nothing; the rest keep the shapes above. Each gets a `DEPRECATIONS.md` entry,
 `remove-after: app >= <v1>`.
 
@@ -1088,8 +1106,8 @@ agents never deploy, set prod env vars, or run anything against staging or prod.
 2. **The v1 backend deploys dark** with each slice's merge (switch off): everything in
    B1 to B8, including the old-build gate, the `blockConversation` fix, the push-token
    args and the after-Stream behaviour behind its own check.
-3. **A person runs the backfill** (§9.1) on prod after B4 deploys, and again just before
-   the flip.
+3. **A person runs the backfill** (§9.1, `docs/setup/chat-carry-over.md`) on prod after B4
+   deploys, and again just before the flip, with `reset`.
 4. **`<v1>` ships to both stores** (slice M6): the holding screen while the switch is off,
    Stream's local data deleted on first launch, and the new privacy and settings copy in
    the app (`components/shared/legal-content.ts`, ADR 0016): Xolace stores chat text and
@@ -1104,12 +1122,17 @@ agents never deploy, set prod env vars, or run anything against staging or prod.
      chat with the "Earlier messages" line; send and receive; a blocked message; a fail-open
      release; an announcement push reaching only `<v1>`; a preview and a Reply from the
      notification on a physical iPhone and an Android phone.
-   - Flip back and forth once; both sides recover.
+   - An old build with a chat open at the flip can't send once the channels are frozen, and
+     a crisis card already on its way still arrives.
+   - Flip back and forth once, freezing and unfreezing the pairs' channels; both sides
+     recover, and a blocked chat stays frozen.
 6. **The flip**, once `<v1>` is live in both stores, Zero Data Retention is confirmed, the
    measured p95 is under the ~1.5s fail-open budget, and the rehearsal passed. A person:
    - sends a last Stream announcement ("Chat has moved: update Xolace to keep getting
      news and your Xolacer chats"), then freezes the Stream channel;
-   - sets `CHAT_V1_LIVE` on prod;
+   - sets `CHAT_V1_LIVE` on prod, then freezes every pair's Stream channel (after, as until
+     then an old build can still accept a request and make one). Switching it back off, they
+     unfreeze them after;
    - publishes the welcome announcement from admin `/announcements`;
    - puts the new privacy policy live at the URL `legal-content.ts` links
      (`xolaceinc.com/privacy` today);
@@ -1118,7 +1141,8 @@ agents never deploy, set prod env vars, or run anything against staging or prod.
 7. **Raise each store's minimum** to `<v1>` in admin `/app-version` as soon as `<v1>` is
    live in that store (an exception to the every-fifth-minor habit). Builds from 1.18 on
    show "Update to continue".
-8. **30 days after both minimums are raised, a person deletes the Stream app.** Flipping
+8. **30 days after both minimums are raised, a person sets `STREAM_GONE` on prod and deletes
+   the Stream app.** Flipping
    back ends here; problems are fixed forward. Slice D1 merges the same day. Stream comes
    off the sub-processor list. A person runs the old-build checklist again.
 
@@ -1251,8 +1275,8 @@ Small gaps the tickets left. Change them in review if they're wrong.
   a minute per device; reply, 20 a minute per device.
 - **Old builds get no session-end offer** after the flip, the same reasoning as `directory`
   returning `[]`.
-- **Stream-era blocks** carry over as pair blocks with both keeping read access, since
-  nobody recorded who blocked.
+- **Chats blocked before the switch** carry over as pair blocks, hidden from both, since there
+  is nothing in them to read (§5.1).
 - **The flip time** is written by a once-a-minute cron that finds the switch on, not by
   hand.
 - **Search** on Connect filters by the name shown, on the device. Searching message text
@@ -1317,7 +1341,7 @@ order matters only for dependencies.
 | M3 | **The thread (§8.2):** list, keyboard (1.25.1), header and composer (glass and not), bubbles, receipts, send and arrival, states, announcements mode; then long-press, reactions, reply and quote, edit and delete, report sheet. May split in two PRs at the "then" | B2, B3, B6, M1 | M2 |
 | M4 | **The seeker's side (§8.7):** the roster sheet and its stack, the Xolacer's page and its pinned button, the swipe primer, the waiting strip on Connect, the `safety_tips` order, the rating sheet and changing a rating | B4, M2, M3 | M5 |
 | M5 | **Native pushes (§7.4):** the config plugin and NSE, the Swift reply delegate, the Kotlin service and reply receiver, the credential store, the JS hand-off to the outbox, tray clearing, settings (§8.5) | B8, M1 | M4 |
-| M6 | **`<v1>`:** holding and intro screens, deleting Stream's local data on first launch, removing the Stream SDK and op-sqlite, Connect is v1 for everyone, "Open your chats", privacy and settings copy | every slice above | — |
+| M6 | **`<v1>`:** holding and intro screens, deleting Stream's local data on first launch, removing the Stream SDK and op-sqlite, Connect is v1 for everyone, "Open your chats", privacy and settings copy. In the backend, what a person runs to freeze and unfreeze every pair's Stream channel at the flip (§9.2) | every slice above | — |
 | D1 | **Stream deleted (flag day step 8):** `integrations/stream.ts`, `streamSetup`, the SDK, the `contact_leak` blocklist and URL detection, the Haiku `moderateChatMessage` path and `flagMessage`'s Stream call go; `getStreamToken` throws `chat_moved`; the webhook is a no-op; `DEPRECATIONS.md` entries; `chat_moderation_events` leaves the boundary allow-list | the deletion | — |
 
 M2 and M3 can start against B3's functions with B2's check stubbed to release at once.

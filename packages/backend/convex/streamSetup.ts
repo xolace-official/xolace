@@ -21,6 +21,7 @@ import {
 	upsertStreamModerationPolicy,
 } from "./integrations/stream";
 import { GENERIC_CAMPER_NAME } from "./lib/camperTag";
+import { streamGone } from "./lib/oldChat";
 import {
 	type ChannelTypeConfig,
 	CONTACT_LEAK_BLOCKLIST,
@@ -196,6 +197,9 @@ export const addToXolaceChannel = internalAction({
 		profileId: v.id("emotional_profiles"),
 	},
 	handler: async (ctx, { profileId, attempt = 1 }) => {
+		if (streamGone()) {
+			return null;
+		}
 		try {
 			await ensureStreamUsers([{ id: profileId, name: GENERIC_CAMPER_NAME }]);
 			await addStreamChannelMembers(

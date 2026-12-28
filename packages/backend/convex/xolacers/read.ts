@@ -1,7 +1,14 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { isAtOpenCap, isPairBlocked } from "../lib/conversationGating";
+import { hasBlocked } from "../chat/core/blocks";
+import { membershipOf } from "../chat/core/conversations";
+import { flippedAt } from "../chat/core/cutover";
+import {
+	isAtOpenCap,
+	isBlocked,
+	isPairBlocked,
+} from "../lib/conversationGating";
 
 export const closedReasonValidator = v.optional(
 	v.union(
@@ -60,6 +67,48 @@ export const otherIn = (
 	profileId: Id<"emotional_profiles">
 ) => (profileId === userProfileId ? xolacerProfileId : userProfileId);
 
+/** Whose side of a pair's chat this is, whether or not they still have it. */
+export function roleIn(
+	row: Doc<"xolacer_conversations">,
+	profileId: string
+): "user" | "xolacer" | null {
+	if (row.userProfileId === profileId) {
+		return "user";
+	}
+	return row.xolacerProfileId === profileId ? "xolacer" : null;
+}
+
+/**
+ * The same, for what may be shown or done: null too for a Xolacer the chat was taken from
+ * (`takeAccess`), or whose seeker blocked them before there was one to take. A request waiting in it
+ * is theirs to answer all the same: only their yes gives the chat back. So is one they ended by
+ * blocking the seeker, which took it from both before Chat v1 first went on (`takeChats`).
+ */
+export async function sideOf(
+	ctx: QueryCtx,
+	row: Doc<"xolacer_conversations">,
+	profileId: Id<"emotional_profiles">
+) {
+	const role = roleIn(row, profileId);
+	if (role !== "xolacer" || row.status === "requested") {
+		return role;
+	}
+	const { closedReason, conversationId, userProfileId } = row;
+	if (
+		isBlocked(closedReason) &&
+		(await hasBlocked(ctx, profileId, userProfileId))
+	) {
+		return role;
+	}
+	const has = conversationId
+		? await membershipOf(ctx, conversationId, profileId)
+		: !(
+				isBlocked(closedReason) &&
+				(await hasBlocked(ctx, userProfileId, profileId))
+			);
+	return has ? role : null;
+}
+
 export async function loadPairRows(
 	ctx: QueryCtx,
 	userProfileId: Id<"emotional_profiles">,
@@ -84,6 +133,31 @@ export async function loadPairRows(
 	return { forward, reverse };
 }
 
+/** The pair's row of a conversation in the core. */
+export const rowOf = (
+	ctx: QueryCtx,
+	conversationId: Id<"chat_conversations">
+): Promise<Doc<"xolacer_conversations"> | null> =>
+	ctx.db
+		.query("xolacer_conversations")
+		.withIndex("by_conversation", (q) => q.eq("conversationId", conversationId))
+		.unique();
+
+/**
+ * Whether the two talked on Stream before Chat v1 first went on, which this chat can't show.
+ * Neither `streamChannelId` nor when the row was made moves, and a second accept moves `acceptedAt`.
+ */
+export async function talkedBeforeFlip(
+	ctx: QueryCtx,
+	conversationId: Id<"chat_conversations">
+): Promise<boolean> {
+	const row = await rowOf(ctx, conversationId);
+	return (
+		row?.streamChannelId !== undefined &&
+		row._creationTime < ((await flippedAt(ctx)) ?? Number.POSITIVE_INFINITY)
+	);
+}
+
 export async function loadPairBlocked(
 	ctx: QueryCtx,
 	userProfileId: Id<"emotional_profiles">,
@@ -95,6 +169,48 @@ export async function loadPairBlocked(
 		xolacerProfileId
 	);
 	return isPairBlocked(forward, reverse);
+}
+
+/**
+ * Whether a block on Stream ended this chat, which it did without a word in the core: it closed one
+ * of the two rows a pair can have, and nobody recorded who made it (`docs/plan/chat-v1.md` §5.1).
+ * The other row can still be open or resting, and its chat is over all the same. To both it reads
+ * as any chat that ended.
+ */
+export async function blockedOnStream(
+	ctx: QueryCtx,
+	conversationId: Id<"chat_conversations">
+): Promise<boolean> {
+	const row = await rowOf(ctx, conversationId);
+	return (
+		row !== null &&
+		(await loadPairBlocked(ctx, row.userProfileId, row.xolacerProfileId))
+	);
+}
+
+/** `blockedOnStream` for a whole list: everyone this person has a blocked chat with, either way round. */
+export async function blockedOnStreamWith(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<ReadonlySet<Id<"emotional_profiles">>> {
+	const blocked = new Set<Id<"emotional_profiles">>();
+	const asSeeker = ctx.db
+		.query("xolacer_conversations")
+		.withIndex("by_user_and_closedReason", (q) =>
+			q.eq("userProfileId", profileId).eq("closedReason", "blocked")
+		);
+	for await (const { xolacerProfileId } of asSeeker) {
+		blocked.add(xolacerProfileId);
+	}
+	const asXolacer = ctx.db
+		.query("xolacer_conversations")
+		.withIndex("by_xolacer_and_closedReason", (q) =>
+			q.eq("xolacerProfileId", profileId).eq("closedReason", "blocked")
+		);
+	for await (const { userProfileId } of asXolacer) {
+		blocked.add(userProfileId);
+	}
+	return blocked;
 }
 
 export function xolacerAvailable(
@@ -142,10 +258,11 @@ export async function xolacerOpenTo(
 }
 
 /**
- * Whether this person has had a Xolacer chat on Stream, on either side of it. Only the accept
- * from before Chat v1 gives a row its `streamChannelId`.
+ * Whether this person has a Xolacer chat from Stream among theirs, on either side of it. One they
+ * can't open here doesn't count, since the intro says that their chats are here: one not carried
+ * over (`chat/backfill.ts`), and one that was taken from them.
  */
-export async function hadStreamChat(
+export async function hasStreamChat(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">
 ): Promise<boolean> {
@@ -158,8 +275,12 @@ export async function hadStreamChat(
 			q.eq("xolacerProfileId", profileId)
 		);
 	for (const chats of [asSeeker, asXolacer]) {
-		for await (const { streamChannelId } of chats) {
-			if (streamChannelId !== undefined) {
+		for await (const { conversationId, streamChannelId } of chats) {
+			if (
+				streamChannelId !== undefined &&
+				conversationId &&
+				(await membershipOf(ctx, conversationId, profileId))
+			) {
 				return true;
 			}
 		}

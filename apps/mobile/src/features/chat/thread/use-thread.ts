@@ -16,6 +16,7 @@ import {
 	countOf,
 	nameOf,
 	readThrough,
+	type Thread,
 	threadState,
 } from "../chat-model";
 import { COPY } from "../copy";
@@ -59,6 +60,18 @@ function urlFor({ how, number, word }: Reach): string {
 	return word ? `sms:${number}${mark}body=${word}` : `sms:${number}`;
 }
 
+/** Why what came before isn't here. `whole`: what is shown goes back to the start of the chat. */
+function earlierIn(
+	thread: Thread | null | undefined,
+	whole: boolean,
+	cantReach: boolean
+): string | undefined {
+	if (whole) {
+		return thread?.historyBeforeFlip ? COPY.earlier.gone : undefined;
+	}
+	return cantReach ? COPY.earlier.connect : undefined;
+}
+
 /**
  * `linkId` is whatever the link carried: the server says whether it is a conversation. `saved`:
  * only what this phone has, from an offline cold start (`saved/`). Nothing is asked of the server
@@ -81,7 +94,7 @@ export function useThread(
 	// `answer` is the last one, kept while chat is off, when the server refuses all the rest.
 	const live = (status?.live && answer) || undefined;
 	const conversationId = live?.conversationId;
-	const { cached, items, loading, loadOlder, shown, whole } = useItems(
+	const { cached, empty, items, loading, loadOlder, shown, whole } = useItems(
 		linkId,
 		live
 	);
@@ -219,6 +232,8 @@ export function useThread(
 				showing.outgoing,
 				now,
 				{
+					earlier: earlierIn(thread, showing.whole, cantReach),
+					empty: empty && outgoing.length === 0,
 					hasNewer: showing.hasNewer,
 					left,
 					offline,
@@ -227,7 +242,6 @@ export function useThread(
 			),
 			connected: canAct,
 			connection: connectionText(reach),
-			cutShort: cantReach && !showing.whole,
 			editing,
 			elsewhere: countOf(elsewhere?.unread ?? 0),
 			finding: jump.finding,

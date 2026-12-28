@@ -9,7 +9,7 @@ const pin = (copy: unknown) =>
 const PINNED: Record<string, string> = {
 	"kit_submission.v1": "991689b8648b94a3",
 	"letters.v1": "afa08c4e68f47f15",
-	"xolacer_chat.v1": "126a7972d209fd7b",
+	"xolacer_chat.v2": "9cf232540d01b808",
 };
 
 const askCopy = (surface: AgeGateSurface) => {

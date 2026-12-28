@@ -3,6 +3,7 @@ import { components, internal } from "./_generated/api";
 import type { DataModel } from "./_generated/dataModel";
 import { backfillProfile } from "./achievements/backfill";
 import { measurePeaksLater } from "./audio/trackPeaks";
+import { carryOver } from "./chat/backfill";
 import { reflectionRank } from "./lib/aggregates";
 import { authorTagFor } from "./lib/reflectionAuthor";
 import { FREEZE_CAP } from "./lib/streakFreezes";
@@ -286,6 +287,13 @@ export const moveGeneralFeedback = migrations.define({
 		await ctx.db.delete("feedback", doc._id);
 	},
 	table: "feedback",
+});
+
+/** Run by hand, twice, and never from `runAll`: `docs/setup/chat-carry-over.md`. */
+export const carryOverChats = migrations.define({
+	batchSize: 50,
+	migrateOne: carryOver,
+	table: "xolacer_conversations",
 });
 
 export const runAll = migrations.runner([

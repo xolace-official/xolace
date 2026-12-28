@@ -20,7 +20,7 @@ export const AGE = {
 		lead: {
 			kit_submission: "Putting a kit on the shelf is for people 18 and over.",
 			letters: "It decides who you can be matched with.",
-			xolacer_chat: "It decides who you can be matched with.",
+			xolacer_chat: "Talking with a Xolacer is for people 18 and over.",
 		},
 		picker: "Date of birth",
 		private: {
@@ -64,7 +64,7 @@ export const AGE = {
 		},
 		xolacer_chat: {
 			declined: {
-				body: "Without a date of birth we can’t match you with a Xolacer. You can add it next time you ask to talk.",
+				body: "Without a date of birth, you can't start a chat with a Xolacer or pick one back up. You can add it next time you try.",
 				title: "No problem",
 			},
 			not_available: {

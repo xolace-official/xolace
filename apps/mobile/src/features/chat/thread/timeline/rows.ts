@@ -75,7 +75,7 @@ export const editOf = ({
 
 export type TimelineRow =
 	| { id: string; kind: "day"; label: string }
-	/** A timeline event, or a card this build doesn't know. */
+	/** A timeline event, a card this build doesn't know, or why there is nothing earlier. */
 	| { id: string; kind: "note"; text: string }
 	| CardRow
 	| MessageRow;
@@ -218,6 +218,7 @@ function wordsOf(item: TimelineItem, otherName: string) {
 /** `items` newest first, as the server pages them; the rows read down, oldest first. */
 export function timelineRows({
 	closed,
+	earlier,
 	hasNewer,
 	items,
 	now,
@@ -228,6 +229,8 @@ export function timelineRows({
 }: {
 	/** Why they can't write here, when they can't. */
 	closed: Closed | undefined;
+	/** Why there are no messages above these. */
+	earlier?: string;
 	/** There are newer ones than `items`, so the last of yours here isn't your last. */
 	hasNewer: boolean;
 	items: TimelineItem[];
@@ -250,7 +253,7 @@ export function timelineRows({
 		)
 	);
 	const receiptFor = receiptsIn(hasNewer ? [] : items, theirReadOrdinal);
-	return down.flatMap((entry, index) => {
+	const rows = down.flatMap((entry, index): TimelineRow[] => {
 		const { item, notSent } = entry;
 		const before = down[index - 1];
 		const { edit } = item;
@@ -309,4 +312,8 @@ export function timelineRows({
 			row,
 		];
 	});
+	// Its words are its id: as one gives way to the other, older messages came between them.
+	return earlier
+		? [{ id: earlier, kind: "note", text: earlier }, ...rows]
+		: rows;
 }

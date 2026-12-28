@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mintUserToken, USER_TOKEN_TTL_SECONDS } from "./stream";
+import {
+	mintUserToken,
+	USER_TOKEN_TTL_SECONDS,
+	upsertStreamUsers,
+} from "./stream";
 
 const decodePayload = (jwt: string) => {
 	const body = jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
@@ -33,5 +37,29 @@ describe("mintUserToken", () => {
 		expect(payload.exp).toBeLessThanOrEqual(
 			before + USER_TOKEN_TTL_SECONDS + 5
 		);
+	});
+});
+
+describe("once Stream has been deleted", () => {
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		vi.unstubAllGlobals();
+	});
+
+	it("nothing reaches Stream, whoever forgot to ask first", async () => {
+		const reach = vi.fn(async () => Response.json({ users: {} }));
+		vi.stubGlobal("fetch", reach);
+		vi.stubEnv("STREAM_API_KEY", "key");
+		vi.stubEnv("STREAM_API_SECRET", "secret");
+
+		vi.stubEnv("STREAM_GONE", "true");
+		await expect(upsertStreamUsers([{ id: "profile_1" }])).rejects.toThrow(
+			"STREAM_GONE"
+		);
+		expect(reach).not.toHaveBeenCalled();
+
+		vi.stubEnv("STREAM_GONE", "");
+		await upsertStreamUsers([{ id: "profile_1" }]);
+		expect(reach).toHaveBeenCalledOnce();
 	});
 });

@@ -47,8 +47,18 @@ export function useItems(linkId: string, live: Thread | undefined) {
 	}, [live, mine, results, waiting, whole]);
 
 	const items = waiting ? undefined : placed(results);
+	const shown = items ?? (cached && placed(cached.items));
+	const isWhole = items ? whole : (cached?.whole ?? true);
+	/** This phone's copy can be from before messages that are still loading. */
+	const behind =
+		!items && live !== undefined && live.revision !== cached?.thread.revision;
 	return {
 		cached,
+		/** Nobody has written in it, as far as it goes back. False until that is known. */
+		empty:
+			isWhole &&
+			!behind &&
+			shown?.every(({ type }) => type !== "message") === true,
 		items,
 		loading: status === "LoadingMore",
 		loadOlder: () => {
@@ -56,8 +66,8 @@ export function useItems(linkId: string, live: Thread | undefined) {
 				setWanted(results.length + ENOUGH);
 			}
 		},
-		shown: items ?? (cached && placed(cached.items)),
+		shown,
 		/** `shown` goes back to the start of the chat. */
-		whole: items ? whole : (cached?.whole ?? true),
+		whole: isWhole,
 	};
 }

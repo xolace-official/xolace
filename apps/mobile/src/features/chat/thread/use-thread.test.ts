@@ -13,7 +13,16 @@ import {
 	vi,
 } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
-import { ACCEPTED, at, card, message, NOW, THREAD } from "../dev/fixtures";
+import {
+	ACCEPTED,
+	at,
+	card,
+	FIRST_VIEW,
+	message,
+	NOW,
+	saidAbove,
+	THREAD,
+} from "../dev/fixtures";
 import type { TimelineItem } from "../item-text";
 import { startEdit } from "../outbox/drafts";
 import { offersOf } from "./menu/offers";
@@ -37,14 +46,18 @@ const phone = vi.hoisted(() => ({
 	typing: vi.fn(),
 }));
 const server = vi.hoisted(() => ({
+	/** What it knows of their age, once they told it. */
+	age: "unknown",
 	/** What it answers for the part of the chat around an item: nothing yet when it isn't here. */
 	around: {} as Record<string, unknown>,
 	composer: { state: "can_send" } as object,
 	elsewhere: 0,
+	historyBeforeFlip: undefined as true | undefined,
 	items: [] as unknown[],
 	live: true,
 	loadMore: vi.fn(),
 	own: { archived: false } as object,
+	revision: 1,
 	role: "seeker",
 	status: "Exhausted",
 	threadStatus: "open",
@@ -122,10 +135,12 @@ vi.mock("convex/react", () => ({
 			// Asked without `except`, it counts this chat too.
 			badge: { unread: server.elsewhere + (args?.except ? 0 : 7) },
 			get: server.own,
-			status: { live: server.live },
+			status: { live: server.live, status: server.age },
 			thread: {
 				...THREAD,
 				composer: server.composer,
+				historyBeforeFlip: server.historyBeforeFlip,
+				revision: server.revision,
 				role: server.role,
 				status: server.threadStatus,
 				youBlocked: server.youBlocked,
@@ -185,6 +200,7 @@ vi.mock("@/lib/connection/use-connection", () => ({
 	},
 }));
 vi.mock("@/lib/convex/use-query-now", () => ({
+	HOUR_MS: 3_600_000,
 	MINUTE_MS: 60_000,
 	useQueryNow: () => 0,
 }));
@@ -195,6 +211,7 @@ vi.mock("../mounted", () => ({ CHAT_V1_MOUNTED: true }));
 const UNTIL = /^You can't send messages until .*15/;
 
 let useThread: typeof import("./use-thread").useThread;
+let useAgeAsk: typeof import("@/lib/age-ask").useAgeAsk;
 let useOutbox: typeof import("../outbox/use-outbox").useOutbox;
 let useReadPoints: typeof import("../outbox/use-read-points").useReadPoints;
 let followChatOwner: typeof import("../cache/chat-store").followChatOwner;
@@ -297,18 +314,22 @@ beforeEach(async () => {
 	phone.send.mockResolvedValue({ createdAt: message(4, true, "").createdAt });
 	phone.typing.mockImplementation(async () => Date.now());
 	phone.acted.mockResolvedValue(null);
+	server.age = "unknown";
 	server.around = {};
 	server.typing = null;
 	server.elsewhere = 0;
+	server.historyBeforeFlip = undefined;
 	server.own = { archived: false };
 	server.live = true;
 	server.composer = { state: "can_send" };
 	server.threadStatus = "open";
 	server.youBlocked = undefined;
+	server.revision = 1;
 	server.role = "seeker";
 	server.status = "Exhausted";
 	server.items = [message(3, false, "Now is good.")];
 	({ useThread } = await import("./use-thread"));
+	({ useAgeAsk } = await import("@/lib/age-ask"));
 	({ useOutbox } = await import("../outbox/use-outbox"));
 	({ useReadPoints } = await import("../outbox/use-read-points"));
 	({ followChatOwner } = await import("../cache/chat-store"));
@@ -324,6 +345,59 @@ it("shows the holding screen when chat is turned off, and the thread once it is 
 	server.live = true;
 	thread.rerender("conversation");
 	expect(textsOf(thread)).toEqual(["Now is good."]);
+});
+
+describe("over the oldest message", () => {
+	const GONE = "Earlier messages aren't available";
+	const above = () => saidAbove(open().result().state);
+
+	it("says nothing in a chat that began here", () => {
+		expect(above()).toBeUndefined();
+	});
+
+	it.each([
+		["with a few messages", () => undefined],
+		[
+			"with nothing in it",
+			() => {
+				server.items = [];
+			},
+		],
+		[
+			"that rests",
+			() => {
+				server.composer = { state: "resting" };
+				server.threadStatus = "resting";
+			},
+		],
+		[
+			"that has ended",
+			() => {
+				server.composer = { state: "ended" };
+				server.threadStatus = "closed";
+			},
+		],
+	])("says that a chat from the old chat has none before: one %s", (_, set) => {
+		server.historyBeforeFlip = true;
+		set();
+		expect(above()).toBe(GONE);
+	});
+
+	it("waits until the oldest is loaded, and says to connect while it can't be", () => {
+		server.historyBeforeFlip = true;
+		server.status = "CanLoadMore";
+		const thread = open();
+		expect(saidAbove(thread.result().state)).toBeUndefined();
+		phone.offline = true;
+		thread.rerender("conversation");
+		expect(saidAbove(thread.result().state)).toBe(
+			"Connect to see earlier messages"
+		);
+		phone.offline = false;
+		server.status = "Exhausted";
+		thread.rerender("conversation");
+		expect(saidAbove(thread.result().state)).toBe(GONE);
+	});
 });
 
 describe("a message being sent", () => {
@@ -1262,15 +1336,68 @@ describe("a chat that rests or ends while they have it open", () => {
 		expect(phone.toast).not.toHaveBeenCalled();
 	});
 
-	it.each(["age_required", "age_restricted"])(
-		"says that chats are for adults when that is why (%s)",
-		async (code) => {
+	const NEEDS_AGE = {
+		canPickUp: true,
+		text: "Add your date of birth to pick this back up.",
+		title: "You can't pick this up yet",
+	};
+	const asked = () => useAgeAsk.getState().ask;
+
+	it("says that chats are for adults to someone who isn't one, and asks nothing", async () => {
+		const thread = openResting();
+		refuse({ code: "age_restricted", status: "13_17" });
+		await pickUp(thread);
+		expect(closedIn(thread)?.text).toContain("18 and over");
+		expect(asked()).toBeNull();
+	});
+
+	it("asks when they were born, if it doesn't know, and says so if they don't tell", async () => {
+		const thread = openResting();
+		refuse({ code: "age_required" });
+		await pickUp(thread);
+		expect(asked()).toMatchObject({
+			error: { data: { code: "age_required" } },
+			surface: "xolacer_chat",
+		});
+		expect(closedIn(thread)).toEqual(NEEDS_AGE);
+		// The sheet speaks for itself.
+		expect(phone.announce).not.toHaveBeenCalled();
+		expect(phone.toast).not.toHaveBeenCalled();
+	});
+
+	it("picks it up once they told it that they are an adult", async () => {
+		const thread = openResting();
+		refuse({ code: "age_required" });
+		await pickUp(thread);
+		server.age = "adult";
+		await start(() => asked()?.retry());
+		expect(phone.acted.mock.calls.map(([name]) => name)).toEqual([
+			"pickBackUp",
+			"pickBackUp",
+		]);
+		expect(closedIn(thread)?.title).toBe("This chat is resting");
+	});
+
+	it.each(["13_17", "under_13"])(
+		"asks for no birth date from someone who just gave one (%s)",
+		async (age) => {
 			const thread = openResting();
-			refuse({ code });
+			refuse({ code: "age_required" });
 			await pickUp(thread);
+			server.age = age;
+			thread.rerender("conversation");
 			expect(closedIn(thread)?.text).toContain("18 and over");
 		}
 	);
+
+	it("doesn't ask over another screen", async () => {
+		const thread = openResting();
+		phone.focused = false;
+		refuse({ code: "age_required" });
+		await pickUp(thread);
+		expect(asked()).toBeNull();
+		expect(closedIn(thread)).toEqual(NEEDS_AGE);
+	});
 
 	it("drops the last reason once a try goes through", async () => {
 		const thread = openResting();
@@ -1490,6 +1617,104 @@ describe("a chat that rests or ends while they have it open", () => {
 			"This chat has ended",
 			"You blocked River",
 		]);
+	});
+});
+
+describe("the line under an ended chat's title", () => {
+	const READ_ON = "You can still read it.";
+	/** What it says each time this opens, or changes: empty once it is left out. */
+	const lineOf = (thread: Thread) => {
+		const { state } = thread.result();
+		return state.phase === "ready" ? state.closed?.text : state.phase;
+	};
+	const again = (thread: Thread) => {
+		thread.rerender("conversation");
+		return lineOf(thread);
+	};
+
+	beforeEach(() => {
+		server.composer = { state: "ended" };
+		server.threadStatus = "closed";
+		server.revision = 5;
+	});
+
+	it("stays where there are messages, also one that was deleted", () => {
+		expect(lineOf(open())).toBe(READ_ON);
+		server.items = [{ ...message(2, false, ""), removed: "deleted" }, ACCEPTED];
+		expect(lineOf(open())).toBe(READ_ON);
+	});
+
+	it.each([undefined, true] as const)(
+		"goes where nobody wrote any, whoever ended it (blocked it: %s)",
+		(youBlocked) => {
+			server.youBlocked = youBlocked;
+			server.items = FIRST_VIEW;
+			const thread = open();
+			expect(lineOf(thread)).toBe("");
+			expect(thread.result().state).toMatchObject({
+				closed: {
+					title: youBlocked ? "You blocked River" : "This chat has ended",
+				},
+			});
+		}
+	);
+
+	it("is another where a chat with nothing in it rests, and stays", () => {
+		server.composer = { state: "resting" };
+		server.threadStatus = "resting";
+		server.items = FIRST_VIEW;
+		expect(lineOf(open())).toBe("Either of you can pick it back up.");
+	});
+
+	it("stays where one of theirs that wasn't sent still shows", async () => {
+		server.items = [ACCEPTED];
+		server.composer = { state: "can_send" };
+		const thread = open();
+		phone.send.mockRejectedValue(refusal("ended"));
+		await send(thread, "One more thing");
+		server.composer = { state: "ended" };
+		expect(again(thread)).toBe(READ_ON);
+	});
+
+	it("stays until all of the chat is there", () => {
+		server.items = [ACCEPTED];
+		server.status = "CanLoadMore";
+		const thread = open();
+		expect(lineOf(thread)).toBe(READ_ON);
+		server.status = "Exhausted";
+		expect(again(thread)).toBe("");
+	});
+
+	/** Opened again, from this phone's copy, until the server's messages come. */
+	const reopened = () => {
+		open().unmount();
+		server.status = "LoadingFirstPage";
+		return open();
+	};
+
+	it("doesn't come and go as an empty chat opens again, or offline", () => {
+		server.items = [ACCEPTED];
+		const thread = reopened();
+		expect(lineOf(thread)).toBe("");
+		phone.offline = true;
+		expect(again(thread)).toBe("");
+		phone.offline = false;
+		server.status = "Exhausted";
+		expect(again(thread)).toBe("");
+	});
+
+	it("doesn't go for a moment where the phone's copy is from before the first message", () => {
+		server.composer = { state: "can_send" };
+		server.items = [ACCEPTED];
+		open().unmount();
+		server.composer = { state: "ended" };
+		server.items = [message(3, false, "Now is good."), ACCEPTED];
+		server.revision = 8;
+		server.status = "LoadingFirstPage";
+		const thread = open();
+		expect(lineOf(thread)).toBe(READ_ON);
+		server.status = "Exhausted";
+		expect(again(thread)).toBe(READ_ON);
 	});
 });
 

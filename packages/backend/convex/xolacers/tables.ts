@@ -53,8 +53,9 @@ export const xolacersTables = {
 		archivedByXolacerAt: v.optional(v.number()),
 
 		/**
-		 * Who blocked the other, on a `blocked` one that has a `conversationId`. Absent on one from
-		 * before Chat v1, which nobody recorded: a block both ways, where both go on reading.
+		 * Who blocked the other, on a `blocked` one that has a `conversationId`. Absent on one
+		 * blocked before it had one: a block both ways, and `chat_blocks` says who made it, if anyone
+		 * recorded that.
 		 */
 		blockedByProfileId: v.optional(v.id("emotional_profiles")),
 		camperTag: v.optional(v.string()),
@@ -102,7 +103,9 @@ export const xolacersTables = {
 		xolacerProfileId: v.id("emotional_profiles"),
 	})
 		.index("by_conversation", ["conversationId"])
+		.index("by_user_and_closedReason", ["userProfileId", "closedReason"])
 		.index("by_user_and_status", ["userProfileId", "status"])
+		.index("by_xolacer_and_closedReason", ["xolacerProfileId", "closedReason"])
 		.index("by_xolacer_and_status", ["xolacerProfileId", "status"])
 		.index("by_xolacer_and_status_and_requestExpiresAt", [
 			"xolacerProfileId",

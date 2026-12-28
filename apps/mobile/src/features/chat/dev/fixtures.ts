@@ -1,5 +1,5 @@
 import type { Id } from "@xolace/backend/dataModel";
-import type { InboxRow } from "../chat-model";
+import type { InboxRow, ThreadState } from "../chat-model";
 import type { TimelineItem } from "../item-text";
 import type { Draft } from "../outbox/drafts";
 import type { UnsentMessage } from "../outbox/queue";
@@ -113,6 +113,11 @@ export const RESTED: TimelineItem[] = [
 	...MESSAGES,
 ];
 export const ENDED: TimelineItem[] = [event(9, "ended", false), ...RESTED];
+/** Ended before anybody wrote in it. */
+export const ENDED_EMPTY: TimelineItem[] = [
+	event(2, "ended", false),
+	...FIRST_VIEW,
+];
 /** Ended by a block. */
 export const BLOCKED: TimelineItem[] = [event(9, "ended", false), ...MESSAGES];
 
@@ -397,6 +402,8 @@ const HEADER = {
 export const THREAD = {
 	...HEADER,
 	composer: { state: "can_send" as const },
+	/** It began here. */
+	historyBeforeFlip: undefined as boolean | undefined,
 	role: "seeker" as const,
 	/** Nothing read, or receipts off. */
 	theirReadOrdinal: undefined as number | undefined,
@@ -562,3 +569,9 @@ export const REQUESTS = [
 		talkedBefore: true,
 	},
 ] as const satisfies readonly Incoming[];
+
+/** What a thread says over its oldest message. Any other row there is a day, or says who spoke. */
+export function saidAbove(state: ThreadState): string | undefined {
+	const [top] = state.phase === "ready" ? state.rows : [];
+	return top?.kind === "note" ? top.text : undefined;
+}

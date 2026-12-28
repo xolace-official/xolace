@@ -13,7 +13,7 @@ import {
 } from "./_generated/server";
 import { awardAchievement } from "./achievements/award";
 import { requireAdult, seekerWhenUnknown } from "./age/gate";
-import { blockedBetween } from "./chat/core/blocks";
+import { blockedBetween, hasBlocked, takeAccess } from "./chat/core/blocks";
 import { lastItemAtOf } from "./chat/core/lifecycle";
 import { chatLive } from "./chat/live";
 import {
@@ -46,6 +46,7 @@ import {
 	isPairBlocked,
 	presenceDisclosed,
 } from "./lib/conversationGating";
+import { chatMoved, streamGone } from "./lib/oldChat";
 import { clientNow, queryNowArg } from "./lib/queryClock";
 import { specialtyValidator } from "./lib/specialties";
 import {
@@ -87,6 +88,8 @@ import {
 	loadPairRows,
 	otherIn,
 	publicRating,
+	roleIn,
+	sideOf,
 	statusValidator,
 	xolacerAvailable,
 } from "./xolacers/read";
@@ -166,20 +169,8 @@ async function requireOpenSlot(
 	}
 }
 
-function roleIn(
-	conversation: Doc<"xolacer_conversations">,
-	profileId: string
-): "user" | "xolacer" | null {
-	if (conversation.userProfileId === profileId) {
-		return "user";
-	}
-	if (conversation.xolacerProfileId === profileId) {
-		return "xolacer";
-	}
-	return null;
-}
-
-async function requireConversationParticipant(
+/** Why the caller isn't in this chat, or how they are. */
+async function participantIn(
 	ctx: QueryCtx,
 	conversationId: Id<"xolacer_conversations">
 ) {
@@ -189,16 +180,32 @@ async function requireConversationParticipant(
 		conversationId
 	);
 	if (!conversation) {
-		throw new Error("Conversation not found");
+		return "Conversation not found";
 	}
-	const role = roleIn(conversation, profile._id);
+	const role = await sideOf(ctx, conversation, profile._id);
 	if (!role) {
-		throw new Error("Conversation does not belong to this user");
+		return "Conversation does not belong to this user";
 	}
 	return { conversation, profile, role, user };
 }
 
-/** Feature + role status for the Connect tab. Null-safe when disabled. */
+async function requireConversationParticipant(
+	ctx: QueryCtx,
+	conversationId: Id<"xolacer_conversations">
+) {
+	const participant = await participantIn(ctx, conversationId);
+	if (typeof participant === "string") {
+		throw new Error(participant);
+	}
+	return participant;
+}
+
+/**
+ * Feature + role status for the Connect tab. Null-safe when disabled.
+ *
+ * @deprecated Call `chat/reads:status`, or `xolacers/myProfile:myProfile` for a Xolacer's own.
+ */
+// DEPRECATED(remove-after: app >= first version with Chat v1): only builds on Stream ask it.
 export const status = query({
 	args: {},
 	handler: async (ctx) => {
@@ -311,8 +318,12 @@ async function specialtyCandidates(
 	return candidates;
 }
 
-async function eligibleSuggestions(ctx: QueryCtx, sessionId: Id<"sessions">) {
-	if (!chatEnabled()) {
+/** `chatV1`: whether the build asking has Chat v1. It is offered nobody it couldn't then ask. */
+async function eligibleSuggestions(
+	ctx: QueryCtx,
+	{ chatV1, sessionId }: { chatV1: boolean; sessionId: Id<"sessions"> }
+) {
+	if (!chatEnabled() || chatV1 !== chatLive()) {
 		return null;
 	}
 
@@ -365,8 +376,9 @@ async function eligibleSuggestions(ctx: QueryCtx, sessionId: Id<"sessions">) {
 // DEPRECATED(remove-after: app >= 1.16.0): pre-#570 clients read this; the action replaces it.
 export const sessionSuggestion = query({
 	args: { sessionId: v.id("sessions") },
-	handler: async (ctx, args) =>
-		(await eligibleSuggestions(ctx, args.sessionId))?.candidates[0] ?? null,
+	handler: async (ctx, { sessionId }) =>
+		(await eligibleSuggestions(ctx, { chatV1: false, sessionId }))
+			?.candidates[0] ?? null,
 	returns: v.union(v.null(), suggestionValidator),
 });
 
@@ -403,8 +415,13 @@ export const specialtySuggestion = query({
 });
 
 export const suggestionCandidates = internalQuery({
-	args: { sessionId: v.id("sessions") },
-	handler: async (ctx, args) => await eligibleSuggestions(ctx, args.sessionId),
+	args: {
+		/** Absent from a suggestion that began before the deploy with Chat v1's. */
+		chatV1: v.optional(v.boolean()),
+		sessionId: v.id("sessions"),
+	},
+	handler: async (ctx, { chatV1 = false, sessionId }) =>
+		await eligibleSuggestions(ctx, { chatV1, sessionId }),
 	returns: v.union(
 		v.null(),
 		v.object({
@@ -415,12 +432,15 @@ export const suggestionCandidates = internalQuery({
 	),
 });
 
+/** @deprecated Call `chat/reads:inbox`. */
+// DEPRECATED(remove-after: app >= first version with Chat v1): replaced by chat/reads.inbox.
 export const myConversations = query({
 	args: {},
 	handler: async (ctx) => {
 		const { user, profile } = await requireAuth(ctx);
 
-		const pairsEnabled = chatEnabled();
+		// Announcements alone, once chat has moved: they go on until Stream is deleted.
+		const pairsEnabled = chatEnabled() && !chatLive();
 		const asUser = pairsEnabled
 			? await ctx.db
 					.query("xolacer_conversations")
@@ -489,7 +509,10 @@ export const myConversations = query({
 			if (isBlocked(conversation.closedReason)) {
 				continue;
 			}
-			if (conversation.deletedByXolacer) {
+			if (
+				conversation.deletedByXolacer ||
+				!(await sideOf(ctx, conversation, profile._id))
+			) {
 				continue;
 			}
 			rows.push({
@@ -538,14 +561,21 @@ export const myConversations = query({
 	returns: v.array(conversationRowValidator),
 });
 
+/** @deprecated Call `chat/reads:thread`. */
+// DEPRECATED(remove-after: app >= first version with Chat v1): replaced by chat/reads.thread.
 export const getConversation = query({
 	args: { conversationId: v.id("xolacer_conversations") },
 	handler: async (ctx, args) => {
 		if (!chatEnabled()) {
 			return null;
 		}
-		const { profile, conversation, role } =
-			await requireConversationParticipant(ctx, args.conversationId);
+		const participant = await participantIn(ctx, args.conversationId);
+		if (typeof participant === "string") {
+			// Not refused: in every shipped build that takes the whole app down, where null has its
+			// own screen, also for a chat that is open as it is taken from them.
+			return null;
+		}
+		const { profile, conversation, role } = participant;
 
 		const xolacer = await getXolacerProfileByProfileId(
 			ctx,
@@ -564,10 +594,16 @@ export const getConversation = query({
 		const counterpartPresent =
 			conversation.status === "requested" &&
 			(await presentProfileIds(ctx)).has(counterpartProfileId);
+		// A block is told only to whoever made it. Every shipped build shows the two alike.
+		const hidesBlock =
+			isBlocked(conversation.closedReason) &&
+			!(await hasBlocked(ctx, profile._id, counterpartProfileId));
 
 		return {
 			canRate: canRate(conversation, role),
-			closedReason: conversation.closedReason,
+			closedReason: hidesBlock
+				? ("xolacer_left" as const)
+				: conversation.closedReason,
 			counterpartName:
 				role === "user"
 					? (xolacer?.displayName ?? "Xolacer")
@@ -631,6 +667,9 @@ export const requestConversation = mutation({
 	handler: async (ctx, args) => {
 		if (!chatEnabled()) {
 			throw new Error("Xolacer chat is not available");
+		}
+		if (chatLive()) {
+			throw chatMoved();
 		}
 		const { profile, user } = await requireAuth(ctx);
 		if (profile._id === args.xolacerProfileId) {
@@ -729,6 +768,10 @@ export const markAccepted = internalMutation({
 		streamChannelId: v.string(),
 	},
 	handler: async (ctx, args) => {
+		// The switch may flip between `acceptRequest`'s check and here.
+		if (chatLive()) {
+			throw chatMoved();
+		}
 		const conversation = await ctx.db.get(
 			"xolacer_conversations",
 			args.conversationId
@@ -747,9 +790,8 @@ export const markAccepted = internalMutation({
 			status: "open",
 			streamChannelId: args.streamChannelId,
 		});
-		if (conversation.conversationId) {
-			await startConversation(ctx, conversation, now);
-		}
+		// Whether or not Chat v1 is on: nobody is shown the core until it is.
+		await startConversation(ctx, conversation, now);
 		await captureRequestAccepted(ctx, conversation);
 		const xolacer = await getXolacerProfileByProfileId(
 			ctx,
@@ -779,6 +821,9 @@ export const acceptRequest = action({
 	handler: async (ctx, args) => {
 		if (!chatEnabled()) {
 			throw new Error("Xolacer chat is not available");
+		}
+		if (chatLive()) {
+			throw chatMoved();
 		}
 		const info: {
 			userProfileId: Id<"emotional_profiles">;
@@ -870,7 +915,12 @@ export const restConversation = mutation({
 	returns: v.null(),
 });
 
-/** Hide this row from my own list. Either role, any status. */
+/**
+ * Hide this row from my own list. Either role, any status.
+ *
+ * @deprecated Call `chat/states:archive`.
+ */
+// DEPRECATED(remove-after: app >= first version with Chat v1): replaced by chat/states.archive.
 export const archiveConversation = mutation({
 	args: { conversationId: v.id("xolacer_conversations") },
 	handler: async (ctx, args) => {
@@ -892,7 +942,12 @@ export const archiveConversation = mutation({
 	returns: v.null(),
 });
 
-/** The undo, from the Archived view. Clears only this viewer's stamp. */
+/**
+ * The undo, from the Archived view. Clears only this viewer's stamp.
+ *
+ * @deprecated Call `chat/states:unarchive`.
+ */
+// DEPRECATED(remove-after: app >= first version with Chat v1): replaced by chat/states.unarchive.
 export const unarchiveConversation = mutation({
 	args: { conversationId: v.id("xolacer_conversations") },
 	handler: async (ctx, args) => {
@@ -919,17 +974,18 @@ export const unarchiveConversation = mutation({
  * Remove this row from my own list for good — only ever on a request that was
  * declined or expired (`canDelete`). Per-side, like archive: setting my flag
  * never touches what the other party sees.
+ *
+ * @deprecated Nothing takes its place: Chat v1 lists no declined or expired request.
  */
+// DEPRECATED(remove-after: app >= first version with Chat v1): only builds on Stream list these.
 export const deleteConversation = mutation({
 	args: { conversationId: v.id("xolacer_conversations") },
 	handler: async (ctx, args) => {
 		if (!chatEnabled()) {
 			throw new Error("Xolacer chat is not available");
 		}
-		const { conversation, role } = await requireConversationParticipant(
-			ctx,
-			args.conversationId
-		);
+		const { conversation, profile, role } =
+			await requireConversationParticipant(ctx, args.conversationId);
 		if (!canDelete(conversation)) {
 			throw new Error("This conversation can't be deleted");
 		}
@@ -945,6 +1001,9 @@ export const deleteConversation = mutation({
 			return null;
 		}
 		await ctx.db.patch("xolacer_conversations", args.conversationId, mine);
+		if (conversation.conversationId) {
+			await takeAccess(ctx, conversation.conversationId, profile._id);
+		}
 		return null;
 	},
 	returns: v.null(),
@@ -972,6 +1031,9 @@ const FREEZE_AGAIN_MS = [5000, 60_000, 10 * 60_000, 60 * 60_000];
 export const freezeBlocked = internalAction({
 	args: { channelId: v.string(), tries: v.number() },
 	handler: async (ctx, { channelId, tries }) => {
+		if (streamGone()) {
+			return null;
+		}
 		try {
 			await freezeStreamChannel(channelId);
 		} catch {
@@ -1029,6 +1091,9 @@ export const resumeConversation = mutation({
 		if (!chatEnabled()) {
 			throw new Error("Xolacer chat is not available");
 		}
+		if (chatLive()) {
+			throw chatMoved();
+		}
 		const { conversation, profile, role, user } =
 			await requireConversationParticipant(ctx, args.conversationId);
 		if (conversation.status !== "resting") {
@@ -1073,7 +1138,12 @@ export const resumeConversation = mutation({
 	returns: v.object({ resumed: v.boolean() }),
 });
 
-/** Client calls this after each sent message; drives the resting sweep. */
+/**
+ * Client calls this after each sent message; drives the resting sweep.
+ *
+ * @deprecated Nothing takes its place: the core keeps when a chat last spoke.
+ */
+// DEPRECATED(remove-after: app >= first version with Chat v1): only builds on Stream send there.
 export const touchConversation = mutation({
 	args: { conversationId: v.id("xolacer_conversations") },
 	handler: async (ctx, args) => {
@@ -1217,7 +1287,9 @@ export const notifyNewMessage = internalMutation({
 			);
 		}
 
-		if (conversation.status !== "open") {
+		// Once chat has moved, only the two old builds that still write there are left on Stream. What
+		// they say is counted, and checked for a crisis, but no longer pushed.
+		if (conversation.status !== "open" || chatLive()) {
 			return delivery;
 		}
 
@@ -1296,7 +1368,10 @@ export const notifyNewMessage = internalMutation({
 /**
  * Rate the xolacer, or change a rating already given. Only the person who asked
  * to talk may rate, and only once real messages were exchanged.
+ *
+ * @deprecated Its place in Chat v1 is `xolacers/lifecycle` (#1314).
  */
+// DEPRECATED(remove-after: app >= first version with Chat v1): moves to xolacers/lifecycle with #1314.
 export const rateConversation = mutation({
 	args: {
 		conversationId: v.id("xolacer_conversations"),
@@ -1317,9 +1392,7 @@ export const rateConversation = mutation({
 		if (role !== "user") {
 			throw new Error("Only the requester can rate");
 		}
-		if (isBlocked(conversation.closedReason)) {
-			throw new Error("This conversation is closed");
-		}
+		// Also where one blocked the other, which is never said.
 		if (!canRate(conversation, role)) {
 			throw new Error("Nothing to rate yet");
 		}
@@ -1387,12 +1460,20 @@ export const getStreamIdentity = internalQuery({
 	}),
 });
 
-/** Mint the Stream user token for the authenticated user. */
+/**
+ * Mint the Stream user token for the authenticated user.
+ *
+ * @deprecated Chat v1 has no use for Stream.
+ */
+// DEPRECATED(remove-after: app >= first version with Chat v1): only builds on Stream need one.
 export const getStreamToken = action({
 	args: {},
 	handler: async (ctx) => {
 		if (!chatEnabled()) {
 			throw new Error("Xolacer chat is not available");
+		}
+		if (streamGone()) {
+			throw chatMoved();
 		}
 		const identity: {
 			userId: Id<"emotional_profiles">;
@@ -1422,7 +1503,8 @@ export const getStreamToken = action({
 // DEPRECATED(remove-after: app >= first version with Chat v1): moved to xolacers/roster.directory.
 export const directory = query({
 	args: {},
-	handler: directoryCore,
+	// Nobody here can be asked from a build that calls this, once chat has moved.
+	handler: async (ctx) => (chatLive() ? [] : await directoryCore(ctx)),
 	returns: directoryValidator,
 });
 
@@ -1544,6 +1626,9 @@ export const sweep = internalMutation({
 export const purgeStreamUser = internalAction({
 	args: { profileId: v.string() },
 	handler: async (_ctx, args) => {
+		if (streamGone()) {
+			return null;
+		}
 		try {
 			await deleteStreamUser(args.profileId);
 		} catch (error) {

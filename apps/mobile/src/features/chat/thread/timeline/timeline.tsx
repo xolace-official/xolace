@@ -1,9 +1,7 @@
 import { View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import type { SharedValue } from "react-native-reanimated";
-import { AppText } from "@/components/shared/app-text";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
-import { COPY } from "../../copy";
 import type { TimelineItem as TimelineItemData } from "../../item-text";
 import type { Action } from "../menu/offers";
 import type { Hold } from "../menu/use-message-menu";
@@ -56,7 +54,7 @@ export function Timeline({
 	const {
 		// By name: `ref={actions.setList}` would make all of `actions` a ref to React Compiler.
 		actions: { goTo: goToItem, loadNewer, loadOlder, setList },
-		state: { cutShort, finding, list, marked, minute, part },
+		state: { finding, list, marked, minute, part },
 	} = useThreadScreen();
 	const reduced = useEffectiveReducedMotion();
 	const settledPlace = useLanding(rows, part.away, () => {
@@ -102,18 +100,9 @@ export function Timeline({
 						</View>
 					}
 					ListHeaderComponent={
-						<View style={{ paddingTop: top }}>
-							{cutShort ? (
-								<AppText
-									center
-									className="px-gutter py-3"
-									color="muted"
-									variant="footnote"
-								>
-									{COPY.earlier}
-								</AppText>
-							) : null}
-						</View>
+						// Nothing else goes here: with few rows it stays at the top of the screen, and
+						// slides behind the header as what stands in the composer's place grows.
+						<View style={{ paddingTop: top }} />
 					}
 					maintainScrollAtEnd={!part.away}
 					maintainVisibleContentPosition={STAY_PUT}
