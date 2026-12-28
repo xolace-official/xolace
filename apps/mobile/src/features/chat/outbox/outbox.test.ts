@@ -20,6 +20,7 @@ import {
 	textsIn,
 } from "../dev/phone";
 import {
+	caughtUp,
 	type Draft,
 	dropEdit,
 	dropWords,
@@ -358,11 +359,17 @@ describe("a message the server refuses", () => {
 		expect(fates(thread)).toEqual([["one", TAP_TO_SEND]]);
 	});
 
-	it("goes for good when its chat is no longer there to show it in", async () => {
+	it("goes for good, unannounced, with a chat that isn't theirs any more", async () => {
 		const { app, thread } = await wroteOffline("one");
 		refuse("one", "chat_not_found");
 		await app.comesBack(thread);
-		expect(fates(thread)).toEqual([]);
+		expect(phone.announce).not.toHaveBeenCalled();
+		// Until the server says so of the chat itself, which the open thread copies it from.
+		expect((await app.onlyHere()).otherWords).toBe(true);
+		const { river, ...others } = server.chats;
+		server.chats = others;
+		await app.update();
+		expect(await app.onlyHere()).toEqual({ otherWords: false, unsent: 0 });
 	});
 
 	it("holds up no other chat", async () => {
@@ -676,6 +683,28 @@ describe("what they were writing, once none of it can be sent", () => {
 		expect(unsentWords(leaveEdit(edit(OWN_WORDS)))).toBe("I was going to");
 		const spaced = heard(edit(NO_DRAFT), "Call me ", itemId);
 		expect(unsentWords(spaced)).toBe("");
+	});
+
+	it("isn't a change they opened as it was being sent and left alone, once it is through", () => {
+		const said = { ...message(4, true, "At nine"), place: 4 };
+		const opened = startEdit(OWN_WORDS, {
+			itemId: said.itemId,
+			original: "At eight",
+			text: "At nine",
+			theyHaveIt: true,
+		});
+		expect(unsentWords(caughtUp(opened, [said]))).toBe("I was going to");
+		expect(unsentWords(leaveEdit(caughtUp(opened, [said])))).toBe(
+			"I was going to"
+		);
+		// Not before it is, nor what they made of it since.
+		const asWas = {
+			...message(4, true, "At eight"),
+			edit: { editId: "edit" as never, text: "At nine" },
+		};
+		expect(unsentWords(caughtUp(opened, [asWas]))).toContain("At nine");
+		const since = heard(opened, "At ten", said.itemId);
+		expect(unsentWords(caughtUp(since, [said]))).toContain("At ten");
 	});
 
 	it("isn't one that another phone has changed since they left it unchanged", () => {

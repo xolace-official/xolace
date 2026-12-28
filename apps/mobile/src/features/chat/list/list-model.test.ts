@@ -152,7 +152,7 @@ describe("what a row says", () => {
 		});
 		const after = { ...row, lastMessageAt: at(0, 21, 25) };
 		expect(rowOf(after, outbox(notSent)).preview.text).toBe(
-			"River ended this chat"
+			"This chat has ended"
 		);
 	});
 

@@ -147,6 +147,7 @@ describe("lib/shared, the values every client bundles", () => {
 			  },
 			  "ESCALATION_ACTION_LABELS": {
 			    "crisis_line_presented": "Crisis line shown",
+			    "help_card_not_shown": "Help card not shown",
 			    "resources_shown": "Support resources shown",
 			    "session_redirected": "Session redirected",
 			    "warm_handoff_offered": "Warm handoff offered",

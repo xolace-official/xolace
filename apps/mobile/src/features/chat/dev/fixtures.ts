@@ -113,6 +113,8 @@ export const RESTED: TimelineItem[] = [
 	...MESSAGES,
 ];
 export const ENDED: TimelineItem[] = [event(9, "ended", false), ...RESTED];
+/** Ended by a block. */
+export const BLOCKED: TimelineItem[] = [event(9, "ended", false), ...MESSAGES];
 
 /** Asked again in a chat that had rested. */
 export const ASKED_AGAIN: TimelineItem[] = [

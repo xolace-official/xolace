@@ -42,7 +42,11 @@ export interface Closed {
 export type ThreadState =
 	| Waiting
 	/** Not a conversation this person can open. */
-	| { phase: "gone" }
+	| {
+			/** It was here until now: what they hadn't sent in it, if anything. */
+			left?: string;
+			phase: "gone";
+	  }
 	| {
 			avatarUrl?: string;
 			/** Why there is no composer. Absent while they can send. */
@@ -123,12 +127,33 @@ export function closedOf(
 	}
 }
 
+/**
+ * The same of a whole chat: only the one who blocked the other is told of a block. It is for good,
+ * so it comes before whatever Xolace stops them with, which the server says first.
+ */
+export function closedIn(
+	{ composer, counterpart, youBlocked }: Thread,
+	refused?: string
+): Closed | undefined {
+	return youBlocked
+		? {
+				ended: true,
+				...COPY.composer.ended,
+				title: COPY.composer.blocked(nameOf(counterpart)),
+			}
+		: closedOf(composer, refused);
+}
+
+/** Either person can block the other, wherever the chat stands, and once. */
+export const canBlockIn = ({ kind, youBlocked }: Thread) =>
+	kind === "xolacer_chat" && !youBlocked;
+
 /** What the Xolacer can do to it for both. Nothing of a chat that this phone kept before it knew. */
-export function stopsIn({ composer, role, status }: Thread): Stop[] {
-	if (role !== "xolacer" || closedOf(composer)?.ended) {
+export function stopsIn(thread: Thread): Stop[] {
+	if (thread.role !== "xolacer" || closedIn(thread)?.ended) {
 		return [];
 	}
-	return status === "open" ? ["rest", "end"] : ["end"];
+	return thread.status === "open" ? ["rest", "end"] : ["end"];
 }
 
 /**
@@ -144,21 +169,27 @@ export function threadState(
 	now: Date,
 	{
 		hasNewer = false,
+		left,
 		offline = false,
 		refused,
-	}: { hasNewer?: boolean; offline?: boolean; refused?: string } = {}
+	}: {
+		hasNewer?: boolean;
+		left?: string;
+		offline?: boolean;
+		refused?: string;
+	} = {}
 ): ThreadState {
 	if (status && !status.live) {
 		return { phase: "holding" };
 	}
 	if (thread === null) {
-		return { phase: "gone" };
+		return { phase: "gone", ...(left !== undefined && { left }) };
 	}
 	if (!(thread && items)) {
 		return { phase: "loading" };
 	}
 	const name = nameOf(thread.counterpart);
-	const closed = closedOf(thread.composer, refused);
+	const closed = closedIn(thread, refused);
 	return {
 		avatarUrl: thread.counterpart?.avatarUrl,
 		closed,

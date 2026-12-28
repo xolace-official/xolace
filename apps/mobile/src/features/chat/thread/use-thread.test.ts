@@ -47,7 +47,9 @@ const server = vi.hoisted(() => ({
 	own: { archived: false } as object,
 	role: "seeker",
 	status: "Exhausted",
+	threadStatus: "open",
 	typing: null as object | null,
+	youBlocked: undefined as true | undefined,
 }));
 
 /** While chat is off the server refuses everything but `status`, and the refusal is thrown. */
@@ -121,7 +123,13 @@ vi.mock("convex/react", () => ({
 			badge: { unread: server.elsewhere + (args?.except ? 0 : 7) },
 			get: server.own,
 			status: { live: server.live },
-			thread: { ...THREAD, composer: server.composer, role: server.role },
+			thread: {
+				...THREAD,
+				composer: server.composer,
+				role: server.role,
+				status: server.threadStatus,
+				youBlocked: server.youBlocked,
+			},
 		};
 		return sameAnswer(`${name} ${args?.except ?? args?.itemId}`, all[name]);
 	},
@@ -295,6 +303,8 @@ beforeEach(async () => {
 	server.own = { archived: false };
 	server.live = true;
 	server.composer = { state: "can_send" };
+	server.threadStatus = "open";
+	server.youBlocked = undefined;
 	server.role = "seeker";
 	server.status = "Exhausted";
 	server.items = [message(3, false, "Now is good.")];
@@ -1186,7 +1196,7 @@ describe("a chat that rests or ends while they have it open", () => {
 		phone.acted.mockRejectedValueOnce(
 			new ConvexError(data as { code: string })
 		);
-	const choose = (thread: Thread, what: "archive" | "end" | "rest") =>
+	const choose = (thread: Thread, what: "archive" | "block" | "end" | "rest") =>
 		start(() => thread.result().actions.act(what));
 	/** Taps the button of the question they were asked last. */
 	const answer = (text: string) =>
@@ -1360,7 +1370,9 @@ describe("a chat that rests or ends while they have it open", () => {
 		expect(phone.acted).toHaveBeenCalledTimes(1);
 		const [title, body] = phone.alert.mock.lastCall ?? [];
 		expect(title).toBe("End this chat?");
-		expect(body).toContain("River will see that you ended it");
+		expect(body).toBe(
+			"It ends for both of you, for good. River will see that it has ended. You can both still read it."
+		);
 		await answer("Cancel");
 		expect(phone.acted).toHaveBeenCalledTimes(1);
 		await answer("End chat");
@@ -1380,6 +1392,104 @@ describe("a chat that rests or ends while they have it open", () => {
 		expect(phone.acted).not.toHaveBeenCalled();
 		expect(phone.alert).toHaveBeenCalledTimes(1);
 		expect(phone.toast).toHaveBeenCalledTimes(2);
+	});
+
+	it("blocks only after they say so, for the person who was asked", async () => {
+		const thread = open();
+		expect(thread.result().state.own?.canBlock).toBe(true);
+		await choose(thread, "block");
+		expect(phone.acted).not.toHaveBeenCalled();
+		await answer("Cancel");
+		expect(phone.acted).not.toHaveBeenCalled();
+		await answer("Block");
+		expect(phone.acted.mock.calls).toEqual([
+			["block", { clerkUserId: "user_me", conversationId: "conversation" }],
+		]);
+	});
+
+	it.each([
+		[
+			"seeker",
+			"open",
+			"The chat ends for good, and you can't start another. You can still read it, but River can't. River isn't told you blocked them.",
+		],
+		[
+			"xolacer",
+			"open",
+			"The chat ends for good, and you can't start another. You can both still read it. River isn't told you blocked them. If you only want to finish, choose \"End this chat\".",
+		],
+		[
+			"seeker",
+			"closed",
+			"This is for good, and you can't start another chat. You can still read this one, but River can't. River isn't told you blocked them.",
+		],
+		[
+			"xolacer",
+			"closed",
+			"This is for good, and you can't start another chat. You can both still read this one. River isn't told you blocked them.",
+		],
+	] as const)(
+		"says to a %s, in a chat that is %s, what a block does",
+		async (role, status, says) => {
+			server.role = role;
+			server.threadStatus = status;
+			if (status === "closed") {
+				server.composer = { state: "ended" };
+			}
+			const thread = open();
+			await choose(thread, "block");
+			expect(phone.alert.mock.lastCall?.slice(0, 2)).toEqual([
+				"Block River?",
+				says,
+			]);
+		}
+	);
+
+	it("blocks once, however often they tap, and can again when it failed", async () => {
+		let fail: (error: Error) => void = () => undefined;
+		phone.acted.mockReturnValueOnce(
+			new Promise((_, reject) => {
+				fail = reject;
+			})
+		);
+		const thread = open();
+		await choose(thread, "block");
+		await answer("Block");
+		await answer("Block");
+		await choose(thread, "block");
+		expect(phone.alert).toHaveBeenCalledTimes(1);
+		expect(phone.acted).toHaveBeenCalledTimes(1);
+		await start(() => fail(new Error("lost")));
+		expect(phone.toast.mock.lastCall?.[1].description).toBe(
+			"Check your connection and try again."
+		);
+		await choose(thread, "block");
+		await answer("Block");
+		expect(phone.acted).toHaveBeenCalledTimes(2);
+	});
+
+	it("blocks nobody without a connection, before or after the question", async () => {
+		const thread = open();
+		await choose(thread, "block");
+		phone.cantReach = true;
+		thread.rerender("conversation");
+		await answer("Block");
+		await choose(thread, "block");
+		expect(phone.acted).not.toHaveBeenCalled();
+		expect(phone.alert).toHaveBeenCalledTimes(1);
+	});
+
+	it("shows and says that they blocked them, also where it had ended before", () => {
+		const thread = open();
+		change(thread, { state: "ended" });
+		server.youBlocked = true;
+		thread.rerender("conversation");
+		expect(closedIn(thread)?.title).toBe("You blocked River");
+		expect(thread.result().state.own?.canBlock).toBe(false);
+		expect(phone.announce.mock.calls.map(([text]) => text)).toEqual([
+			"This chat has ended",
+			"You blocked River",
+		]);
 	});
 });
 

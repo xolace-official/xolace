@@ -26,6 +26,7 @@ export function useActs(saved = false) {
 	const mine = useChatGeneration();
 	const connected = useConnected() && !saved;
 	const { archive, mute, unarchive } = useStates();
+	const block = useMutation(api.xolacers.lifecycle.block);
 	const end = useMutation(api.xolacers.lifecycle.end);
 	const rest = useMutation(api.xolacers.lifecycle.rest);
 	// Not at once: reading it again needs `readThrough`, which only the server's answer has.
@@ -43,6 +44,8 @@ export function useActs(saved = false) {
 					...chat,
 					seenItemId: seen ?? readThrough?.itemId ?? null,
 				});
+			case "block":
+				return block(chat);
 			case "end":
 				return end(chat);
 			case "rest":

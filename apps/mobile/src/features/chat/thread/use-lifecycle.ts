@@ -8,9 +8,9 @@ import { Alert } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { announce } from "@/lib/announce";
 import { convexErrorCode } from "@/lib/convex-error-code";
-import type { Act } from "../acts/acts";
+import { type Act, isDanger } from "../acts/acts";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
-import { closedOf, nameOf, type Thread } from "../chat-model";
+import { closedIn, closedOf, nameOf, type Thread } from "../chat-model";
 import { COPY } from "../copy";
 
 /** The server's own words for its no, but for the age rule, which comes without any. */
@@ -27,12 +27,12 @@ function saidIn(error: unknown): string | undefined {
 }
 
 /**
- * The chat resting, ending and coming back while they have it open. `act` asks before it ends one,
- * and does the rest of the menu as it is. `canAsk` says what is missing without a connection.
+ * The chat resting, ending and coming back while they have it open. `act` asks before it ends one
+ * or blocks someone, and does the rest of the menu as it is. `canAsk` says what is missing without a connection.
  */
 export function useLifecycle(
 	thread: Thread | null | undefined,
-	{ act, canAsk }: { act: (act: Act) => void; canAsk: () => boolean }
+	{ act, canAsk }: { act: (act: Act) => Promise<void>; canAsk: () => boolean }
 ) {
 	const mine = useChatGeneration();
 	const navigation = useNavigation();
@@ -47,19 +47,21 @@ export function useLifecycle(
 		setRefused(null);
 	}
 
-	const closed = thread && closedOf(thread.composer);
+	const closed = thread && closedIn(thread);
 	const says = closed ? (closed.title ?? closed.text) : COPY.composer.open;
+	/** They can block in a chat that has ended, which changes nothing else in it. */
+	const stands = thread?.youBlocked ? "you_blocked" : state;
 	const last = useRef<string | null>(null);
 	// biome-ignore lint/plugin/no-unreasoned-effect: tells the screen reader (VoiceOver, TalkBack) that the field has gone, or is back, as either person or the server changes the chat.
 	useEffect(() => {
-		if (state === undefined) {
+		if (stands === undefined) {
 			return;
 		}
-		if (last.current !== null && last.current !== state) {
+		if (last.current !== null && last.current !== stands) {
 			announce(says, { queue: true });
 		}
-		last.current = state;
-	}, [says, state]);
+		last.current = stands;
+	}, [says, stands]);
 
 	const notPickedUp = (error: unknown) => {
 		const why = saidIn(error);
@@ -100,28 +102,45 @@ export function useLifecycle(
 		setPickingUp(false);
 	};
 
+	/** From the answer until the server has it, so that a second tap asks nothing. */
+	const doing = useRef<Act | null>(null);
+	const question = ({ composer, counterpart, role }: Thread) => {
+		const name = nameOf(counterpart);
+		return {
+			block: {
+				...COPY.block,
+				body: COPY.block.body(name, {
+					ended: closedOf(composer)?.ended === true,
+					role: role === "xolacer" ? role : "seeker",
+				}),
+				title: COPY.block.title(name),
+			},
+			end: { ...COPY.end, body: COPY.end.body(name) },
+		};
+	};
+	const sure = async (what: "block" | "end") => {
+		// Again: the connection can go while they think.
+		if (doing.current !== null || !canAsk()) {
+			return;
+		}
+		doing.current = what;
+		await act(what);
+		doing.current = null;
+	};
+
 	return {
-		act: (what: Act) => {
-			if (what !== "end") {
-				act(what);
+		act: async (what: Act) => {
+			if (!isDanger(what)) {
+				await act(what);
 				return;
 			}
-			if (!(thread && canAsk())) {
+			if (!thread || doing.current !== null || !canAsk()) {
 				return;
 			}
-			const { body, cancel, confirm, title } = COPY.end;
-			Alert.alert(title, body(nameOf(thread.counterpart)), [
+			const { body, cancel, confirm, title } = question(thread)[what];
+			Alert.alert(title, body, [
 				{ style: "cancel", text: cancel },
-				{
-					// Again: the connection can go while they think.
-					onPress: () => {
-						if (canAsk()) {
-							act(what);
-						}
-					},
-					style: "destructive",
-					text: confirm,
-				},
+				{ onPress: () => sure(what), style: "destructive", text: confirm },
 			]);
 		},
 		pickingUp,

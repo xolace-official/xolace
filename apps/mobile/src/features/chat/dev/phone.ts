@@ -5,6 +5,7 @@
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { OptimisticLocalStore } from "convex/browser";
 import { type FunctionReference, getFunctionName } from "convex/server";
+import { ConvexError } from "convex/values";
 import { act } from "react";
 import { afterAll, beforeEach, onTestFinished, vi } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
@@ -25,6 +26,8 @@ const phone = vi.hoisted(() => ({
 	acted: [] as Array<{ args: unknown; name: string }>,
 	/** What they were asked, with its buttons. */
 	alert: vi.fn(),
+	/** What a screen reader was given to say. */
+	announce: vi.fn(),
 	/** What PostHog was told. */
 	capture: vi.fn(),
 	/** The app's open database connections. */
@@ -95,6 +98,8 @@ const server = vi.hoisted(() => ({
 	introFails: false,
 	/** The intro's answer hasn't come, though others have. */
 	introLate: false,
+	/** A chat asked for as of this minute hasn't been answered yet. */
+	lateMinute: undefined as number | undefined,
 	live: true,
 	/** Takes a message, but its answer never gets back. */
 	losesAnswers: false,
@@ -119,10 +124,14 @@ const server = vi.hoisted(() => ({
 		| undefined,
 	/** Archiving waits here for its answer while it is set. */
 	stateAnswer: undefined as Promise<unknown> | undefined,
+	/** Asking for a chat fails. */
+	threadFails: false,
 	/** By chat: how many of theirs the server says are unread. */
 	unread: {} as Record<string, number>,
 	/** Mutations Convex holds until Xolace can be reached. */
 	waiting: [] as Array<() => void>,
+	/** Each hears of any news, as `watchQuery` does outside React. */
+	watching: new Set<() => void>(),
 }));
 
 /** `useQuery` throws one, and `useQueries` hands it back. */
@@ -193,6 +202,14 @@ function requestsNow(args: unknown) {
 	return { incoming: server.requestsSaid.incoming, outgoing: [] };
 }
 
+function threadNow(at: Chat | undefined, now: number | undefined) {
+	if (server.threadFails) {
+		throw REFUSAL;
+	}
+	const late = now !== undefined && now === server.lateMinute;
+	return late ? undefined : (at?.thread ?? null);
+}
+
 /** What the server says now; it throws at anything but `status` while chat is off. */
 function answer(query: unknown, args: unknown) {
 	if (args === "skip" || !server.online) {
@@ -207,8 +224,13 @@ function answer(query: unknown, args: unknown) {
 	if (!server.live) {
 		throw new Error(`${name} was asked while chat is off`);
 	}
-	const { conversationId = "", paginationOpts } = args as {
+	const {
+		conversationId = "",
+		now,
+		paginationOpts,
+	} = args as {
 		conversationId?: string;
+		now?: number;
 		paginationOpts?: { numItems: number };
 	};
 	const chat = server.chats[conversationId];
@@ -220,6 +242,9 @@ function answer(query: unknown, args: unknown) {
 		case "archivedCount":
 			return { count: server.archived.length };
 		case "items":
+			if (!chat) {
+				throw new ConvexError({ code: "chat_not_found" });
+			}
 			return {
 				isDone: (chat?.items.length ?? 0) <= (paginationOpts?.numItems ?? 0),
 				page: upTo(chat?.items ?? [], paginationOpts?.numItems ?? 0),
@@ -232,7 +257,7 @@ function answer(query: unknown, args: unknown) {
 		case "requests":
 			return requestsNow(args);
 		case "thread":
-			return chat?.thread ?? null;
+			return threadNow(chat, now);
 		default:
 			return;
 	}
@@ -351,6 +376,29 @@ vi.mock("convex/react", async () => {
 				}
 			});
 		},
+		watchQuery: (query: unknown, args: unknown) => ({
+			localQueryResult: () => answer(query, args),
+			onUpdate: (tell: () => void) => {
+				const now = () => {
+					try {
+						return JSON.stringify(answer(query, args));
+					} catch {
+						return "refused";
+					}
+				};
+				let last = now();
+				// Only of a change, so not of an answer that was there before.
+				const heard = () => {
+					const next = now();
+					if (next !== last) {
+						last = next;
+						tell();
+					}
+				};
+				server.watching.add(heard);
+				return () => server.watching.delete(heard);
+			},
+		}),
 	};
 	return {
 		useConvex: () => client,
@@ -593,7 +641,7 @@ vi.mock("posthog-react-native", () => ({
 }));
 vi.mock("@/components/shared/toast", () => ({ toast: vi.fn() }));
 vi.mock("@/lib/haptics", () => ({ tap: phone.tap }));
-vi.mock("@/lib/announce", () => ({ announce: vi.fn() }));
+vi.mock("@/lib/announce", () => ({ announce: phone.announce }));
 vi.mock("@/lib/connection/use-connection", () => ({
 	useCantReachXolace: () => !server.online && phone.notices === "all",
 	useConnected: () =>
@@ -700,6 +748,7 @@ export async function launch(userId: string | null | undefined) {
 			for (const screen of [host, ...screens]) {
 				screen?.rerender(null);
 			}
+			toWatchers();
 			await settle();
 		},
 		connect: async () => (await mounted(() => useChatList())).result().state,
@@ -752,10 +801,16 @@ export async function launch(userId: string | null | undefined) {
 		/** The server's news reaches what is mounted. */
 		update: async () => {
 			host?.rerender(null);
+			toWatchers();
 			await settle();
 		},
 	};
 }
+const toWatchers = () => {
+	for (const heard of [...server.watching]) {
+		heard();
+	}
+};
 export type App = Awaited<ReturnType<typeof launch>>;
 
 export async function textsIn(app: App, id: string) {
@@ -861,7 +916,10 @@ beforeEach(() => {
 	server.optimistic = [];
 	server.stateAnswer = undefined;
 	server.introFails = false;
+	server.threadFails = false;
+	server.watching.clear();
 	server.introLate = false;
+	server.lateMinute = undefined;
 	server.losesAnswers = false;
 	server.refuse = undefined;
 	server.marked = [];

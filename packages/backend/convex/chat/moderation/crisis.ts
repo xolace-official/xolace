@@ -5,6 +5,7 @@ import { internalMutation, type MutationCtx } from "../../_generated/server";
 import { resourcesFor } from "../../ai/safeguard";
 import { CHANNEL_DEDUPE_MS, raiseEscalation } from "../../escalation/events";
 import { isCountryCode, type Resource } from "../../lib/crisisResources";
+import type { EscalationAction } from "../../lib/shared";
 import { accountDeleted } from "../../outreach/router";
 import { countryOf } from "../../preferences/country";
 import { type Checked, checkedBy } from "../core/checked";
@@ -75,18 +76,16 @@ export const help = internalMutation({
 			return null;
 		}
 		const signal = signalIn(verdicts, timeIsUp);
-		const resources = await giveCards(ctx, checked, authorId, signal !== null);
+		const lines = await giveCards(ctx, checked, authorId, signal !== null);
 		if (
 			signal?.level === "crisis" &&
 			!(await erasedSince(ctx, authorId, checked.createdAt))
 		) {
 			await raiseEscalation(ctx, {
-				// A card with no lines shows only the way to Get help now.
-				actionTaken:
-					resources.length > 0 ? "crisis_line_presented" : "resources_shown",
+				actionTaken: actionFor(lines),
 				chatConversationId: checked.item.conversationId,
 				emotionalProfileId: authorId,
-				resourcesPresented: resources,
+				resourcesPresented: lines ?? [],
 				source: "chat",
 				triggerConfidence: signal.confidence,
 				triggerEvidence: signal.evidence,
@@ -97,6 +96,14 @@ export const help = internalMutation({
 	},
 	returns: v.null(),
 });
+
+/** What staff are told was done. A card with no lines shows only the way to Get help now. */
+function actionFor(lines: Resource[] | null): EscalationAction {
+	if (!lines) {
+		return "help_card_not_shown";
+	}
+	return lines.length > 0 ? "crisis_line_presented" : "resources_shown";
+}
 
 /**
  * What the card draws: lines to call or text. The whole list at either level, since a crisis
@@ -144,18 +151,18 @@ const besideFor = async (
 /**
  * The author's card, and the guide if they are the `inDanger` one: after an insult or a
  * question it would mislead their Xolacer. Returns the lines on the author's card: this
- * one, or the one they already have.
+ * one, or the one they already have. Null with no card, once the chat isn't theirs to open.
  */
 async function giveCards(
 	ctx: MutationCtx,
 	checked: Checked,
 	authorId: Id<"emotional_profiles">,
 	inDanger: boolean
-): Promise<Resource[]> {
+): Promise<Resource[] | null> {
 	const { conversationId } = checked.item;
 	const membership = await membershipOf(ctx, conversationId, authorId);
 	if (!membership) {
-		return [];
+		return null;
 	}
 	const card = await giveOnce(ctx, checked, membership, {
 		kind: "crisis_resources",

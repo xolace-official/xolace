@@ -13,11 +13,18 @@ const said = (what: string) => ({
 	you: `You ${what}`,
 });
 
+/** For someone in a chat, or one that has just been taken from them. */
+const NEED_HELP: Tip = {
+	spoken: "Need help now? Tap the Get help now button at the top, any time.",
+	text: "Need help now? Tap the red lifebuoy at the top, any time.",
+};
+
 export const COPY = {
 	/** What someone does with a chat. */
 	acts: {
 		archive: "Archive",
-		/** For both people. Only the Xolacer has these two. */
+		block: "Block",
+		/** For both people. Only the Xolacer has this and Rest. */
 		end: "End this chat",
 		mute: "Mute",
 		/** Inside Mute. */
@@ -47,6 +54,30 @@ export const COPY = {
 		spoken: (count: string) =>
 			count === "1" ? "Archived, 1 chat" : `Archived, ${count} chats`,
 		title: "Archived",
+	},
+	/** Asked before a block. What they are told of who can still read depends on their side. */
+	block: {
+		body: (
+			name: string,
+			{ ended, role }: { ended: boolean; role: "seeker" | "xolacer" }
+		) => {
+			const it = ended ? "this one" : "it";
+			return [
+				ended
+					? "This is for good, and you can't start another chat."
+					: "The chat ends for good, and you can't start another.",
+				role === "seeker"
+					? `You can still read ${it}, but ${name} can't.`
+					: `You can both still read ${it}.`,
+				`${name} isn't told you blocked them.`,
+				...(role === "xolacer" && !ended
+					? ['If you only want to finish, choose "End this chat".']
+					: []),
+			].join(" ");
+		},
+		cancel: "Cancel",
+		confirm: "Block",
+		title: (name: string) => `Block ${name}?`,
 	},
 	blocked: {
 		delete: "Delete",
@@ -86,16 +117,14 @@ export const COPY = {
 				{
 					text: "Keep your full name, number, socials and address to yourself.",
 				},
-				{
-					spoken:
-						"Need help now? Tap the Get help now button at the top, any time.",
-					text: "Need help now? Tap the red lifebuoy at the top, any time.",
-				},
+				NEED_HELP,
 			],
 			title: "Before you start",
 		},
 	},
 	composer: {
+		/** The same, to the one who blocked the other. Only they are told. */
+		blocked: (name: string) => `You blocked ${name}`,
 		cancelEdit: "Cancel edit",
 		closed: "You can't send messages here.",
 		editing: "Edit message",
@@ -159,7 +188,7 @@ export const COPY = {
 	/** Asked before a Xolacer ends a chat. */
 	end: {
 		body: (name: string) =>
-			`It ends for both of you, for good. ${name} will see that you ended it. You can both still read it.`,
+			`It ends for both of you, for good. ${name} will see that it has ended. You can both still read it.`,
 		cancel: "Cancel",
 		confirm: "End chat",
 		title: "End this chat?",
@@ -167,7 +196,8 @@ export const COPY = {
 	event: {
 		accepted: said("accepted the request"),
 		asked_again: said("asked to talk again"),
-		ended: said("ended this chat"),
+		/** By an End or a block: the other person isn't told which, or by whom. */
+		ended: { they: () => "This chat has ended", you: "You ended this chat" },
 		picked_back_up: said("picked this back up"),
 		/** Nobody rested it: nothing was said for two weeks. */
 		quiet: "This chat went quiet, so it's resting",
@@ -175,6 +205,14 @@ export const COPY = {
 	},
 	gone: {
 		body: "It may have been closed, or it isn't yours to open.",
+		/** One they had open, or on this phone. It never says why it went. */
+		left: {
+			body: "It has closed, and it's gone from your chats.",
+			copy: "Copy unsent words",
+			/** Always there, whatever they wrote, so that it gives nothing away. */
+			help: NEED_HELP,
+			title: "This chat is no longer available",
+		},
 		title: "This chat isn't here",
 	},
 	header: {

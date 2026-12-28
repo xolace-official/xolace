@@ -1,18 +1,14 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import {
+	actionTakenValidator,
 	escalationSourceValidator,
 	resourceValidator,
 } from "../lib/validators";
 
 export const escalationTables = {
 	escalation_events: defineTable({
-		actionTaken: v.union(
-			v.literal("resources_shown"),
-			v.literal("warm_handoff_offered"),
-			v.literal("crisis_line_presented"),
-			v.literal("session_redirected")
-		),
+		actionTaken: actionTakenValidator,
 
 		// Set with the source `chat`: which conversation, never what was said in it.
 		chatConversationId: v.optional(v.id("chat_conversations")),

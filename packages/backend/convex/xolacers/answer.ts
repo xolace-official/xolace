@@ -2,7 +2,7 @@ import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { statusOf } from "../chat/core/lifecycle";
 import { presentProfileIds } from "../presence";
-import { captureRequest } from "./analytics";
+import { captureXolacerChat } from "./analytics";
 import { restCore } from "./moves";
 import { notifyConversation } from "./notify";
 
@@ -13,7 +13,7 @@ export async function captureRequestAccepted(ctx: MutationCtx, chat: Chat) {
 		const recipientPresent = (await presentProfileIds(ctx)).has(
 			chat.xolacerProfileId
 		);
-		await captureRequest(
+		await captureXolacerChat(
 			ctx,
 			"xolacer_request_accepted",
 			chat.xolacerProfileId,

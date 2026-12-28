@@ -16,6 +16,25 @@ describe("the menu in a Xolacer's chat", () => {
 		]);
 	});
 
+	it("has Block before those, apart from both and in red, for either person", () => {
+		const flat = flatActs({ ...CHAT, canBlock: true, stops: ["rest", "end"] });
+		expect(
+			menuOf(flat, true).map(({ danger, divider, label }) => [
+				label,
+				divider,
+				danger,
+			])
+		).toEqual([
+			["Unmute", false, false],
+			["Archive", false, false],
+			["Block", true, true],
+			["Rest this chat", true, false],
+			["End this chat", false, true],
+		]);
+		const seekers = menuOf(flatActs({ ...CHAT, canBlock: true }), false);
+		expect(seekers.at(-1)).toMatchObject({ disabled: true, label: "Block" });
+	});
+
 	it("greys them without a connection, and has neither for a seeker", () => {
 		const items = menuOf(flatActs({ ...CHAT, stops: ["end"] }), false);
 		expect(items.at(-1)).toMatchObject({ disabled: true, divider: true });

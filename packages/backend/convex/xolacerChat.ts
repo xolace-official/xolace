@@ -44,7 +44,6 @@ import {
 	isArchivedFor,
 	isBlocked,
 	isPairBlocked,
-	planBlock,
 	presenceDisclosed,
 } from "./lib/conversationGating";
 import { clientNow, queryNowArg } from "./lib/queryClock";
@@ -63,7 +62,7 @@ import { captureRequestAccepted, declineWaiting } from "./xolacers/answer";
 import { askStanding, openOrWaiting, sendRequest } from "./xolacers/ask";
 import { ensureCamperName } from "./xolacers/camperNames";
 import { openLimitReached } from "./xolacers/limits";
-import { restChat, wakeChat } from "./xolacers/moves";
+import { blockPair, restChat, wakeChat } from "./xolacers/moves";
 import {
 	generatePhotoUploadUrlCore,
 	myProfileCore,
@@ -86,6 +85,7 @@ import {
 	getXolacerProfileByProfileId,
 	loadPairBlocked,
 	loadPairRows,
+	otherIn,
 	publicRating,
 	statusValidator,
 	xolacerAvailable,
@@ -950,42 +950,40 @@ export const deleteConversation = mutation({
 	returns: v.null(),
 });
 
-export const getForBlock = internalQuery({
+export const markBlocked = internalMutation({
 	args: { conversationId: v.id("xolacer_conversations") },
 	handler: async (ctx, args) => {
-		const { conversation } = await requireConversationParticipant(
+		const { conversation, profile } = await requireConversationParticipant(
 			ctx,
 			args.conversationId
 		);
-		return planBlock(
-			await loadPairRows(
-				ctx,
-				conversation.userProfileId,
-				conversation.xolacerProfileId
-			)
-		);
+		const blocker = profile._id;
+		const blocked = otherIn(conversation, blocker);
+		await blockPair(ctx, { blocked, blocker, now: Date.now() });
+		return null;
 	},
-	returns: v.object({
-		channelsToFreeze: v.array(v.string()),
-		noop: v.boolean(),
-		rowsToClose: v.array(v.id("xolacer_conversations")),
-	}),
+	returns: v.null(),
 });
 
-export const markBlocked = internalMutation({
-	args: { conversationIds: v.array(v.id("xolacer_conversations")) },
-	handler: async (ctx, args) => {
-		for (const conversationId of args.conversationIds) {
-			const conversation = await ctx.db.get(
-				"xolacer_conversations",
-				conversationId
-			);
-			if (!conversation || isBlocked(conversation.closedReason)) {
-				continue;
+/** How long until each next try to freeze a blocked chat's channel. */
+const FREEZE_AGAIN_MS = [5000, 60_000, 10 * 60_000, 60 * 60_000];
+
+/** Freezes a blocked chat's channel, or tries again later. `tries`: how many failed. */
+export const freezeBlocked = internalAction({
+	args: { channelId: v.string(), tries: v.number() },
+	handler: async (ctx, { channelId, tries }) => {
+		try {
+			await freezeStreamChannel(channelId);
+		} catch {
+			const wait = FREEZE_AGAIN_MS[tries];
+			if (wait === undefined) {
+				// Never the error: Stream's names the channel, which is the chat's id.
+				console.error("[xolacerChat] a blocked chat wasn't frozen on Stream");
+				return null;
 			}
-			await ctx.db.patch("xolacer_conversations", conversationId, {
-				closedReason: "blocked",
-				status: "closed",
+			await ctx.scheduler.runAfter(wait, internal.xolacerChat.freezeBlocked, {
+				channelId,
+				tries: tries + 1,
 			});
 		}
 		return null;
@@ -994,31 +992,22 @@ export const markBlocked = internalMutation({
 });
 
 /**
- * Block the other party: freeze every Stream channel the pair holds, then close
- * every row they hold. If a freeze throws, nothing is marked and the user
- * retries. There is no unblock.
+ * Block the other party: every chat the pair holds closes, on the core too, and their Stream
+ * channels freeze right after (`blockPair`). The block holds though Stream fails, which the server
+ * tries again: the chat has left the list of the one who blocked, so they can't. There is no
+ * unblock.
+ *
+ * @deprecated Call `xolacers/lifecycle:block`.
  */
+// DEPRECATED(remove-after: app >= first version with Chat v1): moved to xolacers/lifecycle.block.
 export const blockConversation = action({
 	args: { conversationId: v.id("xolacer_conversations") },
 	handler: async (ctx, args) => {
 		if (!chatEnabled()) {
 			throw new Error("Xolacer chat is not available");
 		}
-		const plan: {
-			noop: boolean;
-			channelsToFreeze: string[];
-			rowsToClose: Id<"xolacer_conversations">[];
-		} = await ctx.runQuery(internal.xolacerChat.getForBlock, {
-			conversationId: args.conversationId,
-		});
-		if (plan.noop) {
-			return null;
-		}
-		for (const channelId of plan.channelsToFreeze) {
-			await freezeStreamChannel(channelId);
-		}
 		await ctx.runMutation(internal.xolacerChat.markBlocked, {
-			conversationIds: plan.rowsToClose,
+			conversationId: args.conversationId,
 		});
 		return null;
 	},

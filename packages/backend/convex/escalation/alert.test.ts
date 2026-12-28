@@ -112,6 +112,29 @@ describe("escalation/alert", () => {
 		}
 	});
 
+	it("says plainly that someone was not shown the help card, and only then", async () => {
+		const user = await asNewUser();
+		await raiseSession(user);
+		await user.root.mutation(internal.escalation.events.create, {
+			actionTaken: "help_card_not_shown",
+			emotionalProfileId: user.profileId,
+			resourcesPresented: [],
+			sessionId: await seedSession(user.root, user.profileId),
+			triggerConfidence: 0.91,
+			triggerEvidence: EVIDENCE,
+			triggerType: "explicit_crisis_language",
+		});
+		await runAlerts(user.root);
+		const [shown, notShown] = h.queued;
+		for (const body of [notShown?.text, notShown?.html]) {
+			expect(body).toContain("Help card not shown");
+			expect(body).toContain(
+				"This person was not shown the help card. Please follow up with them."
+			);
+		}
+		expect(shown?.text).not.toContain("not shown");
+	});
+
 	it("sends nothing for a repeat the dedupe folds into the first event", async () => {
 		const user = await asNewUser();
 		const sessionId = await seedSession(user.root, user.profileId);

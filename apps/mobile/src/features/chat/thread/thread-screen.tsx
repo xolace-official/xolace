@@ -1,14 +1,14 @@
 import type { ReactNode } from "react";
 import { ActivityIndicator, View } from "react-native";
-import { EmptyState } from "@/components/shared/empty-state";
 import { Loading } from "@/components/shared/loading";
 import type { ThreadState } from "../chat-model";
 import { COPY } from "../copy";
 import { Holding } from "../holding";
+import { Gone } from "./gone";
 import { ThreadHeader } from "./header/thread-header";
 import { type MessageMenuState, useMessageMenu } from "./menu/use-message-menu";
 import { OpenThread } from "./open-thread";
-import { useThreadScreen } from "./thread-data";
+import { type ThreadScreenData, useThreadScreen } from "./thread-data";
 import type { TimelineRow } from "./timeline/rows";
 
 const NO_ROWS: TimelineRow[] = [];
@@ -23,7 +23,7 @@ export function ThreadScreen() {
 	);
 	return (
 		<View className="flex-1 bg-background">
-			{body(state, messageMenu, actions.openHelp)}
+			{body(state, messageMenu, actions)}
 			<ThreadHeader behindMenu={messageMenu.menu !== null} who={ready} />
 		</View>
 	);
@@ -32,11 +32,11 @@ export function ThreadScreen() {
 function body(
 	state: ThreadState,
 	messageMenu: MessageMenuState,
-	onHelp: () => void
+	{ copy, openHelp }: Pick<ThreadScreenData["actions"], "copy" | "openHelp">
 ): ReactNode {
 	switch (state.phase) {
 		case "holding":
-			return <Holding onHelp={onHelp} />;
+			return <Holding onHelp={openHelp} />;
 		case "loading":
 			return (
 				<View className="flex-1 justify-center">
@@ -46,11 +46,7 @@ function body(
 				</View>
 			);
 		case "gone":
-			return (
-				<View className="flex-1 justify-center">
-					<EmptyState body={COPY.gone.body} title={COPY.gone.title} />
-				</View>
-			);
+			return <Gone left={state.left} onCopy={copy} />;
 		default:
 			return <OpenThread messageMenu={messageMenu} thread={state} />;
 	}

@@ -175,6 +175,8 @@ export const escalationSourceValidator = v.union(
 
 export const actionTakenValidator = v.union(
 	v.literal("resources_shown"),
+	/** They couldn't open the chat any more, so their help card had nowhere to go. */
+	v.literal("help_card_not_shown"),
 	v.literal("warm_handoff_offered"),
 	v.literal("crisis_line_presented"),
 	v.literal("session_redirected")

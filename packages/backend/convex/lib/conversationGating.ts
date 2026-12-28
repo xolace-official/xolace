@@ -1,49 +1,12 @@
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Doc } from "../_generated/dataModel";
 
 type Conversation = Doc<"xolacer_conversations">;
 type ClosedReason = Conversation["closedReason"];
 
-export type BlockPlanRow = Pick<
-	Conversation,
-	"_id" | "streamChannelId" | "closedReason"
->;
 type RatingInputs = Pick<
 	Conversation,
 	"closedReason" | "acceptedAt" | "lastMessageAt" | "messageCount"
 >;
-
-/**
- * A block applies to the person, so both role-orderings are planned together:
- * every row the pair holds closes, and every channel those rows carry freezes.
- *
- * - `noop` — either direction is already blocked.
- * - `channelsToFreeze` — empty for a still-`requested` row, which has no Stream
- *   channel yet: only the row is written. Freezing is what actually stops a
- *   message; the client holds its own Stream token, so a Convex read gate only
- *   decides what the UI shows.
- */
-export function planBlock(pair: {
-	forward: BlockPlanRow | null | undefined;
-	reverse: BlockPlanRow | null | undefined;
-}): {
-	noop: boolean;
-	channelsToFreeze: string[];
-	rowsToClose: Id<"xolacer_conversations">[];
-} {
-	if (isPairBlocked(pair.forward, pair.reverse)) {
-		return { channelsToFreeze: [], noop: true, rowsToClose: [] };
-	}
-	const rows = [pair.forward, pair.reverse].filter((row): row is BlockPlanRow =>
-		Boolean(row)
-	);
-	return {
-		channelsToFreeze: rows
-			.map((row) => row.streamChannelId)
-			.filter((id): id is string => Boolean(id)),
-		noop: false,
-		rowsToClose: rows.map((row) => row._id),
-	};
-}
 
 export function isBlocked(closedReason: ClosedReason): boolean {
 	return closedReason === "blocked";

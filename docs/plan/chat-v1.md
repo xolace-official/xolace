@@ -324,15 +324,16 @@ behaviour in §9.2.
 `thread` returns `composer: { state, reason?, text, until?, hasPlus? }`, worked out on
 each read from status, lock, access, restrictions, bans, blocks and the kind's policy,
 never stored. `text` is server copy, so a v1 build shows a reason it doesn't know. A
-client treats an unknown `state` as `closed` and the conversation as readable.
+client treats an unknown `state` as `closed` and the conversation as readable. Beside it,
+`youBlocked` tells the one who blocked, and only them.
 
 | `state` | When | The app shows |
 |---|---|---|
 | `can_send` | open, unlocked, `read_write`, not restricted | the composer |
 | `resting` | resting | "Pick this back up" (both sides) |
 | `xolacer_full` / `seeker_limit` | a pick-back-up was refused on a limit. The refusal carries the code, the words and, to a seeker at their own limit, `hasPlus`; `thread` goes on saying `resting`, so nobody can watch how full the other is | the server's reason; `seeker_limit` is where a Plus upsell goes later (v1 shows none) |
-| `ended` | closed | "This chat has ended" |
-| `blocked` | a block between the two | as ended, with no reason given about who |
+| `ended` | closed, by a block too | "This chat has ended" |
+| `blocked` | a block between the two in a chat that isn't closed, which a block always closes | as ended, with no reason given about who |
 | `locked` | the moderation lock, on a resting chat too | the lock reason |
 | `restricted` | an active restriction (`until`) | "You can't send messages until …" |
 | `banned` | a ban | chat is gone; the row isn't listed (§5.2) |
@@ -519,12 +520,15 @@ and ADR 0017.
 
 ### 5.1 Blocks
 
-`api.xolacers.block` writes a `chat_blocks` row, ends every conversation the pair holds
-(timeline event `ended` for both; nobody else is told), and, when the seeker blocks the
-Xolacer, sets the Xolacer's `access` to `none`. When the Xolacer blocks, the seeker keeps
-reading. There is no unblock in v1. A block made on a Stream-era chat before the flip
-(no `blockedByProfileId`) carries over as a pair block in both directions, and both keep
-reading, as they do today.
+`api.xolacers.lifecycle.block` writes a `chat_blocks` row, ends every conversation the pair
+holds (timeline event `ended` for both; nobody else is told), and, when the seeker blocks the
+Xolacer, sets the Xolacer's `access` to `none`, in a chat that had already ended too. When the
+Xolacer blocks, the seeker keeps reading. There is no unblock in v1. An End and a
+block read the same to whoever didn't do it, "This chat has ended": the server says only that
+it wasn't them. The Xolacer who ended a chat reads "You ended this chat".
+A block needs no approval, age or good standing. A block made on a Stream-era chat before the
+flip (no `blockedByProfileId`) carries over as a pair block in both directions, and both keep
+reading, as they do today: the row's `closedReason` alone says it, with no `chat_blocks` row.
 
 ### 5.2 Locks, warnings, restrictions, bans
 
@@ -571,7 +575,9 @@ gets no escalation about what they wrote before it: it would keep what they aske
 the full list at either level. The escalation records the lines on that card, or on the
 one they already have when no new one comes. Where the country isn't known or has none,
 the card carries only the way to Get help now, which goes by the phone's region: another
-country's numbers wouldn't help.
+country's numbers wouldn't help. Someone who can't open the chat any more, as after a seeker's
+block, gets no card: the escalation and its email then say that it wasn't shown. The screen in
+place of the chat points to Get help now, always, whatever they wrote.
 
 **A blocked message** (contact details block even in a crisis) still gets help: its author
 gets the `crisis_resources` card, and the `crisis` level escalates, even when that answer
@@ -1056,8 +1062,9 @@ announcements included, on every build from 1.8.0).
 - `myConversations` returns only the announcements row.
 - `requestConversation`, `resumeConversation` and `acceptRequest` refuse with
   `ConvexError({ code: "chat_moved" })` and "Update Xolace to keep chatting".
-- `blockConversation` closes the Convex rows first, then freezes Stream best-effort (this
-  fix ships in the dark deploy, whatever the switch says).
+- `blockConversation` closes the Convex rows first, then freezes Stream best-effort, tried
+  again by itself a few times (this fix ships in the dark deploy, whatever the switch says).
+  A block from v1 freezes the pair's Stream channels too, since an old build can write there.
 - `/webhooks/stream` stops pushing Xolacer chat messages; announcement pushes to old
   builds continue until the Stream channel freezes.
 - The other 24 functions keep their shapes.

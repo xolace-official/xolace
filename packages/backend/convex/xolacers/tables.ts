@@ -52,6 +52,11 @@ export const xolacersTables = {
 		archivedByUserAt: v.optional(v.number()),
 		archivedByXolacerAt: v.optional(v.number()),
 
+		/**
+		 * Who blocked the other, on a `blocked` one that has a `conversationId`. Absent on one from
+		 * before Chat v1, which nobody recorded: a block both ways, where both go on reading.
+		 */
+		blockedByProfileId: v.optional(v.id("emotional_profiles")),
 		camperTag: v.optional(v.string()),
 		closedReason: v.optional(
 			v.union(

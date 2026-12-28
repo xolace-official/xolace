@@ -2,7 +2,7 @@ import { View } from "react-native";
 import { CantLoad } from "@/components/shared/loading";
 import type { DevState } from "@/dev/dev-state";
 import { NEEDS_CONNECTION } from "@/lib/connection/use-needs-connection";
-import { threadState } from "../chat-model";
+import { canBlockIn, threadState } from "../chat-model";
 import { COPY } from "../copy";
 import { ArchivedProvider } from "../list/archived-data";
 import { ArchivedScreen } from "../list/archived-screen";
@@ -27,6 +27,7 @@ import {
 	ANSWERED_INBOX,
 	ASKED_AGAIN,
 	at,
+	BLOCKED,
 	CHECKED,
 	DELETED_ONES,
 	EDITED,
@@ -147,7 +148,7 @@ const thread =
 			>
 		> = {},
 		draft: Draft = NO_DRAFT,
-		refused?: string
+		told: { left?: string; refused?: string } = {}
 	) =>
 	() => (
 		<ThreadProvider
@@ -176,12 +177,16 @@ const thread =
 					typed: noop,
 				},
 				state: {
-					...threadState(LIVE, conversation, items, outgoing, NOW, { refused }),
+					...threadState(LIVE, conversation, items, outgoing, NOW, told),
 					connected: true,
 					cutShort: false,
 					list: null,
 					minute: NOW.getTime(),
-					own: { archived: false, muted: false },
+					own: {
+						archived: false,
+						canBlock: conversation ? canBlockIn(conversation) : false,
+						muted: false,
+					},
 					part: { away: false, id: 0 },
 					pickingUp: false,
 					typing: false,
@@ -499,26 +504,18 @@ export const devStates: readonly DevState[] = [
 	},
 	{
 		id: "thread-seeker-limit",
-		Screen: thread(
-			RESTING,
-			RESTED,
-			[],
-			{},
-			NO_DRAFT,
-			"You have 3 chats open. When one of them rests or ends, you can pick this one back up."
-		),
+		Screen: thread(RESTING, RESTED, [], {}, NO_DRAFT, {
+			refused:
+				"You have 3 chats open. When one of them rests or ends, you can pick this one back up.",
+		}),
 		title: "Refused: they have 3 chats open",
 	},
 	{
 		id: "thread-xolacer-full",
-		Screen: thread(
-			RESTING,
-			RESTED,
-			[],
-			{},
-			NO_DRAFT,
-			"They have as many chats open as they can right now. You can try again later."
-		),
+		Screen: thread(RESTING, RESTED, [], {}, NO_DRAFT, {
+			refused:
+				"They have as many chats open as they can right now. You can try again later.",
+		}),
 		title: "Refused: the other person has as many open as they can",
 	},
 	{
@@ -558,9 +555,27 @@ export const devStates: readonly DevState[] = [
 	{
 		id: "thread-xolacer",
 		Screen: thread(THREAD, LONG_THREAD, [], {
-			own: { archived: false, muted: false, stops: ["rest", "end"] },
+			own: {
+				archived: false,
+				canBlock: true,
+				muted: false,
+				stops: ["rest", "end"],
+			},
 		}),
-		title: "As its Xolacer: Rest and End in the menu under the name",
+		title: "As its Xolacer: Block, Rest and End in the menu under the name",
+	},
+	{
+		id: "thread-blocked",
+		Screen: thread(
+			{
+				...THREAD,
+				composer: { state: "ended" },
+				status: "closed",
+				youBlocked: true,
+			},
+			BLOCKED
+		),
+		title: "A chat in which they blocked the other person",
 	},
 	{
 		id: "thread-cut-short",
@@ -574,5 +589,17 @@ export const devStates: readonly DevState[] = [
 		id: "thread-gone",
 		Screen: thread(null),
 		title: "A chat that isn't theirs to open",
+	},
+	{
+		id: "thread-taken",
+		Screen: thread(null, [], [], {}, NO_DRAFT, {
+			left: "I was going to say",
+		}),
+		title: "A chat taken from them as they were writing in it",
+	},
+	{
+		id: "thread-taken-nothing-unsent",
+		Screen: thread(null, [], [], {}, NO_DRAFT, { left: "" }),
+		title: "The same, with nothing unsent",
 	},
 ];
