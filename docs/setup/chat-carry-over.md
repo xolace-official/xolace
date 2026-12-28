@@ -1,0 +1,89 @@
+# Carrying chats over from Stream
+
+Before Chat v1 goes on, every Xolacer chat that was accepted on Stream needs its
+conversation in the new chat's tables. `migrations:carryOverChats` makes it
+(`packages/backend/convex/chat/backfill.ts`; why: `docs/plan/chat-v1.md` §9.1).
+
+**A person runs this, never an agent.** You need access to the prod deployment
+(`energetic-guineapig-283`). Run every command from `packages/backend`. For staging, leave
+out `--prod` and run the same functions from the staging deployment's dashboard
+(**Functions** → the function → **Run**).
+
+Nobody using Xolace notices a run: it sends no push, adds nothing to a chat and changes no
+unread count. It is safe beside people accepting, resting and blocking, safe to stop, and
+safe to run again.
+
+## When
+
+1. Once the backend with `chat/backfill.ts` is on prod, while `CHAT_V1_LIVE` is off.
+2. Again just before `CHAT_V1_LIVE` goes on. People go on talking and archiving on Stream
+   after the first run, and only this second one brings that over.
+
+A run after the switch is safe too. It makes what is missing, and leaves alone what people
+have archived in the new chat.
+
+## 1. Look first
+
+```sh
+bunx convex run --prod chat/backfill:check
+```
+
+It writes nothing and prints only counts:
+
+| Count | What it is |
+|---|---|
+| `leftToDo` | Accepted chats without a conversation: what a run will make |
+| `carriedOver` | Chats that have one. Above 0 before the first run: each accept since the deploy makes its own |
+| `skippedNeverAccepted` | Requests nobody has said yes to. The accept makes it |
+| `skippedPersonGone` | One of the two has no account left |
+| `chatLive` | Whether `CHAT_V1_LIVE` is on. `false` for both planned runs |
+
+Don't use the migration's own `dryRun`: it prints whole rows, with people's ids, to the logs.
+
+## 2. Run it
+
+The first time:
+
+```sh
+bunx convex run --prod migrations:carryOverChats
+```
+
+The second time it has to start over, or it answers `Migration already done.` and does
+nothing:
+
+```sh
+bunx convex run --prod migrations:carryOverChats '{"reset": true}'
+```
+
+It answers `Migration started.` and goes on by itself, 50 chats at a time. The answer also
+has a `toMonitorStatus` command to watch it and a `toCancel` one to stop it.
+
+## 3. Check it
+
+```sh
+bunx convex run --prod chat/backfill:check
+```
+
+`leftToDo` must be **0**: every accepted chat then has its conversation. `carriedOver` has
+grown by what `leftToDo` was, give or take what people did meanwhile. Don't turn on
+`CHAT_V1_LIVE` before it is 0.
+
+## If it stops halfway
+
+What is done stays done, one chat whole at a time, and the rest go on working on Stream.
+
+- **Stopped or cancelled:** run the command from step 2 again without `reset`. It goes on
+  from where it was.
+- **`Migration failed`:** one chat couldn't be carried over, and its batch of up to 50 was
+  undone. The logs (dashboard → **Logs**) say `Document failed:` with the row's id and the
+  error. Running it again stops at the same row, so give the error to whoever fixes the
+  code, and run it again without `reset` once the fix is deployed. Don't change the row by
+  hand.
+
+## What isn't carried over
+
+Messages (people read "Earlier messages aren't available"), who muted a chat, unread
+counts, and when a chat ended. Stream alone knew the first three; nothing recorded the last.
+
+Keep `streamChannelId` on the rows after Stream is gone: it is how a chat is known to have
+older messages.

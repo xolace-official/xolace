@@ -13,7 +13,7 @@ import {
 } from "./_generated/server";
 import { awardAchievement } from "./achievements/award";
 import { requireAdult, seekerWhenUnknown } from "./age/gate";
-import { blockedBetween } from "./chat/core/blocks";
+import { blockedBetween, takeAccess } from "./chat/core/blocks";
 import { lastItemAtOf } from "./chat/core/lifecycle";
 import { chatLive } from "./chat/live";
 import {
@@ -925,10 +925,8 @@ export const deleteConversation = mutation({
 		if (!chatEnabled()) {
 			throw new Error("Xolacer chat is not available");
 		}
-		const { conversation, role } = await requireConversationParticipant(
-			ctx,
-			args.conversationId
-		);
+		const { conversation, profile, role } =
+			await requireConversationParticipant(ctx, args.conversationId);
 		if (!canDelete(conversation)) {
 			throw new Error("This conversation can't be deleted");
 		}
@@ -944,6 +942,9 @@ export const deleteConversation = mutation({
 			return null;
 		}
 		await ctx.db.patch("xolacer_conversations", args.conversationId, mine);
+		if (conversation.conversationId) {
+			await takeAccess(ctx, conversation.conversationId, profile._id);
+		}
 		return null;
 	},
 	returns: v.null(),

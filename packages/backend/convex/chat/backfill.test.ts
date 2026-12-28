@@ -147,6 +147,16 @@ const tables = (root: Root) =>
 		states: await ctx.db.query("chat_states").collect(),
 	}));
 
+/** Lapsed, and then taken off their own list for good. */
+const deletedBy = (who: "seeker" | "xolacer") =>
+	({
+		closedReason: "expired",
+		status: "closed",
+		...(who === "seeker"
+			? { deletedByUser: true }
+			: { deletedByXolacer: true }),
+	}) as const;
+
 const askedAgain = { requestedAt: NOW - HOUR, status: "requested" } as const;
 
 describe("carrying a chat over", () => {
@@ -275,6 +285,35 @@ describe("carrying a chat over", () => {
 			list: ["closed"],
 		});
 	});
+
+	it.each([
+		["the first run", 1],
+		["the second", 2],
+	])(
+		"leaves no gap in the archive where one they deleted was, after %s",
+		async (_, runs) => {
+			const kept = await streamChat({ archivedByXolacerAt: NOW - HOUR });
+			const { root, xolacer } = kept;
+			const seeker = await asNewUser(9, root);
+			const { _creationTime, _id, ...row } = await rowOf(kept);
+			await root.run((ctx) =>
+				ctx.db.insert("xolacer_conversations", {
+					...row,
+					...deletedBy("xolacer"),
+					archivedByXolacerAt: NOW,
+					userProfileId: seeker.profileId,
+				})
+			);
+			for (let run = 0; run < runs; run += 1) {
+				await migrate(root);
+			}
+			live(true);
+			const { page } = await xolacer.t.query(api.chat.reads.archived, {
+				paginationOpts: { cursor: null, numItems: 1 },
+			});
+			expect(page).toMatchObject([{ status: "open" }]);
+		}
+	);
 
 	it("shows people as each other knows them", async () => {
 		const pair = await streamChat({ camperTag: "AB12" });
@@ -692,6 +731,25 @@ describe("running it", () => {
 			{ lastItemAt: NOW + DAY },
 		]);
 	});
+
+	it.each(SIDES)(
+		"again, takes away one the %s has deleted since",
+		async (side) => {
+			const pair = await streamChat({
+				closedReason: "expired",
+				status: "closed",
+			});
+			await migrate(pair.root);
+			await pair[side].t.mutation(api.xolacerChat.deleteConversation, {
+				conversationId: pair.requestId,
+			});
+			await migrate(pair.root);
+			live(true);
+			const other = side === "seeker" ? pair.xolacer : pair.seeker;
+			expect(await rowIn(pair[side])).toEqual({ archived: [], list: [] });
+			expect(await rowIn(other)).toEqual({ archived: [], list: ["closed"] });
+		}
+	);
 
 	it("after the switch, leaves what they did in the new chat", async () => {
 		const pair = await streamChat({ archivedByUserAt: NOW });

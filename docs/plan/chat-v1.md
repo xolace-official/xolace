@@ -190,14 +190,15 @@ every 3s while composing and deleted as their message is released (§3.1). Index
 one that ran out stays until they type again or a message of theirs is released, and goes
 with the conversation.
 
-**`chat_blocks`**: person to person. `blockerProfileId` (absent on pairs carried over
-from Stream, where nobody recorded who blocked), `blockedProfileId`, `createdAt`.
+**`chat_blocks`**: person to person. `blockerProfileId`, `blockedProfileId`, `createdAt`.
+A pair blocked on Stream, where nobody recorded who blocked, has no row here (§5.1).
 Indexes: `by_blocker_and_blocked`, `by_blocked_and_blocker`.
 
 **`chat_cutover`**: one row, `{ flippedAt }`, written by a once-a-minute cron
 (`chat/cutover.ts`) the first time it finds `CHAT_V1_LIVE` on. Until the row exists,
-reads treat every chat as started before the flip. A Xolacer chat whose `acceptedAt` is before it shows the line
-"Earlier messages aren't available".
+reads treat every chat as started before the flip. A Xolacer chat that had a Stream channel
+(`streamChannelId`) and whose row was made before it shows the line "Earlier messages aren't
+available". Not `acceptedAt`: a second accept moves it.
 
 ### 1.2 Moderation (`convex/chat/moderation/tables.ts`)
 
@@ -1044,9 +1045,10 @@ the other person's id or a conversation id. Keep `xolacer_primer_shown` and
 - **Dark-deploy writes:** while the switch is off, old builds still accept requests through
   `xolacerChat.acceptRequest`. From the dark deploy on, its `markAccepted` also creates the
   core rows (invisible to old builds), and a one-off migration
-  (`chat/backfill.ts`, `@convex-dev/migrations`) creates core rows for every chat
-  accepted before it. A person runs the migration on prod; an agent never does. At the
-  flip every carried-over chat has its core row.
+  (`migrations:carryOverChats`, over `chat/backfill.ts`) creates core rows for every chat
+  accepted before it. A person runs the migration on prod
+  (`docs/setup/chat-carry-over.md`); an agent never does. At the flip every carried-over
+  chat has its core row.
 - **The old quiet sweep** (`xolacerChat.sweep`) reads `lastMessageAt`, which v1 never
   writes. With the switch on it stands down and `xolacers/`'s sweep on the core's
   `lastItemAt` takes over; with it off, the reverse.
@@ -1088,8 +1090,8 @@ agents never deploy, set prod env vars, or run anything against staging or prod.
 2. **The v1 backend deploys dark** with each slice's merge (switch off): everything in
    B1 to B8, including the old-build gate, the `blockConversation` fix, the push-token
    args and the after-Stream behaviour behind its own check.
-3. **A person runs the backfill** (§9.1) on prod after B4 deploys, and again just before
-   the flip.
+3. **A person runs the backfill** (§9.1, `docs/setup/chat-carry-over.md`) on prod after B4
+   deploys, and again just before the flip, with `reset`.
 4. **`<v1>` ships to both stores** (slice M6): the holding screen while the switch is off,
    Stream's local data deleted on first launch, and the new privacy and settings copy in
    the app (`components/shared/legal-content.ts`, ADR 0016): Xolace stores chat text and

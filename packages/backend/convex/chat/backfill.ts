@@ -64,31 +64,36 @@ function statusOf({ restingReason, status }: Row) {
 const lastTalkedAt = ({ _creationTime, acceptedAt, lastMessageAt }: Row) =>
 	Math.max(acceptedAt ?? _creationTime, lastMessageAt ?? 0);
 
-/** The two people, with what the row knows of each one's own list. */
+/**
+ * The two people, with what the row knows of each one's own list. Who deleted it from theirs, or
+ * was blocked by the seeker, has no access, and so no place for it in their archive (`takeAccess`).
+ */
 async function membersNow(ctx: QueryCtx, row: Row) {
 	const [seeker, xolacer] = await membersOf(ctx, row);
-	const ended = row.status === "closed";
 	const lostIt =
 		isBlocked(row.closedReason) &&
 		(await hasBlocked(ctx, row.userProfileId, row.xolacerProfileId));
+	const listed = (gone: boolean | undefined, archivedAt?: number) =>
+		gone
+			? { access: "none" as const, archivedAt: undefined }
+			: { access: "read_write" as const, archivedAt };
 	return [
 		{
 			...seeker,
-			access: accessFor(ended && row.deletedByUser),
-			archivedAt: isArchivedFor(row, "user") ? row.archivedByUserAt : undefined,
+			...listed(
+				row.deletedByUser,
+				isArchivedFor(row, "user") ? row.archivedByUserAt : undefined
+			),
 		},
 		{
 			...xolacer,
-			access: accessFor(lostIt || (ended && row.deletedByXolacer)),
-			archivedAt: isArchivedFor(row, "xolacer")
-				? row.archivedByXolacerAt
-				: undefined,
+			...listed(
+				lostIt || row.deletedByXolacer,
+				isArchivedFor(row, "xolacer") ? row.archivedByXolacerAt : undefined
+			),
 		},
 	];
 }
-/** None for who was blocked by the seeker, and for who deleted it from their list. */
-const accessFor = (gone: boolean | undefined) =>
-	gone ? ("none" as const) : ("read_write" as const);
 
 /** One row, in one transaction. Done again, it writes nothing that hasn't changed since. */
 export async function carryOver(ctx: MutationCtx, row: Row): Promise<void> {

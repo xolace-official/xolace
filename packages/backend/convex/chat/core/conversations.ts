@@ -49,8 +49,7 @@ export async function createConversation(
 			state: "active",
 		});
 		await ctx.db.insert("chat_states", {
-			// Without access it would take a place in a page of their archive (`takeAccess`).
-			archivedAt: access === "none" ? undefined : archivedAt,
+			archivedAt,
 			conversationId,
 			profileId,
 			readOrdinal: 0,
