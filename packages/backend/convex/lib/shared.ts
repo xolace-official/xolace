@@ -196,6 +196,40 @@ export function announcementLinkOf(url: string): AnnouncementLink | null {
 		? { kind: "screen", path }
 		: null;
 }
+/** Some of an announcement's words, and what they open. */
+export interface AnnouncementRun {
+	/** Where they start in the text. */
+	at: number;
+	link: AnnouncementLink | null;
+	words: string;
+}
+
+/**
+ * An announcement's text, cut where its links start and end, for the app to draw and admin to
+ * preview. A link this build can't read, or one that isn't on words of its own, is plain words.
+ */
+export function announcementRuns(
+	text: string,
+	links: readonly { end: number; start: number; url?: string }[]
+): AnnouncementRun[] {
+	const runs: AnnouncementRun[] = [];
+	let from = 0;
+	const cutAt = (to: number, link: AnnouncementLink | null) => {
+		if (to > from) {
+			runs.push({ at: from, link, words: text.slice(from, to) });
+			from = to;
+		}
+	};
+	for (const { end, start, url } of links) {
+		const link = announcementLinkOf(url ?? "");
+		if (link && start >= from && end > start && end <= text.length) {
+			cutAt(start, null);
+			cutAt(end, link);
+		}
+	}
+	cutAt(text.length, null);
+	return runs;
+}
 /** How long a message can be edited, from when the others got it. */
 export const CHAT_EDIT_WINDOW_MS = 15 * 60_000;
 /** The most requests a seeker can have waiting on Xolacers. */

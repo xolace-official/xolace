@@ -1,0 +1,247 @@
+import {
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	within,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { ConvexError } from "convex/values";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AnnouncementsScreen } from "./announcements-screen";
+import { NewAnnouncementScreen } from "./new-announcement-screen";
+
+// What can go wrong (#1320): one click tells everyone; what goes out isn't what the preview
+// showed; a link hides where it goes; a retry publishes twice; a refusal or a click on the
+// sidebar loses what was written.
+
+const server = vi.hoisted(() => ({
+	list: { loadMore: vi.fn(), results: [] as unknown[], status: "Exhausted" },
+	publish: vi.fn(),
+	push: vi.fn(),
+	toast: { error: vi.fn(), success: vi.fn() },
+}));
+vi.mock("next/navigation", () => ({
+	useRouter: () => ({ push: server.push }),
+}));
+vi.mock("sonner", () => ({ toast: server.toast }));
+vi.mock("convex/react", () => ({
+	useConvexAuth: () => ({ isAuthenticated: true }),
+	useMutation: () => server.publish,
+	usePaginatedQuery: () => server.list,
+}));
+
+beforeEach(() => {
+	vi.clearAllMocks();
+	server.publish.mockResolvedValue({ itemId: "i1" });
+	server.list.results = [];
+	server.list.status = "Exhausted";
+});
+afterEach(cleanup);
+
+const button = (name: string) => screen.getByRole("button", { name });
+const click = (name: string) => userEvent.click(button(name));
+const box = (label: string) =>
+	screen.getByLabelText<HTMLTextAreaElement>(label);
+const type = (label: string, value: string) =>
+	fireEvent.change(box(label), { target: { value } });
+const preview = () => screen.getByRole("region", { name: "On a phone" });
+const dialog = () => screen.findByRole("alertdialog");
+const sent = () => server.publish.mock.calls.map(([args]) => args);
+
+/** The form, on a page with a link beside it as the sidebar is. */
+const openForm = () =>
+	render(
+		<>
+			<a href="/feedback">Feedback</a>
+			<NewAnnouncementScreen />
+		</>
+	);
+
+describe("publishing an announcement", () => {
+	it("asks once more, then publishes what the preview showed", async () => {
+		openForm();
+		type("Title (optional)", " Camp opens ");
+		type("Text", "Bring a [lamp](https://xolace.app/lamps).\n\nSee you.\n");
+		expect(preview().textContent).toContain("Camp opens");
+		expect(preview().textContent).toContain("Bring a lamp.\n\nSee you.");
+		expect(preview().textContent).toContain(
+			"lamp opens https://xolace.app/lamps"
+		);
+
+		await click("Publish");
+		expect((await dialog()).textContent).toContain("Everyone on Xolace");
+		expect(server.publish).not.toHaveBeenCalled();
+		await click("Publish to everyone");
+		expect(sent()).toEqual([
+			{
+				clientId: expect.any(String),
+				facets: [{ end: 12, start: 8, url: "https://xolace.app/lamps" }],
+				text: "Bring a lamp.\n\nSee you.",
+				title: "Camp opens",
+			},
+		]);
+		expect(server.toast.success).toHaveBeenCalledWith("Announcement published");
+		expect(server.push).toHaveBeenCalledWith("/announcements");
+	});
+
+	it("publishes nothing when they go back to editing", async () => {
+		openForm();
+		type("Text", "Hello");
+		await click("Publish");
+		await dialog();
+		await click("Keep editing");
+		expect(server.publish).not.toHaveBeenCalled();
+		expect(box("Text").value).toBe("Hello");
+	});
+
+	it("keeps the draft when it fails, and tries again under the same key", async () => {
+		server.publish.mockRejectedValueOnce(new Error("offline"));
+		openForm();
+		type("Text", "Hello");
+		await click("Publish");
+		await dialog();
+		await click("Publish to everyone");
+		expect(server.toast.error).toHaveBeenCalledWith("Couldn't publish it", {
+			description:
+				"What you wrote is still here. Check your connection and try again.",
+		});
+		expect(box("Text").value).toBe("Hello");
+		expect(server.push).not.toHaveBeenCalled();
+
+		await click("Publish");
+		await dialog();
+		await click("Publish to everyone");
+		const [first, second] = sent();
+		expect(second).toEqual(first);
+		expect(first).not.toHaveProperty("title");
+	});
+
+	it("says what the server refused", async () => {
+		server.publish.mockRejectedValueOnce(
+			new ConvexError({ code: "too_long", message: "The text is too long." })
+		);
+		openForm();
+		type("Text", "Hello");
+		await click("Publish");
+		await dialog();
+		await click("Publish to everyone");
+		expect(server.toast.error).toHaveBeenCalledWith("Couldn't publish it", {
+			description: "The text is too long.",
+		});
+	});
+});
+
+describe("what stops it, before anyone is asked", () => {
+	const FAMILY = "👨‍👩‍👧‍👦";
+	const many = (count: number) => "[a](https://x.co) ".repeat(count);
+	const refused = async (title: string, text: string) => {
+		openForm();
+		type("Title (optional)", title);
+		type("Text", text);
+		await click("Publish");
+		expect(screen.queryByRole("alertdialog")).toBeNull();
+		return screen.getAllByRole("alert").map(({ textContent }) => textContent);
+	};
+
+	it.each([
+		["", " \n ", "Write something to publish."],
+		["", "a".repeat(4001), "This text is too long. Take out 1 character."],
+		["a".repeat(85), "Hi", "This title is too long. Take out 5 characters."],
+		[
+			"",
+			"[Go](javascript:alert)",
+			'"javascript:alert" can\'t be a link. Use an https:// or mailto: address, or a Xolace screen like xolace://letters.',
+		],
+		["", many(21), "An announcement can have 20 links at most."],
+	])("title %j, text %j", async (title, text, message) => {
+		expect(await refused(title, text)).toEqual([message]);
+	});
+
+	it("counts characters as people do, and a link's words but not its address", async () => {
+		openForm();
+		type("Title (optional)", FAMILY.repeat(80));
+		type("Text", `[${FAMILY}](https://xolace.app)${"a".repeat(3999)}`);
+		expect(screen.getByText("80 of 80")).toBeTruthy();
+		expect(screen.getByText("4,000 of 4,000")).toBeTruthy();
+		await click("Publish");
+		expect(await dialog()).toBeTruthy();
+	});
+});
+
+describe("adding a link", () => {
+	it("puts it on the words that are selected", async () => {
+		openForm();
+		type("Text", "Bring a lamp.");
+		box("Text").setSelectionRange(8, 12);
+		await click("Add link");
+		expect(box("Text").value).toBe("Bring a [lamp](https://).");
+	});
+
+	it("puts in words to change when nothing is", async () => {
+		openForm();
+		await click("Add link");
+		expect(box("Text").value).toBe("[words](https://)");
+	});
+});
+
+describe("leaving", () => {
+	const follow = () => userEvent.click(screen.getByText("Feedback"));
+	/** Whether the browser would ask before it closes or reloads the tab. */
+	const asksToClose = () =>
+		!window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+
+	it("asks first when something is typed", async () => {
+		openForm();
+		type("Text", "Hello");
+		expect(asksToClose()).toBe(true);
+		await follow();
+		expect((await dialog()).textContent).toContain("Leave without publishing?");
+		await click("Keep editing");
+		expect(server.push).not.toHaveBeenCalled();
+		expect(box("Text").value).toBe("Hello");
+
+		await follow();
+		await dialog();
+		await click("Leave");
+		expect(server.push).toHaveBeenCalledWith("/feedback");
+	});
+
+	it("doesn't ask when nothing is", async () => {
+		openForm();
+		expect(asksToClose()).toBe(false);
+		await follow();
+		expect(screen.queryByRole("alertdialog")).toBeNull();
+	});
+});
+
+describe("the list", () => {
+	it("says so when there are none, and while it reads them", () => {
+		const { rerender } = render(<AnnouncementsScreen />);
+		expect(screen.getByText("No announcements yet")).toBeTruthy();
+		server.list.status = "LoadingFirstPage";
+		rerender(<AnnouncementsScreen />);
+		expect(screen.getByText("Reading the announcements…")).toBeTruthy();
+	});
+
+	it("shows each with its links' addresses, who published it, and more on request", async () => {
+		server.list.results = [
+			{
+				by: "user_staff",
+				itemId: "i1",
+				links: [{ end: 12, start: 8, url: "https://xolace.app/lamps" }],
+				publishedAt: Date.UTC(2026, 11, 10, 12),
+				text: "Bring a lamp.",
+				title: "Camp opens",
+			},
+		];
+		server.list.status = "CanLoadMore";
+		render(<AnnouncementsScreen />);
+		const row = within(screen.getAllByRole("row")[1] as HTMLElement);
+		expect(row.getByText("Camp opens")).toBeTruthy();
+		expect(row.getByText("https://xolace.app/lamps")).toBeTruthy();
+		expect(row.getByText("user_staff")).toBeTruthy();
+		await click("Load more");
+		expect(server.list.loadMore).toHaveBeenCalled();
+	});
+});

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import reviewRules from "../../../../docs/support-kits/review-rules.md?raw";
 import { VOICE_CATALOG } from "./elevenLabsVoices";
 import {
+	announcementRuns,
 	compareAppVersions,
 	isVoiceSlug,
 	KIT_REVIEW,
@@ -434,6 +435,40 @@ describe("app versions (required update)", () => {
 		expect(compareAppVersions("1.9.0", "1.10.0")).toBeLessThan(0);
 		expect(compareAppVersions("2", "1.99.99")).toBeGreaterThan(0);
 		expect(compareAppVersions("1.20.0-beta", "1.20.0")).toBe(0);
+	});
+});
+
+describe("an announcement's words and links", () => {
+	const words = (...links: Parameters<typeof announcementRuns>[1]) =>
+		announcementRuns("Go here or there.", links).map(({ link, words: said }) =>
+			link ? [said, link.kind] : said
+		);
+	const here = { end: 7, start: 3, url: "https://xolace.app" };
+	const there = { end: 16, start: 11, url: "xolace://letters" };
+
+	it("cuts the text where each link starts and ends", () => {
+		expect(words(here, there)).toEqual([
+			"Go ",
+			["here", "web"],
+			" or ",
+			["there", "screen"],
+			".",
+		]);
+		expect(words()).toEqual(["Go here or there."]);
+		expect(announcementRuns("", [])).toEqual([]);
+	});
+
+	it("leaves words plain where a link can't be read or doesn't fit", () => {
+		const plain = ["Go here or there."];
+		expect(words({ ...here, url: "javascript:alert(1)" })).toEqual(plain);
+		expect(words({ end: 7, start: 3 })).toEqual(plain);
+		expect(words({ ...here, end: 99 })).toEqual(plain);
+		expect(words({ ...here, end: 3 })).toEqual(plain);
+		expect(words(here, { ...there, start: 5 })).toEqual([
+			"Go ",
+			["here", "web"],
+			" or there.",
+		]);
 	});
 });
 
