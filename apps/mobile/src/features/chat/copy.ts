@@ -69,7 +69,8 @@ export const COPY = {
 		/** In its thread, once the only one is deleted. */
 		none: "No announcements right now",
 		/** To a screen reader, after the counts of the emoji used most. */
-		others: (count: string) => `${count} others`,
+		others: (count: number) =>
+			count === 1 ? "1 other" : `${count.toLocaleString()} others`,
 		/** To a screen reader: each emoji with its count. */
 		reactions: (counts: string) => `Reactions: ${counts}`,
 		/** A card, to a screen reader. `more`: that it was edited, and its reactions. */

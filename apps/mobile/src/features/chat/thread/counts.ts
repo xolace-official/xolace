@@ -53,10 +53,7 @@ export function spokenCounts({ others, shown }: Counts = NONE): string[] {
 	const each = shown.map(
 		({ count, emoji }) => `${emoji} ${count.toLocaleString()}`
 	);
-	const all =
-		others > 0
-			? [...each, COPY.announcements.others(others.toLocaleString())]
-			: each;
+	const all = others > 0 ? [...each, COPY.announcements.others(others)] : each;
 	const mine = shown.find((one) => one.mine)?.emoji;
 	return [
 		...(all.length > 0 ? [COPY.announcements.reactions(all.join(", "))] : []),

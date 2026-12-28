@@ -371,6 +371,9 @@ describe("its reactions", () => {
 			"Reactions: 👍 1,204, ❤️ 1, 1,045 others",
 			"You reacted ❤️",
 		]);
+		expect(spokenCounts({ others: 1, shown: [THUMBS] })).toEqual([
+			"Reactions: 👍 1,204, 1 other",
+		]);
 		expect(spokenCounts({ others: 0, shown: [THUMBS] })).toEqual([
 			"Reactions: 👍 1,204",
 		]);
@@ -405,6 +408,14 @@ describe("one that staff edit or delete", () => {
 		};
 	};
 	const textsNow = (screen: Screen) => cardsIn(screen).map(({ text }) => text);
+	/** Scrolls up: only then is anything counted as new below. */
+	const readsHigherUp = (screen: Screen) => {
+		const state = { isWithinMaintainScrollAtEndThreshold: false };
+		const list = { getState: () => ({ ...state, listen: () => vi.fn() }) };
+		act(() =>
+			screen.result().actions.setList(list as unknown as LegendListRef)
+		);
+	};
 	const menuOn = async (screen: Screen) => {
 		const { useMessageMenu } = await import("./thread/menu/use-message-menu");
 		const now = () => threadOf(screen);
@@ -430,6 +441,7 @@ describe("one that staff edit or delete", () => {
 
 	it("changes in the open thread, marked, and isn't said or counted as new", async () => {
 		const screen = await (await launch(ME)).open(ID);
+		readsHigherUp(screen);
 		await shows(screen, EDITED, FIRST);
 		expect(textsNow(screen)).toEqual([
 			"Quiet hours are back tonight.",
@@ -464,11 +476,7 @@ describe("one that staff edit or delete", () => {
 
 	it("isn't counted as new below once it is gone, while they read further up", async () => {
 		const screen = await (await launch(ME)).open(ID);
-		const state = { isWithinMaintainScrollAtEndThreshold: false };
-		const list = { getState: () => ({ ...state, listen: () => vi.fn() }) };
-		act(() =>
-			screen.result().actions.setList(list as unknown as LegendListRef)
-		);
+		readsHigherUp(screen);
 		const third = announcement(3, "Third.");
 		const fourth = announcement(4, "Fourth.");
 		await shows(screen, fourth, third, TITLED, FIRST);
