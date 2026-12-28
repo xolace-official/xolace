@@ -16,6 +16,7 @@ import {
 import { convexErrorCode } from "@/lib/convex-error-code";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
 import { COPY } from "../copy";
+import { leave } from "../leave";
 import type { RequestScreenData } from "./request-data";
 import { type RequestRow, requestsWaiting, whyNot } from "./requests-model";
 import { useRequests } from "./use-requests";
@@ -78,13 +79,7 @@ export function useRequest(requestId: string): RequestScreenData {
 	const isGone = !request && (requests !== undefined || status?.live === false);
 	useGoneSaid(isGone);
 
-	const close = () => {
-		if (router.canGoBack()) {
-			router.back();
-		} else {
-			router.dismissTo("/connect");
-		}
-	};
+	const close = () => leave(router);
 
 	const answer = async (
 		which: Answer,
@@ -105,9 +100,9 @@ export function useRequest(requestId: string): RequestScreenData {
 		busy.current = true;
 		setAnswering({ answer: which, request });
 		try {
-			const leave = await tell({ clerkUserId, requestId: request.id });
+			const go = await tell({ clerkUserId, requestId: request.id });
 			if (navigation.isFocused()) {
-				leave();
+				go();
 			} else {
 				// Something has opened over the card, which has nothing left to ask once they are back.
 				setGone(true);

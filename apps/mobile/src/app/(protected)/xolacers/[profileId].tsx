@@ -4,12 +4,13 @@ import { XolacerScreen } from "@/features/chat/asking/xolacer-screen";
 import { XolacerKits } from "@/features/kits/maker/xolacer-kits";
 
 export default function XolacerRoute() {
-	const { profileId, stepId } = useLocalSearchParams<{
+	const { profileId, stepId, writing } = useLocalSearchParams<{
 		profileId: string;
 		stepId?: string;
+		writing?: string;
 	}>();
 	return (
-		<XolacerData key={profileId} route={{ profileId, stepId }}>
+		<XolacerData key={profileId} route={{ profileId, stepId, writing }}>
 			<XolacerScreen Kits={XolacerKits} />
 		</XolacerData>
 	);

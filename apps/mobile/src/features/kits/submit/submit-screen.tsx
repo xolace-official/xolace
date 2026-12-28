@@ -7,6 +7,7 @@ import { useHeaderOptions } from "@/lib/header-options";
 import { KeyboardForm } from "@/lib/keyboard/keyboard-form";
 import { NO_AUTOCAPTURE } from "@/lib/no-autocapture";
 import { ShareCare } from "../share/share-care";
+import { BackOverSheet } from "../top/back-over-sheet";
 import { Consents } from "./agree/consents";
 import { CreditFields } from "./agree/credit-fields";
 import { Rules } from "./agree/rules";
@@ -52,15 +53,18 @@ function SendBar() {
 export function SubmitScreen() {
 	const { actions, care, state } = useSubmitScreen();
 	const header = (
-		<Stack.Screen
-			options={{
-				...useHeaderOptions("small"),
-				title:
-					state.phase === "ready" && state.start.update
-						? KIT_SUBMIT.putUpdate
-						: KIT_SUBMIT.put,
-			}}
-		/>
+		<>
+			<Stack.Screen
+				options={{
+					...useHeaderOptions("small"),
+					title:
+						state.phase === "ready" && state.start.update
+							? KIT_SUBMIT.putUpdate
+							: KIT_SUBMIT.put,
+				}}
+			/>
+			<BackOverSheet />
+		</>
 	);
 	if (state.phase === "loading") {
 		return (

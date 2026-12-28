@@ -218,7 +218,7 @@ describe("a Xolacer's page", () => {
 	});
 
 	it("goes to the others with the twig that led here", async () => {
-		(await openAsh("step")).result().actions.findOthers();
+		(await openAsh("step")).result().actions.take("others");
 		expect(phone.went).toEqual([
 			{ params: { stepId: "step" }, pathname: "/xolacers" },
 		]);
@@ -303,6 +303,43 @@ describe("the way out of the sheet", () => {
 		const page = await openAsh();
 		page.result().actions.close();
 		expect(phone.went).toEqual(["/connect"]);
+	});
+
+	it("leads to what they wait for, or to someone else for the same twig", async () => {
+		now({ ask: { max: 2, state: "pending_limit" } } as Partial<Page>);
+		const page = (await launch(ME)).openXolacer("ash", "twig");
+		const { state, actions } = (await page).result();
+		expect(state).toMatchObject({ footer: { way: "requests" } });
+		actions.take("requests");
+		actions.take("others");
+		expect(phone.went).toEqual([
+			{
+				params: { requests: expect.any(String) },
+				pathname: "/connect",
+			},
+			{ params: { stepId: "twig" }, pathname: "/xolacers" },
+		]);
+	});
+
+	it("never leads to Connect from over what they are writing", async () => {
+		const open = async (ask: object) => {
+			now({ ask } as Partial<Page>);
+			const page = await (await launch(ME)).openXolacer("ash", undefined, "1");
+			return page.result();
+		};
+		for (const state of ["pending_limit", "seeker_limit"]) {
+			// biome-ignore lint/performance/noAwaitInLoops: one phone at a time.
+			const { state: shown } = await open({ max: 2, state });
+			expect(shown).toMatchObject({
+				footer: { kind: "refused", way: undefined },
+			});
+		}
+		const { actions, state } = await open({ state: "not_taking" });
+		expect(state).toMatchObject({ footer: { way: "others" } });
+		actions.take("others");
+		expect(phone.went).toEqual([
+			{ params: { writing: "1" }, pathname: "/xolacers" },
+		]);
 	});
 
 	it("puts a chat they have in the sheet's place", async () => {

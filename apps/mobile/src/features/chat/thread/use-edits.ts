@@ -3,7 +3,6 @@ import { ERROR_CODES } from "@xolace/backend/shared";
 import { useMutation } from "convex/react";
 import { useIsFocused } from "expo-router/react-navigation";
 import { useEffect, useRef } from "react";
-import { Alert } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { announce } from "@/lib/announce";
 import { NEEDS_CONNECTION } from "@/lib/connection/use-needs-connection";
@@ -23,6 +22,7 @@ import {
 	sendEdit,
 } from "../outbox/drafts";
 import { changeDraft, draftIn } from "../outbox/unsent";
+import type { AskSure } from "./ask-sure";
 import { editReasonText, editRefusalOf } from "./refusal";
 import type { Said } from "./said";
 
@@ -53,7 +53,7 @@ export function useEdits(
 		onScreen,
 	}: Record<"newest" | "onScreen", TimelineItem[] | undefined>,
 	connected: boolean,
-	said: Said
+	{ askSure, said }: { askSure: AskSure; said: Said }
 ) {
 	const mine = useChatGeneration();
 	const edit = useMutation(api.chat.messages.edit);
@@ -130,15 +130,11 @@ export function useEdits(
 			if (!canAsk()) {
 				return;
 			}
-			const { body, cancel, confirm, title } = COPY.delete;
-			Alert.alert(title, theyHaveIt ? body.everyone : body.unsent, [
-				{ style: "cancel", text: cancel },
-				{
-					onPress: () => takeBack(itemId),
-					style: "destructive",
-					text: confirm,
-				},
-			]);
+			const { body } = COPY.delete;
+			askSure(
+				{ ...COPY.delete, body: theyHaveIt ? body.everyone : body.unsent },
+				() => takeBack(itemId)
+			);
 		},
 		discardEdit: async (itemId: ItemId) => {
 			const here =

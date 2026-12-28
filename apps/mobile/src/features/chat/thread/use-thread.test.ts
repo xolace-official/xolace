@@ -212,6 +212,9 @@ vi.mock("@/lib/convex/use-query-now", () => ({
 	MINUTE_MS: 60_000,
 	useQueryNow: () => 0,
 }));
+vi.mock("@/lib/keyboard/use-keyboard-shown", () => ({
+	useKeyboardShown: () => false,
+}));
 vi.mock("@/lib/day-clock", () => ({ useLocalNow: () => NOW }));
 
 vi.mock("../mounted", () => ({ CHAT_V1_MOUNTED: true }));

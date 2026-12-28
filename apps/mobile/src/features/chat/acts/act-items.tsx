@@ -60,6 +60,7 @@ export function ActItems({
 					/>
 				)}
 				{one(archiveAct(chat))}
+				{chat.rates ? one(chat.rates) : null}
 			</Section>
 			{chat.canBlock ? <Section>{one("block")}</Section> : null}
 			{chat.stops?.length ? (

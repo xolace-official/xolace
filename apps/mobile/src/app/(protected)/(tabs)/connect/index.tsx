@@ -41,11 +41,13 @@ export default function ConnectRoute() {
 
 function ChatsRoute() {
 	const letters = useConnectCardData();
+	const { requests } = useLocalSearchParams<{ requests?: string }>();
 	return (
 		<ChatListData>
 			<ChatListScreen
 				menu={letters && lettersMenu(letters)}
 				notices={letters && letterNotices(letters)}
+				toRequests={requests}
 			/>
 		</ChatListData>
 	);

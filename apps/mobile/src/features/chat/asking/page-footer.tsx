@@ -76,14 +76,7 @@ function Says({ footer, needs, sending }: Props) {
 				</>
 			);
 		case "refused":
-			return (
-				<RefusalNote
-					onWay={(way) =>
-						way === "chats" ? actions.seeChats() : actions.findOthers()
-					}
-					refusal={footer}
-				/>
-			);
+			return <RefusalNote onWay={actions.take} refusal={footer} />;
 		case "sent":
 			return (
 				<View className="items-center gap-1 pb-1" testID="xolacer-sent">

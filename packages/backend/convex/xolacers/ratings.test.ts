@@ -127,9 +127,13 @@ describe("who can rate a chat", () => {
 		expect(await ratingOf(chat.seeker, chat)).toBeNull();
 		await expectCode(() => rate(chat, 5), "not_rateable");
 		await say(chat, 1);
-		expect(await ratingOf(chat.seeker, chat)).toEqual({ rises: false });
+		expect(await ratingOf(chat.seeker, chat)).toEqual({
+			cardCame: false,
+			rises: false,
+		});
 		await rate(chat, 4);
 		expect(await ratingOf(chat.seeker, chat)).toEqual({
+			cardCame: false,
 			rating: 4,
 			rises: false,
 		});
@@ -155,7 +159,10 @@ describe("who can rate a chat", () => {
 		await change(chat, { lastMessageAt: NOW - HOUR, messageCount: 20 });
 		expect(await ratingOf(chat.seeker, chat)).toBeNull();
 		await say(chat, 1);
-		expect(await ratingOf(chat.seeker, chat)).toEqual({ rises: false });
+		expect(await ratingOf(chat.seeker, chat)).toEqual({
+			cardCame: false,
+			rises: false,
+		});
 		await change(chat, { messageCount: 13 });
 		expect(await ratingOf(chat.seeker, chat)).toBeNull();
 	});
@@ -227,7 +234,7 @@ describe("a seeker the Xolacer blocked", () => {
 		const ended = await talked();
 		await act(ended.xolacer, end, ended);
 		expect(told).toEqual(await ratingOf(ended.seeker, ended));
-		expect(told).toEqual({ rises: true });
+		expect(told).toEqual({ cardCame: false, rises: true });
 
 		for (const rating of [1, 2]) {
 			await rate(chat, rating);
@@ -307,6 +314,7 @@ describe("the rating sheet rises by itself", () => {
 		await rateOnOldBuild(chat, 4);
 		await act(chat.xolacer, rest, chat);
 		expect(await ratingOf(chat.seeker, chat)).toEqual({
+			cardCame: false,
 			rating: 4,
 			rises: false,
 		});
@@ -322,9 +330,9 @@ describe("the rating sheet rises by itself", () => {
 		expect(await rises(chat)).toBe(false);
 	});
 
-	it("not within a day of a crisis card in the chat, and then it does", async () => {
-		const chat = await talked();
-		await chat.root.run(async (ctx) => {
+	/** A crisis card for the seeker, under the first message. */
+	const giveCard = ({ root, seeker }: Chat) =>
+		root.run(async (ctx) => {
 			const item = await ctx.db
 				.query("chat_items")
 				.filter((q) => q.eq(q.field("type"), "message"))
@@ -338,14 +346,33 @@ describe("the rating sheet rises by itself", () => {
 				card: { kind: "crisis_resources", resources: [] },
 				fallbackText: "A card",
 				now: Date.now(),
-				to: chat.seeker.profileId,
+				to: seeker.profileId,
 			});
 		});
+
+	it("not within a day of a crisis card in the chat, and then it does", async () => {
+		const chat = await talked();
+		await giveCard(chat);
 		await act(chat.xolacer, rest, chat);
 		vi.advanceTimersByTime(23 * HOUR);
-		expect(await ratingOf(chat.seeker, chat)).toEqual({ rises: false });
+		expect(await ratingOf(chat.seeker, chat)).toEqual({
+			cardCame: true,
+			rises: false,
+		});
 		vi.advanceTimersByTime(2 * HOUR);
-		expect(await rises(chat)).toBe(true);
+		expect(await ratingOf(chat.seeker, chat)).toEqual({
+			cardCame: false,
+			rises: true,
+		});
+	});
+
+	it("and is told of a card that comes once it has risen, so that it closes", async () => {
+		const chat = await talked();
+		await act(chat.xolacer, end, chat);
+		await seen(chat);
+		expect((await ratingOf(chat.seeker, chat))?.cardCame).toBe(false);
+		await giveCard(chat);
+		expect((await ratingOf(chat.seeker, chat))?.cardCame).toBe(true);
 	});
 
 	it("is the seeker's own to have seen", async () => {

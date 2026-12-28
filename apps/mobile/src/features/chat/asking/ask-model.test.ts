@@ -64,6 +64,13 @@ describe("what a Xolacer's page offers", () => {
 		expect(asked({ max: 2, state: "pending_limit" }, RESTING)).toEqual(PICK_UP);
 	});
 
+	it("doesn't say someone under 18 can pick theirs back up, which they can't", () => {
+		expect(asked({ state: "can" }, RESTING, true)).toEqual({
+			conversationId: CHAT,
+			kind: "chat",
+		});
+	});
+
 	it.each<Ask>([
 		{ max: 3, state: "seeker_limit" },
 		{ state: "cooldown", until: TOMORROW },
@@ -94,7 +101,7 @@ describe("what a Xolacer's page offers", () => {
 		[
 			{ max: 2, state: "pending_limit" },
 			"You're waiting on 2 Xolacers",
-			undefined,
+			"requests",
 		],
 		[{ state: "restricted" }, "You can't ask for a chat right now", undefined],
 		[{ state: "banned" }, "You can't ask for a chat", undefined],

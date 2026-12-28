@@ -6,6 +6,7 @@ import {
 	captionOf,
 	type Directory,
 	type Refusal,
+	staying,
 	stoppedBy,
 } from "./ask-model";
 import { ASKING } from "./copy";
@@ -55,6 +56,8 @@ export interface RosterInput {
 	offline: boolean;
 	/** Who was in the app as the roster opened. They stay first, or cards would move under a thumb. */
 	wereHere: ReadonlySet<string>;
+	/** They are writing something under the roster. */
+	writing?: boolean;
 }
 
 export const hereNow = ({ xolacers }: Directory): ReadonlySet<string> =>
@@ -121,18 +124,19 @@ function cardOf(x: Listed, { now, offline }: RosterInput): RosterCard {
 }
 
 export function rosterOf(input: RosterInput): Roster {
-	const { directory, filter, offline, wereHere } = input;
+	const { directory, filter, offline, wereHere, writing } = input;
 	const { askAnyone, xolacers } = directory;
 	const shown = xolacers.filter(
 		({ specialties }) =>
 			filter === null || (specialties as string[]).includes(filter)
 	);
 	const first = (x: Listed) => Number(wereHere.has(x.xolacerProfileId));
+	const refusal = askAnyone && !offline ? stoppedBy(askAnyone) : undefined;
 	return {
 		cards: shown
 			.sort((a, b) => first(b) - first(a))
 			.map((x) => cardOf(x, input)),
 		chips: chipsOf(xolacers, filter),
-		refusal: askAnyone && !offline ? stoppedBy(askAnyone) : undefined,
+		refusal: refusal && writing ? staying(refusal) : refusal,
 	};
 }

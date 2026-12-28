@@ -7,6 +7,8 @@ interface From {
 	stepId?: string;
 	/** Tells one visit to the old Connect from the last. */
 	t?: string;
+	/** They are in the middle of writing something, which leaving for Connect would lose. */
+	writing?: "1";
 }
 
 /** A Xolacer's page, from anywhere in the app. */

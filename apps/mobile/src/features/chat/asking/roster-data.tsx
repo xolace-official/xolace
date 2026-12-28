@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, use } from "react";
+import type { Way } from "./ask-model";
 import type { Roster, RosterCard } from "./roster-model";
 import { type RosterRoute, useRoster } from "./use-roster";
 
@@ -9,7 +10,8 @@ export interface RosterScreenData {
 		close: () => void;
 		open: (id: RosterCard["id"]) => void;
 		openHelp: () => void;
-		seeChats: () => void;
+		/** Where a refusal leads. */
+		take: (way: Way) => void;
 	};
 	state:
 		| { phase: "holding" | "loading" }

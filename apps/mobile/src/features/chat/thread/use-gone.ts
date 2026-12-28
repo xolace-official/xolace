@@ -34,6 +34,18 @@ export function stillChecked(
 }
 
 /**
+ * Something they wrote is still being sent or checked, so a crisis card may yet come of it.
+ * `checking` is `stillChecked`: without the server's items nobody knows.
+ */
+export const onItsWay = (
+	checking: string | undefined,
+	outgoing: Outgoing[],
+	sentEdits: Draft["sentEdits"] = {}
+): boolean =>
+	checking !== "" ||
+	[...outgoing, ...Object.values(sentEdits)].some(({ refusal }) => !refusal);
+
+/**
  * A chat taken from them while it is on the screen. Returns what they hadn't sent in it, for as
  * long as they stay: this phone keeps it no longer (`forgetGone`). Undefined for a chat they
  * still have, and one that was never theirs. `checking` is `stillChecked`, while the server's

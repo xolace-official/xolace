@@ -14,3 +14,17 @@ it("goes back to all chats once the last request is gone, and stays there", () =
 	list.rerender(1);
 	expect(shown()).toBe("all");
 });
+
+it("goes back to all of them each time they come for the requests they sent", () => {
+	const list = renderHook(
+		(came?: string) => useFilter(1, came),
+		undefined as string | undefined
+	);
+	const shown = () => list.result()[0];
+	for (const came of ["1", "2"]) {
+		act(() => list.result()[1]("requests"));
+		expect(shown()).toBe("requests");
+		list.rerender(came);
+		expect(shown()).toBe("all");
+	}
+});

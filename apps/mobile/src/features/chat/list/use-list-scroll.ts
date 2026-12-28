@@ -41,7 +41,14 @@ export function useListScroll(
 		covered,
 		onPull,
 		query,
-	}: { covered: number; onPull?: () => void; query: string }
+		toRequests,
+	}: {
+		covered: number;
+		onPull?: () => void;
+		query: string;
+		/** New each time they come for what is over the list. */
+		toRequests?: string;
+	}
 ) {
 	const reduced = useEffectiveReducedMotion();
 	const list = useRef<LegendListRef | null>(null);
@@ -50,18 +57,19 @@ export function useListScroll(
 	const drag = useRef({ ...STILL });
 	/** The first `top`, before the search field is out. */
 	const rest = useRef<number | undefined>(undefined);
-	const shown = useRef({ filter, query });
+	const shown = useRef({ filter, query, toRequests });
 	// biome-ignore lint/plugin/no-unreasoned-effect: moves the native list, which shows other chats now, back to its top.
 	useEffect(() => {
 		const last = shown.current;
-		shown.current = { filter, query };
+		shown.current = { filter, query, toRequests };
 		// Android holds on to a row that a search or its end moved, even from the top.
-		const moved = last.filter === filter ? ANDROID : away;
-		if (moved && (last.filter !== filter || last.query !== query)) {
+		const searched = last.query !== query && ANDROID;
+		const asked = last.filter !== filter || last.toRequests !== toRequests;
+		if (searched || (asked && away)) {
 			const y = ANDROID ? 0 : (rest.current ?? 0) + LARGE_TITLE;
 			list.current?.getNativeScrollRef()?.scrollTo({ animated: false, y });
 		}
-	}, [away, filter, query]);
+	}, [away, filter, query, toRequests]);
 	const learnTop = (y: number) => {
 		rest.current = rest.current ?? y;
 		drag.current.top = Math.min(drag.current.top, y);

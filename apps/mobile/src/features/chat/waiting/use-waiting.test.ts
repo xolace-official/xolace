@@ -111,6 +111,15 @@ describe("the day an answer stays", () => {
 		expect(told("answersShown")).toEqual(SHOWN);
 	});
 
+	it("isn't told again for one it started for on an earlier visit", async () => {
+		server.fromMe = {
+			answered: [{ ...DECLINED, shown: true }],
+			outgoing: [],
+		};
+		await openList();
+		expect(told("answersShown")).toEqual([]);
+	});
+
 	it("doesn't start while the phone isn't connected, for Convex would say it later", async () => {
 		const list = await openList();
 		phone.acted = [];
@@ -246,6 +255,16 @@ describe("a request's sheet", () => {
 		expect(phone.went).toEqual([]);
 	});
 
+	it("says what the strip does when it opens once Xolace can't be reached", async () => {
+		const app = await launch(ME);
+		await openList(app);
+		server.online = false;
+		server.statusHeld = true;
+		phone.minute += 60_000;
+		const sheet = await app.openWaiting(AMARA.requestId);
+		expect(says(sheet)).toBe("Amara has your request");
+	});
+
 	it("goes on to where they chose once it has gone, on one tap or two", async () => {
 		const sheet = await open(AMARA.requestId);
 		act(() => {
@@ -256,6 +275,16 @@ describe("a request's sheet", () => {
 		expect(phone.went).toEqual(["back"]);
 		sheet.unmount();
 		expect(phone.went).toEqual(["back", "/xolacers"]);
+	});
+
+	it("goes nowhere for an account that signed out meanwhile", async () => {
+		const app = await launch(ME);
+		const sheet = await app.openWaiting(AMARA.requestId);
+		act(() => sheet.result().actions.findOthers());
+		await app.signedInAs(null);
+		phone.went = [];
+		sheet.unmount();
+		expect(phone.went).toEqual([]);
 	});
 
 	it("goes on to the page of one who didn't answer", async () => {

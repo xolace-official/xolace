@@ -11,12 +11,15 @@ import { useFilter } from "./use-filter";
 export function ChatListScreen({
 	menu,
 	notices = [],
+	toRequests,
 }: {
 	menu?: ReactElement | null;
 	notices?: Notice[];
+	/** New each time they come to see the requests they sent. */
+	toRequests?: string;
 }) {
 	const { state } = useChatListScreen();
-	const [filter, setFilter] = useFilter(state.requests.length);
+	const [filter, setFilter] = useFilter(state.requests.length, toRequests);
 	const [query, setQuery] = useState("");
 	return (
 		<>
@@ -31,6 +34,7 @@ export function ChatListScreen({
 				notices={notices}
 				onFilter={setFilter}
 				query={query}
+				toRequests={toRequests}
 			/>
 		</>
 	);

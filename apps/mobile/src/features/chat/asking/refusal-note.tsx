@@ -1,10 +1,8 @@
 import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { GlassButton } from "@/components/shared/glass-button";
-import type { Refusal } from "./ask-model";
+import type { Refusal, Way } from "./ask-model";
 import { ASKING } from "./copy";
-
-type Way = NonNullable<Refusal["way"]>;
 
 /** Why they can't ask, and the one thing they can do instead. */
 export function RefusalNote({

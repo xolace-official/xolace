@@ -104,7 +104,7 @@ const Roster = ({ state }: Pick<RosterScreenData, "state">) => (
 				close: noop,
 				open: noop,
 				openHelp: noop,
-				seeChats: noop,
+				take: noop,
 			},
 			state,
 		}}
@@ -120,10 +120,9 @@ const Xolacer = ({ state }: Pick<XolacerScreenData, "state">) => (
 				ask: noop,
 				close: noop,
 				edit: noop,
-				findOthers: noop,
 				openChat: noop,
 				openHelp: noop,
-				seeChats: noop,
+				take: noop,
 			},
 			state,
 		}}

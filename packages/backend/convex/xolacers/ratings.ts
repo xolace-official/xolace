@@ -127,7 +127,23 @@ async function rateable(
 /** How long after a crisis card in the chat the sheet keeps from rising by itself. */
 const CALM_MS = 24 * 60 * 60 * 1000;
 
-/** Whether the sheet rises by itself, which it does once for a chat, on whichever phone. */
+/** The seeker was given one within that time. */
+const cardCameTo = async (
+	ctx: QueryCtx,
+	{ conversationId, userProfileId }: Row
+) =>
+	conversationId !== undefined &&
+	(await recentPrivateCard(ctx, {
+		conversationId,
+		kind: CRISIS_RESOURCES_KIND,
+		profileId: userProfileId,
+		since: serverNow() - CALM_MS,
+	})) !== null;
+
+/**
+ * Whether the sheet rises by itself, where no crisis card came lately: once for a chat, on
+ * whichever phone.
+ */
 async function risesNow(
 	ctx: QueryCtx,
 	{ conversation, row }: NonNullable<Awaited<ReturnType<typeof rateable>>>
@@ -137,15 +153,7 @@ async function risesNow(
 	}
 	// Nothing comes after a rest or an end, so the last item is when.
 	const stoppedAt = conversation.lastItemAt;
-	if (stoppedAt < ((await flippedAt(ctx)) ?? Number.POSITIVE_INFINITY)) {
-		return false;
-	}
-	return !(await recentPrivateCard(ctx, {
-		conversationId: conversation._id,
-		kind: CRISIS_RESOURCES_KIND,
-		profileId: row.userProfileId,
-		since: serverNow() - CALM_MS,
-	}));
+	return stoppedAt >= ((await flippedAt(ctx)) ?? Number.POSITIVE_INFINITY);
 }
 
 /**
@@ -167,14 +175,21 @@ export const mine = query({
 			return null;
 		}
 		const given = await findRating(ctx, chat.row._id);
+		const cardCame = await cardCameTo(ctx, chat.row);
 		return {
+			cardCame,
 			rating: given?.rating,
-			rises: !given && (await risesNow(ctx, chat)),
+			rises: !(given || cardCame) && (await risesNow(ctx, chat)),
 		};
 	},
 	returns: v.union(
 		v.null(),
 		v.object({
+			/**
+			 * A crisis card came to them here lately. One can come late, for a message sent before its
+			 * check was done: a sheet that had risen by itself is in its way then.
+			 */
+			cardCame: v.boolean(),
 			/** What they gave. */
 			rating: v.optional(v.number()),
 			/** The rating sheet should rise by itself now (`asked`). */

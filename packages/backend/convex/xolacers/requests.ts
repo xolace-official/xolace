@@ -14,6 +14,7 @@ import { hasBlocked } from "../chat/core/blocks";
 import { requireChat } from "../chat/live";
 import { requireNoSanction } from "../chat/policy";
 import { camperName, camperTagOf } from "../lib/camperTag";
+import { requestExpiresAt, requestLapsed } from "../lib/conversationGating";
 import { queryNowArg, serverNow } from "../lib/queryClock";
 import { ERROR_CODES } from "../lib/shared";
 import {
@@ -24,7 +25,6 @@ import {
 } from "./answer";
 import { sendRequest } from "./ask";
 import { seekerSide, standingToAsk, xolacerSide } from "./askable";
-import { requestExpiresAt, requestLapsed } from "./expiry";
 import { openLimitReached } from "./limits";
 import { notifyConversation } from "./notify";
 import {

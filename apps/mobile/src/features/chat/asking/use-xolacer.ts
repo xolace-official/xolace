@@ -3,16 +3,16 @@ import { useIsFocused } from "expo-router/react-navigation";
 import { useEffect, useRef } from "react";
 import { announce } from "@/lib/announce";
 import { useAccountFlag } from "@/store/use-account-flag";
-import type { Footer, Page } from "./ask-model";
+import { type Footer, type Page, staying } from "./ask-model";
 import { ASKING } from "./copy";
 import { pageView } from "./page-model";
 import { useAsk } from "./use-ask";
 import { useReadPage } from "./use-page";
+import { type Kept, keptIn } from "./use-sheet";
 import type { XolacerScreenData } from "./xolacer-data";
 
-export interface XolacerRoute {
+export interface XolacerRoute extends Kept {
 	profileId: string;
-	stepId?: string;
 }
 
 /** Nothing of a request they have just sent, which has a toast. */
@@ -48,7 +48,7 @@ function useSaid(footer: Footer | undefined, connecting: boolean) {
 /** A Xolacer's page, with the one thing they can do on it. */
 export function useXolacer({
 	profileId,
-	stepId,
+	...kept
 }: XolacerRoute): XolacerScreenData {
 	const router = useRouter();
 	const id = profileId as Page["xolacerProfileId"];
@@ -58,7 +58,7 @@ export function useXolacer({
 	const { ask, sending, sheet } = useAsk({
 		name: ready?.page.displayName,
 		profileId: id,
-		stepId,
+		stepId: kept.stepId,
 	});
 	const [primerSeen] = useAccountFlag("askPrimerSeen");
 	return {
@@ -68,14 +68,13 @@ export function useXolacer({
 					ask();
 				} else if (sheet.inFront()) {
 					router.push({
-						params: { profileId, ...(stepId ? { stepId } : {}) },
+						params: { profileId, ...keptIn(kept) },
 						pathname: "/xolacers/primer",
 					});
 				}
 			},
 			close: sheet.close,
 			edit: () => router.push("/xolacer-edit"),
-			findOthers: () => sheet.toRoster(stepId),
 			openChat: () => {
 				if (ready?.footer.kind !== "chat") {
 					return;
@@ -91,11 +90,14 @@ export function useXolacer({
 				);
 			},
 			openHelp: sheet.openHelp,
-			seeChats: sheet.toChats,
+			take: (way) => sheet.take(way, kept),
 		},
 		state: ready
 			? {
-					footer: ready.footer,
+					footer:
+						kept.writing && ready.footer.kind === "refused"
+							? staying(ready.footer)
+							: ready.footer,
 					needs: ready.needs,
 					phase: "ready",
 					sending,

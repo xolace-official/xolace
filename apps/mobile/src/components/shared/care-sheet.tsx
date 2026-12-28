@@ -129,7 +129,9 @@ export function CareSheet({
 				/>
 				<Quiet
 					label={c.talk}
-					onPress={() => leave(rosterHref(), !CHAT_V1)}
+					onPress={() =>
+						leave(rosterHref(CHAT_V1 ? { writing: "1" } : {}), !CHAT_V1)
+					}
 					testID="care-talk"
 				/>
 				<PressScale

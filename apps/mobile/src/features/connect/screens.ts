@@ -32,6 +32,11 @@ export const connectScreens: readonly RootScreen[] = [
 	},
 	{
 		capture: "follows",
+		name: "chat/rate/[conversationId]",
+		options: fitSheet,
+	},
+	{
+		capture: "follows",
 		name: "chat/waiting/[requestId]",
 		options: fitSheet,
 	},

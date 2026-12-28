@@ -34,6 +34,7 @@ import {
 } from "../outbox/unsent";
 import { pathsIn } from "../paths";
 import { useTyping } from "../use-typing";
+import { askSureWith } from "./ask-sure";
 import { outgoingIn } from "./outgoing";
 import { replyingTo } from "./quote";
 import { saidTracker } from "./said";
@@ -43,7 +44,7 @@ import { useAnswer } from "./use-answer";
 import { useArrivals } from "./use-arrivals";
 import type { MountedList } from "./use-at-newest";
 import { useEdits, withEdits } from "./use-edits";
-import { stillChecked, useGone } from "./use-gone";
+import { onItsWay, stillChecked, useGone } from "./use-gone";
 import { useItems } from "./use-items";
 import { useJump } from "./use-jump";
 import { useLifecycle } from "./use-lifecycle";
@@ -163,22 +164,26 @@ export function useThread(
 	const {
 		act,
 		connected: canAct,
+		holdRating,
 		own,
 	} = useOwn(thread, {
+		covered,
 		live: conversationId !== undefined,
 		now: minute,
 		saved,
 		seen: read,
+		sending: onItsWay(checking, outgoing, sentEdits),
 	});
+	const askSure = askSureWith(holdRating);
 
 	const { asked, react } = useReact(thread?.conversationId, canAct);
 	const { canAsk, deleteMessage, discardEdit, editMessage } = useEdits(
 		thread?.conversationId,
 		{ newest: shown, onScreen: showing.items },
 		canAct,
-		said
+		{ askSure, said }
 	);
-	const lifecycle = useLifecycle(thread, { act, canAsk });
+	const lifecycle = useLifecycle(thread, { act, askSure, canAsk });
 	const editing = useEditingIn(writingIn);
 	const replyTo = useReplyingIn(writingIn);
 	const send: ThreadScreenData["actions"]["send"] = (text, to) => {
@@ -211,6 +216,7 @@ export function useThread(
 			draft: () => draftIn(writingIn),
 			editMessage,
 			goTo: jump.goTo,
+			holdRating,
 			loadNewer: jump.loadNewer,
 			loadOlder: jump.loadOlder,
 			openHelp: () => router.push(pathsIn(saved).help),

@@ -46,6 +46,8 @@ const phone = vi.hoisted(() => ({
 	flags: {} as Record<string, AccountFlag[]>,
 	/** The file stays, though nothing has it open. */
 	keepsFiles: false,
+	/** The keyboard is up. */
+	keyboard: false,
 	/** What the key store gives out waits here while it is set. */
 	keyWaits: null as Array<() => void> | null,
 	loadMore: vi.fn(),
@@ -60,7 +62,11 @@ const phone = vi.hoisted(() => ({
 	/** Databases wait here to open while it is set. */
 	opening: null as Array<() => void> | null,
 	os: "ios",
+	/** What the last screen that opened was given. */
+	params: undefined as object | undefined,
 	pathname: "/",
+	/** Rates a chat's Xolacer. */
+	rate: vi.fn(),
 	/** What waits for the screen they are on to be in front again. */
 	refocus: new Set<() => void>(),
 	report: vi.fn(),
@@ -128,6 +134,11 @@ const server = vi.hoisted(() => ({
 	online: true,
 	/** What the lists show before the server has answered (Convex's optimistic updates). */
 	optimistic: [] as ((local: OptimisticLocalStore) => void)[],
+	/** By chat: what they gave its Xolacer. Absent where they can't rate it. */
+	ratings: {} as Record<
+		string,
+		{ cardCame?: boolean; rating?: number; rises: boolean }
+	>,
 	/** Refuses a message by throwing. */
 	refuse: undefined as ((sent: Sent) => void) | undefined,
 	/** Refuses an answer to a request by throwing. */
@@ -136,6 +147,8 @@ const server = vi.hoisted(() => ({
 	refuseAsk: undefined as (() => void) | undefined,
 	/** Refuses an edit by throwing. */
 	refuseEdit: undefined as ((text: string) => void) | undefined,
+	/** Refuses a rating by throwing. */
+	refuseRating: undefined as (() => void) | undefined,
 	/** To them as a Xolacer. */
 	requests: [] as Incoming[],
 	/** What it last said of them: like Convex, it looks again only at other rows or arguments. */
@@ -144,6 +157,8 @@ const server = vi.hoisted(() => ({
 		| undefined,
 	/** Archiving waits here for its answer while it is set. */
 	stateAnswer: undefined as Promise<unknown> | undefined,
+	/** A screen still has `status`, so Convex gives it to one that opens offline too. */
+	statusHeld: false,
 	/** Asking for a chat fails. */
 	threadFails: false,
 	/** By chat: how many of theirs the server says are unread. */
@@ -253,14 +268,21 @@ function threadNow(at: Chat | undefined, now: number | undefined) {
 	return late ? undefined : (at?.thread ?? null);
 }
 
+/** What Convex still has of an answer while the connection is down. */
+const heldOf = (name: string | undefined) =>
+	name === "status" && server.statusHeld ? { live: server.live } : undefined;
+
 /** What the server says now; it throws at anything but `status` while chat is off. */
 function answer(query: unknown, args: unknown) {
-	if (args === "skip" || !server.online) {
+	if (args === "skip") {
 		return;
 	}
 	const [module, name] = getFunctionName(
 		query as FunctionReference<"query">
 	).split(":");
+	if (!server.online) {
+		return heldOf(name);
+	}
 	if (module === "age/declarations") {
 		return { status: server.age };
 	}
@@ -302,6 +324,10 @@ function answer(query: unknown, args: unknown) {
 				throw REFUSAL;
 			}
 			return server.introLate ? undefined : server.intro;
+		case "mine":
+			return server.ratings[conversationId]
+				? { cardCame: false, ...server.ratings[conversationId] }
+				: null;
 		case "profile":
 			return server.xolacers[xolacerProfileId] ?? null;
 		case "requests":
@@ -388,6 +414,15 @@ function fromMeSeen(name: string, args: unknown) {
 	}
 }
 
+/** The stars they gave a chat's Xolacer. */
+function rated(args: { conversationId: string; rating: number }) {
+	server.refuseRating?.();
+	server.ratings = {
+		...server.ratings,
+		[args.conversationId]: { rating: args.rating, rises: false },
+	};
+}
+
 /** Their request reaches the Xolacer, once. */
 function askedFor({ xolacerProfileId }: { xolacerProfileId: string }) {
 	server.refuseAsk?.();
@@ -451,7 +486,7 @@ vi.mock("convex/react", async () => {
 		const asked = JSON.stringify(args);
 		const [last, setLast] = useState({ asked, now: "{}" });
 		const fresh = JSON.stringify({ is: atOnce(query, args) });
-		const kept = !server.online && last.asked === asked;
+		const kept = !server.online && last.asked === asked && last.now !== "{}";
 		const now = kept ? last.now : fresh;
 		if (last.asked !== asked || last.now !== now) {
 			setLast({ asked, now });
@@ -496,7 +531,8 @@ vi.mock("convex/react", async () => {
 		}),
 	};
 	return {
-		useAction: () => phone.ask,
+		useAction: (action: FunctionReference<"action">) =>
+			getFunctionName(action).endsWith(":rateNow") ? phone.rate : phone.ask,
 		useConvex: () => client,
 		useMutation: (mutation: FunctionReference<"mutation">) => {
 			const [, name = ""] = getFunctionName(mutation).split(":");
@@ -746,8 +782,10 @@ vi.mock("expo-router", async () => {
 			back: () => phone.went.push("back"),
 			canGoBack: () => !phone.startedHere,
 			dismissTo: (href: unknown) => phone.went.push(href),
-			push: (href: string | { pathname: string }) =>
-				phone.went.push(typeof href === "string" ? href : href.pathname),
+			push: (href: string | { params?: object; pathname: string }) => {
+				phone.went.push(typeof href === "string" ? href : href.pathname);
+				phone.params = typeof href === "string" ? undefined : href.params;
+			},
 		}),
 	};
 });
@@ -769,6 +807,9 @@ vi.mock("@/lib/convex/use-query-now", () => ({
 	HOUR_MS: 3_600_000,
 	MINUTE_MS: 60_000,
 	useQueryNow: () => phone.minute,
+}));
+vi.mock("@/lib/keyboard/use-keyboard-shown", () => ({
+	useKeyboardShown: () => phone.keyboard,
 }));
 vi.mock("@/lib/day-clock", () => ({ useLocalNow: () => NOW }));
 vi.unmock("@/features/chat/cache/chat-db");
@@ -820,6 +861,7 @@ export async function launch(userId: string | null | undefined) {
 	const { useArchived } = await import("../list/use-archived");
 	const { useRequest } = await import("../requests/use-request");
 	const { useWaiting } = await import("../waiting/use-waiting");
+	const { useRating } = await import("../rating/use-rating");
 	const { usePrimer } = await import("../asking/use-primer");
 	const { useXolacer } = await import("../asking/use-xolacer");
 	const { useThread } = await import("../thread/use-thread");
@@ -893,17 +935,21 @@ export async function launch(userId: string | null | undefined) {
 		linksOpen: async () => (await mounted(useSavedChatsOpen)).result(),
 		/** What the question before a sign-out goes by. */
 		onlyHere: async () => (await mounted(useOnlyHere)).result(),
-		open: (id: string) => mounted(() => useThread(id)),
+		open: (id: string, covered = false) =>
+			mounted(() => useThread(id, { covered })),
 		/** What they read before their first ask, over a Xolacer's page. */
 		openPrimer: (profileId: string, stepId?: string) =>
 			mounted(() => usePrimer({ profileId, stepId })),
+		/** The stars for a chat's Xolacer. */
+		openRating: (id: string, roseItself = false) =>
+			mounted(() => useRating(id, { roseItself })),
 		/** A request's card. */
 		openRequest: (id: string) => mounted(() => useRequest(id)),
 		/** What a request of theirs in the strip opens. */
 		openWaiting: (id: string) => mounted(() => useWaiting(id)),
 		/** A Xolacer's page. */
-		openXolacer: (profileId: string, stepId?: string) =>
-			mounted(() => useXolacer({ profileId, stepId })),
+		openXolacer: (profileId: string, stepId?: string, writing?: string) =>
+			mounted(() => useXolacer({ profileId, stepId, writing })),
 		/** The server has taken a new session's token: the root gate mounts everything anew. */
 		reopened: async (first = "/today") => {
 			host?.unmount();
@@ -1039,6 +1085,7 @@ beforeEach(() => {
 		})
 	);
 	phone.ask.mockImplementation(inOneGo(askedFor));
+	phone.rate.mockImplementation(inOneGo(rated));
 	phone.decline.mockImplementation(
 		mutate((args: { requestId: string }) => {
 			answered(args);
@@ -1054,6 +1101,9 @@ beforeEach(() => {
 	server.changed = [];
 	server.refuseAnswer = undefined;
 	server.refuseAsk = undefined;
+	server.refuseRating = undefined;
+	server.ratings = {};
+	phone.keyboard = false;
 	server.xolacers = { ash: ASH };
 	server.requests = [];
 	server.requestsSaid = undefined;
@@ -1078,6 +1128,7 @@ beforeEach(() => {
 	server.intro = { hadOldChats: false, seen: true };
 	server.live = true;
 	server.online = true;
+	server.statusHeld = false;
 	server.chats = {
 		ash: chat("ash", "Ash", "Morning."),
 		river: chat("river", "River", "Hi.", "Now is good."),

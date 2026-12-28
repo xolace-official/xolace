@@ -9,6 +9,8 @@ export interface NameMenuProps {
 	connected: boolean;
 	label: string;
 	onAct: (act: Act) => void;
+	/** Android's alone: SwiftUI doesn't tell of a menu that it is open. */
+	onOpen: (isOpen: boolean) => void;
 	own: ActsOn;
 }
 
@@ -18,12 +20,14 @@ export function NameMenu({
 	connected,
 	label,
 	onAct,
+	onOpen,
 	own,
 }: NameMenuProps) {
 	return (
 		<AppMenu
 			align="center"
 			items={menuOf(flatActs(own), connected)}
+			onOpen={onOpen}
 			onPick={onAct}
 		>
 			<PressScale accessibilityLabel={label} testID="thread-menu">

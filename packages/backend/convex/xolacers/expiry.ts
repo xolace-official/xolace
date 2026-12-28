@@ -2,24 +2,9 @@ import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
-import { REQUEST_EXPIRY_MS } from "../lib/conversationGating";
+import { requestExpiresAt } from "../lib/conversationGating";
 import { closeWaiting } from "./answer";
 import { notifyConversation } from "./notify";
-
-type Asked = Pick<
-	Doc<"xolacer_conversations">,
-	"requestedAt" | "requestExpiresAt"
->;
-
-/** One made before `requestExpiresAt` was written waits as long. */
-export const requestExpiresAt = ({
-	requestedAt,
-	requestExpiresAt: at,
-}: Asked) => at ?? requestedAt + REQUEST_EXPIRY_MS;
-
-/** Nobody can answer it any more, whether or not the sweep has closed it. */
-export const requestLapsed = (request: Asked, now: number) =>
-	requestExpiresAt(request) <= now;
 
 /** Settles one that has lapsed: nobody said no to it, so it brings no wait before the next. */
 export async function lapseWaiting(

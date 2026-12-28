@@ -9,6 +9,7 @@ import { KeyboardForm } from "@/lib/keyboard/keyboard-form";
 import { NO_AUTOCAPTURE } from "@/lib/no-autocapture";
 import { WordsField } from "../make/item/words-field";
 import { ShareCare } from "../share/share-care";
+import { BackOverSheet } from "../top/back-over-sheet";
 import { useAppealScreen } from "./appeal-data";
 import { APPEAL } from "./copy";
 
@@ -24,6 +25,7 @@ export function AppealScreen() {
 			<Stack.Screen
 				options={{ ...useHeaderOptions("small"), title: APPEAL.title }}
 			/>
+			<BackOverSheet />
 			<KeyboardForm
 				contentClassName="gap-5 px-gutter pt-4 pb-8"
 				footer={

@@ -1,4 +1,5 @@
 import type { api } from "@xolace/backend/api";
+import { MAX_PENDING_REQUESTS } from "@xolace/backend/shared";
 import type { FunctionReturnType } from "convex/server";
 import { MINUTE_MS } from "@/lib/convex/use-query-now";
 import { leftOf } from "../asking/ask-model";
@@ -129,9 +130,6 @@ export function rowOf(
 	return answer && answerRow(answer);
 }
 
-/** As many as the server lets wait at once: nobody else can be asked. */
-const MOST_WAITING = 2;
-
 /** What a row opens, while `waiting` of their requests wait. */
 export function sheetOf(
 	{ canOpen, kind, name }: StripRow,
@@ -141,7 +139,7 @@ export function sheetOf(
 		return {
 			body: WAITING.waiting.sheet,
 			title: WAITING.waiting.sheetTitle(name),
-			ways: waiting < MOST_WAITING ? ["others"] : [],
+			ways: waiting < MAX_PENDING_REQUESTS ? ["others"] : [],
 		};
 	}
 	if (kind === "declined") {

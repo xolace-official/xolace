@@ -9,18 +9,10 @@ import { useConnected } from "@/lib/connection/use-connection";
 import { useNeedsConnection } from "@/lib/connection/use-needs-connection";
 import { rosterHref, xolacerHref } from "@/lib/xolacer-paths";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
+import { leave } from "../leave";
 import { useRequests } from "../requests/use-requests";
 import type { WaitingScreenData } from "./waiting-data";
 import { rowOf, type StripRow, sheetOf } from "./waiting-model";
-
-function leave(router: ReturnType<typeof useRouter>) {
-	if (router.canGoBack()) {
-		router.back();
-	} else {
-		// A link opened it, with nothing beneath.
-		router.dismissTo("/connect");
-	}
-}
 
 /** An answer as they opened it: it stays while they read, though it leaves the strip meanwhile. */
 function useRow(current: StripRow | undefined): StripRow | undefined {

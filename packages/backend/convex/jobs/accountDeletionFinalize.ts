@@ -9,6 +9,7 @@ import {
 	profilePushDevices,
 	pushNotifications,
 } from "../lib/pushNotifications";
+import { answerAsStopped } from "../xolacers/moves";
 import { notifyConversation } from "../xolacers/notify";
 import { countedIn } from "../xolacers/ratings";
 import { queueClerkUserDeletion } from "./clerkUserDeletion";
@@ -47,7 +48,7 @@ export const drainConversations: DrainStep = async (ctx, profileId) => {
 			// It would vanish from their screen without a word.
 			await notifyConversation(
 				ctx,
-				"chat_declined",
+				answerAsStopped(conversation, Date.now()).push,
 				undefined,
 				conversation.userProfileId
 			);
