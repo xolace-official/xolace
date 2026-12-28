@@ -8,8 +8,10 @@ import { useRef } from "react";
 import type { KitPageItem } from "@/components/support-kit/support-kit-model";
 import { usePaywall } from "@/features/purchases/use-paywall";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
+import { CHAT_V1 } from "@/lib/chat-v1";
 import { playSoftPress } from "@/lib/haptics";
 import { leftToolContent, openedFromTool } from "@/lib/tool-use/tool-use-store";
+import { rosterHref, xolacerHref } from "@/lib/xolacer-paths";
 import {
 	type InstalledKit,
 	type ItemOpen,
@@ -61,13 +63,14 @@ export function useOpenKitItem(installed: InstalledKit | null) {
 			return;
 		}
 		if (person) {
-			router.push({
-				params: { profileId: person.xolacerProfileId, specialty },
-				pathname: "/xolacer/[profileId]",
-			});
-			return;
+			router.push(
+				xolacerHref({ profileId: person.xolacerProfileId, specialty })
+			);
+		} else if (CHAT_V1) {
+			router.push(rosterHref({ specialty }));
+		} else {
+			router.dismissTo(rosterHref({ specialty }));
 		}
-		router.dismissTo({ params: { specialty }, pathname: "/connect" });
 	};
 
 	const go = (open: ItemOpen, itemKey: string) => {

@@ -6,10 +6,12 @@ import { PressScale } from "@/components/shared/press-scale";
 import { useClaimOfflineMessage } from "@/lib/connection/use-offline-claim";
 import { useMiniPlayerInset } from "@/lib/now-playing/now-playing-store";
 import { offered } from "../acts/acts";
+import { ASKING } from "../asking/copy";
 import { COPY } from "../copy";
 import { AboveChats } from "./above-chats";
 import { ChatItem } from "./chat-item";
 import { useChatListScreen } from "./chat-list-data";
+import { FIND_ROOM, FindXolacer } from "./find-xolacer";
 import { type ChatRow, type Filter, listShown } from "./list-model";
 import type { Notice } from "./notices";
 import { ListSkeleton } from "./skeleton";
@@ -53,13 +55,17 @@ export function Chats({
 	});
 	const newest = rows[0]?.id;
 	const openRow = useOpenRow(rows.map(offered).join());
+	// With no chats yet, the button is in the middle of the screen, with what a chat is.
+	const canFind = ready && !(state.saved || searching) && all.length > 0;
 	return (
 		// No view around the list: iOS collapses the large title only for a scroll view that comes
 		// first on the screen.
 		<>
 			<LegendList
 				className="flex-1 bg-background"
-				contentContainerStyle={{ paddingBottom: player }}
+				contentContainerStyle={{
+					paddingBottom: player + (canFind ? FIND_ROOM : 0),
+				}}
 				contentInsetAdjustmentBehavior="automatic"
 				data={rows}
 				estimatedItemSize={ROW_ESTIMATE}
@@ -68,7 +74,12 @@ export function Chats({
 				keyExtractor={keyOf}
 				ListEmptyComponent={
 					ready ? (
-						<Nothing filter={filter} onFilter={onFilter} query={query.trim()} />
+						<Nothing
+							filter={filter}
+							onFilter={onFilter}
+							onFind={state.saved ? undefined : actions.findXolacer}
+							query={query.trim()}
+						/>
 					) : (
 						<ListSkeleton />
 					)
@@ -116,6 +127,7 @@ export function Chats({
 				count={searching ? 0 : below}
 				onPress={toBelow}
 			/>
+			{canFind ? <FindXolacer onPress={actions.findXolacer} /> : null}
 		</>
 	);
 }
@@ -123,10 +135,13 @@ export function Chats({
 function Nothing({
 	filter,
 	onFilter,
+	onFind,
 	query,
 }: {
 	filter: Filter;
 	onFilter: (filter: Filter) => void;
+	/** Not from the saved chats, which lead nowhere else. */
+	onFind?: () => void;
 	query: string;
 }) {
 	if (query) {
@@ -143,6 +158,7 @@ function Nothing({
 	if (filter === "all") {
 		return (
 			<EmptyState
+				action={onFind ? { label: ASKING.find, onPress: onFind } : undefined}
 				body={COPY.empty.body}
 				className="pt-24"
 				title={COPY.empty.title}

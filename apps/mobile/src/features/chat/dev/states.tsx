@@ -77,6 +77,7 @@ const list =
 					act: noop,
 					continueIntro: noop,
 					editProfile: noop,
+					findXolacer: noop,
 					open: noop,
 					openArchived: noop,
 					openHelp: noop,

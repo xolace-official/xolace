@@ -3,6 +3,7 @@ import { useAction } from "convex/react";
 import { type Href, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { SESSION_OFFER } from "@/lib/session-offer";
+import { xolacerHref } from "@/lib/xolacer-paths";
 import type { ActiveKindling, ServerTwig } from "./kindling-model";
 import { twigHref } from "./twig-links";
 
@@ -27,14 +28,11 @@ export function useXolacerMatch() {
 			}
 			return roster;
 		}
-		return {
-			params: {
-				profileId: person.xolacerProfileId,
-				specialty: person.specialty,
-				stepId: twig._id,
-			},
-			pathname: "/xolacer/[profileId]",
-		};
+		return xolacerHref({
+			profileId: person.xolacerProfileId,
+			specialty: person.specialty,
+			stepId: twig._id,
+		});
 	};
 	return { pendingId, resolve };
 }
