@@ -93,7 +93,12 @@ export function Chats({
 				}
 				ListHeaderComponent={
 					ready && !searching ? (
-						<AboveChats filter={filter} notices={notices} onFilter={onFilter} />
+						<AboveChats
+							away={away}
+							filter={filter}
+							notices={notices}
+							onFilter={onFilter}
+						/>
 					) : null
 				}
 				// What they are reading stays where it is as chats move up past it. At the top they

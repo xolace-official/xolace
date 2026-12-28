@@ -23,6 +23,9 @@ import { OpenSavedChats } from "../saved/open-saved-chats";
 import type { Outgoing } from "../thread/outgoing";
 import { ThreadProvider, type ThreadScreenState } from "../thread/thread-data";
 import { ThreadScreen } from "../thread/thread-screen";
+import { WaitingProvider } from "../waiting/waiting-data";
+import { type FromMe, rowOf, sheetOf, stripOf } from "../waiting/waiting-model";
+import { WaitingScreen } from "../waiting/waiting-screen";
 import {
 	ANSWERED_INBOX,
 	ASKED_AGAIN,
@@ -37,6 +40,7 @@ import {
 	ENDED_EMPTY,
 	FIRST_VIEW,
 	FOR_XOLACER,
+	FROM_ME,
 	IN_CRISIS,
 	IN_CRISIS_NO_LINES,
 	INBOX,
@@ -83,10 +87,12 @@ const list =
 					openHelp: noop,
 					openPolicy: noop,
 					openRequest: noop,
+					openWaiting: noop,
 					openWhatsNew: noop,
 					seeProfile: noop,
 					setPaused: noop,
 					setUpProfile: noop,
+					showStrip: noop,
 				},
 				state: {
 					...chatListState({
@@ -99,6 +105,7 @@ const list =
 					connecting: false,
 					requests: [],
 					saved: false,
+					strip: [],
 					...around,
 				},
 			}}
@@ -211,6 +218,32 @@ const request = (state: RequestScreenData["state"]) => () => (
 		<RequestScreen />
 	</RequestProvider>
 );
+const waiting = (id: string, from: FromMe = FROM_ME) => {
+	const row = rowOf(from, id, NOW.getTime());
+	return () => (
+		<WaitingProvider
+			value={{
+				actions: { close: noop, findOthers: noop, seePage: noop },
+				state: row
+					? {
+							phase: "ready",
+							row,
+							says: sheetOf(row, from.outgoing.length),
+						}
+					: { phase: "loading" },
+			}}
+		>
+			<WaitingScreen />
+		</WaitingProvider>
+	);
+};
+const ONE_WAITS: FromMe = {
+	answered: [],
+	outgoing: FROM_ME.outgoing.slice(0, 1),
+};
+const strip = (from: FromMe, needs?: string) => ({
+	strip: stripOf(from, NOW.getTime(), needs),
+});
 const CARD = { headerShown: true, title: "" };
 const WAITING = requestsWaiting([...REQUESTS], NOW.getTime());
 const [FIRST, SECOND] = WAITING as [RequestRow, RequestRow];
@@ -306,6 +339,41 @@ export const devStates: readonly DevState[] = [
 			}
 		),
 		title: "The same while Xolace can't be reached: the row gives no count",
+	},
+	{
+		id: "list-waiting",
+		Screen: list({ inbox: UNREAD_INBOX }, strip(ONE_WAITS)),
+		title: "The strip: a request that waits",
+	},
+	{
+		id: "list-waiting-answered",
+		Screen: list({ inbox: LONG_INBOX }, { archived: 4, ...strip(FROM_ME) }),
+		title: "The strip at its most: declined, run out, and two that wait",
+	},
+	{
+		id: "list-waiting-empty",
+		Screen: list({ inbox: [] }, strip(ONE_WAITS)),
+		title: "The strip with no chats yet",
+	},
+	{
+		id: "waiting",
+		Screen: waiting("to-amara", ONE_WAITS),
+		title: "A waiting request's sheet",
+	},
+	{
+		id: "waiting-two",
+		Screen: waiting("to-ash"),
+		title: "The same with two waiting, so nobody else to find",
+	},
+	{
+		id: "waiting-declined",
+		Screen: waiting("to-theo"),
+		title: "A declined request's sheet",
+	},
+	{
+		id: "waiting-expired",
+		Screen: waiting("to-kai"),
+		title: "The sheet of one that ran out",
 	},
 	{
 		id: "request",

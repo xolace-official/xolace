@@ -16,8 +16,10 @@ import {
 	useReadPointsKept,
 } from "../outbox/unsent";
 import { pathsIn } from "../paths";
-import { useRequestsWaiting } from "../requests/use-requests-waiting";
+import { requestsWaiting } from "../requests/requests-model";
+import { useRequests } from "../requests/use-requests";
 import { useTyping } from "../use-typing";
+import { useStrip } from "../waiting/use-strip";
 import type { ChatListScreenData } from "./chat-list-data";
 import { chatListState } from "./list-model";
 
@@ -41,9 +43,10 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 	);
 	const open = (inbox ?? []).filter((row) => row.status === "open");
 	const typing = useTyping(open.map((row) => row.conversationId));
-	// Each minute: the times move on, a mute runs out, and a request lapses.
+	// Each minute: the times move on, and a mute runs out.
 	const now = useQueryNow(MINUTE_MS);
-	const requests = useRequestsWaiting(status?.live, now);
+	const requests = useRequests(status?.live);
+	const strip = useStrip(requests, inbox, needs);
 	const unsent = {
 		drafts: useDraftsWhile(useIsFocused()),
 		outbox: useOutboxMessages(),
@@ -68,6 +71,11 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 					params: { requestId },
 					pathname: "/chat/request/[requestId]",
 				}),
+			openWaiting: (requestId) =>
+				router.push({
+					params: { requestId },
+					pathname: "/chat/waiting/[requestId]",
+				}),
 			openWhatsNew: () => router.push("/chat/whats-new"),
 			seeProfile: () => {
 				if (xolacer) {
@@ -85,6 +93,7 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 				}
 			},
 			setUpProfile: () => router.push("/xolacer-setup"),
+			showStrip: strip.setShowing,
 		},
 		state: {
 			...chatListState({
@@ -99,8 +108,11 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 			connected,
 			connecting: needs !== undefined,
 			needs,
-			requests: requests ?? [],
+			requests: requests
+				? requestsWaiting(requests.incoming, requests.now)
+				: [],
 			saved,
+			strip: strip.rows,
 			xolacer: xolacer ?? undefined,
 		},
 	};

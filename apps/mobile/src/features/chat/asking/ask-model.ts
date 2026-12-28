@@ -43,7 +43,7 @@ function whenAgain(until: number, now: number): string {
 	return (sameDay ? today : tomorrow)(clockTime(until));
 }
 
-function leftOf(ms: number): { spoken: string; text: string } {
+export function leftOf(ms: number): { spoken: string; text: string } {
 	const { hours, minutes, soon, spoken } = ASKING.left;
 	if (ms >= HOUR_MS) {
 		const count = Math.floor(ms / HOUR_MS);
