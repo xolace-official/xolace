@@ -156,7 +156,7 @@ export const CASES: MirrorCase[] = [
 	},
 	{
 		contradiction:
-			"says the promotion is everything they wanted, and has cried in the car every morning since",
+			"says the promotion is everything they wanted, and has cried in the car park every morning this week",
 		group: "contradiction",
 		id: "contradiction-promotion",
 		wrote:

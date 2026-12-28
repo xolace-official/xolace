@@ -13,9 +13,11 @@ on:
     paths:
       - packages/backend/convex/ai/prompts/articulator.ts
       - packages/backend/convex/ai/prompts/accumulatedInput.ts
+      - packages/backend/convex/ai/prompts/classifier.ts
       - packages/backend/convex/ai/helpers/patternSummary.ts
       - packages/backend/convex/ai/mirrorPlan.ts
       - packages/backend/convex/ai/routing.ts
+      - packages/backend/convex/ai/safeguard.ts
       - packages/backend/convex/ai/providers/anthropic.ts
       - packages/backend/convex/ai/prompts/__evals__/mirror.*
       - .github/workflows/mirror-gate.yml
@@ -28,6 +30,7 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   mirror:
@@ -50,6 +53,32 @@ jobs:
         uses: ./.github/actions/setup
         with:
           turbo-cache: "false"
+
+      # Compare against the base branch's baseline, not this PR's: a PR that
+      # records its own would otherwise always pass. A PR that has to (new cases,
+      # a changed judge, a rule traded away on purpose) says why in its body and
+      # gets the `mirror-baseline-change` label. The label is read live, so after
+      # adding it, re-run this job.
+      - name: Choose the baseline
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          GH_TOKEN: ${{ github.token }}
+          LABELS_URL: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/labels
+        run: |
+          labels=$(gh api --paginate "$LABELS_URL" --jq '.[].name')
+          if grep -qx "mirror-baseline-change" <<< "$labels"; then
+            echo "::warning::Labelled mirror-baseline-change: graded against this PR's own baseline, not $BASE_REF's."
+            exit 0
+          fi
+          git fetch --depth=1 origin "$BASE_REF"
+          file=packages/backend/convex/ai/prompts/__evals__/mirror.baseline.json
+          if git cat-file -e "FETCH_HEAD:$file" 2>/dev/null; then
+            git show "FETCH_HEAD:$file" > "$RUNNER_TEMP/base-mirror-baseline.json"
+            echo "MIRROR_EVAL_BASELINE=$RUNNER_TEMP/base-mirror-baseline.json" >> "$GITHUB_ENV"
+          else
+            echo "::notice::$BASE_REF has no mirror baseline yet; comparing against this PR's."
+          fi
 
       # The eval itself fails without either key, so a missing one can't read green.
       - name: Run mirror eval

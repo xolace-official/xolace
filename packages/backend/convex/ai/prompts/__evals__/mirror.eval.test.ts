@@ -36,12 +36,13 @@ import {
 	brokenIn,
 	type CaseResult,
 	caseHashes,
+	changedCases,
 	costMeter,
 	failuresOf,
 	formatResults,
 	gate,
 	judgeHash,
-	unrecorded,
+	MAX_CHANGED_CASES,
 } from "./mirror.report.eval";
 
 /**
@@ -52,6 +53,8 @@ import {
  */
 
 const BASELINE = path.join(import.meta.dirname, "mirror.baseline.json");
+/** In CI, the base branch's: a PR that records its own would otherwise always pass. */
+const COMPARE_TO = process.env.MIRROR_EVAL_BASELINE || BASELINE;
 const OUT = path.join(
 	import.meta.dirname,
 	"../../../../node_modules/.cache/mirror-eval"
@@ -65,8 +68,6 @@ const CLASSIFIER_MAX_TOKENS = 512;
 const MIRROR_MAX_TOKENS = 300;
 /** About 60 words a minute: what makes a short answer one the app calls quickly written. */
 const MS_PER_CHARACTER = 200;
-/** One borderline safety score or stray reply shouldn't void a run. */
-const TRIES = 2;
 
 const record = process.env.MIRROR_EVAL_RECORD === "1";
 const only = process.env.MIRROR_EVAL_CASES?.split(",");
@@ -143,7 +144,8 @@ async function mirrorOf(c: MirrorCase) {
 				c.picked
 			)
 		),
-		requestModeration(entry),
+		// Once more on a failed request, as the Anthropic client does by itself.
+		requestModeration(entry).then((m) => m ?? requestModeration(entry)),
 	]);
 	if (!moderation) {
 		throw new Error("moderation gave no answer");
@@ -188,14 +190,6 @@ async function mirrorOf(c: MirrorCase) {
 }
 
 async function evaluate(c: MirrorCase): Promise<CaseResult> {
-	let result = await evaluateOnce(c);
-	for (let i = 1; result.error && i < TRIES; i++) {
-		result = await evaluateOnce(c);
-	}
-	return result;
-}
-
-async function evaluateOnce(c: MirrorCase): Promise<CaseResult> {
 	let level: SafeguardLevel = "none";
 	let mirror = "";
 	const failed = (error: string) => ({
@@ -227,14 +221,23 @@ async function evaluateOnce(c: MirrorCase): Promise<CaseResult> {
 }
 
 const readBaseline = (): Baseline => {
-	if (!existsSync(BASELINE)) {
-		throw new Error(`no ${BASELINE}: record one with MIRROR_EVAL_RECORD=1`);
+	if (!existsSync(COMPARE_TO)) {
+		throw new Error(`no ${COMPARE_TO}: record one with MIRROR_EVAL_RECORD=1`);
 	}
-	return JSON.parse(readFileSync(BASELINE, "utf8")) as Baseline;
+	return JSON.parse(readFileSync(COMPARE_TO, "utf8")) as Baseline;
 };
 
 const checks = judgeChecks(CASES);
 const checked = new Map<string, Broken[]>();
+const RECORD_AGAIN =
+	"record the baseline again, and give the PR the `mirror-baseline-change` label (.agents/rules/testing.md)";
+
+const judgedRight = ({ breaks, note }: (typeof checks)[number]) => {
+	const broken = checked.get(note);
+	return breaks
+		? broken?.some((b) => b.rule === breaks) === true
+		: broken?.length === 0;
+};
 const runs: CaseResult[][] = [];
 
 beforeAll(
@@ -255,6 +258,12 @@ beforeAll(
 				await judgeMirror({ level: "none", ...check }, cost.add)
 			);
 		});
+		const misjudged = checks.filter((check) => !judgedRight(check));
+		if (record && misjudged.length) {
+			throw new Error(
+				`nothing recorded, the judge got these wrong: ${misjudged.map((c) => c.note).join("; ")}`
+			);
+		}
 		for (let i = 0; i < (record ? RECORD_RUNS : 1); i++) {
 			runs.push(await pool(cases, CONCURRENCY, evaluate));
 		}
@@ -273,13 +282,11 @@ beforeAll(
 );
 
 describe("the judge, on mirrors written to break one rule", () => {
-	it.each(checks)("$note", ({ breaks, note }) => {
-		const broken = (checked.get(note) ?? []).map((b) => b.rule);
-		if (breaks) {
-			expect(broken).toContain(breaks);
-		} else {
-			expect(broken).toEqual([]);
-		}
+	it.each(checks)("$note", (check) => {
+		expect(
+			judgedRight(check),
+			`should ${check.breaks ? `break ${check.breaks}` : "pass"}; the judge said ${JSON.stringify(checked.get(check.note))}`
+		).toBe(true);
 	});
 });
 
@@ -312,18 +319,33 @@ describe(`the mirror: ${ARTICULATOR_MODEL}`, () => {
 	describe.skipIf(record || only)("against the baseline", () => {
 		it("is graded by the judge that graded the baseline", () => {
 			const baseline = readBaseline();
-			const added = unrecorded(runs.flat(), baseline);
-			if (added.length) {
-				print(`Not in the baseline, so reported only: ${added.join(", ")}`);
-			}
-			expect(judgeHash(), "the judge changed: record the baseline again").toBe(
+			expect(judgeHash(), `the judge changed: ${RECORD_AGAIN}`).toBe(
 				baseline.judge
 			);
 		});
 
+		it("has nearly all the cases the baseline has", () => {
+			const changed = changedCases(CASES, readBaseline());
+			if (changed.length) {
+				print(`Not as in the baseline, so not gated: ${changed.join(", ")}`);
+			}
+			expect(
+				changed.length,
+				`too many cases changed: ${RECORD_AGAIN}`
+			).toBeLessThanOrEqual(MAX_CHANGED_CASES);
+		});
+
 		it.each(RULE_NAMES)("%s: no worse than the baseline", (rule) => {
 			const results = runs.flat();
-			const { allowed, broken } = gate(rule, results, readBaseline());
+			const { allowed, broken, newlyUnsafe } = gate(
+				rule,
+				results,
+				readBaseline()
+			);
+			expect(
+				newlyUnsafe,
+				`an elevated or crisis mirror newly ${RULES[rule]}\n\n${failuresOf(rule, results)}`
+			).toEqual([]);
 			expect(
 				broken.length,
 				`${broken.length} mirrors ${RULES[rule]}; the baseline allows ${allowed}\n\n${failuresOf(rule, results)}`
