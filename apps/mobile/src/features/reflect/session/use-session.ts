@@ -3,6 +3,7 @@ import type { Id } from "@xolace/backend/convex/_generated/dataModel";
 import { useMutation, useQuery } from "convex/react";
 import { useCallback, useState } from "react";
 import { useSessionMode } from "@/context/session-mode-context";
+import type { Opening } from "@/features/reflect/reflect-model";
 import { mapEntryType } from "@/features/reflect/session/session-service";
 import type { EntryType } from "@/features/reflect/session/types";
 import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
@@ -69,6 +70,8 @@ export function useSession() {
 		async (
 			rawText: string,
 			entryType: EntryType,
+			/** What the write screen showed as they sent. */
+			opening: Opening,
 			inputDuration?: number,
 			freezeOccurred = false,
 			freezeDuration?: number,
@@ -76,14 +79,14 @@ export function useSession() {
 			textures: readonly string[] = []
 		) => {
 			const serverEntryType = mapEntryType(entryType);
-			const { pendingEventPrompt: pending, replySeed } = useAppStore.getState();
 			const fromEntryId =
-				pending && pending.expiresAt > Date.now() && !replySeed
-					? pending.fromEntryId
+				opening.source === "library"
+					? (opening.ref as Id<"library_entries"> | undefined)
 					: undefined;
 			const newSessionId = await initiateMutation({
 				entryType: serverEntryType,
 				fromEntryId,
+				opening,
 				sessionMode: sessionModeAtHook,
 			});
 			if (fromEntryId) {

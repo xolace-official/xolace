@@ -328,7 +328,7 @@ export function useQuotes(tappedQuoteId?: string): QuotesScreenValue {
 					posthog.capture("quote_reflection_seeded", {
 						seed_length: seed.length,
 					});
-					setReplySeed(seed);
+					setReplySeed({ ref: raw?._id, source: "quote_reply", text: seed });
 				}
 				router.dismissTo("/reflect");
 			},

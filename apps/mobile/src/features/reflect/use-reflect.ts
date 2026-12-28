@@ -22,8 +22,9 @@ import type { ReflectUi, Reflect as ReflectValue } from "./reflect-data";
 import {
 	holdsArrivals,
 	mirrorSentences,
+	openingFor,
 	pairPhrases,
-	promptFor,
+	promptOf,
 	resourceRows,
 	stageOf,
 	waitError,
@@ -118,8 +119,11 @@ export function useReflectData(): ReflectValue {
 		: null;
 	const shownLines = versions.mv === 2 && revised ? revised : first;
 	const paired = pairPhrases(scaffold ? "" : sent, shownLines);
-	const eventPrompt =
-		pending && pending.expiresAt > Date.now() ? pending.text : undefined;
+	const opening = openingFor({
+		chosen: pending && pending.expiresAt > Date.now() ? pending : null,
+		late,
+		line: replySeed,
+	});
 	const nq = s.screen === "clarify" && s.lastFeedbackType === "not_quite";
 	const sayMore = s.screen === "clarify" && s.lastFeedbackType === "say_more";
 
@@ -219,9 +223,9 @@ export function useReflectData(): ReflectValue {
 				typingPause.clearTimer();
 				setLiftN((n) => n + 1);
 				if (words) {
-					m.submitReflection();
+					m.submitReflection(opening);
 				} else {
-					m.submitScaffold();
+					m.submitScaffold(opening);
 				}
 				return true;
 			},
@@ -303,7 +307,7 @@ export function useReflectData(): ReflectValue {
 			outOfTalkTime: talk?.out ?? false,
 			pickMode: ui.pickMode,
 			picks: s.selectedTextures,
-			prompt: promptFor({ eventPrompt, late, replySeed }),
+			prompt: promptOf(opening),
 			reach,
 			ready: !m.isLoading,
 			resources: resourceRows(m.escalationResources),

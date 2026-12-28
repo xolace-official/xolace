@@ -51,7 +51,11 @@ export function useMoment(id: string | undefined): MomentScreenData {
 						entry_type: details?.entryType ?? null,
 						seed_length: seed.length,
 					});
-					setReplySeed(seed);
+					setReplySeed({
+						ref: sessionId ?? undefined,
+						source: "past_moment",
+						text: seed,
+					});
 				}
 				router.dismissTo("/reflect");
 			},

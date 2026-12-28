@@ -1,12 +1,79 @@
+import type { Id } from "@xolace/backend/dataModel";
 import { describe, expect, it } from "vitest";
 import { COPY } from "./copy";
 import { LIMIT_MESSAGE, RESOURCES } from "./dev/fixtures";
-import { resourceRows, stageOf, waitError } from "./reflect-model";
+import {
+	openingFor,
+	promptOf,
+	resourceRows,
+	stageOf,
+	waitError,
+} from "./reflect-model";
 
 describe("stageOf", () => {
 	it("waits while processing, and on an error (the words are kept there)", () => {
 		expect(stageOf("processing")).toBe("wait");
 		expect(stageOf("error")).toBe("wait");
+	});
+});
+
+describe("openingFor", () => {
+	const line = {
+		ref: "session1",
+		source: "past_moment",
+		text: "I said I was fine.\nI wasn’t.",
+	} as const;
+	const chosen = {
+		fromEntryId: "entry1" as Id<"library_entries">,
+		text: "What would you say to them now?",
+	};
+
+	it("puts their own line first, then a question they chose, then late night", () => {
+		expect(openingFor({ chosen, late: true, line })).toEqual({
+			kind: "line",
+			ref: "session1",
+			source: "past_moment",
+			text: "I said I was fine.",
+		});
+		expect(openingFor({ chosen, late: true, line: null })).toEqual({
+			kind: "question",
+			ref: "entry1",
+			source: "library",
+			text: "What would you say to them now?",
+		});
+		expect(openingFor({ chosen: null, late: true, line: null })).toEqual({
+			kind: "question",
+			source: "late",
+			text: "What’s carrying over?",
+		});
+		expect(openingFor({ chosen: null, late: false, line: null })).toEqual({
+			kind: "question",
+			source: "default",
+			text: "What’s sitting with you right now?",
+		});
+	});
+
+	it("knows a monthly event's question from a library read's", () => {
+		const monthly = {
+			eventId: "event1" as Id<"monthlyEvents">,
+			text: "Who showed up for you?",
+		};
+		expect(openingFor({ chosen: monthly, late: false, line: null })).toEqual({
+			kind: "question",
+			ref: "event1",
+			source: "monthly",
+			text: "Who showed up for you?",
+		});
+	});
+
+	it("keeps a long line as it was cut on screen", () => {
+		const opening = openingFor({
+			chosen: null,
+			late: false,
+			line: { source: "quote_reply", text: "a".repeat(200) },
+		});
+		expect(opening.text).toBe(`${"a".repeat(88)}…`);
+		expect(promptOf(opening)).toBe(`You wrote: “${opening.text}”`);
 	});
 });
 
