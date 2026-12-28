@@ -28,6 +28,7 @@ import {
 	reasonsFor,
 	refusedBy,
 	type Sent,
+	sentOf,
 } from "./report-model";
 import { useReported } from "./use-reported";
 import { useTell } from "./use-tell";
@@ -47,9 +48,19 @@ function sayFailed(code: string | undefined) {
 	});
 }
 
-/** One for the same report sent again, so that it is one report. */
-const keyOf = (last: { id: string; of: string }, of: string) =>
-	last.of === of ? last : { id: randomUUID(), of };
+interface Try {
+	/** This one, or one before it, asked for the block: they can turn that off once its answer is lost. */
+	blocks: boolean;
+	/** One for the same report sent again, so that it is one report. */
+	id: string;
+	of: string;
+}
+
+const nextTry = (last: Try, { blocks, of }: Omit<Try, "id">): Try => ({
+	blocks: last.blocks || blocks,
+	id: last.of === of ? last.id : randomUUID(),
+	of,
+});
 
 /** Longer than a toast stays: for reading that nobody can go to them, and reaching for help. */
 const CONCERN_MS = 12_000;
@@ -87,9 +98,7 @@ export function useReport(route: ReportRoute): ReportScreenData {
 	const [sent, setSent] = useState<Sent | null>(null);
 	/** From the first tap: a second can come before the button has drawn that one. */
 	const busy = useRef<boolean>(false);
-	/** A try from here asked for the block: they can turn it off after its answer was lost. */
-	const triedToBlock = useRef<boolean>(false);
-	const key = useRef({ id: "", of: "" });
+	const lastTry = useRef<Try>({ blocks: false, id: "", of: "" });
 	const isHere = useRef<boolean>(true);
 	// biome-ignore lint/plugin/no-unreasoned-effect: remembers that the native sheet has gone, for an answer that comes after it.
 	useEffect(() => {
@@ -168,25 +177,18 @@ export function useReport(route: ReportRoute): ReportScreenData {
 			wantsBlock,
 			itemId,
 		]);
-		key.current = keyOf(key.current, of);
+		lastTry.current = nextTry(lastTry.current, { blocks: alsoBlock, of });
+		const undone = lastTry.current.blocks && !alsoBlock;
 		busy.current = true;
-		triedToBlock.current ||= alsoBlock;
 		reportGoes(chat);
 		setSending(reported);
 		try {
 			const { blocked } = await tell(
 				{ ...route, itemId },
-				{ ...said, clerkUserId, clientId: key.current.id }
+				{ ...said, clerkUserId, clientId: lastTry.current.id }
 			);
 			if (ownerOf(mine) !== null) {
-				answered({
-					also:
-						blocked && !alsoBlock && triedToBlock.current
-							? COPY.composer.blocked(reported.name)
-							: undefined,
-					blocked,
-					concern: reason === "safety_concern",
-				});
+				answered(sentOf({ blocked, name: reported.name, reason, undone }));
 			}
 		} catch (error) {
 			if (ownerOf(mine) !== null) {

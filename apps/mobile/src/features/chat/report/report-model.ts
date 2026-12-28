@@ -117,3 +117,20 @@ export interface Sent {
 	blocked: boolean;
 	concern: boolean;
 }
+
+/** `undone`: a try before this one asked for the block, and this one doesn't. */
+export const sentOf = ({
+	blocked,
+	name,
+	reason,
+	undone,
+}: {
+	blocked: boolean;
+	name: string;
+	reason: ChatReportReason | undefined;
+	undone: boolean;
+}): Sent => ({
+	also: blocked && undone ? COPY.composer.blocked(name) : undefined,
+	blocked,
+	concern: reason === "safety_concern",
+});
