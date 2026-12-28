@@ -1,0 +1,58 @@
+name: Mirror gate
+
+# #1389: a change to the mirror's prompt or model must not break the mirror's
+# rules (invented facts, taking sides, advice, the opening question as the
+# user's words, harsh self-judgements, contradictions) more often than the
+# recorded baseline does. Sends 40 made-up entries through the live classifier,
+# moderation and mirror, with a Sonnet judge per mirror, so it only runs when
+# one of these moves. What a run costs: .agents/rules/testing.md. Both keys are
+# required.
+on:
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - packages/backend/convex/ai/prompts/articulator.ts
+      - packages/backend/convex/ai/prompts/accumulatedInput.ts
+      - packages/backend/convex/ai/mirrorPlan.ts
+      - packages/backend/convex/ai/routing.ts
+      - packages/backend/convex/ai/providers/anthropic.ts
+      - packages/backend/convex/ai/prompts/__evals__/mirror.*
+      - .github/workflows/mirror-gate.yml
+  workflow_dispatch:
+
+# A new push cancels the run in progress, so a superseded diff spends nothing more.
+concurrency:
+  group: mirror-gate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  mirror:
+    name: Mirror eval
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # vitest runs under Node via its shebang (see ci.yml).
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Pinned bun from package.json, cached `bun install --frozen-lockfile`.
+      - name: Setup workspace
+        uses: ./.github/actions/setup
+        with:
+          turbo-cache: "false"
+
+      # The eval itself fails without either key, so a missing one can't read green.
+      - name: Run mirror eval
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: bun run --cwd packages/backend test:evals:mirror

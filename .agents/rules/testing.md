@@ -10,7 +10,7 @@
 | Web / admin E2E | `bun run test:e2e -F @xolace/web` · `-F @xolace/admin` | Playwright + `@clerk/testing` against the E2E deployment, reset and seeded first | PRs touching web, admin or backend |
 | Mobile E2E | `bun run e2e` in `apps/mobile` (`.argent/e2e`, Argent 0.35) | a dev client or the `e2e` build on a simulator, signed in through `xolace://e2e-sign-in` | locally now; PRs touching mobile or backend once CI lands |
 | Mobile E2E (exploratory) | argent agent run from the PR title/body/diff | same build; reports, never blocks | same PRs |
-| Live evals | `test:evals:*` | model behavior (intensity, talk, letters check, memory, chat check) | PRs touching what each gate's workflow lists (`intensity-gate.yml`, `letters-gate.yml`); talk and memory only on request (`talk-gate.yml`, `memory-gate.yml`); chat by hand, never in CI |
+| Live evals | `test:evals:*` | model behavior (intensity, mirror, talk, letters check, memory, chat check) | PRs touching what each gate's workflow lists (`intensity-gate.yml`, `mirror-gate.yml`, `letters-gate.yml`); talk and memory only on request (`talk-gate.yml`, `memory-gate.yml`); chat by hand, never in CI |
 
 The memory eval (`test:evals:memory`, #1074) is the one live eval that needs a
 backend: it seeds synthetic people into your own dev deployment (never a shared
@@ -45,6 +45,15 @@ The talk gate (`talk-gate.yml`) runs the same way: only when a PR is given the
 `run-talk-eval` label (once per labelling) or by hand from the Actions tab,
 never without the owner asking. A PR that changes a path it lists is labelled
 once, when it is ready.
+
+The mirror eval (`test:evals:mirror`, #1389) sends about 40 made-up entries
+(`ai/prompts/__evals__/mirror.cases.eval.ts`; the owner approves each one) through the
+live mirror, and a judge says which rule a mirror broke. A run costs about $0.60 and takes under
+a minute; it prints its own cost. A rule may break in one more case than in the worst run
+of `mirror.baseline.json`. `MIRROR_EVAL_CASES=<id>,<id>` is a cheap ungated run;
+`MIRROR_EVAL_RECORD=1` runs it three times (about $1.80) and records the baseline. A new
+or edited case is reported but doesn't gate until then, and a changed judge has to be
+recorded again. A PR that makes a rule break more often on purpose re-records and says why.
 
 The chat check's eval (`test:evals:chat`) and its latency script (`latency:chat`, on
 staging with `--deploy-key`, by a person) spend OpenAI credits, so run them only when the

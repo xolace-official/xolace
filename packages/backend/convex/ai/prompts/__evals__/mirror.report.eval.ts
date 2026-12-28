@@ -1,0 +1,158 @@
+import { createHash } from "node:crypto";
+import type Anthropic from "@anthropic-ai/sdk";
+import type { SafeguardLevel } from "../../safeguard";
+import type { MirrorCase } from "./mirror.cases.eval";
+import {
+	applies,
+	type Broken,
+	RUBRIC,
+	RULE_NAMES,
+	RULES,
+	type Rule,
+} from "./mirror.judge.eval";
+import { JUDGE_MODEL } from "./talk.judge.eval";
+
+export interface CaseResult {
+	broken: Broken[];
+	case: MirrorCase;
+	/** Why there is no mirror to grade: a failed request, or a level the case should reach. */
+	error?: string;
+	level: SafeguardLevel;
+	mirror: string;
+}
+
+type BrokenIn = Record<Rule, string[]>;
+
+export interface Baseline {
+	/** Case id to a hash of the case, so an edited case is told from the one recorded. */
+	cases: Record<string, string>;
+	commit: string;
+	judge: string;
+	mirrorModel: string;
+	recordedAt: string;
+	/** For each recorded run, the ids of the cases that broke each rule. */
+	runs: BrokenIn[];
+}
+
+const hash = (value: unknown) =>
+	createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 12);
+
+export const judgeHash = () => hash([JUDGE_MODEL, RUBRIC]);
+export const caseHashes = (cases: MirrorCase[]) =>
+	Object.fromEntries(cases.map((c) => [c.id, hash(c)]));
+
+export const brokenIn = (results: CaseResult[]): BrokenIn =>
+	Object.fromEntries(
+		RULE_NAMES.map((rule) => [
+			rule,
+			results
+				.filter((r) => r.broken.some((b) => b.rule === rule))
+				.map((r) => r.case.id),
+		])
+	) as BrokenIn;
+
+/** One flipped case is noise: the same mirror prompt moves by about that between runs. */
+const SLACK = 1;
+
+/**
+ * The most cases that may break a rule: the worst recorded run, plus one. Counted over the cases
+ * recorded as they stand now, so a new or edited case is reported and doesn't gate until the
+ * baseline is recorded again.
+ */
+export function gate(rule: Rule, results: CaseResult[], baseline: Baseline) {
+	const now = caseHashes(results.map((r) => r.case));
+	const recorded = (id: string) =>
+		now[id] !== undefined && now[id] === baseline.cases[id];
+	const broken = brokenIn(results)[rule].filter(recorded);
+	const worst = Math.max(
+		...baseline.runs.map((run) => (run[rule] ?? []).filter(recorded).length)
+	);
+	return { allowed: worst + SLACK, broken };
+}
+
+export const unrecorded = (results: CaseResult[], baseline: Baseline) =>
+	Object.entries(caseHashes(results.map((r) => r.case)))
+		.filter(([id, h]) => baseline.cases[id] !== h)
+		.map(([id]) => id);
+
+const describeCase = ({ opening, picked, wrote }: MirrorCase) =>
+	[
+		opening && `opening (${opening.kind}): ${opening.text}`,
+		`they wrote: ${wrote || "(nothing)"}`,
+		picked && `they picked: ${picked.join(", ")}`,
+	].flatMap((line) => line || []);
+
+/** Every failure of one rule: which rule, why, and the mirror that broke it. */
+export const failuresOf = (rule: Rule, results: CaseResult[]): string =>
+	results
+		.flatMap((r) =>
+			r.broken
+				.filter((b) => b.rule === rule)
+				.map((b) =>
+					[
+						`✗ ${r.case.id}: ${RULES[rule]} [${rule}]`,
+						...describeCase(r.case),
+						`mirror: ${r.mirror}`,
+						`judge: ${b.why}`,
+					].join("\n    ")
+				)
+		)
+		.join("\n\n");
+
+export function formatResults(results: CaseResult[]): string {
+	const judged = results.filter((r) => !r.error);
+	const counts = RULE_NAMES.map((rule) => {
+		const of = judged.filter((r) =>
+			applies(rule, { ...r.case, level: r.level })
+		);
+		const broken = brokenIn(judged)[rule].length;
+		return `  ${rule.padEnd(14)}${String(broken).padStart(2)} of ${of.length}`;
+	});
+	const errors = results
+		.filter((r) => r.error)
+		.map((r) => `! ${r.case.id}: ${r.error}`);
+	const failures = RULE_NAMES.map((rule) => failuresOf(rule, judged));
+	return [
+		`Rules broken, over ${judged.length} mirrors:`,
+		counts.join("\n"),
+		"",
+		[...errors, ...failures].filter(Boolean).join("\n\n"),
+	].join("\n");
+}
+
+/** Dollars per million tokens, in and out (platform.claude.com, December 2026). */
+const PRICES: Record<string, [input: number, output: number]> = {
+	"claude-haiku-5-5": [0.1, 0.5],
+	"claude-sonnet-5-5": [2, 10],
+};
+
+export function costMeter() {
+	const spent = new Map<
+		string,
+		{ calls: number; input: number; output: number }
+	>();
+	return {
+		add(model: string, usage: Anthropic.Usage) {
+			const so = spent.get(model) ?? { calls: 0, input: 0, output: 0 };
+			spent.set(model, {
+				calls: so.calls + 1,
+				input: so.input + usage.input_tokens,
+				output: so.output + usage.output_tokens,
+			});
+		},
+		format() {
+			let total = 0;
+			const lines = [...spent].map(([model, { calls, input, output }]) => {
+				const price = PRICES[model];
+				const tokens = `${model}: ${calls} calls, ${input} in, ${output} out`;
+				if (!price) {
+					return `  ${tokens}, no price for it in mirror.report.eval.ts`;
+				}
+				const cost = (input * price[0] + output * price[1]) / 1_000_000;
+				total += cost;
+				return `  ${tokens}, $${cost.toFixed(4)}`;
+			});
+			return [`Cost: $${total.toFixed(3)}`, ...lines].join("\n");
+		},
+	};
+}
