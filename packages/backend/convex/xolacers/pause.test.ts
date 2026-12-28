@@ -2,11 +2,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
+import { drainReportsMade } from "../chat/moderation/reports";
 import {
 	allScheduledCalls,
 	becomeXolacer,
 	expectCode,
+	manyOf,
 	openChat,
+	pairWithLimits,
 	type requestedPair,
 } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
@@ -117,6 +120,35 @@ describe("a Xolacer's pause", () => {
 		expect(await pausedAt(them)).toBe(NOW + DAY);
 	});
 
+	it("comes however many reports each seeker made", async () => {
+		const first = await openChat(await pairWithLimits());
+		const { root, xolacer } = first;
+		const second = await openChat({ seeker: await newSeeker(root), xolacer });
+		await manyOf(
+			root,
+			"moderation_reports",
+			() =>
+				({
+					conversationId: first.conversationId,
+					countedFrom: first.seeker.profileId,
+					createdAt: NOW,
+					priority: "xolacer",
+					reason: "harassment",
+					reporterProfileId: first.seeker.profileId,
+					source: "member",
+					status: "open",
+					subjectProfileId: xolacer.profileId,
+				}) as const
+		);
+		await second.seeker.t.action(api.chat.reports.reportPerson, {
+			alsoBlock: false,
+			clientId: "key",
+			conversationId: second.conversationId,
+			reason: "harassment",
+		});
+		expect(await pausedAt({ root, xolacer })).toBe(NOW);
+	});
+
 	it("counts reports up to 30 days apart, and only open ones", async () => {
 		const late = await withThree();
 		await late.reports(0);
@@ -153,6 +185,16 @@ describe("a Xolacer's pause", () => {
 		await reports(1);
 		await reports(2, "safety_concern");
 		expect(await pausedAt(them)).toBeNull();
+	});
+
+	it("doesn't count someone who has deleted their account", async () => {
+		const { first, reports, ...them } = await withThree();
+		await reports(0);
+		await them.root.run((ctx) => drainReportsMade(ctx, first.seeker.profileId));
+		await reports(1);
+		expect(await pausedAt(them)).toBeNull();
+		await reports(2);
+		expect(await pausedAt(them)).toBe(NOW);
 	});
 
 	it("doesn't come from what Xolacers say of them as a seeker", async () => {
@@ -342,6 +384,29 @@ describe("a Xolacer's pause", () => {
 		await reports(0);
 		await reports(1);
 		await chats[2]?.seeker.t.mutation(api.xolacers.lifecycle.pickBackUp, {
+			conversationId,
+		});
+		expect(
+			await xolacer.t.query(api.chat.reads.thread, { conversationId })
+		).toMatchObject({ composer: { state: "can_send" } });
+	});
+
+	it("lets one be picked back up by a seeker who had asked again in it", async () => {
+		const { chats, reports, root, xolacer } = await withThree();
+		const { conversationId, seeker } = chats[2] as (typeof chats)[number];
+		await xolacer.t.mutation(api.xolacers.lifecycle.rest, { conversationId });
+		await asks(seeker, xolacer);
+		await reports(0);
+		await reports(1);
+		await root.mutation(internal.xolacers.pause.declineWaitingFor, {
+			xolacerProfileId: xolacer.profileId,
+		});
+		expect(
+			await seeker.t.query(api.xolacers.requests.requests, {})
+		).toMatchObject({
+			answered: [expect.objectContaining({ answer: "declined" })],
+		});
+		await seeker.t.mutation(api.xolacers.lifecycle.pickBackUp, {
 			conversationId,
 		});
 		expect(

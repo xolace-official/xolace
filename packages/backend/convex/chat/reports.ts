@@ -8,14 +8,14 @@ import {
 } from "../_generated/server";
 import { captureXolacerChat } from "../xolacers/analytics";
 import { blockPair } from "../xolacers/moves";
-import { pauseIfReported } from "../xolacers/pause";
+import { pauseIfReported, seekerCounted } from "../xolacers/pause";
 import {
 	counterpartOf,
 	type Membership,
 	membershipOf,
 } from "./core/conversations";
 import { latestMessage, othersMessage } from "./core/evidence";
-import { countReport, reportText, requireShortKey } from "./limits";
+import { countReport, countWorry, reportText, requireShortKey } from "./limits";
 import {
 	chatNotFound,
 	messageNotHeld,
@@ -23,10 +23,11 @@ import {
 	requireChat,
 } from "./live";
 import {
-	isSaidAlready,
+	isWorryDue,
 	openReport,
+	openReportOf,
 	reportSentAs,
-	tellOfConcern,
+	tellOfWorry,
 } from "./moderation/reports";
 import { canBeShown } from "./moderation/snapshots";
 import { memberReasonValidator } from "./moderation/validators";
@@ -69,54 +70,82 @@ export async function fileReport(
 ): Promise<void> {
 	requireShortKey(clientId);
 	const { profile } = await requireChat(ctx, clerkUserId);
+	const { reason } = said;
+	const key = {
+		clientId,
+		otherText: reportText(said),
+		reason,
+		reporterProfileId: profile._id,
+	};
+	const now = Date.now();
+	const block = async (blocked: Id<"emotional_profiles">) => {
+		if (alsoBlock) {
+			await blockPair(ctx, { blocked, blocker: profile._id, now });
+		}
+	};
 	// First, or a phone that lost the answer could be told that the chat isn't there.
-	if (await reportSentAs(ctx, profile._id, clientId)) {
+	const sent = await reportSentAs(ctx, key);
+	if (sent) {
+		await block(sent.subjectProfileId);
 		return;
 	}
-	const now = Date.now();
 	const { anchor, conversationId, itemId, other, page } = await find(
 		profile._id,
 		now
 	);
-	const { reason } = said;
 	if (reason === "outside_role" && other.role !== "xolacer") {
 		throw new Error("Only a Xolacer has a role to act outside");
 	}
 	const report = {
-		clientId,
+		...key,
 		conversationId,
 		itemId,
 		latestItemId: itemId ? undefined : anchor?._id,
-		otherText: reportText(said),
 		priority: other.role === "xolacer" ? "xolacer" : "normal",
-		reason,
-		reporterProfileId: profile._id,
 		source: "member",
 		subjectProfileId: other.profileId,
 	} as const;
-	if (!(await isSaidAlready(ctx, report))) {
-		if (reason !== "safety_concern") {
-			await countReport(ctx, profile._id);
-		}
-		const reportId = await openReport(ctx, report, { anchor, now, page });
-		if (reason === "safety_concern") {
-			await tellOfConcern(ctx, reportId, report, now);
-		} else {
+	const isWorry = reason === "safety_concern";
+	const isDue = isWorry && (await isWorryDue(ctx, report, now));
+	let reportId = (await openReportOf(ctx, report))?._id;
+	if (!reportId && (await hasRoom(ctx, profile._id, { isDue, isWorry }))) {
+		const countedFrom = await seekerCounted(ctx, report);
+		reportId = await openReport(
+			ctx,
+			{ ...report, countedFrom },
+			{ anchor, now, page }
+		);
+		if (!isWorry) {
 			// A crisis, in any form, sends no event.
 			await captureXolacerChat(ctx, "chat_report_submitted", profile._id, {
 				also_block: alsoBlock,
 				reason,
 			});
 		}
-		await pauseIfReported(ctx, other.profileId, now);
+		if (countedFrom) {
+			await pauseIfReported(ctx, other.profileId, now);
+		}
 	}
-	if (alsoBlock) {
-		await blockPair(ctx, {
-			blocked: other.profileId,
-			blocker: profile._id,
-			now,
-		});
+	if (isDue && reportId) {
+		await tellOfWorry(ctx, reportId, report, now);
 	}
+	await block(other.profileId);
+}
+
+/**
+ * Within the limit, or it is refused. Never a worry about someone's safety: past its own limit it is
+ * thanked for, and adds nothing to what staff were told of that person within the day.
+ */
+async function hasRoom(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	{ isDue, isWorry }: { isDue: boolean; isWorry: boolean }
+): Promise<boolean> {
+	if (isWorry) {
+		return (await countWorry(ctx, profileId)) || isDue;
+	}
+	await countReport(ctx, profileId);
+	return true;
 }
 
 /** Of a message: the other person's, and still held if it was removed. */

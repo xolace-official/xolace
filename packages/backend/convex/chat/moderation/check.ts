@@ -24,7 +24,7 @@ import { startHelp } from "./crisis";
 import { evidenceValidator, forOpenAI } from "./evidence";
 import { actOnLate } from "./late";
 import { startRecheck } from "./recheck";
-import { doubtIn } from "./rules";
+import { doubtIn, hearsContact } from "./rules";
 import { checkedFields, checkValidator, findingsFields } from "./validators";
 import {
 	CHECKS,
@@ -231,9 +231,14 @@ export const settle = internalMutation({
 		}
 		const isLate = checked.state === "released";
 		if (isLate) {
-			const doubt =
-				check === "decisions" ? doubtIn(findings.scores) : undefined;
-			await actOnLate(ctx, checked, { doubt, reason });
+			const { scores } = findings;
+			const isDecisions = check === "decisions";
+			const isOnlyFeared =
+				isDecisions && reason === "contact_details" && !hearsContact(scores);
+			await actOnLate(ctx, checked, {
+				doubt: isDecisions ? doubtIn(scores) : undefined,
+				reason: isOnlyFeared ? undefined : reason,
+			});
 		}
 		await recordVerdict(ctx, checked, {
 			...findings,

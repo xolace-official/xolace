@@ -67,8 +67,8 @@ export const send = mutation({
 		const key = { authorProfileId: profile._id, clientId, conversationId };
 		const sent = await messageSentAs(ctx, key);
 		if (sent) {
-			// Edited or deleted since, it no longer says what this phone sent.
-			const isAsSent = !(sent.editedAt || sent.deletedAt);
+			// Edited or removed since, it no longer says what this phone sent.
+			const isAsSent = !(sent.editedAt || sent.deletedAt || sent.hidden);
 			if (isAsSent && textOf(sent) !== text) {
 				throw new ConvexError({
 					code: ERROR_CODES.chatIdempotencyConflict,

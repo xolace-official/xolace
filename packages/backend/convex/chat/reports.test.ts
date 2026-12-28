@@ -7,7 +7,9 @@ import {
 	allScheduledCalls,
 	becomeXolacer,
 	expectCode,
+	manyOf,
 	openChat,
+	pairWithLimits,
 } from "../test/fixtures.helpers";
 import { asAdmin, asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
@@ -574,6 +576,34 @@ describe("how often", () => {
 		expect(h.capture.mock.calls.filter(isReportEvent)).toHaveLength(1);
 	});
 
+	it("blocks on a retry that asks for it, and takes another reason for another report", async () => {
+		const chat = await opened();
+		const { root, seeker, xolacer } = chat;
+		const said = await say(xolacer, chat, "Said");
+		const clientId = key();
+		await reportsItem(seeker, chat, said, { clientId });
+		await reportsItem(seeker, chat, said, {
+			clientId,
+			reason: "safety_concern",
+		});
+		expect((await reportsIn(chat)).map(({ reason }) => reason)).toEqual([
+			"harassment",
+			"safety_concern",
+		]);
+		expect(
+			await root.run((ctx) => ctx.db.query("escalation_events").collect())
+		).toHaveLength(1);
+		expect(await isBlocked(chat)).toBe(false);
+		await reportsItem(seeker, chat, said, { alsoBlock: true, clientId });
+		expect(await isBlocked(chat)).toBe(true);
+		expect(await reportsIn(chat)).toHaveLength(2);
+		const other = { clientId: key(), reason: "something_else" as const };
+		for (const otherText of ["One thing", "One thing", "Another"]) {
+			await reportsItem(seeker, chat, said, { ...other, otherText });
+		}
+		expect(await reportsIn(chat)).toHaveLength(4);
+	});
+
 	it("makes no second report of the same thing while the first is open, but blocks if asked", async () => {
 		const chat = await opened();
 		const { root, seeker, xolacer } = chat;
@@ -619,6 +649,43 @@ describe("how often", () => {
 			});
 		}
 		expect(await reportsIn(chat)).toHaveLength(4);
+	});
+
+	it("goes on however many reports there are of them, by one person or the check", async () => {
+		const chat = await opened(await pairWithLimits());
+		registerRateLimiter(chat.root);
+		const { conversationId, root, seeker, xolacer } = chat;
+		const said = await say(xolacer, chat, "Said");
+		await manyOf(
+			root,
+			"moderation_reports",
+			(n) =>
+				({
+					clientId: `old-${n}`,
+					conversationId,
+					countedFrom: seeker.profileId,
+					createdAt: Date.now(),
+					itemId: said,
+					otherText: `Other words ${n}`,
+					priority: "xolacer",
+					raisedAt: n === 0 ? Date.now() - 2 * DAY : undefined,
+					reason: "something_else",
+					reporterProfileId: seeker.profileId,
+					source: "member",
+					status: "open",
+					subjectProfileId: xolacer.profileId,
+				}) as const
+		);
+		await reportsItem(seeker, chat, said, { alsoBlock: true });
+		await reportsItem(seeker, chat, said, { reason: "safety_concern" });
+		await reportsItem(seeker, chat, said, {
+			otherText: "New words",
+			reason: "something_else",
+		});
+		expect(await isBlocked(chat)).toBe(true);
+		expect(
+			await root.run((ctx) => ctx.db.query("escalation_events").collect())
+		).toHaveLength(1);
 	});
 
 	it("stops at 10 in an hour, but never someone worried about the other's safety", async () => {
@@ -791,7 +858,8 @@ describe("a worry about their safety", () => {
 		});
 		await worry(other.xolacer, seeker, other);
 		expect(await escalationsIn(chat)).toHaveLength(3);
-		later(DAY);
+		// A day after the one staff heard of, not after the last.
+		later(2 * MINUTE);
 		await worry(xolacer, seeker);
 		expect(await escalationsIn(chat)).toHaveLength(4);
 
@@ -807,6 +875,48 @@ describe("a worry about their safety", () => {
 			triggerType: "explicit_crisis_language",
 		});
 		expect(await escalationsIn(chat)).toHaveLength(5);
+	});
+
+	it("comes again a day on for someone who has said nothing since, with the report still open", async () => {
+		const chat = await opened();
+		const { seeker, xolacer } = chat;
+		const said = await say(seeker, chat, "Goodbye");
+		const worry = () =>
+			reportsItem(xolacer, chat, said, { reason: "safety_concern" });
+		await worry();
+		later(DAY - MINUTE);
+		await worry();
+		expect(await escalationsIn(chat)).toHaveLength(1);
+		later(MINUTE);
+		await worry();
+		const [report, ...others] = await reportsIn(chat);
+		expect(others).toEqual([]);
+		expect(await escalationsIn(chat)).toMatchObject([
+			{ reportId: report?._id },
+			{ reportId: report?._id },
+		]);
+	});
+
+	it("is never refused, but keeps no more than 10 an hour once staff were told", async () => {
+		const chat = await opened();
+		const { root, seeker, xolacer } = chat;
+		const reason = "safety_concern";
+		const messages: Id<"chat_items">[] = [];
+		for (let n = 0; n < 12; n += 1) {
+			messages.push(await say(seeker, chat, `m${n}`));
+		}
+		for (const said of messages) {
+			await reportsItem(xolacer, chat, said, { reason });
+		}
+		expect(await snapshotsIn(chat)).toHaveLength(10);
+		// Of someone else, staff haven't heard.
+		const other = await opened({
+			seeker: await asNewUser(8, root),
+			xolacer,
+		});
+		await reportsPerson(xolacer, other, { reason });
+		expect(await snapshotsIn(chat)).toHaveLength(11);
+		expect(await escalationsIn(chat)).toHaveLength(2);
 	});
 });
 

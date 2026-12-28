@@ -9,22 +9,30 @@ type NewReport = Omit<Report, "_creationTime" | "_id" | "createdAt" | "status">;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const BATCH = 100;
+/** Reports of one thing in other words. Older ones than these aren't looked at. */
+const MOST_COMPARED = 20;
 
-/** The report this phone already sent, if this is the same one again. */
-export const reportSentAs = (
+/** The report this phone already sent, if this one says the same. */
+export async function reportSentAs(
 	ctx: MutationCtx,
-	reporterProfileId: ProfileId,
-	clientId: string
-): Promise<Report | null> =>
-	ctx.db
+	{
+		clientId,
+		otherText,
+		reason,
+		reporterProfileId,
+	}: Pick<NewReport, "clientId" | "otherText" | "reason" | "reporterProfileId">
+): Promise<Report | null> {
+	const sent = await ctx.db
 		.query("moderation_reports")
 		.withIndex("by_reporter_and_clientId", (q) =>
 			q.eq("reporterProfileId", reporterProfileId).eq("clientId", clientId)
 		)
 		.first();
+	return sent?.reason === reason && sent.otherText === otherText ? sent : null;
+}
 
-/** Whether they already say just this, of the same message or person, in a report still open. */
-export async function isSaidAlready(
+/** Their report that says just this, of the same message or person, if it is still open. */
+export async function openReportOf(
 	ctx: MutationCtx,
 	{
 		conversationId,
@@ -34,26 +42,23 @@ export async function isSaidAlready(
 		reason,
 		reporterProfileId,
 		subjectProfileId,
-	}: Omit<NewReport, "priority" | "source">
-): Promise<boolean> {
-	for await (const report of ctx.db
+	}: NewReport
+): Promise<Report | null> {
+	const like = await ctx.db
 		.query("moderation_reports")
-		.withIndex("by_reporter_and_clientId", (q) =>
-			q.eq("reporterProfileId", reporterProfileId)
-		)) {
-		if (
-			report.status === "open" &&
-			report.subjectProfileId === subjectProfileId &&
-			report.conversationId === conversationId &&
-			report.itemId === itemId &&
-			report.latestItemId === latestItemId &&
-			report.reason === reason &&
-			report.otherText === otherText
-		) {
-			return true;
-		}
-	}
-	return false;
+		.withIndex("by_reporter_status_and_said", (q) =>
+			q
+				.eq("reporterProfileId", reporterProfileId)
+				.eq("status", "open")
+				.eq("subjectProfileId", subjectProfileId)
+				.eq("conversationId", conversationId)
+				.eq("itemId", itemId)
+				.eq("latestItemId", latestItemId)
+				.eq("reason", reason)
+		)
+		.order("desc")
+		.take(MOST_COMPARED);
+	return like.find((report) => report.otherText === otherText) ?? null;
 }
 
 /** Opens a report, with what staff may see of the chat around `anchor`. */
@@ -88,33 +93,36 @@ export async function openReport(
 }
 
 /**
- * Tells staff that someone in the chat is worried about the other: once a day for each person in
- * each chat, whoever says it. Before there is a chat, once a day for each who says it. Call it after the report is opened.
+ * Whether staff are to be told of this worry: once a day for each who says it, of each person in
+ * each chat. Counted from when they were last told, so that worries closer together than that
+ * never keep it from them.
  */
-export async function tellOfConcern(
+export async function isWorryDue(
+	ctx: MutationCtx,
+	{ conversationId, reporterProfileId, subjectProfileId }: NewReport,
+	now: number
+): Promise<boolean> {
+	const told = await ctx.db
+		.query("moderation_reports")
+		.withIndex("by_reporter_subject_conversation_and_raisedAt", (q) =>
+			q
+				.eq("reporterProfileId", reporterProfileId)
+				.eq("subjectProfileId", subjectProfileId)
+				.eq("conversationId", conversationId)
+				.gt("raisedAt", now - DAY_MS)
+		)
+		.first();
+	return told === null;
+}
+
+/** Tells staff that someone may not be safe, by the report that says so. */
+export async function tellOfWorry(
 	ctx: MutationCtx,
 	reportId: Report["_id"],
-	{
-		conversationId,
-		reporterProfileId,
-		subjectProfileId,
-	}: Pick<Report, "conversationId" | "reporterProfileId" | "subjectProfileId">,
+	{ conversationId }: Pick<Report, "conversationId">,
 	now: number
 ): Promise<void> {
-	for await (const report of ctx.db
-		.query("moderation_reports")
-		.withIndex("by_subject_and_createdAt", (q) =>
-			q.eq("subjectProfileId", subjectProfileId).gt("createdAt", now - DAY_MS)
-		)) {
-		if (
-			report._id !== reportId &&
-			report.conversationId === conversationId &&
-			(conversationId || report.reporterProfileId === reporterProfileId) &&
-			report.reason === "safety_concern"
-		) {
-			return;
-		}
-	}
+	await ctx.db.patch("moderation_reports", reportId, { raisedAt: now });
 	await raiseReported(ctx, { conversationId, now, reportId });
 }
 
@@ -135,6 +143,7 @@ export async function drainReportsMade(
 	for (const { _id } of reports) {
 		await ctx.db.patch("moderation_reports", _id, {
 			clientId: undefined,
+			countedFrom: undefined,
 			reporterProfileId: undefined,
 		});
 	}
