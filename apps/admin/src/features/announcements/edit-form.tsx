@@ -1,6 +1,7 @@
 "use client";
 
 import { api } from "@xolace/backend/api";
+import { ERROR_CODES } from "@xolace/backend/shared";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
@@ -39,7 +40,9 @@ const WORDS: FormWords = {
 /** Refusals that the page itself then shows, with what to do about it. */
 const isShown = (error: unknown) =>
 	error instanceof ConvexError &&
-	["announcement_changed", "announcement_deleted"].includes(error.data?.code);
+	[ERROR_CODES.announcementChanged, ERROR_CODES.announcementDeleted].includes(
+		error.data?.code
+	);
 
 /**
  * New words for one that is out. They are written over `base`, the words that were there: once

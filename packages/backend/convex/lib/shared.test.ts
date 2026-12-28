@@ -116,6 +116,8 @@ describe("lib/shared, the values every client bundles", () => {
 			  "DISPLAY_NAME_MAX_CODE_POINTS": 30,
 			  "ERROR_CODES": {
 			    "accountInactive": "account_inactive",
+			    "announcementChanged": "announcement_changed",
+			    "announcementDeleted": "announcement_deleted",
 			    "chatAskCooldown": "decline_cooldown",
 			    "chatAskSelf": "own_profile",
 			    "chatBanned": "banned",

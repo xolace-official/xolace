@@ -200,13 +200,16 @@ export const edit = adminMutation({
 		const said = requireAnnouncement(words);
 		const item = await requireAnnounced(ctx, itemId);
 		if (item.deletedAt !== undefined) {
-			throw refuse("announcement_deleted", "This was deleted.");
+			throw refuse(ERROR_CODES.announcementDeleted, "This was deleted.");
 		}
 		if (isSame(item, said)) {
 			return null;
 		}
 		if (versionOf(item) !== expectedVersion) {
-			throw refuse("announcement_changed", "Someone else changed this.");
+			throw refuse(
+				ERROR_CODES.announcementChanged,
+				"Someone else changed this."
+			);
 		}
 		const now = Date.now();
 		await editAnnouncement(ctx, item, {

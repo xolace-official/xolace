@@ -382,7 +382,8 @@ _Avoid_: like, tapback
 
 **delete** (a message):
 Its author removing it for everyone; a "This message was deleted" mark stays in its
-place, unless nobody else ever had it. Not a hide.
+place, unless nobody else ever had it. Any staff member deletes an announcement, and
+nothing stays in its place. Not a hide.
 _Avoid_: unsend, retract
 
 **hide** (a message):
