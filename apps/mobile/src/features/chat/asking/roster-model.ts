@@ -95,6 +95,7 @@ function cardOf(x: Listed, { now, offline }: RosterInput): RosterCard {
 	const caption = offline ? undefined : captionOf(x.ask, now);
 	const presence = offline ? undefined : presenceOf(x);
 	const { rating: rated } = x;
+	const listensTo = x.specialties.map(specialtyLabel);
 	const ratingSpoken =
 		rated === undefined
 			? TEXT.newXolacer
@@ -112,10 +113,10 @@ function cardOf(x: Listed, { now, offline }: RosterInput): RosterCard {
 		photoUrl: x.photoUrl,
 		presence,
 		rating: rated === undefined ? TEXT.newXolacer : TEXT.rating(rated),
-		spoken: [who, caption?.spoken ?? caption?.text, x.bio]
+		spoken: [who, caption?.spoken ?? caption?.text, listensTo.join(", "), x.bio]
 			.filter(Boolean)
 			.join(". "),
-		tags: x.specialties.map(specialtyLabel).join(" · "),
+		tags: listensTo.join(" · "),
 	};
 }
 

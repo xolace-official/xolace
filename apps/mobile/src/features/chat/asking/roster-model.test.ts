@@ -52,10 +52,15 @@ it("shows only who listens to what they chose, with the way back to everyone", (
 
 it("reads a card as one thing, with why they can't be asked", () => {
 	const [sol] = roster([
-		card("Sol", { ask: { state: "left" }, rating: 4.8, ratingCount: 3 }),
+		card("Sol", {
+			ask: { state: "left" },
+			rating: 4.8,
+			ratingCount: 3,
+			specialties: ["grief", "anxiety"],
+		}),
 	]).cards;
 	expect(sol?.spoken).toBe(
-		"Sol, Replies within a day, Rated 4.8 out of 5 across 3 conversations. Your chat can't be opened again. Sol listens."
+		"Sol, Replies within a day, Rated 4.8 out of 5 across 3 conversations. Your chat can't be opened again. Grief, Anxiety. Sol listens."
 	);
 });
 
