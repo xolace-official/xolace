@@ -1,7 +1,7 @@
-import { SymbolView } from "expo-symbols";
 import { PressableFeedback, Spinner, useThemeColor } from "heroui-native";
 import { useState } from "react";
 import { AppText } from "@/components/shared/app-text";
+import { SymbolView } from "@/components/shared/symbol-view";
 import { PAYWALL } from "./copy";
 
 const CLOSE_ICON_NAME = {

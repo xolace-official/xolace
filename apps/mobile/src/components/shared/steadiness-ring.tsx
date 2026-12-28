@@ -1,4 +1,3 @@
-import { SymbolView } from "expo-symbols";
 import type { ComponentProps, ReactNode } from "react";
 import { View } from "react-native";
 import Animated, {
@@ -15,6 +14,7 @@ import Svg, {
 } from "react-native-svg";
 import type { IconName } from "@/components/shared/icon";
 import { useTokenColor } from "@/lib/use-token-color";
+import { SymbolView } from "./symbol-view";
 
 export type RingTone = "accent" | "ember" | "muted" | "subtle";
 

@@ -222,7 +222,8 @@ older piece.
 - **Colours for native views and SVG:** `useTokenColor("danger-ink")`. Native views go in
   `ThemedHost`, which passes the theme's light or dark (`useScheme()`, `src/design/scheme.ts`).
 - **Icons:** `Icon` takes an SF Symbol name, or `{ ios, android }` to draw on Android too.
-  Give the kit's callers both.
+  Give the kit's callers both. Where `Icon` doesn't fit, `SymbolView` from
+  `components/shared/symbol-view`, never `expo-symbols`' own: Android crops it at large text.
 - **Third-party components with `className`** come from `styled.ts` (`LinearGradient`,
   `Image`, `BlurView`), wrapped once.
 - **Keyboard:** what sits over the keyboard keeps `KEYBOARD_GAP` (12 pt), from the kit, never a

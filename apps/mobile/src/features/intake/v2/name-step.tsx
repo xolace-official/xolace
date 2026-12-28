@@ -1,5 +1,4 @@
 import { DISPLAY_NAME_MAX_CODE_POINTS } from "@xolace/backend/shared";
-import { SymbolView } from "expo-symbols";
 import { Button, useThemeColor } from "heroui-native";
 import { useRef } from "react";
 import {
@@ -10,6 +9,7 @@ import {
 } from "react-native";
 import { useKeyboardState } from "react-native-keyboard-controller";
 import { AppText } from "@/components/shared/app-text";
+import { SymbolView } from "@/components/shared/symbol-view";
 import { MoodFlux } from "@/components/xolace-face/mood-flux";
 import { suggestHandle } from "@/features/intake/answer-rules";
 import { KeyboardStep } from "@/features/intake/v2/keyboard-step";

@@ -1,8 +1,8 @@
-import { SymbolView } from "expo-symbols";
 import { useThemeColor } from "heroui-native";
 import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { MorphLoader } from "@/components/shared/loader/morph/morph-loader";
+import { SymbolView } from "@/components/shared/symbol-view";
 import { COPY } from "./copy";
 
 const LEAF = { android: "eco", ios: "leaf", web: "eco" } as const;

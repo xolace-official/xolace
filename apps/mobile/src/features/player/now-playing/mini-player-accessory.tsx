@@ -1,12 +1,12 @@
 import { Image } from "expo-image";
 import { NativeTabs } from "expo-router/native-tabs";
-import { SymbolView } from "expo-symbols";
 import { useThemeColor } from "heroui-native";
 import { Pressable, View } from "react-native";
 import Animated from "react-native-reanimated";
 
 import { AppText } from "@/components/shared/app-text";
 import { PieceArt } from "@/components/shared/piece-art";
+import { SymbolView } from "@/components/shared/symbol-view";
 import { PLAYER_COPY } from "@/features/player/copy";
 import {
 	MarqueeTitle,
