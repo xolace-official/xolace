@@ -1,5 +1,7 @@
 import CloseIcon from "@expo/material-symbols/close.xml";
+import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { Stack } from "expo-router";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import type { ReactNode } from "react";
 import {
 	ActivityIndicator,
@@ -87,8 +89,21 @@ export function ReportScreen() {
 					/>
 				</Says>
 			) : null}
+			<BehindHeader />
 		</View>
 	);
+}
+
+/** Before Liquid Glass the header is clear over this form: scrolled words would show through Close. */
+function BehindHeader() {
+	const height = useHeaderHeight();
+	return IOS && !isLiquidGlassAvailable() ? (
+		<View
+			className="absolute inset-x-0 top-0 bg-background"
+			pointerEvents="none"
+			style={{ height }}
+		/>
+	) : null;
 }
 
 /** In place of the questions: what became of it, and where to go. A screen reader starts there. */
