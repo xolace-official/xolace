@@ -78,8 +78,7 @@ function Top({
 					className="rounded-card border border-separator bg-surface p-4"
 					testID="roster-refusal"
 				>
-					{/* The only way out is to their chats: nobody else here can be asked either. */}
-					<RefusalNote onWay={actions.seeChats} refusal={refusal} />
+					<RefusalNote onWay={actions.take} refusal={refusal} />
 				</View>
 			) : null}
 			{chips.length > 0 ? (

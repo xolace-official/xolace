@@ -114,7 +114,11 @@ export const ASKING = {
 			body: "When one of them rests or ends, you can ask someone new.",
 			title: (max: number) => `You've got ${plural(max, "chat")} going`,
 		},
-		ways: { chats: "See your chats", others: "Find someone else" },
+		ways: {
+			chats: "See your chats",
+			others: "Find someone else",
+			requests: "See your requests",
+		},
 	},
 	roster: {
 		empty: {

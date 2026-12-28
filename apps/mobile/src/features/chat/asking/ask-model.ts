@@ -22,8 +22,10 @@ export interface Stopped {
 export interface Refusal {
 	body: string;
 	title: string;
-	way?: keyof typeof ASKING.refused.ways;
+	way?: Way;
 }
+/** Where else they can go: Connect, Connect with their requests in sight, or everyone to ask. */
+export type Way = keyof typeof ASKING.refused.ways;
 
 /** What the bottom of a Xolacer's page says and does. */
 export type Footer =
@@ -69,6 +71,7 @@ export function stoppedBy({ max = 0, state, until }: Stopped): Refusal {
 			return {
 				body: TEXT.pendingLimit.body,
 				title: TEXT.pendingLimit.title(max),
+				way: "requests",
 			};
 		case "restricted":
 			return {
@@ -113,8 +116,8 @@ export function footerOf(
 	}
 	if (conversation?.status === "resting" && conversationId) {
 		// Picking a chat back up is no request, so waiting on others doesn't stop it. Whatever
-		// does, the chat says, and it can still be read.
-		return ask.state === "can" || ask.state === "pending_limit"
+		// does, their age too, the chat says, and it can still be read.
+		return !minor && (ask.state === "can" || ask.state === "pending_limit")
 			? { conversationId, kind: "chat", note: footer.resting }
 			: { conversationId, kind: "chat" };
 	}
@@ -155,6 +158,10 @@ export function footerOf(
 			return { kind: "refused", ...stoppedBy({ ...ask, state: ask.state }) };
 	}
 }
+
+/** A way to Connect closes what they are in the middle of writing under the sheet. */
+export const staying = <T extends Refusal>(refusal: T): T =>
+	refusal.way === "others" ? refusal : { ...refusal, way: undefined };
 
 /** The same without anything that may have changed since Xolace could last be reached. */
 export function offline(footer: Footer): Footer {

@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, use } from "react";
-import type { Footer } from "./ask-model";
+import type { Footer, Way } from "./ask-model";
 import type { PageView } from "./page-model";
 import { useXolacer, type XolacerRoute } from "./use-xolacer";
 
@@ -9,10 +9,10 @@ export interface XolacerScreenData {
 		ask: () => void;
 		close: () => void;
 		edit: () => void;
-		findOthers: () => void;
 		openChat: () => void;
 		openHelp: () => void;
-		seeChats: () => void;
+		/** Where a refusal leads. */
+		take: (way: Way) => void;
 	};
 	state:
 		| { phase: "gone" | "holding" | "loading" }

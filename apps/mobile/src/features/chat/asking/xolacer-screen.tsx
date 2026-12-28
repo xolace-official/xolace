@@ -58,7 +58,7 @@ export function XolacerScreen({ Kits }: { Kits?: Kits }) {
 							<EmptyState
 								action={{
 									label: ASKING.refused.ways.others,
-									onPress: actions.findOthers,
+									onPress: () => actions.take("others"),
 								}}
 								body={TEXT.gone.body}
 								className="pt-24"

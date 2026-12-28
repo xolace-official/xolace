@@ -9,19 +9,17 @@ import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { useServerNow } from "../use-server-now";
 import type { RosterScreenData } from "./roster-data";
 import { hereNow, rosterOf } from "./roster-model";
-import { useSheet } from "./use-sheet";
+import { type Kept, keptIn, useSheet } from "./use-sheet";
 
-export interface RosterRoute {
+export interface RosterRoute extends Kept {
 	/** The tag to open on. */
 	specialty?: string;
-	/** The kindling twig that asking one of them completes. */
-	stepId?: string;
 }
 
 /** The Xolacers they could ask for a chat. */
 export function useRoster({
 	specialty,
-	stepId,
+	...kept
 }: RosterRoute): RosterScreenData {
 	const router = useRouter();
 	const sheet = useSheet();
@@ -47,13 +45,13 @@ export function useRoster({
 			open: (profileId) => {
 				if (sheet.inFront()) {
 					router.push({
-						params: { profileId, ...(stepId ? { stepId } : {}) },
+						params: { profileId, ...keptIn(kept) },
 						pathname: "/xolacers/[profileId]",
 					});
 				}
 			},
 			openHelp: sheet.openHelp,
-			seeChats: sheet.toChats,
+			take: (way) => sheet.take(way, kept),
 		},
 		state:
 			live === false || !directory
@@ -67,6 +65,7 @@ export function useRoster({
 							now,
 							offline: connecting,
 							wereHere: wereHere ?? hereNow(directory),
+							writing: kept.writing !== undefined,
 						}),
 					},
 	};

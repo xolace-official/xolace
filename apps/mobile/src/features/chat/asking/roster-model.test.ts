@@ -90,3 +90,24 @@ it("shows nothing that may be out of date while Xolace can't be reached", () => 
 		presence: undefined,
 	});
 });
+
+it("leads to what they wait for, but not from over what they are writing", () => {
+	const top = (writing: boolean) =>
+		rosterOf({
+			directory: {
+				askAnyone: { max: 2, state: "pending_limit" },
+				hasPlus: false,
+				xolacers: [],
+			},
+			filter: null,
+			now: NOW,
+			offline: false,
+			wereHere: new Set(),
+			writing,
+		}).refusal;
+	expect(top(false)?.way).toBe("requests");
+	expect(top(true)).toMatchObject({
+		title: "You're waiting on 2 Xolacers",
+		way: undefined,
+	});
+});

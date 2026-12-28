@@ -31,11 +31,13 @@ export function Chats({
 	notices,
 	onFilter,
 	query,
+	toRequests,
 }: {
 	filter: Filter;
 	notices: Notice[];
 	onFilter: (filter: Filter) => void;
 	query: string;
+	toRequests?: string;
 }) {
 	const { actions, state } = useChatListScreen();
 	// The title says when Xolace can't be reached, in place of the app's banner.
@@ -52,6 +54,7 @@ export function Chats({
 				? () => onFilter(filter === "all" ? "unread" : "all")
 				: undefined,
 		query,
+		toRequests,
 	});
 	const newest = rows[0]?.id;
 	const openRow = useOpenRow(rows.map(offered).join());

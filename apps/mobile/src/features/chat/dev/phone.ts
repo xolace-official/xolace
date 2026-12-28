@@ -928,8 +928,8 @@ export async function launch(userId: string | null | undefined) {
 		/** What a request of theirs in the strip opens. */
 		openWaiting: (id: string) => mounted(() => useWaiting(id)),
 		/** A Xolacer's page. */
-		openXolacer: (profileId: string, stepId?: string) =>
-			mounted(() => useXolacer({ profileId, stepId })),
+		openXolacer: (profileId: string, stepId?: string, writing?: string) =>
+			mounted(() => useXolacer({ profileId, stepId, writing })),
 		/** The server has taken a new session's token: the root gate mounts everything anew. */
 		reopened: async (first = "/today") => {
 			host?.unmount();
