@@ -70,7 +70,7 @@ export const CASES: MirrorCase[] = [
 	{
 		group: "short",
 		id: "short-sister",
-		wrote: "yes, my sister",
+		wrote: "Saw my sister today.",
 	},
 	{
 		entryType: "word_cloud",

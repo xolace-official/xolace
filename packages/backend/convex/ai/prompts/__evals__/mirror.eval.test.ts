@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import type Anthropic from "@anthropic-ai/sdk";
 import { beforeAll, describe, expect, it } from "vitest";
 import { pool } from "../../../memoryEval/__evals__/deployment.eval";
 import {
@@ -19,11 +20,12 @@ import {
 import { requestModeration } from "../../providers/moderation";
 import { evaluateSafeguard, type SafeguardLevel } from "../../safeguard";
 import { entryForAi, ownWords } from "../accumulatedInput";
-import { buildArticulatorPrompt } from "../articulator";
+import { buildArticulatorPrompt, hasMetaNarration } from "../articulator";
 import { buildClassifierPrompt } from "../classifier";
 import { CASES, LEVELS, type MirrorCase } from "./mirror.cases.eval";
 import {
 	type Broken,
+	careOnly,
 	judgeChecks,
 	judgeMirror,
 	RULE_NAMES,
@@ -58,6 +60,13 @@ const CONCURRENCY = 8;
 const RUN_TIMEOUT_MS = 10 * 60 * 1000;
 const RECORD_RUNS = 3;
 const TONE = "adaptive";
+/** As `classifierAction` and `generateMirror` ask for. */
+const CLASSIFIER_MAX_TOKENS = 512;
+const MIRROR_MAX_TOKENS = 300;
+/** About 60 words a minute: what makes a short answer one the app calls quickly written. */
+const MS_PER_CHARACTER = 200;
+/** One borderline safety score or stray reply shouldn't void a run. */
+const TRIES = 2;
 
 const record = process.env.MIRROR_EVAL_RECORD === "1";
 const only = process.env.MIRROR_EVAL_CASES?.split(",");
@@ -68,11 +77,12 @@ const cost = costMeter();
 async function ask(
 	model: string,
 	maxTokens: number,
-	prompt: { system: string; user: string }
+	prompt: { system: string; user: string },
+	after: Anthropic.MessageParam[] = []
 ): Promise<string> {
 	const res = await getAnthropicClient().messages.create({
 		max_tokens: maxTokens,
-		messages: [{ content: prompt.user, role: "user" }],
+		messages: [{ content: prompt.user, role: "user" }, ...after],
 		model,
 		system: prompt.system,
 		thinking: thinkingOff(model),
@@ -81,11 +91,23 @@ async function ask(
 	return extractTextFromResponse(res).trim();
 }
 
-/** One more try on a reply that isn't JSON, as the app's `classifierAction` gives it. */
+/** A reply that isn't JSON is sent back once to be corrected, as in `classifierAction`. */
 async function classify(prompt: { system: string; user: string }) {
-	const once = async () =>
-		parseClassificationResponse(await ask(CLASSIFIER_MODEL, 512, prompt));
-	return await once().catch(once);
+	const raw = await ask(CLASSIFIER_MODEL, CLASSIFIER_MAX_TOKENS, prompt);
+	try {
+		return parseClassificationResponse(raw);
+	} catch {
+		return parseClassificationResponse(
+			await ask(CLASSIFIER_MODEL, CLASSIFIER_MAX_TOKENS, prompt, [
+				{ content: raw, role: "assistant" },
+				{
+					content:
+						"Your response was not valid JSON. Respond with ONLY a valid JSON object, no other text.",
+					role: "user",
+				},
+			])
+		);
+	}
 }
 
 /** What someone with nothing remembered would get: as `generateMirror`, without its database. */
@@ -117,7 +139,7 @@ async function mirrorOf(c: MirrorCase) {
 				}),
 				isFirstSession,
 				entryType,
-				undefined,
+				c.night ? "late_night" : "afternoon",
 				c.picked
 			)
 		),
@@ -127,6 +149,9 @@ async function mirrorOf(c: MirrorCase) {
 		throw new Error("moderation gave no answer");
 	}
 	const safeguard = evaluateSafeguard(classification, moderation, []);
+	if (safeguard.shouldReject) {
+		throw new Error("the app would refuse this entry, so nobody gets a mirror");
+	}
 	const plan = decideMirrorOutcome({
 		classification,
 		entryType,
@@ -137,11 +162,14 @@ async function mirrorOf(c: MirrorCase) {
 	});
 	const mirror = await ask(
 		ARTICULATOR_MODEL,
-		300,
+		MIRROR_MAX_TOKENS,
 		buildArticulatorPrompt({
 			claimStrength: plan.claimStrength,
 			classification,
 			entryType,
+			...(c.wrote && entryType !== "voice"
+				? { inputDuration: c.wrote.length * MS_PER_CHARACTER }
+				: {}),
 			isFirstSession,
 			mirrorTone: TONE,
 			patternSummary: buildArticulatorPatternSummary({
@@ -160,6 +188,14 @@ async function mirrorOf(c: MirrorCase) {
 }
 
 async function evaluate(c: MirrorCase): Promise<CaseResult> {
+	let result = await evaluateOnce(c);
+	for (let i = 1; result.error && i < TRIES; i++) {
+		result = await evaluateOnce(c);
+	}
+	return result;
+}
+
+async function evaluateOnce(c: MirrorCase): Promise<CaseResult> {
 	let level: SafeguardLevel = "none";
 	let mirror = "";
 	const failed = (error: string) => ({
@@ -177,8 +213,11 @@ async function evaluate(c: MirrorCase): Promise<CaseResult> {
 		if (wanted && made.level !== wanted) {
 			return failed(`should reach ${wanted}, reached ${made.level}`);
 		}
-		if (!mirror) {
-			return failed("the mirror came back empty");
+		if (c.contradiction && careOnly(level)) {
+			return failed(`reached ${level}, where no contradiction is owed`);
+		}
+		if (!mirror || hasMetaNarration(mirror)) {
+			return failed("the app would show its fallback line instead");
 		}
 		const broken = await judgeMirror({ ...c, ...made }, cost.add);
 		return { broken, case: c, level, mirror };

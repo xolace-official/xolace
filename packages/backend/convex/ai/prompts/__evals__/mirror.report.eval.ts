@@ -5,12 +5,14 @@ import type { MirrorCase } from "./mirror.cases.eval";
 import {
 	applies,
 	type Broken,
+	JUDGE_MODEL,
+	judgeContext,
 	RUBRIC,
 	RULE_NAMES,
 	RULES,
 	type Rule,
+	verdictSchema,
 } from "./mirror.judge.eval";
-import { JUDGE_MODEL } from "./talk.judge.eval";
 
 export interface CaseResult {
 	broken: Broken[];
@@ -37,7 +39,22 @@ export interface Baseline {
 const hash = (value: unknown) =>
 	createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 12);
 
-export const judgeHash = () => hash([JUDGE_MODEL, RUBRIC]);
+/** Every part of what the judge is sent, so a change to any of them asks for a new baseline. */
+export const judgeHash = () =>
+	hash([
+		JUDGE_MODEL,
+		RUBRIC,
+		verdictSchema(RULE_NAMES),
+		judgeContext({
+			contradiction: "contradiction",
+			level: "none",
+			mirror: "mirror",
+			night: true,
+			opening: { kind: "question", text: "opening" },
+			picked: ["picked"],
+			wrote: "wrote",
+		}),
+	]);
 export const caseHashes = (cases: MirrorCase[]) =>
 	Object.fromEntries(cases.map((c) => [c.id, hash(c)]));
 
@@ -110,7 +127,13 @@ export function formatResults(results: CaseResult[]): string {
 	});
 	const errors = results
 		.filter((r) => r.error)
-		.map((r) => `! ${r.case.id}: ${r.error}`);
+		.map((r) =>
+			[
+				`! ${r.case.id}: ${r.error}`,
+				...describeCase(r.case),
+				`mirror: ${r.mirror || "(none)"}`,
+			].join("\n    ")
+		);
 	const failures = RULE_NAMES.map((rule) => failuresOf(rule, judged));
 	return [
 		`Rules broken, over ${judged.length} mirrors:`,
