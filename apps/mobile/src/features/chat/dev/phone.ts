@@ -59,6 +59,8 @@ const phone = vi.hoisted(() => ({
 	pathname: "/",
 	/** They have read what comes before a first ask, on this phone. */
 	primerSeen: true,
+	/** What waits for the screen they are on to be in front again. */
+	refocus: new Set<() => void>(),
 	report: vi.fn(),
 	/** Where the app went by itself. */
 	routes: [] as unknown[],
@@ -676,6 +678,10 @@ vi.mock("expo-router", async () => {
 			useEffect(cameToFront, []);
 		},
 		useNavigation: () => ({
+			addListener: (_event: "focus", then: () => void) => {
+				phone.refocus.add(then);
+				return () => phone.refocus.delete(then);
+			},
 			getParent: () => ({
 				canGoBack: () => !phone.startedHere,
 				goBack: () => phone.went.push("closed the sheet"),
@@ -955,6 +961,7 @@ beforeEach(() => {
 	phone.opening = null;
 	phone.secureLocked = false;
 	phone.primerSeen = true;
+	phone.refocus.clear();
 	phone.startedHere = false;
 	phone.went = [];
 	phone.sqlcipher = true;

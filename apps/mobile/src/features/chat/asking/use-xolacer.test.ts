@@ -117,7 +117,17 @@ describe("asking from a Xolacer's page", () => {
 		expect(ask?.surface).toBe("xolacer_chat");
 
 		server.refuseAsk = undefined;
+		// The birth date sheet says to go on while it is still leaving, which can take longer than
+		// the server's answer.
+		phone.covered = true;
 		await act(async () => ask?.retry());
+		await settle();
+		phone.covered = false;
+		act(() => {
+			for (const then of phone.refocus) {
+				then();
+			}
+		});
 		await settle();
 		expect(phone.ask).toHaveBeenCalledTimes(2);
 		expect(phone.went).toEqual(["closed the sheet"]);

@@ -88,7 +88,11 @@ export function useAsk(
 
 	const notSent = (error: unknown) => {
 		if (isAgeRefusal(error) && sheet.inFront()) {
-			askAge({ error, retry: ask, surface: "xolacer_chat" });
+			askAge({
+				error,
+				retry: () => sheet.onceInFront(ask),
+				surface: "xolacer_chat",
+			});
 			return;
 		}
 		const { body, title } = ASKING.toast.failed;
