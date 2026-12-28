@@ -32,7 +32,7 @@ Decided in [Backend shape: chat folder or component](https://github.com/xolace-o
 
 **Kinds are their own feature folders**
 - `xolacers/` keeps the whole Xolacer chat: request, accept, rest, pick back up, end, rating, the camper tag it writes as the name shown, and what a block does to the chat.
-- `announcements/` holds announcements; `huddles/` comes in v2.
+- Announcements have no lifecycle and one caller, staff, so they have no folder: they are read through `api.chat.*` and published by `admin/announcements.ts`, on `core/announcements.ts`. `huddles/` comes in v2.
 - Kinds call the core's helpers and never touch `chat_*` tables.
 
 **Public functions**

@@ -42,8 +42,9 @@ long-lived hybrid.
    per-person state, reads and unread, reactions, typing, blocks, message states and the
    moderation lock.
 2. **Kinds in their own folders.** `xolacers/` keeps the Xolacer chat lifecycle on the
-   core; `announcements/` holds announcements. Public functions: `api.chat.*` for what
-   every conversation shares, `api.xolacers.*` for the Xolacer chat lifecycle.
+   core; announcements have no lifecycle, so `admin/announcements.ts` publishes them.
+   Public functions: `api.chat.*` for what every conversation shares, `api.xolacers.*` for
+   the Xolacer chat lifecycle.
 3. **A send path checked before delivery** (ADR 0017): a message is written pending, a
    scheduled check releases or blocks it, and it fails open after about 1.5s. Push and
    unread fire on release.
@@ -331,7 +332,7 @@ behaviour in §9.2.
   `restrict`'s duration), `listRestrictions`, `liftRestriction`. Follows
   `admin/letters.ts`'s `listQueue`/`openReview`/`decide`.
 - Campers read announcements through `api.chat.inbox`, `thread`, `items` and `react`; there
-  is no camper function under `announcements/`.
+  is no camper function of their own.
 
 ### 2.4 The composer state
 
