@@ -1,6 +1,7 @@
-import { SymbolView, type SymbolWeight } from "expo-symbols";
+import type { SymbolWeight } from "expo-symbols";
 import type { ComponentProps } from "react";
 import type { ColorValue, StyleProp, ViewStyle } from "react-native";
+import { SymbolView } from "./symbol-view";
 
 /**
  * An SF Symbol name, or `{ ios, android }` to draw on Android too (Material

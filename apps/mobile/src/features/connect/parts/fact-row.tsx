@@ -1,7 +1,8 @@
-import { SymbolView, type SymbolViewProps } from "expo-symbols";
+import type { SymbolViewProps } from "expo-symbols";
 import { useThemeColor } from "heroui-native";
 import { StyleSheet, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
+import { SymbolView } from "@/components/shared/symbol-view";
 
 const styles = StyleSheet.create({
 	icon: { marginTop: 2 },

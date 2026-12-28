@@ -27,6 +27,7 @@ import { useUpdatePrompt } from "@/features/app-update/use-update-prompt";
 import { useSyncCountry } from "@/features/care/help/use-sync-country";
 import { useChatLocalData } from "@/features/chat/cache/use-chat-local-data";
 import { useDropDraftsWhileSignedOut } from "@/features/feedback/use-drop-drafts-while-signed-out";
+import { AppStatusBar } from "@/features/launch/app-status-bar";
 import { LaunchCover } from "@/features/launch/launch-cover";
 import { LaunchHold } from "@/features/launch/launch-hold";
 import { useLaunchRevealed } from "@/features/launch/launch-store";
@@ -245,6 +246,7 @@ function RootLayout() {
 
 	return (
 		<>
+			<AppStatusBar />
 			{fontsReady ? (
 				<RootProvider>
 					<NavThemeProvider>

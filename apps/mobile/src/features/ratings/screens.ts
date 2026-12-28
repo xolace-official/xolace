@@ -1,6 +1,15 @@
+import { Platform } from "react-native";
 import { fitSheet, type RootScreen } from "@/lib/root-screen";
 
 const REDUCED_FADE_MS = 200;
+
+/**
+ * The stars' light status bar, on iOS. On Android `RateScreen` mounts a bar instead:
+ * once any screen there has set `statusBarStyle`, react-native-screens turns the icons white
+ * on every later screen that doesn't.
+ */
+export const RATE_BAR =
+	Platform.OS === "ios" ? ({ statusBarStyle: "light" } as const) : {};
 
 export const ratingsScreens: readonly RootScreen[] = [
 	{
@@ -20,7 +29,7 @@ export const ratingsScreens: readonly RootScreen[] = [
 			animationDuration: reducedMotion ? REDUCED_FADE_MS : undefined,
 			headerShown: false,
 			presentation: "fullScreenModal",
-			statusBarStyle: "light",
+			...RATE_BAR,
 		}),
 	},
 	{ capture: "follows", name: "ratings/tell-us", options: fitSheet },

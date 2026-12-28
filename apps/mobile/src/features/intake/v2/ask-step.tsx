@@ -1,8 +1,8 @@
-import { SymbolView } from "expo-symbols";
 import { Button, PressableFeedback, useThemeColor } from "heroui-native";
 import { View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { AppText } from "@/components/shared/app-text";
+import { SymbolView } from "@/components/shared/symbol-view";
 import { MoodFlux } from "@/components/xolace-face/mood-flux";
 import { useTypedLine } from "@/components/xolace-face/use-typed-line";
 import { playSoftPress } from "@/lib/haptics";

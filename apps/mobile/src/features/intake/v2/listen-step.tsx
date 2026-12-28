@@ -1,7 +1,7 @@
-import { SymbolView } from "expo-symbols";
 import { PressableFeedback } from "heroui-native";
 import { ScrollView, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
+import { SymbolView } from "@/components/shared/symbol-view";
 import { MoodFlux } from "@/components/xolace-face/mood-flux";
 import { formatTime } from "@/lib/format-time";
 import { playSoftPress } from "@/lib/haptics";

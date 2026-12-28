@@ -1,10 +1,10 @@
-import { SymbolView } from "expo-symbols";
 import { PressableFeedback } from "heroui-native";
 import { Modal, ScrollView, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/components/shared/app-text";
 import { SafetyStep } from "@/components/shared/safety-step";
+import { SymbolView } from "@/components/shared/symbol-view";
 import { MoodFlux } from "@/components/xolace-face/mood-flux";
 import type { Mood } from "@/components/xolace-face/pose";
 import { VOICE_PALETTE } from "@/features/plus/first-look/first-look-model";

@@ -1,8 +1,8 @@
-import { SymbolView } from "expo-symbols";
 import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
 import { AppText } from "@/components/shared/app-text";
+import { SymbolView } from "@/components/shared/symbol-view";
 import { SEARCH } from "@/features/explore/copy";
 import type { WayOut } from "@/features/explore/search/search-data";
 

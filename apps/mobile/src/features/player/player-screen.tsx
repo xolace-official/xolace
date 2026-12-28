@@ -1,10 +1,10 @@
-import { StatusBar } from "expo-status-bar";
 import { View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
 	useAnimatedStyle,
 	useSharedValue,
 } from "react-native-reanimated";
+import { ScreenStatusBar } from "@/components/shared/screen-status-bar";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { CloseButton } from "./chrome/close-button";
 import { SleepTimerButton } from "./chrome/sleep-timer-button";
@@ -54,7 +54,7 @@ export function PlayerScreen() {
 			onAccessibilityEscape={actions.close}
 			style={sheet}
 		>
-			<StatusBar hidden={false} style="light" />
+			<ScreenStatusBar hidden={false} style="light" />
 			<PlayerBackdrop coverUrl={track?.coverUrl} />
 
 			<GestureDetector gesture={swipeTop}>

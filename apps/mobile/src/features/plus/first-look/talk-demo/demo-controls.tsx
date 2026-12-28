@@ -1,8 +1,8 @@
 import { TALK_DEMO_LINE_MAX_CHARS } from "@xolace/backend/shared";
-import { SymbolView } from "expo-symbols";
 import { Button, useThemeColor } from "heroui-native";
 import { TextInput, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
+import { SymbolView } from "@/components/shared/symbol-view";
 import { TalkChips } from "@/components/talk-chips";
 import { DemoListen } from "@/features/plus/first-look/talk-demo/demo-listen";
 import type { useTalkDemo } from "@/features/plus/first-look/talk-demo/use-talk-demo";

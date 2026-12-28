@@ -1,5 +1,6 @@
 import { Stack } from "expo-router";
-import { ScrollView, View } from "react-native";
+import { StatusBar } from "expo-status-bar";
+import { Platform, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/components/shared/app-text";
 import { GlassButton } from "@/components/shared/glass-button";
@@ -16,7 +17,7 @@ const BOTTOM = 34;
 export function WhatsNewScreen() {
 	const { state, actions } = useWhatsNewScreen();
 	const insets = useSafeAreaInsets();
-	const scheme = useScheme();
+	const bar = useScheme() === "dark" ? "light" : "dark";
 	const faces = useFixedFaces("mirror");
 
 	return (
@@ -27,9 +28,12 @@ export function WhatsNewScreen() {
 				paddingTop: insets.top + TOP,
 			}}
 		>
-			<Stack.Screen
-				options={{ statusBarStyle: scheme === "dark" ? "light" : "dark" }}
-			/>
+			{/* Why Android differs is on `RATE_BAR`. */}
+			{Platform.OS === "ios" ? (
+				<Stack.Screen options={{ statusBarStyle: bar }} />
+			) : (
+				<StatusBar style={bar} />
+			)}
 			<ScrollView
 				className="flex-1"
 				contentContainerClassName="px-6 pb-6"
