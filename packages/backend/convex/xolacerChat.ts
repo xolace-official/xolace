@@ -46,7 +46,7 @@ import {
 	isPairBlocked,
 	presenceDisclosed,
 } from "./lib/conversationGating";
-import { chatMoved } from "./lib/oldChat";
+import { chatMoved, streamGone } from "./lib/oldChat";
 import { clientNow, queryNowArg } from "./lib/queryClock";
 import { specialtyValidator } from "./lib/specialties";
 import {
@@ -1031,6 +1031,9 @@ const FREEZE_AGAIN_MS = [5000, 60_000, 10 * 60_000, 60 * 60_000];
 export const freezeBlocked = internalAction({
 	args: { channelId: v.string(), tries: v.number() },
 	handler: async (ctx, { channelId, tries }) => {
+		if (streamGone()) {
+			return null;
+		}
 		try {
 			await freezeStreamChannel(channelId);
 		} catch {
@@ -1620,6 +1623,9 @@ export const sweep = internalMutation({
 export const purgeStreamUser = internalAction({
 	args: { profileId: v.string() },
 	handler: async (_ctx, args) => {
+		if (streamGone()) {
+			return null;
+		}
 		try {
 			await deleteStreamUser(args.profileId);
 		} catch (error) {

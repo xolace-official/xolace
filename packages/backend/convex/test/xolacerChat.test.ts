@@ -34,16 +34,21 @@ type Row = Partial<Doc<"xolacer_conversations">>;
 
 /** The pairs' channels the server called Stream about. Signing up calls it too. */
 let channels: string[] = [];
+/** Every call to Stream. */
+let sent = 0;
 
 beforeEach(() => {
+	sent = 0;
 	channels = [];
 	vi.useFakeTimers({ toFake: ["Date"] });
 	vi.setSystemTime(NOW);
 	vi.stubEnv("CHAT_V1_LIVE", "true");
 	vi.stubEnv("STREAM_API_KEY", "key");
 	vi.stubEnv("STREAM_API_SECRET", "secret");
+	vi.stubEnv("STREAM_GONE", "");
 	vi.stubEnv("XOLACER_CHAT_ENABLED", "true");
 	vi.stubGlobal("fetch", (url: string) => {
+		sent += 1;
 		const { pathname } = new URL(url);
 		if (pathname.startsWith("/channels/messaging/")) {
 			channels.push(pathname);
@@ -334,5 +339,61 @@ describe("someone who was blocked", () => {
 				await t.query(old.getConversation, { conversationId: chat.requestId })
 			).toMatchObject({ closedReason: "xolacer_left" });
 		}
+	});
+});
+
+describe("once Stream is deleted", () => {
+	const token = ({ t }: SeededUser) => t.action(old.getStreamToken, {});
+
+	it("says that chat has moved to whoever asks for a token, which the flip alone doesn't", async () => {
+		const user = await asNewUser();
+		expect(await token(user)).toMatchObject({ userId: user.profileId });
+		vi.stubEnv("STREAM_GONE", "true");
+		await expectCode(() => token(user), "chat_moved");
+		vi.stubEnv("STREAM_GONE", "false");
+		expect(await token(user)).toMatchObject({ userId: user.profileId });
+	});
+
+	it("keeps the rest as it is, and calls Stream for nothing", async () => {
+		vi.stubEnv("STREAM_GONE", "true");
+		// Its keys may be gone too.
+		vi.stubEnv("STREAM_API_KEY", undefined);
+		vi.stubEnv("STREAM_API_SECRET", undefined);
+		const logged = [
+			vi.spyOn(console, "error").mockClear(),
+			vi.spyOn(console, "warn").mockClear(),
+		];
+		const chat = await openChat();
+		await change(chat, { streamChannelId: "xolacer_1" });
+		const { root, seeker, xolacer } = chat;
+		expect(await seeker.t.query(old.status, {})).toMatchObject({
+			enabled: true,
+		});
+		expect(await seeker.t.query(old.myConversations, {})).toHaveLength(1);
+
+		const { profileId } = seeker;
+		await seeker.t.action(old.blockConversation, {
+			conversationId: chat.requestId,
+		});
+		await root.action(internal.xolacerChat.freezeBlocked, {
+			channelId: "xolacer_1",
+			tries: 0,
+		});
+		await root.action(internal.xolacerChat.purgeStreamUser, { profileId });
+		await root.action(internal.streamSetup.addToXolaceChannel, { profileId });
+		await root.action(internal.productFeedbackFlags.flagSubjectOnStream, {
+			reporterProfileId: profileId,
+			subjectProfileId: xolacer.profileId,
+		});
+		expect(sent).toBe(0);
+		for (const log of logged) {
+			expect(log).not.toHaveBeenCalled();
+		}
+		// Nothing is tried again later either.
+		const jobs = (await allScheduledCalls(root)).map(({ args, name }) => ({
+			again: args.attempt ?? args.tries,
+			name,
+		}));
+		expect(jobs.filter(({ again }) => Number(again) > 0)).toEqual([]);
 	});
 });

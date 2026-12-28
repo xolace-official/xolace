@@ -136,6 +136,25 @@ describe("streamEvents", () => {
 		);
 	});
 
+	it("once Stream is deleted, answers 200 and does nothing, signed or not", async () => {
+		const { user, conversationId, deliver } = await setup();
+		vi.stubEnv("STREAM_GONE", "true");
+		vi.stubEnv("STREAM_API_KEY", undefined);
+		vi.stubEnv("STREAM_API_SECRET", undefined);
+		const { status } = await deliver({ id: "msg_1", text: "hello there" });
+		expect(status).toBe(200);
+		const unsigned = await user.root.fetch("/webhooks/stream", {
+			body: "{}",
+			method: "POST",
+		});
+		expect(unsigned.status).toBe(200);
+		expect(await scheduledCalls(user.root)).toEqual([]);
+		const row = await user.root.run((ctx) =>
+			ctx.db.get("xolacer_conversations", conversationId)
+		);
+		expect(row?.messageCount).toBeUndefined();
+	});
+
 	it("a redelivered webhook id schedules no second moderation job", async () => {
 		const { user, deliver } = await setup();
 		await deliver(

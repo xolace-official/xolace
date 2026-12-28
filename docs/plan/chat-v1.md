@@ -300,8 +300,9 @@ behaviour in §9.2.
   mutation now, with no Stream call.
 - **Lifecycle:** `rest` (the Xolacer only), `pickBackUp`, `end` (the Xolacer leaving),
   `block`, `rate`.
-- **Session offer:** `sessionSuggestion` stays where it is
-  (`ai.xolacers.suggest.sessionSuggestion`), unchanged for v1.
+- **Session offer:** `ai.xolacers.suggest.sessionOffer`, over the same core as the old
+  `sessionSuggestion` beside it. Each offers nobody while the other's chat is the one open
+  (§9.2).
 
 ### 2.3 Announcements and admin
 
@@ -1076,11 +1077,14 @@ announcements included, on every build from 1.8.0).
 - `blockConversation` closes the Convex rows first, then freezes Stream best-effort, tried
   again by itself a few times (this fix ships in the dark deploy, whatever the switch says).
   A block from v1 freezes the pair's Stream channels too, since an old build can write there.
-- `/webhooks/stream` stops pushing Xolacer chat messages; announcement pushes to old
-  builds continue until the Stream channel freezes.
-- The other 24 functions keep their shapes.
+- `/webhooks/stream` stops pushing Xolacer chat messages, which two old builds with a chat
+  open can still send; it goes on counting them and checking them for a crisis. Announcement
+  pushes to old builds continue until the Stream channel freezes.
+- The others keep their shapes. Whatever the switch says, a Xolacer whose chat was taken from
+  them gets what someone who was never in it gets, and `getConversation` tells the person who
+  was blocked `xolacer_left`.
 
-After Stream is deleted: `getStreamToken` throws `chat_moved`; the webhook returns 200 and
+After Stream is deleted (its own check, the env var `STREAM_GONE`): `getStreamToken` throws `chat_moved`; the webhook returns 200 and
 does nothing; the rest keep the shapes above. Each gets a `DEPRECATIONS.md` entry,
 `remove-after: app >= <v1>`.
 
@@ -1129,7 +1133,8 @@ agents never deploy, set prod env vars, or run anything against staging or prod.
 7. **Raise each store's minimum** to `<v1>` in admin `/app-version` as soon as `<v1>` is
    live in that store (an exception to the every-fifth-minor habit). Builds from 1.18 on
    show "Update to continue".
-8. **30 days after both minimums are raised, a person deletes the Stream app.** Flipping
+8. **30 days after both minimums are raised, a person sets `STREAM_GONE` on prod and deletes
+   the Stream app.** Flipping
    back ends here; problems are fixed forward. Slice D1 merges the same day. Stream comes
    off the sub-processor list. A person runs the old-build checklist again.
 

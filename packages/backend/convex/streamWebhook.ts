@@ -9,6 +9,7 @@ import {
 	setStreamEventHooks,
 	verifyStreamWebhookSignature,
 } from "./integrations/stream";
+import { streamGone } from "./lib/oldChat";
 
 /**
  * Everything past verification returns 200, including every event we drop. A
@@ -16,6 +17,10 @@ import {
  * Stream disables.
  */
 export const streamEvents = httpAction(async (ctx, request) => {
+	// Before the signature: its key may be gone too.
+	if (streamGone()) {
+		return new Response(null, { status: 200 });
+	}
 	// The raw bytes, not the parsed object: the HMAC is over the exact bytes
 	// Stream signed, and re-serializing JSON does not reproduce them. Stream
 	// gzips payloads above a size threshold (`enable_hook_payload_compression`)

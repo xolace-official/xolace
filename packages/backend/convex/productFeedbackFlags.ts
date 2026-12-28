@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internalAction, mutation } from "./_generated/server";
 import { flagStreamUser } from "./integrations/stream";
 import { requireAuth } from "./lib/auth";
+import { streamGone } from "./lib/oldChat";
 import { contextValidator } from "./productFeedback";
 import { otherIn, sideOf } from "./xolacers/read";
 
@@ -51,6 +52,9 @@ export const flagSubjectOnStream = internalAction({
 		subjectProfileId: v.id("emotional_profiles"),
 	},
 	handler: async (_ctx, args) => {
+		if (streamGone()) {
+			return null;
+		}
 		try {
 			await flagStreamUser(args.subjectProfileId, args.reporterProfileId);
 		} catch (error) {
