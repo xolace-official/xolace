@@ -28,7 +28,7 @@ export const statusValidator = v.union(
 
 export const MAX_OPEN_CONVERSATIONS = 8;
 
-const MIN_RATINGS_TO_DISPLAY = 5;
+const MIN_RATINGS_TO_DISPLAY = 3;
 
 export function chatEnabled() {
 	return process.env.XOLACER_CHAT_ENABLED === "true";
