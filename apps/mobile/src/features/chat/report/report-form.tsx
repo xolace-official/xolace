@@ -20,6 +20,8 @@ const CHOSEN = {
 	android: "check_circle",
 	ios: "checkmark.circle.fill",
 } as const;
+/** The text field's padding and "characters left", at the largest text. */
+const UNDER_TEXT = 72;
 const OPEN = { android: "radio_button_unchecked", ios: "circle" } as const;
 
 /** What is wrong, whether to block them too, and Send pinned under it. */
@@ -29,7 +31,7 @@ export function ReportForm(state: Props) {
 		state;
 	return (
 		<KeyboardForm
-			contentClassName="gap-5 px-gutter pt-2 pb-6"
+			contentClassName="gap-4 px-gutter pt-1 pb-6"
 			footer={
 				<View className="gap-2">
 					<FooterButton
@@ -48,6 +50,7 @@ export function ReportForm(state: Props) {
 				</View>
 			}
 			pointerEvents={sending ? "none" : "auto"}
+			underField={UNDER_TEXT}
 		>
 			<View className="gap-2 px-1">
 				<AppText accessibilityRole="header" variant="title">
@@ -97,7 +100,7 @@ function Reason({
 			accessibilityRole="radio"
 			accessibilityState={{ checked: isChosen }}
 			className={cn(
-				"min-h-13 flex-row items-center gap-3 rounded-row border-[1.5px] bg-surface-secondary px-4 py-2.5",
+				"min-h-12 flex-row items-center gap-3 rounded-row border-[1.5px] bg-surface-secondary px-4 py-2",
 				isChosen ? "border-accent" : "border-transparent"
 			)}
 			haptic={tap}
