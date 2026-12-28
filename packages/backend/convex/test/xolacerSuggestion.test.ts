@@ -104,9 +104,10 @@ async function seedXolacer(
 ): Promise<Id<"emotional_profiles">> {
 	const user = nextUser;
 	nextUser += 1;
-	const { profileId } = await asNewUser(user, seeker.root);
-	await seeker.root.run((ctx) =>
-		ctx.db.insert("xolacer_profiles", {
+	const { profileId, userId } = await asNewUser(user, seeker.root);
+	await seeker.root.run(async (ctx) => {
+		await ctx.db.patch("users", userId, { isXolacer: true });
+		await ctx.db.insert("xolacer_profiles", {
 			active: true,
 			bio: "I've sat where you are.",
 			complete: true,
@@ -117,8 +118,8 @@ async function seedXolacer(
 			specialties: ["burnout"],
 			updatedAt: Date.now(),
 			...fields,
-		})
-	);
+		});
+	});
 	return profileId;
 }
 
@@ -210,5 +211,34 @@ describe("which builds are offered a Xolacer (ADR 0019)", () => {
 		expect(await offered()).toEqual([river, river, null]);
 		vi.stubEnv("CHAT_V1_LIVE", "true");
 		expect(await offered()).toEqual([null, null, river]);
+	});
+
+	it("offers Chat v1 nobody who isn't a Xolacer any more", async () => {
+		const { seeker, sessionId } = await seekerSession();
+		const river = await seedXolacer(seeker);
+		await seeker.root.run(async (ctx) => {
+			const user = await ctx.db
+				.query("users")
+				.withIndex("by_emotional_profile", (q) =>
+					q.eq("emotionalProfileId", river)
+				)
+				.unique();
+			await ctx.db.patch("users", user?._id as Id<"users">, {
+				isXolacer: false,
+			});
+		});
+		const offered = async () => [
+			await seeker.t.action(api.ai.xolacers.suggest.sessionOffer, {
+				sessionId,
+			}),
+			await seeker.t.query(api.xolacerChat.specialtySuggestion, {
+				specialty: "burnout",
+			}),
+		];
+
+		// Builds on Stream are told what they always were.
+		expect((await offered())[1]?.xolacerProfileId).toBe(river);
+		vi.stubEnv("CHAT_V1_LIVE", "true");
+		expect(await offered()).toEqual([null, null]);
 	});
 });
