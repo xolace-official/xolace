@@ -1,9 +1,10 @@
 import { captureException } from "@sentry/react-native";
 import { toast } from "@/components/shared/toast";
+import { isAgeRefusal } from "@/lib/age-ask";
 import { check, useCheckRunning, useUnplayedAnswer } from "../check-store";
 import { LETTERS } from "../copy";
 import { useKeep, useKeptField } from "../device-memory";
-import { isAgeRefusal, isNoSession } from "../letters-contract";
+import { isNoSession } from "../letters-contract";
 import { answerOf, draftAfter, type SendAnswer } from "../letters-model";
 import { useLettersCalls, useLettersStatus } from "../use-letters-data";
 import type { LettersWrite, WriteOpens } from "./write-data";

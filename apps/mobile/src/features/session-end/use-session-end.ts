@@ -9,6 +9,7 @@ import { usePaywall } from "@/features/purchases/use-paywall";
 import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { goHome } from "@/lib/landing";
+import { xolacerHref } from "@/lib/xolacer-paths";
 import { useAppStore } from "@/store/store";
 import { useFollowUpAsk } from "./follow-up/follow-up-ask";
 import { followUpBucket } from "./mood-scale";
@@ -172,7 +173,7 @@ export function useSessionEndData({
 		if (key === "listener" && profile) {
 			posthog.capture("xolacer_suggestion_opened", { variant });
 			complete({ action: "open_listener" });
-			router.push({ params: profile, pathname: "/xolacer/[profileId]" });
+			router.push(xolacerHref(profile));
 		} else if (key === "kindling") {
 			complete({ action: "open_kindling", kindling_ready: true });
 			router.push("/kindling");

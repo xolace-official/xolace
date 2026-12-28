@@ -12,6 +12,8 @@ import { GlassButton } from "@/components/shared/glass-button";
 import { PressScale } from "@/components/shared/press-scale";
 import { useThemeFaces } from "@/design/fonts";
 import { REDUCED_FADE_MS } from "@/design/springs";
+import { CHAT_V1 } from "@/lib/chat-v1";
+import { rosterHref } from "@/lib/xolacer-paths";
 import { SHEET_MS, SheetFade } from "./sheet-fade";
 
 const RISE = 40;
@@ -127,7 +129,7 @@ export function CareSheet({
 				/>
 				<Quiet
 					label={c.talk}
-					onPress={() => leave("/connect", true)}
+					onPress={() => leave(rosterHref(), !CHAT_V1)}
 					testID="care-talk"
 				/>
 				<PressScale

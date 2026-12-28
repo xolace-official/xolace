@@ -5,6 +5,7 @@ import { useIsFocused } from "expo-router/react-navigation";
 import { toast } from "@/components/shared/toast";
 import { useNeedsConnection } from "@/lib/connection/use-needs-connection";
 import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { rosterHref, xolacerHref } from "@/lib/xolacer-paths";
 import { useActs } from "../acts/use-acts";
 import { useCachedInbox } from "../cache/chat-cache";
 import { COPY } from "../copy";
@@ -53,6 +54,7 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 			act,
 			continueIntro: goOn,
 			editProfile: () => router.push("/xolacer-edit"),
+			findXolacer: () => router.push(rosterHref()),
 			open: (conversationId) =>
 				router.push({
 					params: { conversationId },
@@ -69,10 +71,7 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 			openWhatsNew: () => router.push("/chat/whats-new"),
 			seeProfile: () => {
 				if (xolacer) {
-					router.push({
-						params: { profileId: xolacer.profileId },
-						pathname: "/xolacer/[profileId]",
-					});
+					router.push(xolacerHref({ profileId: xolacer.profileId }));
 				}
 			},
 			setPaused: async (paused) => {

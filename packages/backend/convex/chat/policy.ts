@@ -11,7 +11,7 @@ import { sanctionOn } from "./moderation/restrictions";
  * What stops someone sending, in Xolace's words, which a build shows for a state it
  * doesn't know. The states are the codes `send` refuses with.
  */
-const STOPPED = {
+export const STOPPED = {
 	[ERROR_CODES.chatBanned]: "Chat is no longer available on your account.",
 	[ERROR_CODES.chatBlocked]: "This chat has ended.",
 	[ERROR_CODES.chatEnded]: "This chat has ended.",

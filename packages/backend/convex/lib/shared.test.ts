@@ -144,7 +144,13 @@ describe("lib/shared, the values every client bundles", () => {
 			    "safeguardRejected": "content_policy_violation",
 			    "swapLimitReached": "swap_limit_reached",
 			    "swapNotAllowed": "swap_not_allowed",
+			    "uploadNotFound": "upload_not_found",
 			    "userNotFound": "user_not_found",
+			    "xolacerOnly": "not_a_xolacer",
+			    "xolacerProfileIncomplete": "xolacer_profile_incomplete",
+			    "xolacerProfileMissing": "xolacer_profile_missing",
+			    "xolacerProfileTooLong": "xolacer_profile_too_long",
+			    "xolacerTooManyTags": "xolacer_too_many_tags",
 			  },
 			  "ESCALATION_ACTION_LABELS": {
 			    "crisis_line_presented": "Crisis line shown",

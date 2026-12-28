@@ -17,6 +17,7 @@ import { ItemCards } from "./items/item-cards";
 import { useKitPageScreen } from "./kit-page-data";
 import { MakerCard } from "./maker/maker-card";
 import { ShareCare } from "./share/share-care";
+import { BackOverSheet } from "./top/back-over-sheet";
 import { DelistedNote } from "./top/delisted-note";
 import { HeldBackNote } from "./top/held-back-note";
 import { KitMenu } from "./top/kit-menu";
@@ -39,7 +40,10 @@ export function KitPageScreen({ item }: { item?: string }) {
 	/** Moved to `item` once: a later layout leaves the page where they scrolled. */
 	const atItem = useRef<boolean>(false);
 	const header = (
-		<Stack.Screen options={{ ...useHeaderOptions("small"), title: "" }} />
+		<>
+			<Stack.Screen options={{ ...useHeaderOptions("small"), title: "" }} />
+			<BackOverSheet />
+		</>
 	);
 
 	if (state.phase === "loading") {

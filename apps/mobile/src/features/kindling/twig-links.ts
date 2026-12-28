@@ -1,4 +1,5 @@
 import type { Href } from "expo-router";
+import { rosterHref } from "@/lib/xolacer-paths";
 import {
 	type ActiveKindling,
 	BROWSABLE,
@@ -57,14 +58,11 @@ export function twigHref(
 			};
 		case "xolacer": {
 			const specialty = (twig.params as Params)?.specialty;
-			return {
-				params: {
-					stepId: twig._id,
-					t: String(Date.now()),
-					...(specialty ? { specialty } : {}),
-				},
-				pathname: "/connect",
-			};
+			return rosterHref({
+				stepId: twig._id,
+				t: String(Date.now()),
+				...(specialty ? { specialty } : {}),
+			});
 		}
 		default:
 			return null;

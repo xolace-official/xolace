@@ -9,9 +9,36 @@ import {
 } from "../_generated/server";
 import { requireAdult } from "../age/gate";
 import { requireAuth } from "../lib/auth";
-import { XOLACER_BIO_MAX_CHARS, XOLACER_NAME_MAX_CHARS } from "../lib/shared";
+import {
+	ERROR_CODES,
+	type ErrorCode,
+	XOLACER_BIO_MAX_CHARS,
+	XOLACER_NAME_MAX_CHARS,
+} from "../lib/shared";
 import { MAX_SPECIALTIES, specialtyValidator } from "../lib/specialties";
 import { chatEnabled, getXolacerProfileByProfileId } from "./read";
+import { refusal } from "./standing";
+
+/** To builds on Stream an error with no code, as they have always had it. To the rest, `coded`. */
+class Refused extends Error {
+	readonly code: ErrorCode;
+	constructor(code: ErrorCode, message: string) {
+		super(message);
+		this.code = code;
+	}
+}
+
+const coded =
+	<Args, Result>(core: (ctx: MutationCtx, args: Args) => Promise<Result>) =>
+	async (ctx: MutationCtx, args: Args): Promise<Result> => {
+		try {
+			return await core(ctx, args);
+		} catch (error) {
+			throw error instanceof Refused
+				? refusal(error.code, error.message)
+				: error;
+		}
+	};
 
 export const myProfileValidator = v.union(
 	v.null(),
@@ -93,26 +120,33 @@ export async function upsertMyProfileCore(
 	args: ObjectType<typeof upsertMyProfileArgs>
 ) {
 	if (!chatEnabled()) {
-		throw new Error("Xolacer chat is not available");
+		throw new Refused(ERROR_CODES.chatNotLive, "Xolacer chat is not available");
 	}
 	const { user, profile } = await requireAuth(ctx);
 	if (!user.isXolacer) {
-		throw new Error("Not a xolacer");
+		throw new Refused(ERROR_CODES.xolacerOnly, "Not a xolacer");
 	}
 
 	if (args.bio !== undefined && args.bio.length > XOLACER_BIO_MAX_CHARS) {
-		throw new Error(`Bio must be ${XOLACER_BIO_MAX_CHARS} characters or fewer`);
+		throw new Refused(
+			ERROR_CODES.xolacerProfileTooLong,
+			`Bio must be ${XOLACER_BIO_MAX_CHARS} characters or fewer`
+		);
 	}
 	if (
 		args.displayName !== undefined &&
 		args.displayName.length > XOLACER_NAME_MAX_CHARS
 	) {
-		throw new Error(
+		throw new Refused(
+			ERROR_CODES.xolacerProfileTooLong,
 			`Display name must be ${XOLACER_NAME_MAX_CHARS} characters or fewer`
 		);
 	}
 	if (args.specialties && args.specialties.length > MAX_SPECIALTIES) {
-		throw new Error(`Pick at most ${MAX_SPECIALTIES}`);
+		throw new Refused(
+			ERROR_CODES.xolacerTooManyTags,
+			`Pick at most ${MAX_SPECIALTIES}`
+		);
 	}
 
 	const existing = await getXolacerProfileByProfileId(ctx, profile._id);
@@ -141,24 +175,24 @@ export async function upsertMyProfileCore(
 
 export const upsertMyProfile = mutation({
 	args: upsertMyProfileArgs,
-	handler: upsertMyProfileCore,
+	handler: coded(upsertMyProfileCore),
 	returns: v.null(),
 });
 
 export async function generatePhotoUploadUrlCore(ctx: MutationCtx) {
 	if (!chatEnabled()) {
-		throw new Error("Xolacer chat is not available");
+		throw new Refused(ERROR_CODES.chatNotLive, "Xolacer chat is not available");
 	}
 	const { user } = await requireAuth(ctx);
 	if (!user.isXolacer) {
-		throw new Error("Not a xolacer");
+		throw new Refused(ERROR_CODES.xolacerOnly, "Not a xolacer");
 	}
 	return await ctx.storage.generateUploadUrl();
 }
 
 export const generatePhotoUploadUrl = mutation({
 	args: {},
-	handler: generatePhotoUploadUrlCore,
+	handler: coded(generatePhotoUploadUrlCore),
 	returns: v.string(),
 });
 
@@ -169,16 +203,16 @@ export async function setPhotoCore(
 	args: ObjectType<typeof setPhotoArgs>
 ) {
 	if (!chatEnabled()) {
-		throw new Error("Xolacer chat is not available");
+		throw new Refused(ERROR_CODES.chatNotLive, "Xolacer chat is not available");
 	}
 	const { user, profile } = await requireAuth(ctx);
 	if (!user.isXolacer) {
-		throw new Error("Not a xolacer");
+		throw new Refused(ERROR_CODES.xolacerOnly, "Not a xolacer");
 	}
 
 	const url = await ctx.storage.getUrl(args.storageId);
 	if (!url) {
-		throw new Error("Upload not found");
+		throw new Refused(ERROR_CODES.uploadNotFound, "Upload not found");
 	}
 
 	const existing = await getXolacerProfileByProfileId(ctx, profile._id);
@@ -203,17 +237,17 @@ export async function setPhotoCore(
 /** Resolves the uploaded file to its serving URL and stores that. */
 export const setPhoto = mutation({
 	args: setPhotoArgs,
-	handler: setPhotoCore,
+	handler: coded(setPhotoCore),
 	returns: v.null(),
 });
 
 export async function publishProfileCore(ctx: MutationCtx) {
 	if (!chatEnabled()) {
-		throw new Error("Xolacer chat is not available");
+		throw new Refused(ERROR_CODES.chatNotLive, "Xolacer chat is not available");
 	}
 	const { user, profile } = await requireAuth(ctx);
 	if (!user.isXolacer) {
-		throw new Error("Not a xolacer");
+		throw new Refused(ERROR_CODES.xolacerOnly, "Not a xolacer");
 	}
 	await requireAdult(ctx, { profile, user }, "allow", Date.now());
 
@@ -226,7 +260,10 @@ export async function publishProfileCore(ctx: MutationCtx) {
 			xolacer.specialties?.length
 		)
 	) {
-		throw new Error("Profile is incomplete");
+		throw new Refused(
+			ERROR_CODES.xolacerProfileIncomplete,
+			"Profile is incomplete"
+		);
 	}
 	await ctx.db.patch("xolacer_profiles", xolacer._id, {
 		complete: true,
@@ -238,7 +275,7 @@ export async function publishProfileCore(ctx: MutationCtx) {
 
 export const publishProfile = mutation({
 	args: {},
-	handler: publishProfileCore,
+	handler: coded(publishProfileCore),
 	returns: v.null(),
 });
 
@@ -249,16 +286,16 @@ export async function setActiveCore(
 	args: ObjectType<typeof setActiveArgs>
 ) {
 	if (!chatEnabled()) {
-		throw new Error("Xolacer chat is not available");
+		throw new Refused(ERROR_CODES.chatNotLive, "Xolacer chat is not available");
 	}
 	const { user, profile } = await requireAuth(ctx);
 	if (!user.isXolacer) {
-		throw new Error("Not a xolacer");
+		throw new Refused(ERROR_CODES.xolacerOnly, "Not a xolacer");
 	}
 
 	const xolacer = await getXolacerProfileByProfileId(ctx, profile._id);
 	if (!xolacer) {
-		throw new Error("No xolacer profile");
+		throw new Refused(ERROR_CODES.xolacerProfileMissing, "No xolacer profile");
 	}
 	await ctx.db.patch("xolacer_profiles", xolacer._id, {
 		active: args.active,
@@ -274,7 +311,7 @@ export async function setActiveCore(
  */
 export const setActive = mutation({
 	args: setActiveArgs,
-	handler: setActiveCore,
+	handler: coded(setActiveCore),
 	returns: v.null(),
 });
 

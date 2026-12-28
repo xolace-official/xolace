@@ -1,6 +1,13 @@
 import { type Infer, v } from "convex/values";
+import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { mutation, type QueryCtx, query } from "../_generated/server";
+import {
+	action,
+	internalMutation,
+	mutation,
+	type QueryCtx,
+	query,
+} from "../_generated/server";
 import { requireAdult } from "../age/gate";
 import { requireChat } from "../chat/live";
 import { requireNoSanction } from "../chat/policy";
@@ -8,7 +15,8 @@ import { camperName, camperTagOf } from "../lib/camperTag";
 import { queryNowArg, serverNow } from "../lib/queryClock";
 import { ERROR_CODES } from "../lib/shared";
 import { captureRequestAccepted, declineWaiting, wasDeclined } from "./answer";
-import { askLimit, askStanding, openOrWaiting, sendRequest } from "./ask";
+import { sendRequest } from "./ask";
+import { seekerSide, standingToAsk, xolacerSide } from "./askable";
 import { requestExpiresAt, requestLapsed } from "./expiry";
 import { openLimitReached } from "./limits";
 import { notifyConversation } from "./notify";
@@ -17,7 +25,7 @@ import {
 	getXolacerProfileByProfileId,
 	loadPairRows,
 } from "./read";
-import { canStillTalk, isXolacerNow, NOT_ASKED, refusal } from "./standing";
+import { canStillTalk, NOT_ASKED, refusal } from "./standing";
 import { startConversation } from "./start";
 
 type Chat = Doc<"xolacer_conversations">;
@@ -26,16 +34,18 @@ type ProfileId = Id<"emotional_profiles">;
 const gone = () =>
 	refusal(ERROR_CODES.chatRequestGone, "This request can't be answered");
 
+const requestArgs = {
+	clerkUserId: v.optional(v.string()),
+	xolacerProfileId: v.id("emotional_profiles"),
+};
+
 /**
  * Asks a Xolacer for a chat, which sends them nothing but that. On a pair that has a chat it asks
  * for that one again, also while it rests. Asked already, or talking: the same id, and nothing
  * else happens. `clerkUserId`: who the phone asked as (`requireChat`).
  */
-export const request = mutation({
-	args: {
-		clerkUserId: v.optional(v.string()),
-		xolacerProfileId: v.id("emotional_profiles"),
-	},
+export const request = internalMutation({
+	args: requestArgs,
 	handler: async (ctx, { clerkUserId, xolacerProfileId }) => {
 		const { profile, user } = await requireChat(ctx, clerkUserId);
 		const profileId = profile._id;
@@ -43,27 +53,26 @@ export const request = mutation({
 			throw refusal(ERROR_CODES.chatAskSelf, "That's your own profile");
 		}
 		const now = Date.now();
-		const pair = await loadPairRows(ctx, profileId, xolacerProfileId);
-		const live = openOrWaiting(pair.forward, now);
-		if (live) {
-			return live._id;
-		}
-		await requireAdult(ctx, { profile, user }, "ask", now);
-		await requireNoSanction(ctx, profileId, now);
-		let standing = (await isXolacerNow(ctx, xolacerProfileId))
-			? await askStanding(ctx, pair, { now, profileId, xolacerProfileId })
-			: ({ state: "not_taking" } as const);
-		if (standing.state === "resting") {
-			standing = (await askLimit(ctx, profileId, now)) ?? {
-				...standing,
-				state: "can",
-			};
-		}
-		if (standing.state === "can") {
-			return await sendRequest(ctx, { ...standing, now, profileId });
-		}
+		const { forward: chat } = await loadPairRows(
+			ctx,
+			profileId,
+			xolacerProfileId
+		);
+		const standing = standingToAsk(
+			await seekerSide(ctx, profileId, now),
+			await xolacerSide(
+				ctx,
+				await getXolacerProfileByProfileId(ctx, xolacerProfileId),
+				xolacerProfileId
+			),
+			chat
+		);
 		if (standing.state === "live") {
 			return standing.chat._id;
+		}
+		await requireAdult(ctx, { profile, user }, "ask", now);
+		if (standing.state === "can") {
+			return await sendRequest(ctx, { ...standing, now, profileId });
 		}
 		const [code, message] = NOT_ASKED[standing.state];
 		throw refusal(code, message, {
@@ -71,6 +80,17 @@ export const request = mutation({
 			...("until" in standing ? { until: standing.until } : {}),
 		});
 	},
+	returns: v.id("xolacer_conversations"),
+});
+
+/**
+ * `request` now or never. A phone that loses its connection on the way sends a mutation again
+ * once it is back, however much later. An action fails instead, so nobody is asked by surprise.
+ */
+export const requestNow = action({
+	args: requestArgs,
+	handler: async (ctx, args): Promise<Chat["_id"]> =>
+		await ctx.runMutation(internal.xolacers.requests.request, args),
 	returns: v.id("xolacer_conversations"),
 });
 

@@ -34,7 +34,7 @@ const DAY = 24 * HOUR;
 const NOW = Date.UTC(2026, 11, 10, 12);
 const THEY_ARE_FULL = /^They have as many/;
 const { end, pickBackUp, rest } = api.xolacers.lifecycle;
-const { accept, decline, request, requests } = api.xolacers.requests;
+const { accept, decline, requestNow, requests } = api.xolacers.requests;
 
 type Chat = Awaited<ReturnType<typeof openChat>>;
 type Row = Doc<"xolacer_conversations">;
@@ -85,7 +85,7 @@ async function askedAgain() {
 	return chat;
 }
 const ask = ({ seeker, xolacer }: Chat) =>
-	seeker.t.mutation(request, { xolacerProfileId: xolacer.profileId });
+	seeker.t.action(requestNow, { xolacerProfileId: xolacer.profileId });
 
 const change = ({ requestId, root }: Chat, row: Partial<Row>) =>
 	root.run((ctx) => ctx.db.patch("xolacer_conversations", requestId, row));
@@ -534,7 +534,7 @@ describe("ending a chat", () => {
 		const other = await asNewUser(3, chat.root);
 		await becomeXolacer(other);
 		const askOther = () =>
-			chat.seeker.t.mutation(request, { xolacerProfileId: other.profileId });
+			chat.seeker.t.action(requestNow, { xolacerProfileId: other.profileId });
 		await expectCode(askOther, "seeker_limit");
 		await act(chat.xolacer, end, chat);
 		await askOther();

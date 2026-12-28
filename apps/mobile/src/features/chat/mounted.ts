@@ -1,3 +1,4 @@
-/** Whether this build mounts Chat v1 in place of the Stream-era Connect and thread, until
- * v1 is Connect for everyone (`docs/plan/chat-v1.md` §8). */
-export const CHAT_V1_MOUNTED = process.env.EXPO_PUBLIC_CHAT_V1 === "1";
+import { CHAT_V1 } from "@/lib/chat-v1";
+
+/** Its own module, so that a test can turn it on for chat alone. */
+export const CHAT_V1_MOUNTED = CHAT_V1;

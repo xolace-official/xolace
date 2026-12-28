@@ -15,6 +15,7 @@ import {
 	chatCheckMock,
 	posthogMock,
 	rateLimiterMock,
+	revenuecatMock,
 } from "./mocks.helpers";
 
 vi.mock("../chat/moderation/check", (original) =>
@@ -24,6 +25,7 @@ vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../lib/rateLimits", () => rateLimiterMock());
 vi.mock("../posthog", () => posthogMock());
 vi.mock("../presence", () => ({ presentProfileIds: async () => new Set() }));
+vi.mock("../revenuecat", () => revenuecatMock());
 
 /** What builds from before Chat v1 get (`docs/plan/chat-v1.md` §9.2). */
 
@@ -171,7 +173,11 @@ describe("the lists", () => {
 		expect(await kindsFor(seeker)).toEqual(["broadcast"]);
 		expect(await kindsFor(xolacer)).toEqual(["broadcast"]);
 		// The new Connect goes on listing them.
-		const roster = await seeker.t.query(api.xolacers.roster.directory, {});
+		const { xolacers } = await seeker.t.query(
+			api.xolacers.roster.directory,
+			{}
+		);
+		const roster = xolacers.map(({ ask: _, ...card }) => card);
 		expect(roster).toHaveLength(1);
 
 		switchTo(false);

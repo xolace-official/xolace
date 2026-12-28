@@ -3,13 +3,12 @@ import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { getLocales } from "expo-localization";
-import { askAge } from "@/lib/age-ask";
+import { askAge, isAgeRefusal } from "@/lib/age-ask";
 import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { LETTERS_OFFER_VERSION, type ReportReason } from "./copy";
 import {
 	aimOf,
-	isAgeRefusal,
 	isLetterGone,
 	type LateRisk,
 	localDay,

@@ -242,7 +242,7 @@ export const COPY = {
 			title: "Earlier messages",
 		},
 		encryption: {
-			body: "AI checks messages for safety, so Xolace can step in when someone may be in danger. Staff only read reported messages.",
+			body: "AI checks messages for safety, so Xolace can step in when someone may be in danger. Staff only see part of a chat if it gets reported.",
 			title: "Not end-to-end encrypted",
 		},
 		new: {

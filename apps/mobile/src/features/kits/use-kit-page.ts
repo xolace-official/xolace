@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 import { DAY_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { playSoftPress } from "@/lib/haptics";
 import { type KitPageFrom, trackKitPageOpened } from "@/lib/kit-analytics";
+import { xolacerHref } from "@/lib/xolacer-paths";
 import { useBlockMaker } from "./block/use-block-maker";
 import { staleFills } from "./items/device-fills";
 import { forgetContacts, useReachOutMemory } from "./items/reach-out-memory";
@@ -132,10 +133,7 @@ export function useKitPage(at: KitAt, from: KitPageFrom): KitPageScreenData {
 			openItem,
 			openMaker: () => {
 				if (read.phase === "ready" && read.xolacerProfileId) {
-					router.push({
-						params: { profileId: read.xolacerProfileId },
-						pathname: "/xolacer/[profileId]",
-					});
+					router.push(xolacerHref({ profileId: read.xolacerProfileId }));
 				}
 			},
 			openRemix: (kitId) => {

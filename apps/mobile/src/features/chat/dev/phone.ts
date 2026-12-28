@@ -9,9 +9,11 @@ import { ConvexError } from "convex/values";
 import { act } from "react";
 import { afterAll, beforeEach, onTestFinished, vi } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
+import type { AccountFlag } from "@/store/account-flags-slice";
+import type { Page } from "../asking/ask-model";
 import type { ServerItem } from "../item-text";
 import type { Incoming } from "../requests/requests-model";
-import { INBOX, message, NOW, THREAD } from "./fixtures";
+import { ASH, INBOX, message, NOW, THREAD } from "./fixtures";
 
 export interface FakeFile {
 	key?: string;
@@ -28,6 +30,8 @@ const phone = vi.hoisted(() => ({
 	alert: vi.fn(),
 	/** What a screen reader was given to say. */
 	announce: vi.fn(),
+	/** Asks a Xolacer for a chat. */
+	ask: vi.fn(),
 	/** What PostHog was told. */
 	capture: vi.fn(),
 	/** The app's open database connections. */
@@ -37,6 +41,8 @@ const phone = vi.hoisted(() => ({
 	decline: vi.fn(),
 	edit: vi.fn(),
 	files: new Map<string, unknown>(),
+	/** What each account on it has seen, as the app's store has it. */
+	flags: {} as Record<string, AccountFlag[]>,
 	/** The file stays, though nothing has it open. */
 	keepsFiles: false,
 	/** What the key store gives out waits here while it is set. */
@@ -54,6 +60,8 @@ const phone = vi.hoisted(() => ({
 	opening: null as Array<() => void> | null,
 	os: "ios",
 	pathname: "/",
+	/** What waits for the screen they are on to be in front again. */
+	refocus: new Set<() => void>(),
 	report: vi.fn(),
 	/** Where the app went by itself. */
 	routes: [] as unknown[],
@@ -67,6 +75,8 @@ const phone = vi.hoisted(() => ({
 	tap: vi.fn(),
 	/** Where `dismissTo` took them. */
 	went: [] as unknown[],
+	/** Whom Clerk has signed in. */
+	who: undefined as string | null | undefined,
 	/** Runs before each write: it can hold one up, or fail it, as on a full disk. */
 	writes: null as ((sql: string) => Promise<void> | void) | null,
 }));
@@ -84,12 +94,16 @@ export interface Chat {
 	thread: typeof THREAD;
 }
 const server = vi.hoisted(() => ({
+	/** What it knows of their age. */
+	age: "adult",
 	/** The chats archived, by id. */
 	archived: [] as string[],
 	asked: [] as string[],
 	/** The edits it took of messages they have. */
 	changed: [] as { itemId: string; text: string }[],
 	chats: {} as Record<string, Chat>,
+	/** How far its clock is ahead of the phone's. */
+	clockAhead: 0,
 	/** Each message `send` was given, however it answered. */
 	given: [] as Sent[],
 	/** Answers to one-off queries wait here while it is set. */
@@ -114,6 +128,8 @@ const server = vi.hoisted(() => ({
 	refuse: undefined as ((sent: Sent) => void) | undefined,
 	/** Refuses an answer to a request by throwing. */
 	refuseAnswer: undefined as (() => void) | undefined,
+	/** Refuses to pass on a request to a Xolacer by throwing. */
+	refuseAsk: undefined as (() => void) | undefined,
 	/** Refuses an edit by throwing. */
 	refuseEdit: undefined as ((text: string) => void) | undefined,
 	/** To them as a Xolacer. */
@@ -132,6 +148,8 @@ const server = vi.hoisted(() => ({
 	waiting: [] as Array<() => void>,
 	/** Each hears of any news, as `watchQuery` does outside React. */
 	watching: new Set<() => void>(),
+	/** The Xolacers there are, by profile. */
+	xolacers: {} as Record<string, Page>,
 }));
 
 /** `useQuery` throws one, and `useQueries` hands it back. */
@@ -215,9 +233,12 @@ function answer(query: unknown, args: unknown) {
 	if (args === "skip" || !server.online) {
 		return;
 	}
-	const [, name] = getFunctionName(query as FunctionReference<"query">).split(
-		":"
-	);
+	const [module, name] = getFunctionName(
+		query as FunctionReference<"query">
+	).split(":");
+	if (module === "age/declarations") {
+		return { status: server.age };
+	}
 	if (name === "status") {
 		return { live: server.live };
 	}
@@ -228,10 +249,12 @@ function answer(query: unknown, args: unknown) {
 		conversationId = "",
 		now,
 		paginationOpts,
+		xolacerProfileId = "",
 	} = args as {
 		conversationId?: string;
 		now?: number;
 		paginationOpts?: { numItems: number };
+		xolacerProfileId?: string;
 	};
 	const chat = server.chats[conversationId];
 	switch (name) {
@@ -254,6 +277,8 @@ function answer(query: unknown, args: unknown) {
 				throw REFUSAL;
 			}
 			return server.introLate ? undefined : server.intro;
+		case "profile":
+			return server.xolacers[xolacerProfileId] ?? null;
 		case "requests":
 			return requestsNow(args);
 		case "thread":
@@ -318,6 +343,32 @@ function answered({ requestId }: { requestId: string }) {
 		(one) => one.requestId !== requestId
 	);
 }
+
+/** Their request reaches the Xolacer, once. */
+function askedFor({ xolacerProfileId }: { xolacerProfileId: string }) {
+	server.refuseAsk?.();
+	const page = server.xolacers[xolacerProfileId] as Page;
+	server.xolacers = {
+		...server.xolacers,
+		[xolacerProfileId]: { ...page, ask: { state: "requested" } } as Page,
+	};
+}
+
+/** An action as Convex's client makes it: lost with the connection, never sent later. */
+const inOneGo = <A>(does: (args: A) => void) =>
+	vi.fn((args: A) => {
+		if (!server.online) {
+			return Promise.reject(new Error("Connection lost"));
+		}
+		try {
+			does(args);
+		} catch (error) {
+			return Promise.reject(error);
+		}
+		return server.losesAnswers
+			? Promise.reject(new Error("Connection lost"))
+			: Promise.resolve("row");
+	});
 
 /** A mutation as Convex's client makes it: held while the server can't be reached, never lost. */
 const mutate = <A, R>(run: (args: A) => R) =>
@@ -401,6 +452,7 @@ vi.mock("convex/react", async () => {
 		}),
 	};
 	return {
+		useAction: () => phone.ask,
 		useConvex: () => client,
 		useMutation: (mutation: FunctionReference<"mutation">) => {
 			const [, name = ""] = getFunctionName(mutation).split(":");
@@ -412,7 +464,9 @@ vi.mock("convex/react", async () => {
 					}
 					server.intro = { ...server.intro, seen: true };
 				}
-				return Promise.resolve(null);
+				return Promise.resolve(
+					name === "clock" ? Date.now() + server.clockAhead : null
+				);
 			};
 			const withOptimisticUpdate =
 				(update: (local: OptimisticLocalStore, args: unknown) => void) =>
@@ -614,7 +668,9 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("expo-web-browser", () => ({ openBrowserAsync: vi.fn() }));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn() }));
-vi.mock("expo-router/react-navigation", () => ({ useIsFocused: () => true }));
+vi.mock("expo-router/react-navigation", () => ({
+	useIsFocused: () => !phone.covered,
+}));
 vi.mock("@/lib/navigation-gate", () => ({
 	sendRoute: ({ href }: { href: unknown }) => phone.routes.push(href),
 	useNavigationHeld: () => false,
@@ -626,13 +682,24 @@ vi.mock("expo-router", async () => {
 			// biome-ignore lint/plugin/no-unreasoned-effect: only as it mounts, since the last to is the one in front.
 			useEffect(cameToFront, []);
 		},
-		useNavigation: () => ({ isFocused: () => !phone.covered }),
+		useNavigation: () => ({
+			addListener: (_event: "focus", then: () => void) => {
+				phone.refocus.add(then);
+				return () => phone.refocus.delete(then);
+			},
+			getParent: () => ({
+				canGoBack: () => !phone.startedHere,
+				goBack: () => phone.went.push("closed the sheet"),
+			}),
+			isFocused: () => !phone.covered,
+		}),
 		usePathname: () => phone.pathname,
 		useRouter: () => ({
 			back: () => phone.went.push("back"),
 			canGoBack: () => !phone.startedHere,
 			dismissTo: (href: unknown) => phone.went.push(href),
-			push: ({ pathname }: { pathname: string }) => phone.went.push(pathname),
+			push: (href: string | { pathname: string }) =>
+				phone.went.push(typeof href === "string" ? href : href.pathname),
 		}),
 	};
 });
@@ -663,6 +730,17 @@ vi.mock("expo-crypto", () => ({
 	randomUUID: () => globalThis.crypto.randomUUID(),
 }));
 vi.mock("@sentry/react-native", () => ({ captureMessage: phone.report }));
+vi.mock("@clerk/expo", () => ({ useAuth: () => ({ userId: phone.who }) }));
+vi.mock("@/store/store", async () => {
+	const { createAccountFlagsSlice } = await import(
+		"@/store/account-flags-slice"
+	);
+	const now = () => ({ ...slice, accountFlags: phone.flags });
+	const slice = createAccountFlagsSlice((update) => {
+		phone.flags = update(now()).accountFlags ?? phone.flags;
+	});
+	return { useAppStore: (pick: (state: object) => unknown) => pick(now()) };
+});
 vi.mock("../mounted", () => ({ CHAT_V1_MOUNTED: true }));
 
 /** Time goes by on the phone and the server, which share a clock. */
@@ -681,6 +759,7 @@ export const settle = () =>
  */
 export async function launch(userId: string | null | undefined) {
 	vi.resetModules();
+	phone.who = userId;
 	// What the last run had open closed with it.
 	phone.connections.clear();
 	const { useChatLocalData } = await import("../cache/use-chat-local-data");
@@ -691,6 +770,8 @@ export async function launch(userId: string | null | undefined) {
 	const { useWhatsNew } = await import("../intro/use-intro");
 	const { useArchived } = await import("../list/use-archived");
 	const { useRequest } = await import("../requests/use-request");
+	const { usePrimer } = await import("../asking/use-primer");
+	const { useXolacer } = await import("../asking/use-xolacer");
 	const { useThread } = await import("../thread/use-thread");
 	const { useOnlyHere } = await import("../outbox/use-only-here");
 	const { useSavedChats, useSavedChatsOpen, useSavedHost } = await import(
@@ -763,8 +844,14 @@ export async function launch(userId: string | null | undefined) {
 		/** What the question before a sign-out goes by. */
 		onlyHere: async () => (await mounted(useOnlyHere)).result(),
 		open: (id: string) => mounted(() => useThread(id)),
+		/** What they read before their first ask, over a Xolacer's page. */
+		openPrimer: (profileId: string, stepId?: string) =>
+			mounted(() => usePrimer({ profileId, stepId })),
 		/** A request's card. */
 		openRequest: (id: string) => mounted(() => useRequest(id)),
+		/** A Xolacer's page. */
+		openXolacer: (profileId: string, stepId?: string) =>
+			mounted(() => useXolacer({ profileId, stepId })),
 		/** The server has taken a new session's token: the root gate mounts everything anew. */
 		reopened: async (first = "/today") => {
 			host?.unmount();
@@ -778,6 +865,7 @@ export async function launch(userId: string | null | undefined) {
 			await settle();
 		},
 		signedInAs: async (next: string | null | undefined) => {
+			phone.who = next;
 			root.rerender(next);
 			await settle();
 		},
@@ -881,6 +969,8 @@ beforeEach(() => {
 	phone.notices = "all";
 	phone.opening = null;
 	phone.secureLocked = false;
+	phone.flags = { [ME]: ["askPrimerSeen"] };
+	phone.refocus.clear();
 	phone.startedHere = false;
 	phone.went = [];
 	phone.sqlcipher = true;
@@ -896,6 +986,7 @@ beforeEach(() => {
 			return "river";
 		})
 	);
+	phone.ask.mockImplementation(inOneGo(askedFor));
 	phone.decline.mockImplementation(
 		mutate((args: { requestId: string }) => {
 			answered(args);
@@ -905,9 +996,13 @@ beforeEach(() => {
 	phone.edit.mockImplementation(mutate(change));
 	phone.markRead.mockImplementation(mutate(() => null));
 	phone.send.mockImplementation(mutate(take));
+	server.age = "adult";
 	server.archived = [];
+	server.clockAhead = 0;
 	server.changed = [];
 	server.refuseAnswer = undefined;
+	server.refuseAsk = undefined;
+	server.xolacers = { ash: ASH };
 	server.requests = [];
 	server.requestsSaid = undefined;
 	server.refuseEdit = undefined;

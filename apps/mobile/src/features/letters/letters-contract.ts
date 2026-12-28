@@ -40,11 +40,6 @@ const AIMS: Record<LetterFor, LetterAim | undefined> = {
 };
 export const aimOf = (forWho: LetterFor): LetterAim | undefined => AIMS[forWho];
 
-export const isAgeRefusal = (error: unknown): boolean => {
-	const code = convexErrorCode(error);
-	return code === "age_required" || code === "age_restricted";
-};
-
 export const isNoSession = (error: unknown): boolean =>
 	convexErrorCode(error) === "no_session";
 

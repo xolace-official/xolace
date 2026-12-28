@@ -6,6 +6,7 @@ import { KitRail } from "@/components/support-kit/kit-rail";
 import type { KitCard } from "@/components/support-kit/support-kit-model";
 import { useHeaderOptions } from "@/lib/header-options";
 import { SafetyFooter } from "../footer/safety-footer";
+import { BackOverSheet } from "../top/back-over-sheet";
 import { KIT_SHELF } from "./copy";
 import { NeedChips } from "./need-chips";
 import { PeekCard, PeekRow } from "./peek-card";
@@ -78,7 +79,12 @@ function NeedList({ kits }: { kits: readonly KitCard[] | undefined }) {
 export function ShelfScreen() {
 	const { actions, state } = useShelfScreen();
 	const header = (
-		<Stack.Screen options={{ ...useHeaderOptions(), title: KIT_SHELF.title }} />
+		<>
+			<Stack.Screen
+				options={{ ...useHeaderOptions(), title: KIT_SHELF.title }}
+			/>
+			<BackOverSheet />
+		</>
 	);
 	if (state.phase !== "ready") {
 		return (

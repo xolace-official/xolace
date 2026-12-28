@@ -100,6 +100,7 @@ import {
 	profileCore,
 	profileValidator,
 } from "./xolacers/roster";
+import { isXolacerNow } from "./xolacers/standing";
 import { startConversation } from "./xolacers/start";
 
 const originValidator = v.optional(
@@ -305,6 +306,10 @@ async function specialtyCandidates(
 		}
 		const openCount = await countOpen(ctx, xolacer.emotionalProfileId);
 		if (!xolacerAvailable(xolacer, openCount)) {
+			continue;
+		}
+		// Chat v1 has no page for one: builds on Stream are told what they always were.
+		if (chatLive() && !(await isXolacerNow(ctx, xolacer.emotionalProfileId))) {
 			continue;
 		}
 		candidates.push({

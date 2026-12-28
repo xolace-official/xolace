@@ -36,7 +36,8 @@ export type AskStanding =
 	| { chat: Chat; state: "live" }
 	| { chat: Chat; state: "resting"; xolacer: Doc<"xolacer_profiles"> }
 	| { state: "cooldown"; until: number }
-	| { state: "blocked" | "left" | "not_taking" }
+	| { state: "blocked" | "not_taking" }
+	| { state: "left" }
 	| { max: number; state: "pending_limit" | "seeker_limit" };
 
 /** This pair's chat, if it is open or a request in it still waits: nothing to ask for. */
@@ -47,9 +48,50 @@ export const openOrWaiting = (chat: Chat | null, now: number): Chat | null =>
 		: null;
 
 /**
- * The rules for asking, for builds on Stream and on Chat v1 alike: what each is told of them, and
- * what a resting chat means to it, is its own function's to say. Age is checked there too.
+ * The rules between the two, in their order, for builds on Stream and on Chat v1 alike: what each
+ * is told of them, and what a resting chat means to it, is its own function's to say. Age is checked
+ * there too, and what stops the seeker asking anyone (`askLimit`).
  */
+export function standingBetween(
+	{
+		blocked,
+		chat,
+		openCount,
+		xolacer,
+	}: {
+		blocked: boolean;
+		chat: Chat | null;
+		/** How many chats the Xolacer has open. */
+		openCount: number;
+		xolacer: Doc<"xolacer_profiles"> | null;
+	},
+	now: number
+): Exclude<AskStanding, { max: number }> {
+	if (!xolacerAvailable(xolacer, openCount)) {
+		return { state: "not_taking" };
+	}
+	const live = openOrWaiting(chat, now);
+	if (live) {
+		return { chat: live, state: "live" };
+	}
+	if (blocked) {
+		return { state: "blocked" };
+	}
+	// They ended it: for good, by this rule alone.
+	if (chat?.closedReason === "xolacer_left") {
+		return { state: "left" };
+	}
+	// Before resting: a no to asking again in a chat that rests leaves it resting.
+	const until = declineCooldownUntil(chat, now);
+	if (until !== undefined) {
+		return { state: "cooldown", until };
+	}
+	return chat?.status === "resting"
+		? { chat, state: "resting", xolacer }
+		: { chat, state: "can", xolacer };
+}
+
+/** `standingBetween`, and the seeker's own limits, for builds on Stream. */
 export async function askStanding(
 	ctx: QueryCtx,
 	{ forward: chat, reverse }: Pair,
@@ -59,35 +101,20 @@ export async function askStanding(
 		xolacerProfileId,
 	}: { now: number; profileId: ProfileId; xolacerProfileId: ProfileId }
 ): Promise<AskStanding> {
-	const xolacer = await getXolacerProfileByProfileId(ctx, xolacerProfileId);
-	const openCount = await countOpen(ctx, xolacerProfileId);
-	if (!xolacerAvailable(xolacer, openCount)) {
-		return { state: "not_taking" };
-	}
-	const live = openOrWaiting(chat, now);
-	if (live) {
-		return { chat: live, state: "live" };
-	}
-	if (
-		isPairBlocked(chat, reverse) ||
-		(await blockedBetween(ctx, profileId, xolacerProfileId))
-	) {
-		return { state: "blocked" };
-	}
-	if (chat?.closedReason === "xolacer_left") {
-		return { state: "left" };
-	}
-	// Before resting: a no to asking again in a chat that rests leaves it resting.
-	const until = declineCooldownUntil(chat, now);
-	if (until !== undefined) {
-		return { state: "cooldown", until };
-	}
-	if (chat?.status === "resting") {
-		return { chat, state: "resting", xolacer };
-	}
-	return (
-		(await askLimit(ctx, profileId, now)) ?? { chat, state: "can", xolacer }
+	const standing = standingBetween(
+		{
+			blocked:
+				isPairBlocked(chat, reverse) ||
+				(await blockedBetween(ctx, profileId, xolacerProfileId)),
+			chat,
+			openCount: await countOpen(ctx, xolacerProfileId),
+			xolacer: await getXolacerProfileByProfileId(ctx, xolacerProfileId),
+		},
+		now
 	);
+	return standing.state === "can"
+		? ((await askLimit(ctx, profileId, now)) ?? standing)
+		: standing;
 }
 
 /** What stops this seeker asking anyone. */

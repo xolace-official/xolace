@@ -10,6 +10,8 @@ export interface ChatListScreenData {
 		/** On from the one-time intro, for good. */
 		continueIntro: () => void;
 		editProfile: () => void;
+		/** Everyone they could ask for a chat. */
+		findXolacer: () => void;
 		open: (conversationId: string) => void;
 		openArchived: () => void;
 		openHelp: () => void;

@@ -1,6 +1,10 @@
 type LegacyAccountFlag = "findingCardDismissed";
 
-export type AccountFlag = LegacyAccountFlag | "telegramOfferDismissed";
+export type AccountFlag =
+	| LegacyAccountFlag
+	/** What comes before a first ask in Chat v1. The old Connect has its own, `xolacerPrimerSeen`. */
+	| "askPrimerSeen"
+	| "telegramOfferDismissed";
 
 const LEGACY_ACCOUNT_FLAGS: readonly LegacyAccountFlag[] = [
 	"findingCardDismissed",
@@ -8,6 +12,7 @@ const LEGACY_ACCOUNT_FLAGS: readonly LegacyAccountFlag[] = [
 
 const ALL_ACCOUNT_FLAGS: readonly AccountFlag[] = [
 	...LEGACY_ACCOUNT_FLAGS,
+	"askPrimerSeen",
 	"telegramOfferDismissed",
 ];
 

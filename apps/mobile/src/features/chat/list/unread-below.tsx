@@ -1,18 +1,15 @@
 import Animated from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/components/shared/app-text";
 import { GlassButton } from "@/components/shared/glass-button";
 import { Icon } from "@/components/shared/icon";
 import { shortFade } from "@/design/entering";
-import { useMiniPlayerInset } from "@/lib/now-playing/now-playing-store";
 import { useTokenColor } from "@/lib/use-token-color";
 import { COPY } from "../copy";
+import { useFloatInset } from "./use-float-inset";
 
 const DOWN = { android: "keyboard_arrow_down", ios: "chevron.down" } as const;
 const FADE = shortFade();
 const GAP = 10;
-/** On Android the screen ends at the tab bar. On iOS it goes behind it, and the inset covers it. */
-const ENDS_AT_TABS = process.env.EXPO_OS === "android";
 
 /** How many unread chats are further down than the screen shows. A tap goes to the first. */
 export function UnreadBelow({
@@ -25,9 +22,7 @@ export function UnreadBelow({
 	count: number;
 	onPress: () => void;
 }) {
-	const insets = useSafeAreaInsets();
-	const inset = aboveTabs && ENDS_AT_TABS ? 0 : insets.bottom;
-	const player = useMiniPlayerInset();
+	const bottom = useFloatInset(aboveTabs);
 	const color = useTokenColor("accent-foreground");
 	if (count === 0) {
 		return null;
@@ -36,7 +31,7 @@ export function UnreadBelow({
 		<Animated.View
 			className="absolute self-center"
 			entering={FADE}
-			style={{ bottom: inset + player + GAP }}
+			style={{ bottom: bottom + GAP }}
 		>
 			<GlassButton
 				accessibilityLabel={COPY.list.unreadBelowSpoken(count)}
