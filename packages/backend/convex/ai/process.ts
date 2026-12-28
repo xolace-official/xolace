@@ -5,6 +5,7 @@ import type { ExerciseSimilarity } from "../exercises/match";
 import { slotKeysToFill } from "../exercises/slots";
 import { AI_MIRROR_LIMITS_PLUS, rateLimiter } from "../lib/rateLimits";
 import { ERROR_CODES } from "../lib/shared";
+import { UNREAD_VERSION } from "../lib/understandingVocab";
 import { keepCorrections, startCorrectionRead } from "../memory/corrections";
 import type { EpisodicSearch } from "../memory/episodes";
 import { recall } from "../memory/gate";
@@ -383,7 +384,7 @@ export const generateMirror = internalAction({
 			});
 
 			await ctx.runMutation(internal.emotionalMetadata.store, {
-				classifierVersion: CLASSIFIER_VERSION,
+				classifierVersion: reading.ok ? CLASSIFIER_VERSION : UNREAD_VERSION,
 				emotionalProfileId: session.emotionalProfileId as ReturnType<
 					typeof v.id<"emotional_profiles">
 				>["type"],

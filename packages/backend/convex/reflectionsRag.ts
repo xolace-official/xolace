@@ -8,6 +8,7 @@ import {
 	internalQuery,
 } from "./_generated/server";
 import { notContributedBy } from "./lib/reflectionAuthor";
+import { isUnread } from "./lib/understandingVocab";
 import { NO_GRANULAR_LABEL, REFLECTION_POOL_NAMESPACE, rag } from "./rag";
 
 export const getReflectionForRag = internalQuery({
@@ -107,6 +108,11 @@ export const getSessionForSemantic = internalQuery({
 			.query("emotional_metadata")
 			.withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
 			.unique();
+
+		// Its mirror is the stock safe line, which says nothing about them to match on.
+		if (metadata && isUnread(metadata)) {
+			return { intensity: null, queryText: null };
+		}
 
 		const queryText = session.mirrorText ?? session.rawInput ?? null;
 		return { intensity: metadata?.intensity ?? null, queryText };

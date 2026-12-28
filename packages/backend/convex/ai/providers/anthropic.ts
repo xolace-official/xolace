@@ -80,6 +80,16 @@ export type SupportNeed = "none" | "light" | "active";
 const VALID_PRIMARY_EMOTIONS: ReadonlySet<string> = new Set(PRIMARY_EMOTIONS);
 const VALID_THEMATIC_TAGS: ReadonlySet<string> = new Set(THEMATIC_TAGS);
 
+/** Words the classifier puts for a feeling when it is declining to name one. */
+const NOT_A_FEELING = new Set([
+	"",
+	"n/a",
+	"none",
+	"unclassifiable",
+	"unclassified",
+	"unknown",
+]);
+
 const VALID_SUPPORT_NEEDS = new Set(["none", "light", "active"]);
 
 export function extractTextFromResponse(message: Anthropic.Message): string {
@@ -91,6 +101,11 @@ export function extractTextFromResponse(message: Anthropic.Message): string {
 	return "";
 }
 
+/**
+ * Throws when the reply holds no reading: no JSON, or JSON without a feeling and an
+ * intensity. Defaults for those two would pass a refusal off as a calm entry. A feeling
+ * off our list is still a reading.
+ */
 export function parseClassificationResponse(raw: string): ClassificationResult {
 	const start = raw.indexOf("{");
 	const end = raw.lastIndexOf("}");
@@ -101,11 +116,15 @@ export function parseClassificationResponse(raw: string): ClassificationResult {
 
 	const rawEmotion =
 		typeof parsed.primaryEmotion === "string"
-			? parsed.primaryEmotion.toLowerCase()
-			: "unclassified";
+			? parsed.primaryEmotion.trim().toLowerCase()
+			: "";
+	const intensity = Number(parsed.intensity);
+	if (NOT_A_FEELING.has(rawEmotion) || !(intensity > 0)) {
+		throw new Error("The classifier's reply holds no reading.");
+	}
 
 	const result: ClassificationResult = {
-		intensity: clamp(Math.round(Number(parsed.intensity) || 5), 1, 10),
+		intensity: clamp(Math.round(intensity), 1, 10),
 		primaryEmotion: VALID_PRIMARY_EMOTIONS.has(rawEmotion)
 			? rawEmotion
 			: "confusion",

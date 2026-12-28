@@ -19,18 +19,18 @@ import {
 
 const DECLINED = "classifier_declined";
 
-/** It answered twice and never with a reading. A `ConvexError`, so its code survives `runAction`. */
+/** It answered, and never with a reading. A `ConvexError`, so its code survives `runAction`. */
 export const classifierDeclined = () =>
 	new ConvexError({
 		code: DECLINED,
-		message: "The classifier answered twice without a reading.",
+		message: "The classifier answered without a reading.",
 	});
 
 const isDeclined = (error: unknown) =>
 	error instanceof ConvexError &&
 	(error.data as { code?: unknown } | undefined)?.code === DECLINED;
 
-/** What an unread entry is stored as: the values the parser gives a reading that says nothing. */
+/** What fills an unread entry's row, stored under `UNREAD_VERSION`. */
 export const UNREAD: ClassificationResult = {
 	...UNCLASSIFIED,
 	intensity: 5,

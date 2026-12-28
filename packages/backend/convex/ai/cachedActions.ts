@@ -74,29 +74,36 @@ export const classifierAction = internalAction({
 		if (reading) {
 			return reading;
 		}
-		const retryResponse = await anthropic.messages.create({
-			max_tokens: 512,
-			messages: [
-				{ content: args.userPrompt, role: "user" },
-				// The API rejects an empty turn, and a refusal can come back empty.
-				...(raw ? [{ content: raw, role: "assistant" as const }] : []),
-				{
-					content:
-						"Your response was not valid JSON. Respond with ONLY a valid JSON object, no other text.",
-					role: "user",
-				},
-			],
-			model: CLASSIFIER_MODEL,
-			system: args.systemPrompt,
-			thinking: thinkingOff(CLASSIFIER_MODEL),
-		});
-		const corrected = readingOf(extractTextFromResponse(retryResponse));
+		const retryResponse = await anthropic.messages
+			.create({
+				max_tokens: 512,
+				messages: [
+					{ content: args.userPrompt, role: "user" },
+					// The API rejects an empty turn, and a refusal can come back empty.
+					...(raw ? [{ content: raw, role: "assistant" as const }] : []),
+					{
+						content:
+							"Your response was not valid JSON. Respond with ONLY a valid JSON object, no other text.",
+						role: "user",
+					},
+				],
+				model: CLASSIFIER_MODEL,
+				system: args.systemPrompt,
+				thinking: thinkingOff(CLASSIFIER_MODEL),
+			})
+			// The first reply already gave no reading, so an outage here can't make it one.
+			.catch((error: unknown) => {
+				console.error("[classifierAction] the retry failed:", error);
+				return null;
+			});
+		const corrected =
+			retryResponse && readingOf(extractTextFromResponse(retryResponse));
 		if (!corrected) {
 			// Never the reply itself: a refusal can quote the entry back.
 			console.error(
 				"[classifierAction] no reading after two attempts:",
 				response.stop_reason,
-				retryResponse.stop_reason
+				retryResponse?.stop_reason
 			);
 			throw classifierDeclined();
 		}

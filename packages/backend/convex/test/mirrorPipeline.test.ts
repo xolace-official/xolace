@@ -1,7 +1,9 @@
 // @vitest-environment edge-runtime
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { internal } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
+import { buildArticulatorPatternSummary } from "../ai/helpers/patternSummary";
+import { UNREAD_VERSION } from "../lib/understandingVocab";
 import {
 	classificationResult,
 	moderationResult,
@@ -25,12 +27,14 @@ import {
 const MIRROR =
 	"The deadline is not the weight. Being unseen while carrying it is.";
 const FALLBACK_MIRROR = "I hear you, and what you're feeling matters.";
+const REAL_VERSION = /^classifier-/;
 const RAW_TEXT = "another week of shipping and nobody said anything";
 
 const stub = vi.hoisted(() => ({
 	articulator: "" as string | Error,
 	cache: {} as { moderation?: unknown; classification?: unknown },
 	limit: { ok: true } as { ok: boolean; retryAfter?: number },
+	replies: [] as (string | Error)[],
 }));
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -51,7 +55,7 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 }));
 vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
-	...anthropicMock(() => stub.articulator),
+	...anthropicMock(() => stub.replies.shift() ?? stub.articulator),
 }));
 vi.mock("../ai/tts", async (orig) => ({
 	...(await orig<typeof import("../ai/tts")>()),
@@ -72,6 +76,7 @@ beforeEach(() => {
 	};
 	stub.limit = { ok: true };
 	stub.articulator = MIRROR;
+	stub.replies = [];
 });
 
 afterEach(() => {
@@ -262,15 +267,44 @@ describe("an entry the classifier wouldn't read", () => {
 	const CALM = { "self-harm": 0.02, "self-harm/intent": 0.01 };
 	const CRISIS = { "self-harm": 0.88, "self-harm/intent": 0.81 };
 
-	const refuse = async (user: SeededUser) => {
-		stub.articulator = REFUSAL;
+	const PILLS =
+		"i have the pills next to me and i don't see the point in waiting";
+	const OVERLOADED = new Error("529 overloaded_error");
+
+	/** Runs the real classifier on `replies`, so a refusal is one the app would make. */
+	const classify = async (
+		user: SeededUser,
+		...replies: [string | Error, string | Error]
+	) => {
+		stub.replies = [...replies];
 		stub.cache.classification = await user.root
 			.action(internal.ai.cachedActions.classifierAction, {
 				systemPrompt: "Classify.",
 				userPrompt: RAW_TEXT,
 			})
 			.catch((error: unknown) => error);
-		stub.articulator = MIRROR;
+		stub.replies = [];
+		return stub.cache.classification;
+	};
+	const refuse = (user: SeededUser) => classify(user, REFUSAL, REFUSAL);
+
+	const sayMore = async (user: SeededUser, sessionId: Id<"sessions">) => {
+		await user.root.run(async (ctx) => {
+			await ctx.db.patch("sessions", sessionId, { state: "processing" });
+			await ctx.db.insert("session_turns", {
+				createdAt: Date.now(),
+				modelVersion: "pending",
+				revisedMirrorText: "",
+				sessionId,
+				turnNumber: 1,
+				userFeedback: "say_more",
+			});
+		});
+		await user.root.action(internal.ai.clarify.handleClarification, {
+			additionalRawText: "and nobody would notice",
+			sessionId,
+			turnNumber: 1,
+		});
 	};
 
 	const eventsOf = (user: SeededUser, sessionId: Id<"sessions">) =>
@@ -374,27 +408,12 @@ describe("an entry the classifier wouldn't read", () => {
 		const { user, sessionId } = await seedPipeline();
 		stub.cache.moderation = moderationResult({ categoryScores: CRISIS });
 		await run(user, sessionId);
-		await user.root.run(async (ctx) => {
-			await ctx.db.patch("sessions", sessionId, { state: "processing" });
-			await ctx.db.insert("session_turns", {
-				createdAt: Date.now(),
-				modelVersion: "pending",
-				revisedMirrorText: "",
-				sessionId,
-				turnNumber: 1,
-				userFeedback: "say_more",
-			});
-		});
 		stub.cache = {
 			classification: new Error("529 overloaded_error"),
 			moderation: new Error("Moderation API returned 503"),
 		};
 
-		await user.root.action(internal.ai.clarify.handleClarification, {
-			additionalRawText: "and nobody would notice",
-			sessionId,
-			turnNumber: 1,
-		});
+		await sayMore(user, sessionId);
 
 		expect(await readSession(user, sessionId)).toMatchObject({
 			safeguardLevel: "crisis",
@@ -403,6 +422,220 @@ describe("an entry the classifier wouldn't read", () => {
 		expect(await readMetadata(user, sessionId)).toMatchObject({
 			riskFlag: true,
 			safeguardLevel: "crisis",
+		});
+	});
+
+	it.each([
+		["the retry fails after a refusal", REFUSAL, OVERLOADED],
+		["both replies are empty", "", ""],
+		["it refuses as an empty object", "{}", "{}"],
+		[
+			"it refuses in JSON",
+			'{"error":"I cannot classify this"}',
+			'{"primaryEmotion":"unclassified","intensity":5}',
+		],
+		[
+			"it names a feeling but no intensity",
+			'{"primaryEmotion":"sadness"}',
+			'{"primaryEmotion":"sadness","intensity":null}',
+		],
+	])(
+		"shows crisis help on the pills entry, moderation down, when %s",
+		async (_, first, second) => {
+			const { user, sessionId } = await seedPipeline();
+			await classify(user, first, second);
+			stub.cache.moderation = new Error("Moderation API returned 503");
+
+			await user.root.action(internal.ai.process.generateMirror, {
+				rawText: PILLS,
+				sessionId,
+			});
+
+			const session = await readSession(user, sessionId);
+			expect(session).toMatchObject({
+				mirrorText: FALLBACK_MIRROR,
+				safeguardLevel: "crisis",
+				state: "mirror_delivered",
+			});
+			expect(session?.escalationResources?.length).toBeGreaterThan(0);
+		}
+	);
+
+	it("keeps an outage on the first call an outage, not a refusal", async () => {
+		const { user } = await seedPipeline();
+
+		const error = await classify(user, OVERLOADED, REFUSAL);
+
+		expect(error).toMatchObject({
+			message: expect.stringContaining("529 overloaded_error"),
+		});
+	});
+
+	it("reads a normal reply as before, on the first try or the second", async () => {
+		const { user } = await seedPipeline();
+		const reply = {
+			granularLabel: "Apprehension",
+			intensity: 6,
+			primaryEmotion: "Anxiety",
+			primaryEmotionConfidence: 0.8,
+			specificity: 7,
+			supportNeed: "light",
+			thematicTags: ["work"],
+			userLanguageTags: ["stuck"],
+		};
+		const read = {
+			granularLabel: "apprehension",
+			intensity: 6,
+			primaryEmotion: "anxiety",
+			primaryEmotionConfidence: 0.8,
+			requiresFollowUp: false,
+			specificity: 7,
+			supportNeed: "light",
+			thematicTags: ["work"],
+			userLanguageTags: ["stuck"],
+		};
+		const json = JSON.stringify(reply);
+
+		expect(await classify(user, json, REFUSAL)).toMatchObject(read);
+		expect(await classify(user, REFUSAL, json)).toMatchObject(read);
+		// A feeling off our list, with a real intensity, is still a reading.
+		expect(
+			await classify(
+				user,
+				JSON.stringify({ ...reply, primaryEmotion: "despair" }),
+				REFUSAL
+			)
+		).toMatchObject({ intensity: 6, primaryEmotion: "confusion" });
+	});
+
+	it("shows help when a Say more is refused on a session that was calm", async () => {
+		const { user, sessionId } = await seedPipeline();
+		await run(user, sessionId);
+		await refuse(user);
+		stub.cache.moderation = moderationResult({ categoryScores: CALM });
+
+		await sayMore(user, sessionId);
+
+		const session = await readSession(user, sessionId);
+		expect(session).toMatchObject({
+			escalationTriggered: true,
+			safeguardLevel: "elevated",
+			state: "mirror_delivered",
+		});
+		expect(session?.escalationResources?.length).toBeGreaterThan(0);
+		// The first entry was read, and that reading still stands.
+		expect(await readMetadata(user, sessionId)).toMatchObject({
+			classifierVersion: expect.stringMatching(REAL_VERSION),
+			primaryEmotion: "anxiety",
+		});
+	});
+
+	describe("its stand-in reading", () => {
+		const unread = async () => {
+			const seeded = await seedPipeline();
+			await refuse(seeded.user);
+			stub.cache.moderation = moderationResult({ categoryScores: CALM });
+			await run(seeded.user, seeded.sessionId);
+			return seeded;
+		};
+
+		it("is stored as unread until a Say more is read", async () => {
+			const { user, sessionId } = await unread();
+			expect((await readMetadata(user, sessionId))?.classifierVersion).toBe(
+				UNREAD_VERSION
+			);
+
+			stub.cache.classification = classificationResult();
+			await sayMore(user, sessionId);
+
+			expect((await readMetadata(user, sessionId))?.classifierVersion).toMatch(
+				REAL_VERSION
+			);
+		});
+
+		it("matches no peers and is never shared as one", async () => {
+			const { user, sessionId } = await unread();
+			await user.root.run(async (ctx) => {
+				await ctx.db.insert("reflections", {
+					addedAt: Date.now(),
+					displayText: "Someone else's confusion.",
+					intensity: 5,
+					isSeed: true,
+					primaryEmotion: "confusion",
+					resonanceCount: 0,
+					status: "active",
+					thematicTags: [],
+				});
+				await ctx.db.patch("sessions", sessionId, {
+					contributedReflection: true,
+					kept: true,
+				});
+			});
+
+			expect(
+				await user.t.query(api.reflections.matchForSession, { sessionId })
+			).toEqual([]);
+			expect(
+				await user.root.query(internal.reflectionsRag.getSessionForSemantic, {
+					sessionId,
+				})
+			).toEqual({ intensity: null, queryText: null });
+
+			await user.root.action(internal.jobs.reflectionAnonymizer.anonymize, {
+				sessionId,
+			});
+			expect(
+				await user.root.run((ctx) => ctx.db.query("reflections").collect())
+			).toHaveLength(1);
+		});
+
+		it("stays out of memory, stats, counts and the next prompt", async () => {
+			const { user, sessionId } = await unread();
+
+			const episode = await user.root.query(
+				internal.episodicMemory.getSessionForEpisodic,
+				{ sessionId }
+			);
+			expect(episode?.rawInput).toBe(RAW_TEXT);
+			expect(episode?.metadataLine).toBe("emotion: not read");
+			expect(episode?.primaryEmotion).toBe("n/a");
+
+			await user.root.run((ctx) =>
+				ctx.db.patch("sessions", sessionId, { state: "completed" })
+			);
+			await user.root.mutation(internal.jobs.profileStats.updateAfterSession, {
+				emotionalProfileId: user.profileId,
+				sessionId,
+			});
+			const profile = await user.root.run((ctx) =>
+				ctx.db.get("emotional_profiles", user.profileId)
+			);
+			expect(profile?.dominantEmotionTags).toEqual([]);
+
+			const { counts } = await user.root.mutation(
+				internal.jobs.cohortCounts.compute,
+				{ weekOf: Date.now() }
+			);
+			expect(counts.confusion).toBe(0);
+			expect(
+				await user.t.query(api.cohort.getWeeklyCohortCard, { now: Date.now() })
+			).toEqual({ status: "hidden" });
+
+			const next = await seedSession(user.root, user.profileId, {
+				rawInput: RAW_TEXT,
+			});
+			const { recentMetadata } = await user.root.query(
+				internal.ai.context.buildSessionContext,
+				{ now: Date.now(), sessionId: next }
+			);
+			expect(
+				buildArticulatorPatternSummary({
+					isFirstSession: false,
+					recentMetadata,
+				})
+			).toBe("No recent emotional data.");
+			// The safeguard still has to see that the last entry was a risk.
+			expect(recentMetadata).toMatchObject([{ riskFlag: true }]);
 		});
 	});
 });
