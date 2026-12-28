@@ -19,6 +19,7 @@ import {
 } from "@/features/shell/page-header";
 
 import { LinkLines } from "./link-lines";
+import { TopReactions } from "./reaction-counts";
 
 const PAGE_SIZE = 25;
 
@@ -71,7 +72,7 @@ export function AnnouncementsScreen() {
 				<div className="flex flex-col items-start gap-4">
 					<ListTable
 						empty=""
-						head={["Announcement", "By", "Published"]}
+						head={["Announcement", "By", "Published", "Reactions", "Edit"]}
 						rows={results.map((row) => ({
 							cells: [
 								<div
@@ -89,12 +90,27 @@ export function AnnouncementsScreen() {
 									<LinkLines links={row.links} text={row.text} />
 								</div>,
 								<code key="by">{row.by}</code>,
-								<time
-									dateTime={new Date(row.publishedAt).toISOString()}
-									key="published"
+								<div className="flex flex-col gap-1" key="published">
+									<time dateTime={new Date(row.publishedAt).toISOString()}>
+										{formatDateTime(row.publishedAt)}
+									</time>
+									{row.edited ? (
+										<span className="type-small text-ink-muted">
+											Edited {formatDateTime(row.edited.at)} by{" "}
+											<code>{row.edited.by}</code>
+										</span>
+									) : null}
+								</div>,
+								<TopReactions key="reactions" reactions={row.reactions} />,
+								<Button
+									key="edit"
+									nativeButton={false}
+									render={<Link href={`/announcements/${row.itemId}`} />}
+									size="sm"
+									variant="outline"
 								>
-									{formatDateTime(row.publishedAt)}
-								</time>,
+									Edit
+								</Button>,
 							],
 							key: row.itemId,
 						}))}
