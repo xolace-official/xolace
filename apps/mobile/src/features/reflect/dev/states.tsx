@@ -4,6 +4,7 @@ import { COPY } from "../copy";
 import { waitError } from "../reflect-model";
 import { reflect } from "./fixture-reflect";
 import {
+	BUSY_MESSAGE,
 	HEAVY_MIRROR_TEXT,
 	HEAVY_SAMPLE,
 	LIMIT_MESSAGE,
@@ -98,6 +99,15 @@ export const devStates: readonly DevState[] = [
 		...reflect({
 			...SENT,
 			error: waitError("content_policy_violation", "free"),
+			stage: "wait",
+		}),
+	},
+	{
+		id: "error-unread",
+		title: "An outage left it unread (Try again, Talk to someone)",
+		...reflect({
+			...SENT,
+			error: waitError(BUSY_MESSAGE, "free", "entry_unread"),
 			stage: "wait",
 		}),
 	},

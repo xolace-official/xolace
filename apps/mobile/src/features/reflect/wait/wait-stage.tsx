@@ -69,27 +69,25 @@ export function WaitStage() {
 	}, [landed, stuck, to, nod, look]);
 
 	const stepAway: CardAction = { go: actions.stepAway, label: W.stepAway };
-	let card: { body: string; primary: CardAction; secondary?: CardAction };
+	const help: CardAction = { go: actions.openHelp, label: W.talkToSomeone };
+	const again: CardAction = { go: actions.retry, label: W.tryAgain };
+	let card: { body: string; actions: readonly CardAction[] };
 	const startOver = { go: actions.startOver, label: W.startOver };
 	if (error !== null) {
-		const primary: Record<WaitError["kind"], CardAction> = {
-			failed: { go: actions.retry, label: W.tryAgain },
-			limit: { go: actions.seePlus, label: W.seePlus },
-			rejected: { go: actions.openHelp, label: W.talkToSomeone },
+		const next: Record<WaitError["kind"], readonly CardAction[]> = {
+			failed: [again],
+			limit: [{ go: actions.seePlus, label: W.seePlus }],
+			rejected: [help],
+			unread: [again, help],
 		};
-		card = {
-			body: error.body,
-			primary: primary[error.kind],
-			secondary: startOver,
-		};
+		card = { actions: [...next[error.kind], startOver], body: error.body };
 	} else if (unreachable === null) {
 		card = {
+			actions: [stepAway, { go: () => setKept(true), label: W.keepWaiting }],
 			body: W.slow,
-			primary: stepAway,
-			secondary: { go: () => setKept(true), label: W.keepWaiting },
 		};
 	} else {
-		card = { body: W.unreachableCard, primary: stepAway };
+		card = { actions: [stepAway], body: W.unreachableCard };
 	}
 	const line =
 		unreachable === null
