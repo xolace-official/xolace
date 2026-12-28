@@ -201,3 +201,13 @@ describe.each(Object.entries(PATHS))("%s", (_name, paths) => {
 		expect(await camper.t.query(paths.myProfile, {})).toBeNull();
 	});
 });
+
+it("reads a link whose id is no Xolacer's as someone who can't be found", async () => {
+	vi.stubEnv("CHAT_V1_LIVE", "true");
+	const { profileId, t } = await asNewUser();
+	for (const xolacerProfileId of ["not-an-id", profileId.slice(0, -4)]) {
+		expect(
+			await t.query(api.xolacers.roster.profile, { xolacerProfileId })
+		).toBeNull();
+	}
+});

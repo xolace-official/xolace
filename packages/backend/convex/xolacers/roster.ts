@@ -266,14 +266,19 @@ export async function profileCore(
  * never says which.
  */
 export const profile = query({
-	args: profileArgs,
+	args: {
+		now: queryNowArg,
+		/** A string: it can come from a link, and a broken one finds nobody. */
+		xolacerProfileId: v.string(),
+	},
 	handler: async (ctx, args) => {
 		const { profile: viewer } = await requireChat(ctx);
-		const page = await profileCore(ctx, args);
+		const id = ctx.db.normalizeId("emotional_profiles", args.xolacerProfileId);
+		const page =
+			id && (await profileCore(ctx, { now: args.now, xolacerProfileId: id }));
 		if (!page || page.isSelf) {
 			return page && { ...page, ask: null, conversationId: undefined };
 		}
-		const id = args.xolacerProfileId;
 		const seeker = await seekerSide(ctx, viewer._id, serverNow());
 		const them = await xolacerSide(
 			ctx,
