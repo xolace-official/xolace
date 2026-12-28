@@ -175,10 +175,25 @@ describe("a reaction to an announcement", () => {
 			await react(who, itemId, "❤️");
 		}
 		expect(await waiting()).toBe(1);
+		await root.mutation(internal.chat.reactionTotals.sweep, {});
+		expect(await waiting()).toBe(1);
 		await settle();
 		expect(await waiting()).toBe(0);
 		await react(all[0] as SeededUser, itemId, "🙏");
 		expect(await waiting()).toBe(1);
+	});
+
+	it("is counted by the rollup after, when it comes just before one", async () => {
+		const { all, itemId } = await camp();
+		const [ash, fern, wren] = all as [SeededUser, SeededUser, SeededUser];
+		await react(ash, itemId, "❤️");
+		await vi.advanceTimersByTimeAsync(9500);
+		await react(fern, itemId, "❤️");
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(await shownTo(wren, itemId)).toEqual(["❤️ 1"]);
+		expect(await shownTo(fern, itemId)).toEqual(["❤️ 2 mine"]);
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(await shownTo(wren, itemId)).toEqual(["❤️ 2"]);
 	});
 
 	it("is counted later when the rollup that should have done it never ran", async () => {
@@ -205,7 +220,10 @@ describe("a reaction to an announcement", () => {
 		const { all, itemId, root } = await camp(3);
 		await root.run((ctx) =>
 			ctx.db.insert("chat_reaction_totals", {
-				counts: EMOJI.map((emoji, index) => ({ count: 20 - index, emoji })),
+				counts: EMOJI.map((emoji, index) => ({
+					count: 20 - index,
+					emoji,
+				})).reverse(),
 				itemId,
 				updatedAt: 0,
 			})
@@ -290,11 +308,10 @@ describe("the reactions to an announcement", () => {
 			})
 		).page.map(({ reactions }) => reactions);
 
-	/** Rows as if this many others had reacted, each of them counted or none. */
+	/** Rows as if this many others had just reacted. */
 	const crowd = (
 		{ all, itemId, root }: Awaited<ReturnType<typeof camp>>,
-		size: number,
-		isCounted: boolean
+		size: number
 	) =>
 		root.run(async (ctx) => {
 			const item = await ctx.db.get("chat_items", itemId);
@@ -315,26 +332,19 @@ describe("the reactions to an announcement", () => {
 					itemId,
 					profileId,
 				});
-				if (!isCounted) {
-					await ctx.db.insert("chat_reaction_changes", { itemId, profileId });
-				}
-			}
-			if (isCounted) {
-				await ctx.db.insert("chat_reaction_totals", {
-					counts: [{ count: size, emoji: "❤️" }],
-					itemId,
-					updatedAt: 0,
-				});
+				await ctx.db.insert("chat_reaction_changes", { itemId, profileId });
 			}
 		});
 
 	it("are counted all, more than one rollup takes, and staff see how many of each", async () => {
 		const camped = await camp();
 		const { all, itemId, root } = camped;
-		await crowd(camped, 1200, false);
+		await crowd(camped, 1200);
 		await vi.advanceTimersByTimeAsync(5000);
 		await root.mutation(internal.chat.reactionTotals.count, {});
-		await settle();
+		// The rest at once, not with the next rollup.
+		await vi.advanceTimersByTimeAsync(100);
+		expect(await listed(root)).toEqual([[{ count: 1200, emoji: "❤️" }]]);
 		await react(all[0] as SeededUser, itemId, "🙏");
 		await settle();
 		expect(await listed(root)).toEqual([
@@ -349,7 +359,10 @@ describe("the reactions to an announcement", () => {
 	it("go with it when it is deleted, more than one call takes, and what waits is dropped", async () => {
 		const camped = await camp();
 		const { all, itemId, root } = camped;
-		await crowd(camped, 1200, true);
+		await react(all[1] as SeededUser, itemId, "🌱");
+		await settle();
+		await react(all[1] as SeededUser, itemId, "🙏");
+		await crowd(camped, 1200);
 		await react(all[0] as SeededUser, itemId, "🙏");
 		const conversationId = await conversationOf(all[0] as SeededUser);
 		await publish(root, "Another");
@@ -447,6 +460,27 @@ describe("the reactions to an announcement", () => {
 		expect(new Set(old.map(({ counts }) => counts[0]?.count))).toEqual(
 			new Set([1])
 		);
+	});
+
+	it("say nothing of whose they were from the moment an account goes, and are still counted", async () => {
+		const { all, itemId, root } = await camp();
+		const [ash, fern] = all as [SeededUser, SeededUser];
+		const second = await publish(root, "Second");
+		await react(ash, itemId, "❤️");
+		await react(fern, itemId, "❤️");
+		await settle();
+		await root.run((ctx) => drainReactions(ctx, ash.profileId));
+		await settle();
+		expect(await shownTo(fern, itemId)).toEqual(["❤️ 1 mine"]);
+
+		await react(fern, second, "🙏");
+		await root.run((ctx) => drainReactions(ctx, fern.profileId));
+		const { changes } = await rowsOf(root);
+		expect(changes).toHaveLength(2);
+		expect(changes.map(({ profileId }) => profileId)).toEqual([
+			undefined,
+			undefined,
+		]);
 	});
 
 	it("are the only ones counted as an account goes, not those in its chats", async () => {
