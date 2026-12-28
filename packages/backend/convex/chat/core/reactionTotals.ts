@@ -245,6 +245,10 @@ export async function forgetReactionsBy(
 			first = (await leaveChange(ctx, { itemId, was: emoji })) || first;
 		}
 	}
+	if (reactions.length === ERASE_BATCH) {
+		// A change must still say whose it is when their reaction goes, or that is counted twice.
+		return { first, more: true };
+	}
 	const changes = await ctx.db
 		.query("chat_reaction_changes")
 		.withIndex("by_profile", (q) => q.eq("profileId", profileId))
@@ -252,8 +256,5 @@ export async function forgetReactionsBy(
 	for (const { _id } of changes) {
 		await ctx.db.patch("chat_reaction_changes", _id, { profileId: undefined });
 	}
-	return {
-		first,
-		more: [reactions, changes].some(({ length }) => length === ERASE_BATCH),
-	};
+	return { first, more: changes.length === ERASE_BATCH };
 }

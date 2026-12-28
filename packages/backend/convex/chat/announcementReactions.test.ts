@@ -462,6 +462,52 @@ describe("the reactions to an announcement", () => {
 		);
 	});
 
+	it("take off one that waits to be counted once, when older ones fill the job's first batch", async () => {
+		const { all, itemId, root } = await camp();
+		const [ash, fern] = all as [SeededUser, SeededUser];
+		await react(ash, itemId, "🌱");
+		await react(fern, itemId, "🌱");
+		await react(fern, itemId, "🙏");
+		await settle();
+		await root.run(async (ctx) => {
+			const item = await ctx.db.get("chat_items", itemId);
+			const own = await ctx.db
+				.query("chat_reactions")
+				.withIndex("by_profile", (q) => q.eq("profileId", ash.profileId))
+				.unique();
+			if (!(item && own)) {
+				throw new Error("Ash hasn't reacted");
+			}
+			const { _creationTime, _id, ...fields } = own;
+			await ctx.db.delete("chat_reactions", _id);
+			// Ash's older ones, under an announcement that is gone.
+			const { _creationTime: _at, _id: _itemId, ...words } = item;
+			const gone = await ctx.db.insert("chat_items", {
+				...words,
+				deletedAt: 0,
+			});
+			for (let n = 0; n < 150; n++) {
+				await ctx.db.insert("chat_reactions", { ...fields, itemId: gone });
+			}
+			await ctx.db.insert("chat_reactions", fields);
+		});
+		// The totals have 🌱 1 (Ash) and 🙏 1 (Fern). Ash's change waits.
+		await react(ash, itemId, "🙏");
+		await root.run((ctx) =>
+			ctx.db.patch("users", ash.userId, { accountStatus: "purging" })
+		);
+		await root.mutation(internal.jobs.accountDeletion.purgeUser, {
+			userId: ash.userId,
+		});
+		await settle();
+		await settle();
+		const { changes, totals } = await rowsOf(root);
+		expect(changes).toEqual([]);
+		expect(totals.find((one) => one.itemId === itemId)?.counts).toEqual([
+			{ count: 1, emoji: "🙏" },
+		]);
+	});
+
 	it("say nothing of whose they were from the moment an account goes, and are still counted", async () => {
 		const { all, itemId, root } = await camp();
 		const [ash, fern] = all as [SeededUser, SeededUser];
