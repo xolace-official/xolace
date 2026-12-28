@@ -10,6 +10,7 @@ import {
 	talkPeakValidator,
 } from "../lib/validators";
 import { talkDirectnessValidator } from "../lib/voices";
+import { openingValidator } from "./opening";
 
 export const sessionsTables = {
 	feedback: defineTable({
@@ -139,6 +140,7 @@ export const sessionsTables = {
 
 		mirrorText: v.optional(v.string()),
 		moodPosition: v.optional(v.number()),
+		opening: v.optional(openingValidator),
 
 		pathChosen: v.optional(
 			v.union(v.literal("solo"), v.literal("peers"), v.literal("exit"))

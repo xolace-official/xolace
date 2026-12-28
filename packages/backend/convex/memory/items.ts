@@ -35,6 +35,7 @@ import {
 	NO_PRIMARY_EMOTION,
 	rag,
 } from "../rag";
+import { type Opening, openingValidator } from "../sessions/opening";
 import {
 	deleteCheckIns,
 	planCheckIn,
@@ -314,11 +315,13 @@ async function sessionWords(
 	throughSeq?: number;
 	more: boolean;
 	day: string;
+	opening?: Opening;
 }> {
 	if (session.entryType !== "talk") {
 		return {
 			day: calendarDay(session.createdAt, timezone),
 			more: false,
+			...(session.opening ? { opening: session.opening } : {}),
 			text: (session.rawInput ?? "").slice(0, MAX_SESSION_CHARS),
 		};
 	}
@@ -381,6 +384,7 @@ const extractionSessionValidator = v.object({
 	day: v.optional(v.string()),
 	markedAt: v.optional(v.number()),
 	more: v.boolean(),
+	opening: v.optional(openingValidator),
 	peopleOnly: v.boolean(),
 	sessionId: v.id("sessions"),
 	talk: v.optional(v.boolean()),

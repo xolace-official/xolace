@@ -41,6 +41,7 @@ import { withFreeArg } from "./paths/freeWeek";
 import { queueKindling } from "./paths/settingUp";
 import { isFlagged } from "./pieces/kindling";
 import schema from "./schema";
+import { keptOpening, openingValidator } from "./sessions/opening";
 import { recordActivity } from "./streaks/activityLog";
 import { finalizeTalk } from "./talk/session";
 
@@ -244,6 +245,7 @@ export const initiate = mutation({
 	args: {
 		entryType: entryTypeValidator,
 		fromEntryId: v.optional(v.id("library_entries")),
+		opening: v.optional(openingValidator),
 		sessionMode: v.optional(v.union(v.literal("day"), v.literal("night"))),
 	},
 	handler: async (ctx, args) => {
@@ -263,6 +265,7 @@ export const initiate = mutation({
 		const fromEntry = args.fromEntryId
 			? await ctx.db.get("library_entries", args.fromEntryId)
 			: null;
+		const opening = keptOpening(args.opening);
 
 		const sessionId = await ctx.db.insert("sessions", {
 			emotionalProfileId: profile._id,
@@ -271,6 +274,7 @@ export const initiate = mutation({
 			state: "initiated",
 			...(args.sessionMode ? { sessionMode: args.sessionMode } : {}),
 			...(fromEntry?.active ? { fromEntryId: fromEntry._id } : {}),
+			...(opening ? { opening } : {}),
 			createdAt: now,
 			updatedAt: now,
 		});

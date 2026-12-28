@@ -7,6 +7,7 @@ import { keepCorrections, startCorrectionRead } from "../memory/corrections";
 import type { EpisodicSearch } from "../memory/episodes";
 import { recall } from "../memory/gate";
 import { posthog } from "../posthog";
+import type { Opening } from "../sessions/opening";
 import { MAX_TURNS } from "../sessionTurns";
 import { classifierCache, moderationCache } from "./cached";
 import { searchExercises } from "./exercises/embed";
@@ -30,6 +31,7 @@ import {
 } from "./prompts/articulator";
 import { buildClassifierPrompt } from "./prompts/classifier";
 import { applyAudioFence } from "./prompts/mirrorAudioTags";
+import { withoutOpeningWords } from "./prompts/opening";
 import {
 	ARTICULATOR_MODEL,
 	ARTICULATOR_VERSION,
@@ -60,6 +62,7 @@ export const handleClarification = internalAction({
 					entryType?: string;
 					inputDuration?: number;
 					freezeOccurred?: boolean;
+					opening?: Opening;
 					textures?: string[];
 					escalationTriggered?: boolean;
 					gapNamed?: boolean;
@@ -78,6 +81,7 @@ export const handleClarification = internalAction({
 				entryType?: string;
 				inputDuration?: number;
 				freezeOccurred?: boolean;
+				opening?: Opening;
 				textures?: string[];
 				[key: string]: unknown;
 			};
@@ -159,11 +163,12 @@ export const handleClarification = internalAction({
 							context.isFirstSession,
 							session.entryType ?? "open_prompt",
 							session.timeOfDay as string | undefined,
-							session.textures
+							session.textures,
+							session.opening
 						)
 					: null;
 
-			const [reclassified, [episodic, exerciseSimilarity], moderationResult] =
+			const [read, [episodic, exerciseSimilarity], moderationResult] =
 				await Promise.all([
 					classifierPrompt
 						? classifierCache
@@ -201,6 +206,14 @@ export const handleClarification = internalAction({
 						: Promise.resolve(null),
 				]);
 
+			const reclassified = read && {
+				...read,
+				userLanguageTags: withoutOpeningWords(
+					read.userLanguageTags,
+					session.opening,
+					accumulatedInput
+				),
+			};
 			const classification = reclassified ?? {
 				followUpReason: undefined,
 				granularLabel: metadata.granularLabel,
@@ -319,6 +332,7 @@ export const handleClarification = internalAction({
 				intakeSignals: context.intakeSignals,
 				isFirstSession: context.isFirstSession,
 				mirrorTone,
+				opening: session.opening,
 				patternSummary,
 				rawInput: accumulatedInput,
 				recentMirrors,

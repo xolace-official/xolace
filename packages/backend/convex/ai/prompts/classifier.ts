@@ -1,4 +1,6 @@
 import { PRIMARY_EMOTIONS, THEMATIC_TAGS } from "../../lib/understandingVocab";
+import type { Opening } from "../../sessions/opening";
+import { openingForClassifier } from "./opening";
 
 const quotedList = (values: readonly string[]) =>
 	values.map((v) => `"${v}"`).join(", ");
@@ -9,7 +11,8 @@ export function buildClassifierPrompt(
 	isFirstSession: boolean,
 	entryType: string,
 	timeOfDay?: string,
-	textures?: readonly string[]
+	textures?: readonly string[],
+	opening?: Opening
 ): { system: string; user: string } {
 	const system = `You are an emotion classification system for Xolace, an emotional processing app. Your job is to analyze raw emotional input and return a structured JSON classification.
 
@@ -187,6 +190,10 @@ ${patternSummary}`;
 
 	if (timeOfDay) {
 		userParts.push(`[Time: ${timeOfDay}]`);
+	}
+
+	if (opening) {
+		userParts.push(openingForClassifier(opening));
 	}
 
 	userParts.push(`\n---\n${rawInput}\n---`);

@@ -9,6 +9,7 @@ import { keepCorrections, startCorrectionRead } from "../memory/corrections";
 import type { EpisodicSearch } from "../memory/episodes";
 import { recall } from "../memory/gate";
 import { posthog } from "../posthog";
+import type { Opening } from "../sessions/opening";
 import { classifierCache, moderationCache } from "./cached";
 import type { SessionContext } from "./context";
 import { searchExercises } from "./exercises/embed";
@@ -26,6 +27,7 @@ import {
 } from "./prompts/articulator";
 import { buildClassifierPrompt } from "./prompts/classifier";
 import { applyAudioFence } from "./prompts/mirrorAudioTags";
+import { withoutOpeningWords } from "./prompts/opening";
 import {
 	ARTICULATOR_MODEL,
 	ARTICULATOR_VERSION,
@@ -59,6 +61,7 @@ export const generateMirror = internalAction({
 					timeOfDay?: string;
 					sessionMode?: "day" | "night";
 					emotionalProfileId: string;
+					opening?: Opening;
 					textures?: string[];
 					[key: string]: unknown;
 			  }
@@ -123,6 +126,7 @@ export const generateMirror = internalAction({
 				timeOfDay?: string;
 				sessionMode?: "day" | "night";
 				emotionalProfileId: string;
+				opening?: Opening;
 				textures?: string[];
 				[key: string]: unknown;
 			};
@@ -151,11 +155,12 @@ export const generateMirror = internalAction({
 				context.isFirstSession,
 				session.entryType ?? "open_prompt",
 				session.timeOfDay,
-				session.textures
+				session.textures,
+				session.opening
 			);
 			console.log("classifier prompt ", classifierPrompt);
 
-			const [moderationResult, classification, [episodic, exerciseSimilarity]] =
+			const [moderationResult, classified, [episodic, exerciseSimilarity]] =
 				await Promise.all([
 					moderationCache
 						.fetch(ctx, { text: entry })
@@ -185,6 +190,14 @@ export const generateMirror = internalAction({
 							),
 				]);
 			const episodicMatches = episodic.matches;
+			const classification = {
+				...classified,
+				userLanguageTags: withoutOpeningWords(
+					classified.userLanguageTags,
+					session.opening,
+					entry
+				),
+			};
 
 			const safeguard = withTalkPeak(
 				evaluateSafeguard(
@@ -266,6 +279,7 @@ export const generateMirror = internalAction({
 					intakeSignals: context.intakeSignals,
 					isFirstSession: context.isFirstSession,
 					mirrorTone,
+					opening: session.opening,
 					patternSummary: articulatorPatternSummary,
 					rawInput: entry,
 					recentMirrors,

@@ -1,0 +1,305 @@
+// @vitest-environment edge-runtime
+import batchWorkerTest from "@convex-dev/batch-worker/test";
+import workpoolTest from "@convex-dev/workpool/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api, internal } from "../_generated/api";
+import type { Doc, Id } from "../_generated/dataModel";
+import { OPENING_MAX_CHARS } from "../sessions/opening";
+import { scheduled, scheduledCalls, seedSession } from "./fixtures.helpers";
+import { asNewUser, type SeededUser } from "./harness.helpers";
+import {
+	aggregatesMock,
+	noopJob,
+	posthogMock,
+	ragMock,
+	rateLimiterMock,
+	revenuecatMock,
+} from "./mocks.helpers";
+
+type Opening = NonNullable<Doc<"sessions">["opening"]>;
+
+const MIRROR =
+	"Your dad, mostly. He takes up more of the week than you let on.";
+const WROTE = "my dad, mostly";
+const QUESTION: Opening = {
+	kind: "question",
+	ref: "event123",
+	source: "monthly",
+	text: "Who in your family is hardest to grieve?",
+};
+const LINE: Opening = {
+	kind: "line",
+	source: "past_moment",
+	text: "I said I was fine, and I wasn’t.",
+};
+
+const PLAIN_SESSION = /Session 1, [^:"]*:\nmy dad, mostly$/;
+
+const stub = vi.hoisted(() => ({
+	captured: [] as unknown[],
+	classifier: [] as { systemPrompt: string; userPrompt: string }[],
+	embedded: [] as string[],
+	extraction: [] as { system: string; user: string }[],
+	mirror: [] as { system: string; user: string }[],
+	moderation: [] as string[],
+	tags: [] as string[],
+}));
+
+vi.mock("../lib/aggregates", () => aggregatesMock());
+vi.mock("../posthog", () => {
+	const mock = posthogMock();
+	return {
+		...mock,
+		posthog: {
+			...mock.posthog,
+			capture: (_ctx: unknown, event: unknown) => {
+				stub.captured.push(event);
+				return Promise.resolve();
+			},
+		},
+	};
+});
+vi.mock("../revenuecat", () => revenuecatMock(false));
+vi.mock("../rag", () => ragMock());
+vi.mock("../lib/rateLimits", async (orig) => ({
+	...(await orig<typeof import("../lib/rateLimits")>()),
+	...rateLimiterMock(() => ({ ok: true })),
+}));
+vi.mock("../ai/helpers/embedSessionText", () => ({
+	embedSessionText: (text: string) => {
+		stub.embedded.push(text);
+		return Promise.resolve([]);
+	},
+}));
+vi.mock("../ai/cached", async () => {
+	const { classificationResult, moderationResult } = await import(
+		"./fixtures.helpers"
+	);
+	return {
+		classifierCache: {
+			fetch: (
+				_ctx: unknown,
+				args: { systemPrompt: string; userPrompt: string }
+			) => {
+				stub.classifier.push(args);
+				return Promise.resolve(
+					classificationResult({ userLanguageTags: stub.tags })
+				);
+			},
+		},
+		distillerCache: { fetch: async () => null },
+		moderationCache: {
+			fetch: (_ctx: unknown, args: { text: string }) => {
+				stub.moderation.push(args.text);
+				return Promise.resolve(moderationResult());
+			},
+		},
+	};
+});
+vi.mock("../ai/providers/anthropic", async (orig) => ({
+	...(await orig<typeof import("../ai/providers/anthropic")>()),
+	getAnthropicClient: () => ({
+		messages: {
+			create: (args: { system: string; messages: { content: string }[] }) => {
+				const call = {
+					system: args.system,
+					user: args.messages[0]?.content ?? "",
+				};
+				const extracting = call.system.includes("list of memory items");
+				(extracting ? stub.extraction : stub.mirror).push(call);
+				return Promise.resolve({
+					content: [
+						{ text: extracting ? '{"items":[]}' : MIRROR, type: "text" },
+					],
+					id: "msg_1",
+					stop_reason: "end_turn",
+					usage: { input_tokens: 0, output_tokens: 0 },
+				});
+			},
+		},
+	}),
+}));
+vi.mock("../ai/tts", async (orig) => ({
+	...(await orig<typeof import("../ai/tts")>()),
+	generateMirrorAudio: noopJob(),
+}));
+
+let user: SeededUser;
+
+beforeEach(async () => {
+	vi.useFakeTimers();
+	for (const calls of Object.values(stub)) {
+		calls.length = 0;
+	}
+	user = await asNewUser();
+	batchWorkerTest.register(user.root);
+	workpoolTest.register(user.root, "memoryWork");
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
+
+const readSession = (sessionId: Id<"sessions">) =>
+	user.root.run((ctx) => ctx.db.get("sessions", sessionId));
+
+describe("initiate: the opening", () => {
+	const start = async (opening?: Opening) =>
+		await readSession(
+			await user.t.mutation(api.sessions.initiate, {
+				entryType: "open_prompt",
+				...(opening && { opening }),
+			})
+		);
+
+	it("keeps it with the session, exactly as it was shown", async () => {
+		expect((await start(QUESTION))?.opening).toEqual(QUESTION);
+		expect((await start(LINE))?.opening).toEqual(LINE);
+	});
+
+	it("stores nothing for an older build that sends none, or for a blank one", async () => {
+		const older = await start();
+		expect(older?.state).toBe("initiated");
+		expect(older).not.toHaveProperty("opening");
+		expect(await start({ ...QUESTION, text: "  " })).not.toHaveProperty(
+			"opening"
+		);
+	});
+
+	it("caps a long one rather than refusing the reflection", async () => {
+		const text = "🌧".repeat(OPENING_MAX_CHARS + 50);
+		const kept = await start({ ...QUESTION, text });
+		expect(kept?.opening?.text).toBe("🌧".repeat(OPENING_MAX_CHARS));
+	});
+});
+
+describe("who reads the opening", () => {
+	async function mirror(opening?: Opening): Promise<Id<"sessions">> {
+		await user.root.run((ctx) =>
+			ctx.db.patch("emotional_profiles", user.profileId, { sessionCount: 3 })
+		);
+		const sessionId = await seedSession(user.root, user.profileId, {
+			rawInput: WROTE,
+			...(opening && { opening }),
+		});
+		await user.root.action(internal.ai.process.generateMirror, {
+			rawText: WROTE,
+			sessionId,
+		});
+		return sessionId;
+	}
+
+	async function refine(
+		sessionId: Id<"sessions">,
+		userFeedback: "not_quite" | "say_more"
+	): Promise<void> {
+		await user.root.run((ctx) =>
+			ctx.db.insert("session_turns", {
+				createdAt: Date.now(),
+				modelVersion: "pending",
+				revisedMirrorText: "",
+				sessionId,
+				turnNumber: 1,
+				userFeedback,
+			})
+		);
+		await user.root.action(internal.ai.clarify.handleClarification, {
+			additionalRawText: "he never calls",
+			sessionId,
+			turnNumber: 1,
+		});
+	}
+
+	const extract = async (sessionId: Id<"sessions">) => {
+		await user.root.action(internal.memory.items.extractForUser, {
+			profileId: user.profileId,
+			sessionIds: [sessionId],
+		});
+		return stub.extraction.at(-1);
+	};
+
+	it("the classifier and the mirror get a question as Xolace's words, outside theirs", async () => {
+		await mirror(QUESTION);
+		const [asked] = stub.classifier;
+		expect(asked?.userPrompt).toContain(`Xolace asked: "${QUESTION.text}"`);
+		expect(asked?.userPrompt).toContain(`---\n${WROTE}\n---`);
+		expect(asked?.systemPrompt).not.toContain(QUESTION.text);
+		const [said] = stub.mirror;
+		expect(said?.user).toContain(`Xolace asked: "${QUESTION.text}"`);
+		expect(said?.user.endsWith(WROTE)).toBe(true);
+		expect(said?.system).not.toContain(QUESTION.text);
+	});
+
+	it("an opening line is theirs, from another time", async () => {
+		await mirror(LINE);
+		for (const prompt of [
+			stub.classifier[0]?.userPrompt,
+			stub.mirror[0]?.user,
+		]) {
+			expect(prompt).toContain(
+				`their own, written another time: "${LINE.text}"`
+			);
+			expect(prompt).not.toContain("Xolace asked");
+		}
+	});
+
+	it.each(["not_quite", "say_more"] as const)(
+		"a %s refinement still knows it",
+		async (feedback) => {
+			const sessionId = await mirror(QUESTION);
+			await refine(sessionId, feedback);
+			expect(stub.classifier).toHaveLength(2);
+			expect(stub.mirror).toHaveLength(2);
+			expect(stub.classifier[1]?.userPrompt).toContain(QUESTION.text);
+			expect(stub.classifier[1]?.systemPrompt).not.toContain(QUESTION.text);
+			expect(stub.mirror[1]?.user).toContain(QUESTION.text);
+			expect(stub.mirror[1]?.system).not.toContain(QUESTION.text);
+		}
+	);
+
+	it("memory extraction gets it beside their words, and a line as not tonight's", async () => {
+		const asked = await extract(await mirror(QUESTION));
+		expect(asked?.user).toContain(`Xolace asked: "${QUESTION.text}"`);
+		expect(asked?.user.endsWith(`:\n${WROTE}`)).toBe(true);
+		expect(asked?.system).not.toContain(QUESTION.text);
+		const line = await extract(await mirror(LINE));
+		expect(line?.user).toContain(
+			`their own, written another time: "${LINE.text}"`
+		);
+	});
+
+	it("moderation, embeddings, the distiller and analytics never do", async () => {
+		stub.tags.push("hardest to grieve", "my dad");
+		const sessionId = await mirror(QUESTION);
+		await refine(sessionId, "say_more");
+		const source = await user.root.query(
+			internal.episodicMemory.getSessionForEpisodic,
+			{ sessionId }
+		);
+		const distill = scheduled(await scheduledCalls(user.root), "distill");
+
+		expect(stub.moderation).toHaveLength(2);
+		expect(stub.embedded).toHaveLength(2);
+		expect(stub.captured.length).toBeGreaterThan(1);
+		expect(source?.rawInput).toBe(WROTE);
+		// A tag lifted from the question would call it "their words" downstream.
+		expect(distill?.args.userLanguageTags).toEqual(["my dad"]);
+		const out = JSON.stringify([
+			stub.moderation,
+			stub.embedded,
+			stub.captured,
+			source,
+			distill,
+		]);
+		expect(out).not.toContain("hardest to grieve");
+	});
+
+	it("without one, every prompt is what it was", async () => {
+		const sessionId = await mirror();
+		expect(stub.classifier[0]?.userPrompt).toBe(
+			`[Free text input]\n\n---\n${WROTE}\n---`
+		);
+		expect(stub.mirror[0]?.user).toBe(WROTE);
+		expect((await extract(sessionId))?.user).toMatch(PLAIN_SESSION);
+	});
+});
