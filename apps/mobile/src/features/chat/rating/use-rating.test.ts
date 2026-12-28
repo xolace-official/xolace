@@ -144,6 +144,7 @@ describe("rising by itself", () => {
 		phone.covered = false;
 		await aMoment(thread);
 		expect(phone.went).toEqual([]);
+		thread.unmount();
 		resolve();
 		await settle();
 		await aMoment(await app.open("river"));
