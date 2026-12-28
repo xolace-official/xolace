@@ -12,7 +12,7 @@ type Line = Parameters<typeof announce>;
 export interface Standing {
 	/** It was taken from them while they had it open. */
 	gone: boolean;
-	/** Nothing is open over it. */
+	/** Nothing is open over it, and the phone is unlocked with the app in front. */
 	inFront: boolean;
 	items: TimelineItem[] | undefined;
 	sentEdits: Draft["sentEdits"];
@@ -30,8 +30,8 @@ function fieldOf(thread: Thread) {
 
 /**
  * What a screen reader is told of a chat they have open, each thing once. While something is over
- * the chat it is kept: Android can't queue it, so it would cut off a line read out in Help. Once
- * they are back, what still stands is said in one go, for the same reason.
+ * the chat it is kept: Android can't queue it, so it would cut off a line read out in Help, and the
+ * app lock drops it. Once they are back, what still stands is said in one go, for the same reason.
  */
 export function saidTracker() {
 	/** Not said yet: messages by key, cards by item, edits by their own id. */
@@ -47,15 +47,19 @@ export function saidTracker() {
 	let toldGone = false;
 	let wasCovered = false;
 
-	/** The first to come is said first. */
-	const fromXolace = (items: TimelineItem[]): Line[] =>
-		items
+	/** In one line, the first to come first. */
+	const fromXolace = (items: TimelineItem[]): Line[] => {
+		const lines = items
 			.filter((item) => announced.delete(item.itemId) && !item.removed)
-			.map((item): Line => {
-				const what = item.title ?? itemText(item, COPY.announcements.name);
-				return [COPY.announcements.arrived(what), { queue: true }];
-			})
-			.reverse();
+			.map((item) =>
+				COPY.announcements.arrived(
+					item.title ?? itemText(item, COPY.announcements.name)
+				)
+			);
+		return lines.length > 0
+			? [[lines.reverse().join(" "), { queue: true }]]
+			: [];
+	};
 	const fromItems = (items: TimelineItem[]): Line[] => {
 		const messages: Line[] = [];
 		const edits: Line[] = [];

@@ -200,6 +200,24 @@ describe("one that comes while its thread is open", () => {
 		expect(said()).toEqual([line("New kits")]);
 	});
 
+	it("waits while the phone is locked, then is said once", async () => {
+		const screen = await (await launch(ME)).open(ID);
+		phone.locked = true;
+		await shows(screen, NEWS, TITLED, FIRST);
+		expect(said()).toEqual([]);
+		phone.locked = false;
+		await shows(screen, NEWS, TITLED, FIRST);
+		await shows(screen, NEWS, TITLED, FIRST);
+		expect(said()).toEqual([line("New kits")]);
+	});
+
+	it("is one line with any that come with it, since Android says only the last of two", async () => {
+		const screen = await (await launch(ME)).open(ID);
+		const later = announcement(4, "Back at nine.");
+		await shows(screen, later, NEWS, TITLED, FIRST);
+		expect(said()).toEqual([line("New kits New from Xolace. Back at nine.")]);
+	});
+
 	it("isn't said of a message in any other chat", async () => {
 		const screen = await (await launch(ME)).open("river");
 		const river = server.chats.river as Chat;

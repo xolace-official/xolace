@@ -52,6 +52,8 @@ const phone = vi.hoisted(() => ({
 	/** What the key store gives out waits here while it is set. */
 	keyWaits: null as Array<() => void> | null,
 	loadMore: vi.fn(),
+	/** The app lock is over it all. */
+	locked: false,
 	markRead: vi.fn(),
 	/** What the clock of the screens that tick by the minute says. */
 	minute: 0,
@@ -60,8 +62,8 @@ const phone = vi.hoisted(() => ({
 	 * before the app says so), or nothing yet.
 	 */
 	notices: "all" as "all" | "nothing" | "not connected",
-	opening: null as Array<() => void> | null,
 	/** Databases wait here to open while it is set. */
+	opening: null as Array<() => void> | null,
 	/** The phone's way out of the app. */
 	openURL: vi.fn(),
 	os: "ios",
@@ -764,7 +766,7 @@ vi.mock("expo-router/react-navigation", () => ({
 }));
 vi.mock("@/lib/navigation-gate", () => ({
 	sendRoute: ({ href }: { href: unknown }) => phone.routes.push(href),
-	useNavigationHeld: () => false,
+	useNavigationHeld: () => phone.locked,
 }));
 vi.mock("expo-router", async () => {
 	const { useEffect } = await import("react");
@@ -1090,6 +1092,7 @@ beforeEach(() => {
 	phone.writes = null;
 	phone.minute = 0;
 	phone.covered = false;
+	phone.locked = false;
 	phone.accept.mockImplementation(
 		mutate((args: { requestId: string }) => {
 			answered(args);
