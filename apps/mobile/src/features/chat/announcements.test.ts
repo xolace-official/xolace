@@ -237,6 +237,23 @@ describe("a link", () => {
 		expect(phone.openURL).not.toHaveBeenCalled();
 	});
 
+	it("to a screen inside another brings that one along, to go back to", async () => {
+		const screen = await (await launch(ME)).open(ID);
+		const path = "settings/notifications";
+		screen.result().actions.openLink({ kind: "screen", path });
+		expect(phone.pushed).toEqual([{ href: `/${path}`, withAnchor: true }]);
+	});
+
+	it.each(["today", "explore", "make", "you"] as const)(
+		"to the %s tab leaves the thread, with no second set of tabs over it",
+		async (path) => {
+			const screen = await (await launch(ME)).open(ID);
+			screen.result().actions.openLink({ kind: "screen", path });
+			expect(phone.went).toEqual([`/${path}`]);
+			expect(phone.pushed).toEqual([]);
+		}
+	);
+
 	it.each(ANNOUNCEMENT_SCREENS)("to %s has a screen to go to", (path) => {
 		const app = join(import.meta.dirname, "../../app/(protected)");
 		const files = ["", "(tabs)"].flatMap((group) => [

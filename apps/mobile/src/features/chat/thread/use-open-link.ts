@@ -35,7 +35,8 @@ export function useOpenLink(saved: boolean) {
 			// Pushed, it would be a second set of tabs over this thread.
 			router.dismissTo(`/${path}` as Href);
 		} else {
-			router.push(`/${path}` as Href);
+			// One inside settings gets the settings under it, to go back to.
+			router.push(`/${path}` as Href, { withAnchor: true });
 		}
 	};
 }

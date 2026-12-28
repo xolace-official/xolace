@@ -7,6 +7,9 @@ import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-mo
 import { fitSheet } from "@/lib/root-screen";
 import { useTokenColors } from "@/lib/use-token-color";
 
+/** Under a screen opened from outside the settings (`withAnchor`), which would have no way back. */
+export const unstable_settings = { anchor: "index" };
+
 /** Settings stack with the redesign's native header (large title, see-through on iOS, opaque on Android). Only the root gets a custom back control: a
  * nested stack root has no native one. */
 const SETTINGS_OPTIONS = { title: "Settings" };

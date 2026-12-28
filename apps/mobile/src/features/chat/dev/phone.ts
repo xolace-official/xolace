@@ -68,6 +68,8 @@ const phone = vi.hoisted(() => ({
 	/** What the last screen that opened was given. */
 	params: undefined as object | undefined,
 	pathname: "/",
+	/** What was opened over the screen they were on, and whether it brought the screen it goes back to. */
+	pushed: [] as { href: unknown; withAnchor?: boolean }[],
 	/** Rates a chat's Xolacer. */
 	rate: vi.fn(),
 	/** What waits for the screen they are on to be in front again. */
@@ -787,7 +789,11 @@ vi.mock("expo-router", async () => {
 			back: () => phone.went.push("back"),
 			canGoBack: () => !phone.startedHere,
 			dismissTo: (href: unknown) => phone.went.push(href),
-			push: (href: string | { params?: object; pathname: string }) => {
+			push: (
+				href: string | { params?: object; pathname: string },
+				options?: { withAnchor?: boolean }
+			) => {
+				phone.pushed.push({ href, ...options });
 				phone.went.push(typeof href === "string" ? href : href.pathname);
 				phone.params = typeof href === "string" ? undefined : href.params;
 			},
@@ -1076,6 +1082,7 @@ beforeEach(() => {
 	phone.refocus.clear();
 	phone.startedHere = false;
 	phone.went = [];
+	phone.pushed = [];
 	phone.sqlcipher = true;
 	phone.os = "ios";
 	phone.pathname = "/";
