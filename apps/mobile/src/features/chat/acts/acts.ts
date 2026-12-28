@@ -22,6 +22,8 @@ export type Act =
 	/** Opens the stars for its Xolacer. */
 	| "rate"
 	| "read"
+	/** Opens the report sheet, for the other person. */
+	| "report"
 	| "unarchive"
 	/** Reads one that is unread only because they marked it so. */
 	| "unmark"
@@ -37,6 +39,8 @@ export interface ActsOn {
 	/** The thread's, for a seeker who can rate its Xolacer. */
 	rates?: "change_rating" | "rate";
 	reading?: { unread?: Unread };
+	/** The thread's: who can be reported, by name. */
+	reports?: string;
 	/** The thread's, for its Xolacer. */
 	stops?: Stop[];
 }
@@ -69,6 +73,7 @@ export function flatActs(chat: ActsOn): Act[] {
 		...mutes,
 		archiveAct(chat),
 		...(chat.rates ? [chat.rates] : []),
+		...(chat.reports === undefined ? [] : ["report" as const]),
 		...(chat.canBlock ? ["block" as const] : []),
 		...(chat.stops ?? []),
 	];
@@ -80,21 +85,31 @@ const isStop = (act: Act): act is Stop => act === "end" || act === "rest";
 export const isDanger = (act: Act): act is "block" | "end" =>
 	act === "block" || act === "end";
 
-const LABEL: Record<Act, string> = { ...COPY.acts, ...COPY.acts.whole };
-export const labelOf = (act: Act) => LABEL[act];
+const LABEL: Record<Exclude<Act, "report">, string> = {
+	...COPY.acts,
+	...COPY.acts.whole,
+};
+/** `reports`: whom Report is about. */
+export const labelOf = (act: Act, reports: string = COPY.someone) =>
+	act === "report" ? COPY.acts.report(reports) : LABEL[act];
 
 /** For `AppMenu`, which is Android's. The first greyed one says why. */
-export const menuOf = (acts: Act[], connected: boolean): AppMenuItem<Act>[] => {
+export const menuOf = (
+	acts: Act[],
+	connected: boolean,
+	reports?: string
+): AppMenuItem<Act>[] => {
 	const first = acts.find((act) => !canDo(act, connected));
 	const firstStop = acts.find(isStop);
+	const against = acts.find((act) => act === "report" || act === "block");
 	return acts.map((act) => ({
 		danger: isDanger(act),
 		description: act === first ? NEEDS_CONNECTION : undefined,
 		disabled: !canDo(act, connected),
 		// So that nobody who means to end the chat blocks someone.
-		divider: act === "block" || act === firstStop,
+		divider: act === against || act === firstStop,
 		key: act,
-		label: labelOf(act),
+		label: labelOf(act, reports),
 	}));
 };
 
@@ -107,6 +122,7 @@ export const ACT_ICON = {
 	end: { android: "cancel", ios: "xmark.circle" },
 	rate: { android: "star", ios: "star" },
 	read: { android: "mark_chat_read", ios: "message" },
+	report: { android: "flag", ios: "flag" },
 	rest: { android: "bedtime", ios: "moon.zzz" },
 	unarchive: { android: "unarchive", ios: "tray.and.arrow.up" },
 	unmark: { android: "mark_chat_read", ios: "message" },
@@ -125,7 +141,7 @@ export type IconAct = keyof typeof ACT_ICON;
 /** Those a row's buttons can be. */
 export type RowAct = Exclude<
 	IconAct,
-	Stop | "block" | "change_rating" | "rate"
+	Stop | "block" | "change_rating" | "rate" | "report"
 >;
 
 /** The acts to a screen reader, which can't swipe a row, nor hold it. */

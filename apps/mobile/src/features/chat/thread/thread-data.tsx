@@ -32,7 +32,10 @@ export type ThreadScreenState = ThreadState & {
 	/** Why what needs the server can't be done now. */
 	needs?: string;
 	/** What they did with this chat in their own list. Not here until it is known, nor of what Xolace tells everyone. */
-	own?: Pick<ActsOn, "archived" | "canBlock" | "muted" | "rates" | "stops">;
+	own?: Pick<
+		ActsOn,
+		"archived" | "canBlock" | "muted" | "rates" | "reports" | "stops"
+	>;
 	/** What the timeline shows. */
 	part: Part;
 	/** They have asked for the chat back, and the server is still to answer. */
@@ -82,6 +85,8 @@ export interface ThreadScreenData {
 		reach: (reach: Reach) => void;
 		/** Puts my one reaction on a message, or takes it off with null. It needs the server. */
 		react: (itemId: TimelineItem["itemId"], emoji: string | null) => void;
+		/** Opens the report sheet for a message of the other person's. */
+		reportMessage: (itemId: TimelineItem["itemId"]) => void;
 		/**
 		 * It waits in the outbox until the server has it. One the server refuses stays in the
 		 * timeline, with the reason. `quoteOf` is the message it is a reply to. `replaces` is the

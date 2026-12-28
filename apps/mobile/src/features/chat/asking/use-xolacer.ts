@@ -3,11 +3,13 @@ import { useIsFocused } from "expo-router/react-navigation";
 import { useEffect, useRef } from "react";
 import { announce } from "@/lib/announce";
 import { useAccountFlag } from "@/store/use-account-flag";
+import { reportHref } from "../paths";
 import { type Footer, type Page, staying } from "./ask-model";
 import { ASKING } from "./copy";
 import { pageView } from "./page-model";
 import { useAsk } from "./use-ask";
-import { useReadPage } from "./use-page";
+import { useBlock } from "./use-block";
+import { type ReadPage, useReadPage } from "./use-page";
 import { type Kept, keptIn } from "./use-sheet";
 import type { XolacerScreenData } from "./xolacer-data";
 
@@ -53,7 +55,9 @@ export function useXolacer({
 	const router = useRouter();
 	const id = profileId as Page["xolacerProfileId"];
 	const read = useReadPage(id);
-	const ready = read.phase === "ready" ? read : undefined;
+	const { askToBlock, blocked } =
+		useBlock<Extract<ReadPage, { phase: "ready" }>>();
+	const ready = blocked ?? (read.phase === "ready" ? read : undefined);
 	useSaid(ready?.footer, ready?.needs !== undefined);
 	const { ask, sending, sheet } = useAsk({
 		name: ready?.page.displayName,
@@ -73,6 +77,11 @@ export function useXolacer({
 					});
 				}
 			},
+			block: () => {
+				if (ready && !(blocked || sending)) {
+					askToBlock(ready, () => sheet.take("others", kept));
+				}
+			},
 			close: sheet.close,
 			edit: () => router.push("/xolacer-edit"),
 			openChat: () => {
@@ -90,10 +99,16 @@ export function useXolacer({
 				);
 			},
 			openHelp: sheet.openHelp,
+			report: () => {
+				if (sheet.inFront()) {
+					router.push(reportHref({ xolacerProfileId: id, ...keptIn(kept) }));
+				}
+			},
 			take: (way) => sheet.take(way, kept),
 		},
 		state: ready
 			? {
+					blocking: blocked !== undefined,
 					footer:
 						kept.writing && ready.footer.kind === "refused"
 							? staying(ready.footer)

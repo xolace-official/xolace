@@ -41,6 +41,7 @@ const phone = vi.hoisted(() => ({
 	offline: false,
 	openURL: vi.fn(),
 	os: "ios",
+	push: vi.fn(),
 	/** What waits for the chat to be in front again. */
 	refocus: new Set<() => void>(),
 	send: vi.fn(),
@@ -190,7 +191,7 @@ vi.mock("expo-router", () => ({
 		},
 		isFocused: () => phone.focused,
 	}),
-	useRouter: () => ({ push: vi.fn() }),
+	useRouter: () => ({ push: phone.push }),
 }));
 vi.mock("posthog-react-native", () => ({
 	usePostHog: () => ({ capture: phone.capture }),
@@ -2294,12 +2295,10 @@ describe("what they sent, changed or taken back", () => {
 		phone.alert.mockImplementation((_, __, buttons) => buttons[1].onPress());
 
 	it("offers Edit for 15 minutes, and Delete for as long as it is there, also to one who can't send", () => {
-		const theirs = { ...SENT, itemId: "theirs", mine: false } as TimelineItem;
-		server.items = [SENT, theirs];
+		server.items = [SENT];
 		const thread = open();
-		const [other, own] = rowsOf(thread);
+		const own = last(thread);
 		const offered = (row: typeof own, minutes: number, canSend = true) =>
-			row &&
 			offersOf(
 				row,
 				{ react: canSend, send: canSend },
@@ -2308,11 +2307,54 @@ describe("what they sent, changed or taken back", () => {
 		expect(offered(own, 14)).toEqual(["reply", "copy", "edit", "delete"]);
 		expect(offered(own, 15)).toEqual(["reply", "copy", "delete"]);
 		expect(offered(own, 1, false)).toEqual(["copy", "delete"]);
-		expect(offered(other, 1)).toEqual(["reply", "copy"]);
 
 		server.items = [{ ...SENT, parts: [], removed: "deleted" }];
 		thread.rerender("conversation");
 		expect(offered(last(thread), 1)).toEqual([]);
+	});
+
+	it("offers Report last, on theirs alone, in any chat, until Xolace has removed it", () => {
+		const theirs = message(3, false, "Send me your number");
+		const offered = (item: TimelineItem | typeof SENT, canSend = true) => {
+			server.items = [item];
+			const chat = open();
+			return offersOf(
+				last(chat),
+				{ react: canSend, send: canSend },
+				SENT.createdAt
+			).actions;
+		};
+		expect(offered(SENT)).not.toContain("report");
+		expect(offered(theirs)).toEqual(["reply", "copy", "report"]);
+		expect(offered(theirs, false)).toEqual(["copy", "report"]);
+		const gone = { ...theirs, parts: [] };
+		expect(offered({ ...gone, removed: "deleted" })).toEqual(["report"]);
+		expect(offered({ ...gone, removed: "hidden" })).toEqual([]);
+	});
+
+	it("opens the report sheet on a message, once there is a connection", async () => {
+		const thread = open();
+		const reports = () =>
+			start(() => thread.result().actions.reportMessage(SENT.itemId));
+		phone.cantReach = true;
+		thread.rerender("conversation");
+		await reports();
+		expect(phone.push).not.toHaveBeenCalled();
+		expect(phone.toast).toHaveBeenCalledWith("Needs a connection");
+		phone.cantReach = false;
+		thread.rerender("conversation");
+		await reports();
+		expect(phone.push).toHaveBeenCalledWith({
+			params: { conversationId: THREAD.conversationId, itemId: SENT.itemId },
+			pathname: "/chat/report",
+		});
+	});
+
+	it("offers to report the other person by name, also once they have blocked them", () => {
+		const own = () => open().result().state.own;
+		expect(own()?.reports).toBe("River");
+		server.youBlocked = true;
+		expect(own()).toMatchObject({ canBlock: false, reports: "River" });
 	});
 
 	it("offers a reaction to what is still there, to one who can send", () => {

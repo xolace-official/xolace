@@ -44,6 +44,26 @@ describe("the menu in a Xolacer's chat", () => {
 		]);
 	});
 
+	it("has Report, with their name, apart with Block, or alone after a block", () => {
+		const labels = (canBlock: boolean) =>
+			menuOf(
+				flatActs({ ...CHAT, canBlock, reports: "River", stops: ["end"] }),
+				true,
+				"River"
+			)
+				.slice(2)
+				.map(({ danger, divider, label }) => [label, divider, danger]);
+		expect(labels(true)).toEqual([
+			["Report River", true, false],
+			["Block", false, true],
+			["End this chat", true, true],
+		]);
+		expect(labels(false)).toEqual([
+			["Report River", true, false],
+			["End this chat", true, true],
+		]);
+	});
+
 	it("greys them without a connection, and has neither for a seeker", () => {
 		const items = menuOf(flatActs({ ...CHAT, stops: ["end"] }), false);
 		expect(items.at(-1)).toMatchObject({ disabled: true, divider: true });

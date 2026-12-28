@@ -17,11 +17,19 @@ import { convexErrorCode } from "@/lib/convex-error-code";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
 import { COPY } from "../copy";
 import { leave } from "../leave";
+import { reportHref } from "../paths";
+import { blockBody } from "../report/report-model";
 import type { RequestScreenData } from "./request-data";
 import { type RequestRow, requestsWaiting, whyNot } from "./requests-model";
 import { useRequests } from "./use-requests";
 
-type Answer = "accept" | "decline";
+type Answer = "accept" | "block" | "decline";
+
+const failedTo: Record<Answer, string> = {
+	accept: COPY.requests.failed.accept,
+	block: COPY.settings.failed.title,
+	decline: COPY.requests.failed.decline,
+};
 
 /** What the refusal says is the most, when it is of a limit. */
 const maxIn = (error: unknown): number =>
@@ -64,6 +72,7 @@ export function useRequest(requestId: string): RequestScreenData {
 	const requests = answered && requestsWaiting(answered.incoming, answered.now);
 	const takeOn = useMutation(api.xolacers.requests.accept);
 	const turnDown = useMutation(api.xolacers.requests.decline);
+	const blockAsker = useMutation(api.xolacers.beforeChat.blockAsker);
 	/** Held as it was: the server's answer takes it out of `requests` before they have left. */
 	const [answering, setAnswering] = useState<{
 		answer: Answer;
@@ -116,7 +125,7 @@ export function useRequest(requestId: string): RequestScreenData {
 				setGone(true);
 				return;
 			}
-			toast(COPY.requests.failed[which], {
+			toast(failedTo[which], {
 				description: whyNot(code, maxIn(error)),
 				variant: "danger",
 			});
@@ -146,18 +155,48 @@ export function useRequest(requestId: string): RequestScreenData {
 			await turnDown(args);
 			return close;
 		});
+	const block = (name: string) =>
+		answer("block", async (args) => {
+			await blockAsker(args);
+			toast(COPY.composer.blocked(name));
+			return close;
+		});
+	/** Asks first. */
+	const sure = (
+		words: { body: string; cancel: string; confirm: string; title: string },
+		does: () => void
+	) =>
+		Alert.alert(words.title, words.body, [
+			{ style: "cancel", text: words.cancel },
+			{ onPress: does, style: "destructive", text: words.confirm },
+		]);
 
 	return {
 		actions: {
 			accept,
+			block: () => {
+				if (request) {
+					const { name } = request;
+					sure(
+						{
+							...COPY.block,
+							body: blockBody(name, { in: "request" }),
+							title: COPY.block.title(name),
+						},
+						() => block(name)
+					);
+				}
+			},
 			close,
 			decline: () => {
-				const { body, cancel, decline: confirm, title } = COPY.requests.confirm;
+				const { body, decline: confirm, ...words } = COPY.requests.confirm;
 				if (request) {
-					Alert.alert(title, body(request.name), [
-						{ style: "cancel", text: cancel },
-						{ onPress: decline, style: "destructive", text: confirm },
-					]);
+					sure({ ...words, body: body(request.name), confirm }, decline);
+				}
+			},
+			report: () => {
+				if (navigation.isFocused()) {
+					router.push(reportHref({ requestId }));
 				}
 			},
 		},

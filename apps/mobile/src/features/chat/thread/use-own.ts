@@ -7,6 +7,7 @@ import {
 	canBlockIn,
 	isAnnouncements,
 	isMuted,
+	nameOf,
 	stopsIn,
 	type Thread,
 } from "../chat-model";
@@ -61,6 +62,7 @@ export function useOwn(
 			canBlock: thread ? canBlockIn(thread) : false,
 			muted: isMuted(known, new Date(now)),
 			rates,
+			reports: thread?.kind === "xolacer_chat" ? nameOf(thread) : undefined,
 			stops: thread ? stopsIn(thread) : [],
 		},
 	};

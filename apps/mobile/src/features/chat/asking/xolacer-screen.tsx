@@ -8,6 +8,7 @@ import { useClaimOfflineMessage } from "@/lib/connection/use-offline-claim";
 import { useTokenColor } from "@/lib/use-token-color";
 import { COPY } from "../copy";
 import { Holding } from "../holding";
+import { Against } from "../report/against";
 import { ASKING } from "./copy";
 import { Face } from "./face";
 import { PageFooter } from "./page-footer";
@@ -52,6 +53,16 @@ export function XolacerScreen({ Kits }: { Kits?: Kits }) {
 								{Kits ? (
 									<Kits gutter={GUTTER} profileId={ready.view.id} />
 								) : null}
+								{ready.footer.kind === "self" ? null : (
+									<Against
+										blocking={ready.blocking}
+										busy={ready.sending}
+										name={ready.view.name}
+										needs={ready.needs}
+										onBlock={actions.block}
+										onReport={actions.report}
+									/>
+								)}
 							</>
 						) : null}
 						{state.phase === "gone" ? (

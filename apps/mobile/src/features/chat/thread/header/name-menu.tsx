@@ -26,7 +26,7 @@ export function NameMenu({
 	return (
 		<AppMenu
 			align="center"
-			items={menuOf(flatActs(own), connected)}
+			items={menuOf(flatActs(own), connected, own.reports)}
 			onOpen={onOpen}
 			onPick={onAct}
 		>

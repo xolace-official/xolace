@@ -13,7 +13,7 @@ type Card = Awaited<
 
 const openCard = async (id: string = SOON.requestId) =>
 	(await launch(ME)).openRequest(id);
-const tap = async (card: Card, answer: "accept" | "decline") => {
+const tap = async (card: Card, answer: "accept" | "block" | "decline") => {
 	await act(() => card.result().actions[answer]());
 	await settle();
 	card.rerender(null);
@@ -155,6 +155,65 @@ describe("declining", () => {
 		await tap(card, "decline");
 		await confirm(card);
 		expect(phone.went).toEqual(["/connect"]);
+	});
+});
+
+describe("blocking whoever asks", () => {
+	const blocks = () => phone.acted.filter(({ name }) => name === "blockAsker");
+
+	it("asks first, says what it does, then leaves", async () => {
+		const card = await openCard();
+		await tap(card, "block");
+		expect(phone.alert).toHaveBeenCalledWith(
+			"Block Camper 7KQ2?",
+			"Their request is declined, and they can't ask you again. Camper 7KQ2 isn't told you blocked them.",
+			expect.anything()
+		);
+		expect(blocks()).toEqual([]);
+		await confirm(card);
+		expect(blocks()).toEqual([
+			{ args: { clerkUserId: ME, requestId: "first" }, name: "blockAsker" },
+		]);
+		expect(await toasts()).toEqual([["You blocked Camper 7KQ2"]]);
+		expect(phone.went).toEqual(["back"]);
+	});
+
+	it("isn't handed to Convex when the connection dropped as they were asked", async () => {
+		const card = await openCard();
+		await tap(card, "block");
+		server.online = false;
+		card.rerender(null);
+		await confirm(card);
+		expect(blocks()).toEqual([]);
+	});
+
+	it("says so when it didn't happen, and stays", async () => {
+		server.refuseBlock = () => {
+			throw new Error("Connection lost");
+		};
+		const card = await openCard();
+		await tap(card, "block");
+		await confirm(card);
+		expect(await toasts()).toEqual([
+			[
+				"Couldn't save that",
+				{
+					description: "Check your connection and try again.",
+					variant: "danger",
+				},
+			],
+		]);
+		expect(phone.went).toEqual([]);
+		expect(card.result().state).toMatchObject({ phase: "ready" });
+	});
+
+	it("opens the report sheet on the request, once", async () => {
+		const card = await openCard();
+		await act(() => card.result().actions.report());
+		phone.covered = true;
+		await act(() => card.result().actions.report());
+		expect(phone.went).toEqual(["/chat/report"]);
+		expect(phone.params).toEqual({ requestId: "first" });
 	});
 });
 

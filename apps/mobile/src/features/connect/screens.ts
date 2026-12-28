@@ -36,6 +36,12 @@ export const connectScreens: readonly RootScreen[] = [
 		options: fitSheet,
 	},
 	{
+		// What they write in it is about someone, in their own words.
+		capture: "blocked",
+		name: "chat/report",
+		options: { headerShown: true, presentation: "pageSheet", title: "" },
+	},
+	{
 		capture: "follows",
 		name: "chat/waiting/[requestId]",
 		options: fitSheet,

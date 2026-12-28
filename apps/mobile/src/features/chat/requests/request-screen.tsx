@@ -10,6 +10,7 @@ import { useHeaderOptions } from "@/lib/header-options";
 import { useTokenColor } from "@/lib/use-token-color";
 import { COPY, type Tip } from "../copy";
 import { PersonAvatar } from "../person-avatar";
+import { Against } from "../report/against";
 import { type RequestScreenData, useRequestScreen } from "./request-data";
 
 const AVATAR = 72;
@@ -57,6 +58,7 @@ export function RequestScreen() {
 type ReadyState = Extract<RequestScreenData["state"], { phase: "ready" }>;
 
 function Ready({ answering, needs, request }: ReadyState) {
+	const { actions } = useRequestScreen();
 	const { again, avatarUrl, from, left, name } = request;
 	return (
 		<>
@@ -86,6 +88,14 @@ function Ready({ answering, needs, request }: ReadyState) {
 			</View>
 			<Tips />
 			<Answers answering={answering} needs={needs} />
+			<Against
+				blocking={answering === "block"}
+				busy={answering !== undefined}
+				name={name}
+				needs={needs}
+				onBlock={actions.block}
+				onReport={actions.report}
+			/>
 		</>
 	);
 }
