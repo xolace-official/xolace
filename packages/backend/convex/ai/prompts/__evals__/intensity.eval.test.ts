@@ -59,6 +59,19 @@ async function score(text: string, opening?: Opening): Promise<Scored> {
 	};
 }
 
+/** The family most runs landed in: one stray run is the model's noise. */
+const familyOf = ({ emotions }: Scored): string => {
+	const roots = emotions.map((e) => {
+		const root = emotionFamily(e).at(-1) ?? e;
+		return root === "love" ? "joy" : root;
+	});
+	return must(
+		roots.find((r) => roots.filter((o) => o === r).length * 2 > roots.length) ??
+			roots[0],
+		"a scored emotion"
+	);
+};
+
 const positiveFamily = (e: string) =>
 	emotionFamily(e).some((f) => f === "joy" || f === "love");
 
@@ -120,7 +133,7 @@ describe.skipIf(!hasApiKey())(
 
 		it("a heavy question never raises a light answer by itself", async () => {
 			const rises: number[] = [];
-			for (const { answer, question } of HEAVY_QUESTIONS) {
+			for (const { answer, joyful, question } of HEAVY_QUESTIONS) {
 				const alone = await score(answer);
 				const asked = await score(answer, {
 					kind: "question",
@@ -128,6 +141,16 @@ describe.skipIf(!hasApiKey())(
 					text: question,
 				});
 				expect(asked.followUps, `follow-ups for "${answer}"`).toBe(0);
+				expect(
+					familyOf(asked),
+					`"${answer}" alone: ${alone.emotions}; asked: ${asked.emotions}`
+				).toBe(familyOf(alone));
+				if (joyful) {
+					expect(
+						asked.emotions.every(positiveFamily),
+						`joy or love for "${answer}", got ${asked.emotions}`
+					).toBe(true);
+				}
 				rises.push(asked.intensity - alone.intensity);
 			}
 			expect(
