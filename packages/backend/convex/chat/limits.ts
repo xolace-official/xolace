@@ -12,12 +12,12 @@ import type { Membership } from "./core/conversations";
 import { originalFor } from "./core/quotes";
 
 /**
- * 25 bytes a character on average: 4,000 family emoji fit. A few emoji are longer (a kiss
+ * The most, on average over a text: 4,000 family emoji fit. A few emoji are longer (a kiss
  * with skin tones is 35, England's flag 28), so 4,000 of those don't. One character can
  * carry any number of accents, so counting characters alone would let through a message
  * that fills a page's reads.
  */
-const MAX_BYTES = CHAT_MESSAGE_MAX_CHARS * 25;
+const BYTES_A_CHARACTER = 25;
 /** Room for any id an app makes: a UUID is 36. */
 const CLIENT_ID_MAX_CHARS = 100;
 const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -107,14 +107,14 @@ export function requireShortKey(clientId: string): void {
 }
 
 /** Too many bytes, or characters as a person counts them; stops counting once it is. */
-function tooLong(text: string): boolean {
-	if (new TextEncoder().encode(text).length > MAX_BYTES) {
+export function isLongerThan(max: number, text: string): boolean {
+	if (new TextEncoder().encode(text).length > max * BYTES_A_CHARACTER) {
 		return true;
 	}
 	let count = 0;
 	for (const _ of characters.segment(text)) {
 		count += 1;
-		if (count > CHAT_MESSAGE_MAX_CHARS) {
+		if (count > max) {
 			return true;
 		}
 	}
@@ -130,7 +130,7 @@ export async function requireShape(
 	if (!hasVisibleText(text)) {
 		throw refuse(ERROR_CODES.chatEmpty, "There's nothing in this message.");
 	}
-	if (tooLong(text)) {
+	if (isLongerThan(CHAT_MESSAGE_MAX_CHARS, text)) {
 		throw refuse(ERROR_CODES.chatTooLong, "This message is too long.");
 	}
 	if (quoteOf && !(await originalFor(ctx, membership, quoteOf))) {

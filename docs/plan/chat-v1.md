@@ -93,6 +93,11 @@ slice B1).
 Indexes: `by_kind_and_status`, `by_kind_status_and_lastItemAt` (quiet rest),
 `by_status_and_opensAt`, `by_status_and_closesAt` (the v2 window sweep; cheap to have now).
 
+**`chat_announcements`**: one row, made with the first announcement: `conversationId`,
+`lastItemId`, `lastOrdinal`, `revision`. The badge and Connect's row run for everyone, so
+they read this and never the conversation, whose `revision` a reaction rollup moves. A
+publish moves it; an edit or a delete will too.
+
 **`chat_members`**: the roster, which rarely changes. Announcements have none.
 
 | Field | Type | Notes |
@@ -316,6 +321,7 @@ behaviour in §9.2.
   (`{ title?, text, facets?, push }`), `edit`, `remove`. A title is at most 80 graphemes
   and text at most 4,000, counted as chat counts them; admin says "too long" and never cuts.
   Links may be only `https`, `mailto` or Xolace's in-app links; others are refused on save.
+  In-app links are `xolace://` and a screen from `ANNOUNCEMENT_SCREENS` (`lib/shared.ts`).
   `list` is newest first with the author, the edit history and reaction counts, and **no
   read counts**. Staff can edit at any time (labelled "Edited", unlike a chat message's 15
   minutes); an edit never pushes and never makes it unread again. Delete leaves no

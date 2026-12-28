@@ -11,6 +11,12 @@ import {
 	memberAvatar,
 	talkedBeforeFlip,
 } from "../xolacers/read";
+import {
+	announcementsReadBy,
+	latestAnnouncement,
+	markAnnouncementsRead,
+	unreadAnnouncements,
+} from "./core/announcements";
 import { archivedIdsOf, archivedPageFor, countArchived } from "./core/archive";
 import { blockedByThem } from "./core/blocks";
 import {
@@ -19,6 +25,7 @@ import {
 	type Membership,
 	membershipOf,
 	membershipsOf,
+	type Reading,
 } from "./core/conversations";
 import { openEditsBy } from "./core/edits";
 import { itemFor, quotedIn } from "./core/quotes";
@@ -36,8 +43,14 @@ import {
 	ownStateOf,
 	unreadInAll,
 } from "./core/unread";
-import { chatLive, requireChat, requireMembership } from "./live";
-import { composerOf, composerValidator, standingOf } from "./policy";
+import {
+	chatLive,
+	chatNotFound,
+	requireChat,
+	requireMembership,
+	requireReading,
+} from "./live";
+import { composerOf, composerValidator, readOnly, standingOf } from "./policy";
 import { receiptsFor, receiptsSince } from "./receipts";
 import {
 	conversationKindValidator,
@@ -172,17 +185,49 @@ async function rowsOf(
 	return rows;
 }
 
-/** Connect's rows, the latest first, without the archived. */
+/** The announcements' row, once something was announced. */
+async function announcementsRow(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<Infer<typeof inboxRowValidator>[]> {
+	const latest = await latestAnnouncement(ctx, profileId);
+	if (!latest) {
+		return [];
+	}
+	const { conversationId, item, revision, unread } = latest;
+	return [
+		{
+			conversationId,
+			counterpart: null,
+			kind: "announcements",
+			lastItem: itemView(item, profileId),
+			lastItemAt: item.createdAt,
+			lastItemRead: false,
+			markedUnread: false,
+			readThrough: unread
+				? { itemId: item._id, ordinal: item.ordinal ?? 0 }
+				: undefined,
+			revision,
+			status: "open",
+			unread,
+		},
+	];
+}
+
+/** Connect's rows, the latest first, without the archived, and with the announcements' ahead. */
 export const inbox = query({
 	args: {},
 	handler: async (ctx) => {
 		const { profile } = await requireChat(ctx);
 		const archived = await archivedIdsOf(ctx, profile._id);
-		return await rowsOf(
-			ctx,
-			profile._id,
-			await membershipsOf(ctx, profile._id, INBOX_LIMIT, archived)
-		);
+		return [
+			...(await announcementsRow(ctx, profile._id)),
+			...(await rowsOf(
+				ctx,
+				profile._id,
+				await membershipsOf(ctx, profile._id, INBOX_LIMIT, archived)
+			)),
+		];
 	},
 	returns: v.array(inboxRowValidator),
 });
@@ -216,9 +261,46 @@ export const badge = query({
 	args: { except: v.optional(v.id("chat_conversations")) },
 	handler: async (ctx, { except }) => {
 		const { profile } = await requireChat(ctx);
-		return { unread: await unreadInAll(ctx, profile._id, except) };
+		return {
+			unread:
+				(await unreadAnnouncements(ctx, profile._id, except)) +
+				(await unreadInAll(ctx, profile._id, except)),
+		};
 	},
 	returns: v.object({ unread: v.number() }),
+});
+
+const threadValidator = v.object({
+	...headerFields,
+	composer: composerValidator,
+	/** They talked on Stream before: the timeline starts later than the two of them did. */
+	historyBeforeFlip: v.optional(v.boolean()),
+	/**
+	 * What the caller is in it: only its Xolacer can rest and end a chat. In the announcements,
+	 * which have no members, `participant`.
+	 */
+	role: memberRoleValidator,
+	/**
+	 * The caller's own messages up to this `ordinal` were read. Absent when nothing was, and
+	 * when either person has read receipts off: the app can't tell which.
+	 */
+	theirReadOrdinal: v.optional(v.number()),
+	/** The caller blocked the other person. The other is never told, so never read as a reason. */
+	youBlocked: v.optional(v.boolean()),
+});
+type ThreadView = Infer<typeof threadValidator>;
+
+/** The same for everyone: a restriction or a block of theirs is no news where nobody writes. */
+const announcementsThread = ({
+	conversation: { _id, kind, revision, status: standing },
+}: Reading): ThreadView => ({
+	composer: readOnly(),
+	conversationId: _id,
+	counterpart: null,
+	kind,
+	revision,
+	role: "participant",
+	status: standing,
 });
 
 /**
@@ -228,44 +310,33 @@ export const badge = query({
  */
 export const thread = query({
 	args: { conversationId: v.string(), now: queryNowArg },
-	handler: async (ctx, args) => {
+	handler: async (ctx, args): Promise<ThreadView | null> => {
 		const { profile } = await requireChat(ctx);
 		const conversationId = conversationIdIn(ctx, args.conversationId);
-		const membership =
-			conversationId && (await membershipOf(ctx, conversationId, profile._id));
-		return (
-			membership && {
-				...(await headerOf(ctx, membership)),
-				composer: await composerOf(ctx, membership, serverNow()),
-				...((await talkedBeforeFlip(ctx, membership.conversation._id)) && {
-					historyBeforeFlip: true,
-				}),
-				role: membership.member.role,
-				theirReadOrdinal: await (await receiptsFor(ctx, profile._id))(
-					membership
-				),
-				...((await blockedByThem(ctx, membership)) && { youBlocked: true }),
-			}
-		);
+		if (!conversationId) {
+			return null;
+		}
+		const membership = await membershipOf(ctx, conversationId, profile._id);
+		if (!membership) {
+			const announcements = await announcementsReadBy(
+				ctx,
+				conversationId,
+				profile._id
+			);
+			return announcements && announcementsThread(announcements);
+		}
+		return {
+			...(await headerOf(ctx, membership)),
+			composer: await composerOf(ctx, membership, serverNow()),
+			...((await talkedBeforeFlip(ctx, membership.conversation._id)) && {
+				historyBeforeFlip: true,
+			}),
+			role: membership.member.role,
+			theirReadOrdinal: await (await receiptsFor(ctx, profile._id))(membership),
+			...((await blockedByThem(ctx, membership)) && { youBlocked: true }),
+		};
 	},
-	returns: v.union(
-		v.null(),
-		v.object({
-			...headerFields,
-			composer: composerValidator,
-			/** They talked on Stream before: the timeline starts later than the two of them did. */
-			historyBeforeFlip: v.optional(v.boolean()),
-			/** What the caller is in it: only its Xolacer can rest and end a chat. */
-			role: memberRoleValidator,
-			/**
-			 * The caller's own messages up to this `ordinal` were read. Absent when nothing was, and
-			 * when either person has read receipts off: the app can't tell which.
-			 */
-			theirReadOrdinal: v.optional(v.number()),
-			/** The caller blocked the other person. The other is never told, so never read as a reason. */
-			youBlocked: v.optional(v.boolean()),
-		})
-	),
+	returns: v.union(v.null(), threadValidator),
 });
 
 /**
@@ -274,7 +345,7 @@ export const thread = query({
  */
 async function viewsOf(
 	ctx: QueryCtx,
-	membership: Membership,
+	membership: Reading,
 	page: Doc<"chat_items">[]
 ) {
 	const edits = await openEditsBy(ctx, membership);
@@ -296,7 +367,7 @@ export const items = query({
 		paginationOpts: paginationOptsValidator,
 	},
 	handler: async (ctx, { conversationId, paginationOpts }) => {
-		const { membership } = await requireMembership(ctx, conversationId);
+		const membership = await requireReading(ctx, conversationId);
 		const result = await pageFor(ctx, membership, paginationOpts);
 		return { ...result, page: await viewsOf(ctx, membership, result.page) };
 	},
@@ -313,7 +384,7 @@ export const around = query({
 		itemId: v.id("chat_items"),
 	},
 	handler: async (ctx, { conversationId, itemId }) => {
-		const { membership } = await requireMembership(ctx, conversationId);
+		const membership = await requireReading(ctx, conversationId);
 		const item = await itemFor(ctx, membership, itemId);
 		if (!item) {
 			return null;
@@ -348,11 +419,20 @@ export const markRead = mutation({
 		ctx,
 		{ clerkUserId, conversationId, queued = false, throughItemId }
 	) => {
-		const { membership } = await requireMembership(
-			ctx,
-			conversationId,
-			clerkUserId
-		);
+		const { profile } = await requireChat(ctx, clerkUserId);
+		const membership = await membershipOf(ctx, conversationId, profile._id);
+		if (!membership) {
+			const announcements = await announcementsReadBy(
+				ctx,
+				conversationId,
+				profile._id
+			);
+			if (!announcements) {
+				throw chatNotFound();
+			}
+			await markAnnouncementsRead(ctx, announcements, throughItemId);
+			return null;
+		}
 		await markReadThrough(ctx, membership, {
 			queued,
 			receiptsSince: await receiptsSince(ctx, membership, queued),

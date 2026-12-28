@@ -1,6 +1,6 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
-import type { Membership } from "./conversations";
+import type { Reading } from "./conversations";
 
 type Item = Doc<"chat_items">;
 
@@ -39,7 +39,7 @@ export interface Stretch {
 /** This member's private cards in this stretch, newest first. */
 export const privateCardsIn = (
 	ctx: QueryCtx,
-	{ conversation, member }: Membership,
+	{ conversation, member }: Reading,
 	{ before, from }: Stretch
 ): Promise<Item[]> =>
 	ctx.db

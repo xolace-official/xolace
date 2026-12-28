@@ -23,6 +23,20 @@ import {
  */
 
 export const chatTables = {
+	/**
+	 * One row, from the first announcement on: which conversation is theirs, and what the badge and
+	 * Connect go by (`core/announcements.ts`). Those run for everyone, so they read this and never
+	 * the conversation, whose `revision` moves for things that are no news. Only news moves this.
+	 */
+	chat_announcements: defineTable({
+		conversationId: v.id("chat_conversations"),
+		lastItemId: v.id("chat_items"),
+		/** The last one's, so how many there are to have read. */
+		lastOrdinal: v.number(),
+		/** What the conversation's was as this last moved. */
+		revision: v.number(),
+	}),
+
 	chat_blocks: defineTable({
 		blockedProfileId: v.id("emotional_profiles"),
 		/**
@@ -136,6 +150,8 @@ export const chatTables = {
 		 */
 		seq: v.number(),
 		state: itemStateValidator,
+		/** An announcement's, if it has one. */
+		title: v.optional(v.string()),
 		type: itemTypeValidator,
 		viewOnce: v.optional(v.boolean()),
 	})

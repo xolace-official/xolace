@@ -1,6 +1,6 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
-import type { Membership } from "./conversations";
+import type { Reading } from "./conversations";
 import { visibleTo } from "./timeline";
 
 type Item = Doc<"chat_items">;
@@ -8,7 +8,7 @@ type Item = Doc<"chat_items">;
 /** The item, if it is in the member's conversation and theirs to see. Never a private card. */
 export async function itemFor(
 	ctx: QueryCtx,
-	{ conversation, member }: Membership,
+	{ conversation, member }: Reading,
 	itemId: Id<"chat_items">
 ): Promise<Item | null> {
 	const item = await ctx.db.get("chat_items", itemId);
@@ -25,7 +25,7 @@ export async function itemFor(
  */
 export async function originalFor(
 	ctx: QueryCtx,
-	membership: Membership,
+	membership: Reading,
 	itemId: Id<"chat_items">
 ): Promise<Item | null> {
 	const item = await itemFor(ctx, membership, itemId);
@@ -43,7 +43,7 @@ export async function originalFor(
  */
 export async function quotedIn(
 	ctx: QueryCtx,
-	membership: Membership,
+	membership: Reading,
 	{ quoteOf }: Item
 ): Promise<Item | null | undefined> {
 	return quoteOf && (await originalFor(ctx, membership, quoteOf));

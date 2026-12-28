@@ -81,6 +81,23 @@ describe("lib/shared, the values every client bundles", () => {
 		);
 		expect(values).toMatchInlineSnapshot(`
 			{
+			  "ANNOUNCEMENT_LINKS_MAX": 20,
+			  "ANNOUNCEMENT_SCREENS": [
+			    "today",
+			    "explore",
+			    "explore/library",
+			    "make",
+			    "you",
+			    "letters",
+			    "quotes",
+			    "kindling",
+			    "moments",
+			    "achievements",
+			    "feedback",
+			    "crisis-resources",
+			    "settings/notifications",
+			  ],
+			  "ANNOUNCEMENT_TITLE_MAX_CHARS": 80,
 			  "BADGE_PIN_LIMIT": 3,
 			  "BRIDGE_ADDRESS_TERM_MAX_CHARS": 40,
 			  "BRIDGE_NAME_MAX_CHARS": 60,
