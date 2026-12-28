@@ -1080,6 +1080,9 @@ announcements included, on every build from 1.8.0).
 - `/webhooks/stream` stops pushing Xolacer chat messages, which two old builds with a chat
   open can still send; it goes on counting them and checking them for a crisis. Announcement
   pushes to old builds continue until the Stream channel freezes.
+- Every pair's Stream channel freezes right after the flip (§10 step 6), so that nobody
+  writes on Stream what the other person, on v1, never gets. Switching back off unfreezes
+  them, but for those of a closed chat: a blocked one stays frozen.
 - The others keep their shapes. Whatever the switch says, a Xolacer whose chat was taken from
   them gets what someone who was never in it gets, and `getConversation` tells the person who
   was blocked `xolacer_left`.
@@ -1119,12 +1122,17 @@ agents never deploy, set prod env vars, or run anything against staging or prod.
      chat with the "Earlier messages" line; send and receive; a blocked message; a fail-open
      release; an announcement push reaching only `<v1>`; a preview and a Reply from the
      notification on a physical iPhone and an Android phone.
-   - Flip back and forth once; both sides recover.
+   - An old build with a chat open at the flip can't send once the channels are frozen, and
+     a crisis card already on its way still arrives.
+   - Flip back and forth once, freezing and unfreezing the pairs' channels; both sides
+     recover, and a blocked chat stays frozen.
 6. **The flip**, once `<v1>` is live in both stores, Zero Data Retention is confirmed, the
    measured p95 is under the ~1.5s fail-open budget, and the rehearsal passed. A person:
    - sends a last Stream announcement ("Chat has moved: update Xolace to keep getting
      news and your Xolacer chats"), then freezes the Stream channel;
-   - sets `CHAT_V1_LIVE` on prod;
+   - sets `CHAT_V1_LIVE` on prod, then freezes every pair's Stream channel (after, as until
+     then an old build can still accept a request and make one). Switching it back off, they
+     unfreeze them after;
    - publishes the welcome announcement from admin `/announcements`;
    - puts the new privacy policy live at the URL `legal-content.ts` links
      (`xolaceinc.com/privacy` today);
@@ -1333,7 +1341,7 @@ order matters only for dependencies.
 | M3 | **The thread (§8.2):** list, keyboard (1.25.1), header and composer (glass and not), bubbles, receipts, send and arrival, states, announcements mode; then long-press, reactions, reply and quote, edit and delete, report sheet. May split in two PRs at the "then" | B2, B3, B6, M1 | M2 |
 | M4 | **The seeker's side (§8.7):** the roster sheet and its stack, the Xolacer's page and its pinned button, the swipe primer, the waiting strip on Connect, the `safety_tips` order, the rating sheet and changing a rating | B4, M2, M3 | M5 |
 | M5 | **Native pushes (§7.4):** the config plugin and NSE, the Swift reply delegate, the Kotlin service and reply receiver, the credential store, the JS hand-off to the outbox, tray clearing, settings (§8.5) | B8, M1 | M4 |
-| M6 | **`<v1>`:** holding and intro screens, deleting Stream's local data on first launch, removing the Stream SDK and op-sqlite, Connect is v1 for everyone, "Open your chats", privacy and settings copy | every slice above | — |
+| M6 | **`<v1>`:** holding and intro screens, deleting Stream's local data on first launch, removing the Stream SDK and op-sqlite, Connect is v1 for everyone, "Open your chats", privacy and settings copy. In the backend, what a person runs to freeze and unfreeze every pair's Stream channel at the flip (§9.2) | every slice above | — |
 | D1 | **Stream deleted (flag day step 8):** `integrations/stream.ts`, `streamSetup`, the SDK, the `contact_leak` blocklist and URL detection, the Haiku `moderateChatMessage` path and `flagMessage`'s Stream call go; `getStreamToken` throws `chat_moved`; the webhook is a no-op; `DEPRECATIONS.md` entries; `chat_moderation_events` leaves the boundary allow-list | the deletion | — |
 
 M2 and M3 can start against B3's functions with B2's check stubbed to release at once.
