@@ -969,7 +969,7 @@ flowchart LR
 | Piece | Detail |
 |---|---|
 | Kill switch | `XOLACER_CHAT_ENABLED === "true"` (`BE/xolacerChat.ts:219`). Chat is **on** in production. The switch's value is a deployment setting, not code; a deployment without it set has chat off (`getStreamToken` throws and the mobile Stream provider reports unavailable). The code comment still says the feature "ships dark until the ambassador-consent + DPA review clears". |
-| Directory | `xolacer_profiles`: display name, bio, photo, ≤3 non-clinical specialties, a rating shown only from 5 ratings, live presence |
+| Directory | `xolacer_profiles`: display name, bio, photo, ≤3 non-clinical specialties, a rating shown only from 3 ratings, live presence |
 | Chat | Stream Chat 1:1. Lifecycle `requested → open ⇄ resting → closed`. Requests expire in 48 h; an open chat with no message for 14 days rests. Seekers appear as a per-pair `Camper####`. Caps: a seeker holds 3 open and 2 pending; a Xolacer holds 8 open. |
 | Suggestion | At session end: intensity ≥ 6, not elevated or crisis, theme → specialty, re-ranked by embedding (`ai/xolacers/suggest.ts`). **Stored nowhere.** |
 | Moderation | Before delivery, Stream's contact-leak blocklist (flag only). After delivery, the `message.new` webhook runs a Haiku check: crisis posts a resources card in the channel; harassment, spam or contact details are flagged. `chat_moderation_events` is write-only (review happens in Stream's dashboard). |
