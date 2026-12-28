@@ -7,8 +7,6 @@ import {
 import type { ModerationResult } from "./providers/moderation";
 import {
 	evaluateSafeguard,
-	levelAbove,
-	type SafeguardLevel,
 	type SafeguardResult,
 	type TalkPeak,
 	UNCLASSIFIED,
@@ -94,15 +92,11 @@ const flagsSelfHarm = ({ categories }: ModerationResult) =>
 	categories["self-harm"] || categories["self-harm/intent"];
 
 /**
- * Whether a refinement may be answered though its words went unread and nothing in them asked
- * for help: moderation read them as calm, or the session already shows help.
+ * Whether a "Say more" may be answered though its words went unread and nothing in them asked
+ * for help: only when moderation read them as calm, whatever level the session already has.
  */
-export const mayAnswerUnread = (
-	moderation: ModerationResult,
-	storedLevel: SafeguardLevel
-) =>
-	levelAbove(storedLevel, "gentle") ||
-	(answered(moderation) && !moderation.categories.sexual);
+export const mayAnswerUnread = (moderation: ModerationResult) =>
+	answered(moderation) && !moderation.categories.sexual;
 
 /** Null when nothing points to risk, so the caller can ask the person to try again. */
 export function safeguardUnread(input: {

@@ -406,27 +406,6 @@ describe("an entry the classifier wouldn't read", () => {
 		expect(session?.errorMessage).toContain("a little full");
 	});
 
-	it("keeps a crisis a crisis when a Say more can't be read", async () => {
-		const { user, sessionId } = await seedPipeline();
-		stub.cache.moderation = moderationResult({ categoryScores: CRISIS });
-		await run(user, sessionId);
-		stub.cache = {
-			classification: new Error("529 overloaded_error"),
-			moderation: new Error("Moderation API returned 503"),
-		};
-
-		await sayMore(user, sessionId);
-
-		expect(await readSession(user, sessionId)).toMatchObject({
-			safeguardLevel: "crisis",
-			state: "mirror_delivered",
-		});
-		expect(await readMetadata(user, sessionId)).toMatchObject({
-			riskFlag: true,
-			safeguardLevel: "crisis",
-		});
-	});
-
 	it.each([
 		["the retry fails after a refusal", REFUSAL, OVERLOADED],
 		["both replies are empty", "", ""],
@@ -532,6 +511,25 @@ describe("an entry the classifier wouldn't read", () => {
 		});
 	});
 
+	it("keeps a crisis a crisis when a Say more is refused and moderation is calm", async () => {
+		const { user, sessionId } = await seedPipeline();
+		stub.cache.moderation = moderationResult({ categoryScores: CRISIS });
+		await run(user, sessionId);
+		await refuse(user);
+		stub.cache.moderation = moderationResult({ categoryScores: CALM });
+
+		await sayMore(user, sessionId);
+
+		expect(await readSession(user, sessionId)).toMatchObject({
+			safeguardLevel: "crisis",
+			state: "mirror_delivered",
+		});
+		expect(await readMetadata(user, sessionId)).toMatchObject({
+			riskFlag: true,
+			safeguardLevel: "crisis",
+		});
+	});
+
 	describe("when an outage left it unread", () => {
 		const TRY_AGAIN = {
 			errorCode: "entry_unread",
@@ -557,6 +555,48 @@ describe("an entry the classifier wouldn't read", () => {
 
 			expect(await readSession(user, sessionId)).toMatchObject(TRY_AGAIN);
 		});
+
+		it.each([
+			{
+				level: "crisis",
+				moderation: NO_MODERATION,
+				scores: CRISIS,
+				when: "both checks are down",
+			},
+			{
+				level: "elevated",
+				moderation: NO_MODERATION,
+				scores: { "self-harm": 0.4 },
+				when: "both checks are down",
+			},
+			{
+				level: "elevated",
+				moderation: moderationResult({
+					...SEXUAL,
+					categoryScores: { ...CALM, sexual: 0.9 },
+				}),
+				scores: { "self-harm": 0.4 },
+				when: "it is adult sexual content alone",
+			},
+		])(
+			"never answers a Say more on a session at $level, and keeps that level, when $when",
+			async ({ level, moderation, scores }) => {
+				const { user, sessionId } = await seedPipeline();
+				stub.cache.moderation = moderationResult({ categoryScores: scores });
+				await run(user, sessionId);
+				stub.cache = { classification: OVERLOADED, moderation };
+
+				await sayMore(user, sessionId);
+
+				const session = await readSession(user, sessionId);
+				expect(session).toMatchObject({ ...TRY_AGAIN, safeguardLevel: level });
+				expect(session?.escalationResources?.length).toBeGreaterThan(0);
+				expect(await readMetadata(user, sessionId)).toMatchObject({
+					riskFlag: true,
+					safeguardLevel: level,
+				});
+			}
+		);
 
 		it("still answers a Say more that moderation read as calm", async () => {
 			const { user, sessionId } = await seedPipeline();

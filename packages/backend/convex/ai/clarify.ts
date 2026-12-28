@@ -243,7 +243,7 @@ export const handleClarification = internalAction({
 					recentMetadata: context.recentMetadata,
 					words: accumulatedInput,
 				});
-				if (!(unread || mayAnswerUnread(moderationResult, storedLevel))) {
+				if (!(unread || mayAnswerUnread(moderationResult))) {
 					throw new EntryUnread(unreadError);
 				}
 				// Words nobody could read are no reason to lower the level the session has.
