@@ -41,7 +41,7 @@ const pageOnV1 = async (
 /**
  * The same roster and profiles at both paths: shipped builds call the first for
  * as long as they're supported (store-gap), v1 builds the second (ADR 0019), which adds whether
- * each can be asked (`ask.test.ts`).
+ * each can be asked (`ask.test.ts`), and a code to what it refuses.
  */
 const PATHS = {
 	"xolacerChat (shipped builds)": {
@@ -65,7 +65,7 @@ const PATHS = {
 		generatePhotoUploadUrl: api.xolacers.myProfile.generatePhotoUploadUrl,
 		live: "true",
 		myProfile: api.xolacers.myProfile.myProfile,
-		notXolacer: { message: "Not a xolacer" },
+		notXolacer: { data: { code: "not_a_xolacer", message: "Not a xolacer" } },
 		profile: pageOnV1,
 		publishProfile: api.xolacers.myProfile.publishProfile,
 		setActive: api.xolacers.myProfile.setActive,

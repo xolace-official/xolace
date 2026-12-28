@@ -95,8 +95,19 @@ export const ERROR_CODES = {
 	safeguardRejected: "content_policy_violation",
 	swapLimitReached: "swap_limit_reached",
 	swapNotAllowed: "swap_not_allowed",
+	/** A photo that never finished uploading, or is gone. */
+	uploadNotFound: "upload_not_found",
 	/** Signed in, but Xolace hasn't made their account yet. */
 	userNotFound: "user_not_found",
+	/** Something only an approved Xolacer can do. */
+	xolacerOnly: "not_a_xolacer",
+	/** A Xolacer's profile without a name, a bio, a photo or a tag can't be published. */
+	xolacerProfileIncomplete: "xolacer_profile_incomplete",
+	/** A Xolacer who hasn't begun a profile. */
+	xolacerProfileMissing: "xolacer_profile_missing",
+	/** A name or a bio over its limit. */
+	xolacerProfileTooLong: "xolacer_profile_too_long",
+	xolacerTooManyTags: "xolacer_too_many_tags",
 } as const;
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
 export type SessionErrorCode =
