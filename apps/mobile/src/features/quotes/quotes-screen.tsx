@@ -1,4 +1,3 @@
-import { StatusBar } from "expo-status-bar";
 import { PixelRatio, View } from "react-native";
 import {
 	GestureDetector,
@@ -7,6 +6,7 @@ import {
 	useTapGesture,
 } from "react-native-gesture-handler";
 import { useStore } from "zustand";
+import { ScreenStatusBar } from "@/components/shared/screen-status-bar";
 import { useFixedFaces } from "@/design/fonts";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { QuoteBackground } from "./background/quote-background";
@@ -72,7 +72,7 @@ export function QuotesScreen() {
 		<QuoteUiContext value={store}>
 			<QuoteMotionContext value={motion}>
 				<View className="flex-1 bg-black">
-					<StatusBar style={b.ink === "dark" ? "dark" : "light"} />
+					<ScreenStatusBar style={b.ink === "dark" ? "dark" : "light"} />
 					<QuoteBackground
 						answered={state.backgroundSettled}
 						background={b}

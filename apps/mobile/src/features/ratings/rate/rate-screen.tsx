@@ -1,6 +1,7 @@
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/components/shared/app-text";
+import { ScreenStatusBar } from "@/components/shared/screen-status-bar";
 import { EaseView } from "@/design/ease";
 import { fadeUpProps } from "@/design/entering";
 import { useFixedFaces } from "@/design/fonts";
@@ -38,6 +39,9 @@ export function RateScreen() {
 
 	return (
 		<View className="flex-1" style={{ backgroundColor: ember["rate-page"] }}>
+			{Platform.OS === "android" ? (
+				<ScreenStatusBar sheet="/ratings/tell-us" style="light" />
+			) : null}
 			<HearthGlow ember={ember} />
 			<View
 				className="items-center px-7"

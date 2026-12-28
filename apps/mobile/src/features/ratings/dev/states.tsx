@@ -1,9 +1,10 @@
 import type { DevState } from "@/dev/dev-state";
+import { RATE_BAR } from "../screens";
 import { FixtureRate, FixtureTellUs, FixtureWhatsNew } from "./fixture-screens";
 import { TELL_US_NOTE } from "./fixtures";
 
 const OPTIONS = { headerShown: false };
-const RATE_OPTIONS = { headerShown: false, statusBarStyle: "light" } as const;
+const RATE_OPTIONS = { headerShown: false, ...RATE_BAR };
 
 /** @public Found by `src/dev/discovered.ts` (`require.context`), which knip can't follow. */
 export const devStates: readonly DevState[] = [

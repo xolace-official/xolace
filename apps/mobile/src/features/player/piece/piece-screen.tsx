@@ -1,7 +1,7 @@
 import { Link, usePreventZoomTransitionDismissal } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";
+import { ScreenStatusBar } from "@/components/shared/screen-status-bar";
 import { canAppleZoom } from "@/lib/apple-zoom";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { CloseButton } from "../chrome/close-button";
@@ -75,7 +75,7 @@ export function PieceScreen({ menu }: { menu?: ReactNode }) {
 			className="flex-1 overflow-hidden bg-player-scrim"
 			testID="piece-player"
 		>
-			<StatusBar hidden={false} style="light" />
+			<ScreenStatusBar hidden={false} style="light" />
 			<PlayerBackdrop tint={track?.tint} />
 			<View
 				className="absolute inset-x-0"
