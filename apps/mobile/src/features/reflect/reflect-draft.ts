@@ -2,10 +2,13 @@ import { useAuth } from "@clerk/expo";
 import { captureException } from "@sentry/react-native";
 import { useEffect } from "react";
 import { AppState } from "react-native";
+import type { Opening } from "@/features/reflect/reflect-model";
 import type { ReflectionStateName } from "@/features/reflect/session/types";
 import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 
 interface StoredDraft {
+	/** What Reflect showed as they wrote it. Drafts saved by an older app have none. */
+	opening?: Opening;
 	savedAt: number;
 	text: string;
 	userId: string;
@@ -29,12 +32,14 @@ function read(): StoredDraft | null {
 	}
 }
 
-export function readReflectDraft(userId: string | null | undefined): string {
+export function readReflectDraft(
+	userId: string | null | undefined
+): StoredDraft | null {
 	const draft = read();
 	if (!(draft && userId) || draft.userId !== userId) {
-		return "";
+		return null;
 	}
-	return Date.now() - draft.savedAt < MAX_AGE_MS ? draft.text : "";
+	return Date.now() - draft.savedAt < MAX_AGE_MS ? draft : null;
 }
 
 let pendingWrite: ReturnType<typeof setTimeout> | undefined;
@@ -70,6 +75,7 @@ export function onReflectDraftWiped(listener: () => void) {
 export function usePersistReflectDraft(
 	userId: string | null | undefined,
 	text: string,
+	opening: Opening | null,
 	screen: ReflectionStateName
 ) {
 	const composing = COMPOSE_SCREENS.includes(screen);
@@ -88,7 +94,12 @@ export function usePersistReflectDraft(
 			clearTimeout(timer);
 			pendingWrite = undefined;
 			pendingSave = undefined;
-			const draft: StoredDraft = { savedAt: Date.now(), text, userId };
+			const draft: StoredDraft = {
+				...(opening ? { opening } : {}),
+				savedAt: Date.now(),
+				text,
+				userId,
+			};
 			zustandJSONStorage.setItem(KEY, JSON.stringify(draft)).catch(() => {
 				// Best effort: an unsaved draft only loses the restore after a kill.
 			});
@@ -109,7 +120,7 @@ export function usePersistReflectDraft(
 			}
 			sub.remove();
 		};
-	}, [userId, text, composing]);
+	}, [userId, text, opening, composing]);
 }
 
 export function ReflectDraftGuard() {

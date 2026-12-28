@@ -1,0 +1,139 @@
+/**
+ * A draft keeps the opening it was written under. Failure mode: "still do",
+ * written under their own line, comes back under the default question, and the
+ * mirror is told Xolace asked that.
+ */
+import {
+	afterAll,
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
+import { zustandJSONStorage } from "@/lib/storage/unified-storage";
+import { renderHook } from "@/lib/test/mount-hook";
+import type { Opening } from "../reflect-model";
+import { useHeldOpening } from "./use-held-opening";
+
+// Files in a worker share loaded modules, which keep the mocks they loaded with.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+	vi.resetModules();
+});
+
+const who = vi.hoisted(() => ({ userId: "user_1" }));
+vi.mock("@clerk/expo", () => ({ useAuth: () => ({ userId: who.userId }) }));
+vi.mock("@sentry/react-native", () => ({ captureException: vi.fn() }));
+vi.mock("react-native", () => ({
+	AppState: { addEventListener: () => ({ remove: () => undefined }) },
+	Platform: { OS: "ios" },
+}));
+
+const KEY = "xolace-reflect-draft";
+const DEFAULT: Opening = {
+	kind: "question",
+	source: "default",
+	text: "What's sitting with you?",
+};
+const LATE: Opening = { ...DEFAULT, source: "late", text: "Still up?" };
+const LINE: Opening = {
+	kind: "line",
+	ref: "s1",
+	source: "past_moment",
+	text: "I miss my sister",
+};
+const PICKED: Opening = {
+	kind: "question",
+	ref: "e1",
+	source: "monthly",
+	text: "Who do you call?",
+};
+
+const props = (current: Opening, text: string, pickedAt?: number) => ({
+	current,
+	pickedAt,
+	text,
+});
+const mount = (first: ReturnType<typeof props>) =>
+	renderHook(
+		({ current, ...rest }: ReturnType<typeof props>) =>
+			useHeldOpening(current, { ...rest, screen: "typing" }),
+		first
+	);
+/** Writes under `opening`, then leaves Reflect, which saves the draft. */
+const leaveDraft = (opening: Opening, text = "still do") => {
+	const hook = mount(props(opening, ""));
+	hook.rerender(props(opening, text));
+	hook.unmount();
+};
+
+beforeEach(async () => {
+	vi.useFakeTimers({ now: 1_000_000 });
+	who.userId = "user_1";
+	await zustandJSONStorage.removeItem(KEY);
+});
+afterEach(() => {
+	vi.useRealTimers();
+});
+
+describe("the opening a draft was written under", () => {
+	it("comes back with the draft, and is what a send would carry", () => {
+		leaveDraft(LINE);
+		expect(mount(props(DEFAULT, "still do")).result()).toEqual(LINE);
+	});
+
+	it("outlasts the app dropping the line as Reflect closes", () => {
+		const hook = mount(props(LINE, ""));
+		hook.rerender(props(LINE, "still do"));
+		hook.rerender(props(DEFAULT, "still do"));
+		hook.unmount();
+		expect(mount(props(DEFAULT, "still do")).result()).toEqual(LINE);
+	});
+
+	it("doesn't change under their words, by the hour or by a line that arrives", () => {
+		const hook = mount(props(DEFAULT, "can't sleep"));
+		hook.rerender(props(LATE, "can't sleep"));
+		expect(hook.result()).toEqual(DEFAULT);
+		hook.rerender(props(LINE, "can't sleep again"));
+		expect(hook.result()).toEqual(DEFAULT);
+	});
+
+	it("gives way to a question picked since, not to one already waiting", () => {
+		const before = Date.now() - 1;
+		leaveDraft(LINE);
+		const waiting = mount(props(PICKED, "still do", before));
+		expect(waiting.result()).toEqual(LINE);
+		waiting.unmount();
+		vi.advanceTimersByTime(1000);
+		const picked = mount(props(PICKED, "still do", Date.now()));
+		expect(picked.result()).toEqual(PICKED);
+		picked.unmount();
+		expect(mount(props(DEFAULT, "still do")).result()).toEqual(PICKED);
+	});
+
+	it("goes when the words do", () => {
+		leaveDraft(LINE);
+		const hook = mount(props(DEFAULT, "still do"));
+		hook.rerender(props(DEFAULT, ""));
+		expect(hook.result()).toEqual(DEFAULT);
+		hook.rerender(props(DEFAULT, "something new"));
+		expect(hook.result()).toEqual(DEFAULT);
+	});
+
+	it("loads a draft an older app saved, under what Reflect shows now", async () => {
+		await zustandJSONStorage.setItem(
+			KEY,
+			JSON.stringify({ savedAt: Date.now(), text: "old", userId: "user_1" })
+		);
+		expect(mount(props(DEFAULT, "old")).result()).toEqual(DEFAULT);
+	});
+
+	it("never follows another account", () => {
+		leaveDraft(LINE);
+		who.userId = "user_2";
+		const hook = mount(props(DEFAULT, "mine"));
+		expect(hook.result()).toEqual(DEFAULT);
+	});
+});

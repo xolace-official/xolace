@@ -31,6 +31,7 @@ import {
 	waitStageOf,
 } from "./reflect-model";
 import { reportFailure } from "./session/report-failure";
+import { useHeldOpening } from "./session/use-held-opening";
 import { useLanding } from "./session/use-landing";
 import { useMirrorVersions } from "./session/use-mirror-versions";
 import { useReflectBridge } from "./session/use-reflect-bridge";
@@ -119,11 +120,14 @@ export function useReflectData(): ReflectValue {
 		: null;
 	const shownLines = versions.mv === 2 && revised ? revised : first;
 	const paired = pairPhrases(scaffold ? "" : sent, shownLines);
-	const opening = openingFor({
-		chosen: pending && pending.expiresAt > Date.now() ? pending : null,
-		late,
-		line: replySeed,
-	});
+	const opening = useHeldOpening(
+		openingFor({
+			chosen: pending && pending.expiresAt > Date.now() ? pending : null,
+			late,
+			line: replySeed,
+		}),
+		{ pickedAt: pending?.pickedAt, screen: s.screen, text: s.entryText }
+	);
 	const nq = s.screen === "clarify" && s.lastFeedbackType === "not_quite";
 	const sayMore = s.screen === "clarify" && s.lastFeedbackType === "say_more";
 

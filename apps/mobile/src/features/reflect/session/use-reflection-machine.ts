@@ -19,7 +19,6 @@ import {
 	clearReflectDraft,
 	onReflectDraftWiped,
 	readReflectDraft,
-	usePersistReflectDraft,
 } from "@/features/reflect/reflect-draft";
 import type { Opening } from "@/features/reflect/reflect-model";
 import {
@@ -50,7 +49,7 @@ export function useReflectionMachine() {
 	const { userId } = useAuth();
 	const [state, dispatchAt] = useReducer(timedReducer, initialState, (s) => ({
 		...s,
-		entryText: readReflectDraft(userId),
+		entryText: readReflectDraft(userId)?.text ?? "",
 	}));
 	// Stable like a reducer's dispatch: this hook bails out of the compiler (try/finally),
 	// so the callbacks below list their deps by hand.
@@ -61,7 +60,10 @@ export function useReflectionMachine() {
 	const [draftOwner, setDraftOwner] = useState(userId);
 	if (draftOwner !== userId) {
 		setDraftOwner(userId);
-		dispatch({ entryText: readReflectDraft(userId), type: "ACCOUNT_SWITCHED" });
+		dispatch({
+			entryText: readReflectDraft(userId)?.text ?? "",
+			type: "ACCOUNT_SWITCHED",
+		});
 	}
 	const posthog = usePostHog();
 	const voicePrefixRef = useRef<string>("");
@@ -80,7 +82,6 @@ export function useReflectionMachine() {
 			dispatch({ text, type: "VOICE_TRANSCRIPT" });
 		}
 	);
-	usePersistReflectDraft(userId, state.entryText, state.screen);
 	// biome-ignore lint/plugin/no-unreasoned-effect: listens for the draft being wiped (the draft store).
 	useEffect(
 		() => onReflectDraftWiped(() => dispatch({ type: "DISCARD_DRAFT" })),
