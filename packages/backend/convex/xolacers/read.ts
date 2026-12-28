@@ -141,6 +141,31 @@ export async function blockedOnStream(
 	);
 }
 
+/** `blockedOnStream` for a whole list: everyone this person has a blocked chat with, either way round. */
+export async function blockedOnStreamWith(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<ReadonlySet<Id<"emotional_profiles">>> {
+	const blocked = new Set<Id<"emotional_profiles">>();
+	const asSeeker = ctx.db
+		.query("xolacer_conversations")
+		.withIndex("by_user_and_closedReason", (q) =>
+			q.eq("userProfileId", profileId).eq("closedReason", "blocked")
+		);
+	for await (const { xolacerProfileId } of asSeeker) {
+		blocked.add(xolacerProfileId);
+	}
+	const asXolacer = ctx.db
+		.query("xolacer_conversations")
+		.withIndex("by_xolacer_and_closedReason", (q) =>
+			q.eq("xolacerProfileId", profileId).eq("closedReason", "blocked")
+		);
+	for await (const { userProfileId } of asXolacer) {
+		blocked.add(userProfileId);
+	}
+	return blocked;
+}
+
 export function xolacerAvailable(
 	profile: Doc<"xolacer_profiles"> | null,
 	openCount: number

@@ -5,8 +5,13 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
-import { blockOnStream, expectCode, openChat } from "../test/fixtures.helpers";
-import type { SeededUser } from "../test/harness.helpers";
+import {
+	becomeXolacer,
+	blockOnStream,
+	expectCode,
+	openChat,
+} from "../test/fixtures.helpers";
+import { asNewUser, type SeededUser } from "../test/harness.helpers";
 
 const mocks = vi.hoisted(() => () => import("../test/mocks.helpers"));
 vi.mock("../chat/moderation/check", async (original) =>
@@ -71,6 +76,33 @@ async function talked() {
 }
 
 describe("the other chat of a pair blocked on Stream", () => {
+	it.each(SIDES)(
+		"is the only one the %s sees as ended in their list",
+		async (side) => {
+			const chat = await openChat();
+			const { root, seeker, xolacer } = chat;
+			const other = await asNewUser(7, root);
+			if (side === "seeker") {
+				await becomeXolacer(other);
+			}
+			const { conversationId } = await openChat(
+				side === "seeker"
+					? { seeker, xolacer: other }
+					: { seeker: other, xolacer }
+			);
+			await blockOnStream(chat);
+			const inbox = await chat[side].t.query(api.chat.reads.inbox, {});
+			expect(
+				new Map(inbox.map((row) => [row.conversationId, row.status]))
+			).toEqual(
+				new Map([
+					[chat.conversationId, "closed"],
+					[conversationId, "open"],
+				])
+			);
+		}
+	);
+
 	it.each(SIDES)("reads as one that ended to the %s", async (side) => {
 		const ended = await talked();
 		await act(ended.xolacer, end, ended);
