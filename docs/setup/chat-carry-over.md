@@ -33,6 +33,7 @@ It writes nothing and prints only counts:
 | Count | What it is |
 |---|---|
 | `leftToDo` | Accepted chats without a conversation: what a run will make |
+| `behind` | Of those that have one: changed on Stream or on an old build since the last run, so a run would still bring something over |
 | `carriedOver` | Chats that have one. Above 0 before the first run: each accept since the deploy makes its own |
 | `skippedNeverAccepted` | Requests nobody has said yes to. The accept makes it |
 | `skippedPersonGone` | One of the two has no account left |
@@ -62,18 +63,32 @@ is over at once: `Migration was started and finished in one batch.` To see how f
 bunx convex run --prod --component migrations lib:getStatus '{"names": ["migrations:carryOverChats"]}'
 ```
 
-`state` is `inProgress`, `success`, `failed` or `canceled`. To stop it, run the command it
+`state` is `inProgress`, `success`, `failed` or `canceled`, and `latestStart` is when this run
+started, in milliseconds (`date -r $((<latestStart> / 1000))` says it as a time). To stop it, run the command it
 gave under `toCancel`, with `--prod`.
 
 ## 3. Check it
+
+First the run itself, with `lib:getStatus` from step 2: `state` must be `success`, and
+`latestStart` must be when you started **this** run. An older time means that it never ran:
+most often `{"reset": true}` was left out.
+
+Then what it did:
 
 ```sh
 bunx convex run --prod chat/backfill:check
 ```
 
-`leftToDo` must be **0**: every accepted chat then has its conversation. `carriedOver` has
-grown by what `leftToDo` was, give or take what people did meanwhile. Don't turn on
-`CHAT_V1_LIVE` before it is 0.
+- `leftToDo` must be **0**: every accepted chat has its conversation. `carriedOver` has grown
+  by what `leftToDo` was, give or take what people did meanwhile.
+- `behind` must be **0** too: nothing has changed since that the run didn't bring over. After
+  the first run it grows again as people talk, which the second run is for.
+
+**Before `CHAT_V1_LIVE` goes on, all of these must hold for the second run**: `success`, its
+own `latestStart`, `leftToDo` 0 and `behind` 0. A run after the switch no longer brings over
+who archived or deleted a chat, so what is missed here stays missed. If someone talked or
+archived in the minutes between, `behind` is a small number again: run it once more with
+`{"reset": true}`, check, and turn the switch on right away.
 
 ## If it stops halfway
 

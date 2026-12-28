@@ -9,7 +9,7 @@ import {
 } from "../_generated/server";
 import { isArchivedFor, isBlocked } from "../lib/conversationGating";
 import { membersOf } from "../xolacers/start";
-import { catchUp } from "./core/catchUp";
+import { catchUp, isBehind } from "./core/catchUp";
 import { createConversation } from "./core/conversations";
 import { chatLive } from "./live";
 
@@ -24,7 +24,7 @@ import { chatLive } from "./live";
 
 type Row = Doc<"xolacer_conversations">;
 
-const PAGE = 200;
+const PAGE = 100;
 
 /** Any of these says a Xolacer said yes once: rows from before a field was written lack it. */
 const wasAccepted = ({ acceptedAt, status, streamChannelId }: Row) =>
@@ -93,28 +93,29 @@ async function membersNow(ctx: QueryCtx, row: Row) {
 	];
 }
 
+/** What `catchUp` goes by. */
+const standingNow = async (ctx: QueryCtx, row: Row) => ({
+	lastItemAt: lastTalkedAt(row),
+	members: chatLive() ? [] : await membersNow(ctx, row),
+});
+
 /** One row, in one transaction. Done again, it writes nothing that hasn't changed since. */
 export async function carryOver(ctx: MutationCtx, row: Row): Promise<void> {
 	if (await leftOut(ctx, row)) {
 		return;
 	}
-	const members = await membersNow(ctx, row);
-	const lastItemAt = lastTalkedAt(row);
 	if (row.conversationId) {
-		await catchUp(ctx, row.conversationId, {
-			lastItemAt,
-			members: chatLive() ? [] : members,
-		});
+		await catchUp(ctx, row.conversationId, await standingNow(ctx, row));
 		return;
 	}
 	const conversationId = await createConversation(ctx, {
 		kind: "xolacer_chat",
-		members,
+		members: await membersNow(ctx, row),
 		now: Date.now(),
 		postingPolicy: "members",
 		since: {
 			createdAt: row.acceptedAt ?? row._creationTime,
-			lastItemAt,
+			lastItemAt: lastTalkedAt(row),
 			status: statusOf(row),
 		},
 	});
@@ -122,6 +123,8 @@ export async function carryOver(ctx: MutationCtx, row: Row): Promise<void> {
 }
 
 const countsValidator = v.object({
+	/** Of `carriedOver`: a run would still bring something over that an old build did since. */
+	behind: v.number(),
 	carriedOver: v.number(),
 	/** Accepted, and without a conversation: none once the migration has run. */
 	leftToDo: v.number(),
@@ -130,6 +133,7 @@ const countsValidator = v.object({
 });
 
 const noneYet = () => ({
+	behind: 0,
 	carriedOver: 0,
 	leftToDo: 0,
 	skippedNeverAccepted: 0,
@@ -147,6 +151,14 @@ export const countPage = internalQuery({
 			const why = await leftOut(ctx, row);
 			if (row.conversationId) {
 				counts.carriedOver += 1;
+				const isLate =
+					why === null &&
+					(await isBehind(
+						ctx,
+						row.conversationId,
+						await standingNow(ctx, row)
+					));
+				counts.behind += isLate ? 1 : 0;
 			} else if (why === "neverAccepted") {
 				counts.skippedNeverAccepted += 1;
 			} else if (why === "personGone") {

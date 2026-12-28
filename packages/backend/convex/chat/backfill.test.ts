@@ -73,6 +73,14 @@ const oldAccept = ({ requestId, root }: Pair) =>
 const coresIn = ({ root }: Chat) =>
 	root.run((ctx) => ctx.db.query("chat_conversations").collect());
 
+const declareAdult = ({ t }: SeededUser) =>
+	t.mutation(api.age.declarations.declare, {
+		dateOfBirth: "1990-05-01",
+		platform: "ios",
+		promptVersion: "xolacer_chat.v1",
+		surface: "xolacer_chat",
+	});
+
 const inboxOf = ({ t }: SeededUser) => t.query(api.chat.reads.inbox, {});
 
 describe("an old build's accept", () => {
@@ -189,6 +197,15 @@ describe("carrying a chat over", () => {
 			},
 			"open",
 		],
+		[
+			"over, with only when it was accepted on its row",
+			{
+				closedReason: "xolacer_left",
+				status: "closed",
+				streamChannelId: undefined,
+			},
+			"closed",
+		],
 	])("that is %s, leaves both with it as it stood", async (_, row, status) => {
 		const pair = await streamChat(row);
 		const { conversationId: _none, ...before } = await rowOf(pair);
@@ -270,7 +287,7 @@ describe("carrying a chat over", () => {
 		expect(await rowIn(pair.xolacer)).toEqual({ archived: [], list: ["open"] });
 	});
 
-	it("leaves out who deleted it from their list, until they are asked again", async () => {
+	it("leaves out who deleted it from their list", async () => {
 		const pair = await streamChat({
 			archivedByXolacerAt: NOW,
 			closedReason: "expired",
@@ -612,6 +629,7 @@ describe("a chat blocked before the switch", () => {
 		])("is hidden from both, %s, and holds both ways", async (_, blocked) => {
 			const pair = await blocked();
 			await migrate(pair.root);
+			await migrate(pair.root);
 			const { conversationId } = await rowOf(pair);
 			if (!conversationId) {
 				throw new Error("No conversation");
@@ -633,12 +651,7 @@ describe("a chat blocked before the switch", () => {
 					"chat_not_found"
 				);
 			}
-			await pair.seeker.t.mutation(api.age.declarations.declare, {
-				dateOfBirth: "1990-05-01",
-				platform: "ios",
-				promptVersion: "xolacer_chat.v1",
-				surface: "xolacer_chat",
-			});
+			await declareAdult(pair.seeker);
 			await expectCode(
 				() =>
 					pair.seeker.t.mutation(api.xolacers.requests.request, {
@@ -792,6 +805,7 @@ describe("running it", () => {
 	it("a second time changes nothing, with the switch off and after it went on", async () => {
 		const { root } = await mixed();
 		expect(await check(root)).toEqual({
+			behind: 0,
 			carriedOver: 0,
 			chatLive: false,
 			leftToDo: 6,
@@ -809,6 +823,7 @@ describe("running it", () => {
 		await migrate(root);
 		expect(await tables(root)).toEqual(once);
 		expect(await check(root)).toEqual({
+			behind: 0,
 			carriedOver: 6,
 			chatLive: true,
 			leftToDo: 0,
@@ -850,6 +865,53 @@ describe("running it", () => {
 		expect(await check(root)).toMatchObject({ carriedOver: 7, leftToDo: 0 });
 	});
 
+	it.each<[string, (pair: Pair) => Promise<unknown>]>([
+		["they talked", (pair) => change(pair, { lastMessageAt: NOW + HOUR })],
+		[
+			"one archived it",
+			({ requestId, seeker }) =>
+				seeker.t.mutation(old.archiveConversation, {
+					conversationId: requestId,
+				}),
+		],
+		[
+			"one who had deleted it was asked again",
+			(pair) => change(pair, { deletedByXolacer: undefined }),
+		],
+		[
+			"the Xolacer's name changed",
+			({ root }) =>
+				root.run(async (ctx) => {
+					const profile = await ctx.db.query("xolacer_profiles").first();
+					if (profile) {
+						await ctx.db.patch("xolacer_profiles", profile._id, {
+							displayName: "Brook",
+						});
+					}
+				}),
+		],
+	])("is told to go again once %s after the last run", async (_, since) => {
+		const pair = await streamChat(deletedBy("xolacer"));
+		const { root } = pair;
+		await migrate(root);
+		expect(await check(root)).toMatchObject({ behind: 0, leftToDo: 0 });
+		vi.setSystemTime(NOW + HOUR);
+		await since(pair);
+		expect(await check(root)).toMatchObject({ behind: 1, leftToDo: 0 });
+		await migrate(root);
+		expect(await check(root)).toMatchObject({ behind: 0, leftToDo: 0 });
+	});
+
+	it("isn't told to go again for a chat it would pass over, with nobody left on one side", async () => {
+		const pair = await streamChat();
+		await migrate(pair.root);
+		await change(pair, { lastMessageAt: NOW + HOUR });
+		await pair.root.run((ctx) =>
+			ctx.db.delete("emotional_profiles", pair.seeker.profileId)
+		);
+		expect(await check(pair.root)).toMatchObject({ behind: 0, carriedOver: 1 });
+	});
+
 	it("again just before the switch, brings over talk on Stream and who archived it since", async () => {
 		const pair = await streamChat({ archivedByXolacerAt: NOW });
 		await migrate(pair.root);
@@ -883,6 +945,34 @@ describe("running it", () => {
 			const other = side === "seeker" ? pair.xolacer : pair.seeker;
 			expect(await rowIn(pair[side])).toEqual({ archived: [], list: [] });
 			expect(await rowIn(other)).toEqual({ archived: [], list: ["closed"] });
+		}
+	);
+
+	it.each(SIDES)(
+		"again, gives one the %s deleted back to them once it was asked for since",
+		async (side) => {
+			const pair = await streamChat({
+				closedReason: "expired",
+				status: "closed",
+			});
+			const { root, seeker, xolacer } = pair;
+			await migrate(root);
+			await pair[side].t.mutation(old.deleteConversation, {
+				conversationId: pair.requestId,
+			});
+			await declareAdult(seeker);
+			await seeker.t.mutation(old.requestConversation, {
+				xolacerProfileId: xolacer.profileId,
+			});
+			await xolacer.t.mutation(old.declineRequest, {
+				conversationId: pair.requestId,
+			});
+			await migrate(root);
+			live(true);
+			for (const { t } of [seeker, xolacer]) {
+				const inbox = await t.query(api.chat.reads.inbox, {});
+				expect(inbox).toMatchObject([{ status: "closed" }]);
+			}
 		}
 	);
 
