@@ -76,6 +76,8 @@ const phone = vi.hoisted(() => ({
 	pushed: [] as { href: unknown; withAnchor?: boolean }[],
 	/** Rates a chat's Xolacer. */
 	rate: vi.fn(),
+	/** Puts a reaction on a message, or takes it off. */
+	react: vi.fn(),
 	/** What waits for the screen they are on to be in front again. */
 	refocus: new Set<() => void>(),
 	report: vi.fn(),
@@ -590,6 +592,7 @@ vi.mock("convex/react", async () => {
 					decline: phone.decline,
 					edit: phone.edit,
 					markRead: phone.markRead,
+					react: phone.react,
 					send: phone.send,
 				}[name] ?? asks
 			);

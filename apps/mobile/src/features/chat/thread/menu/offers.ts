@@ -11,6 +11,13 @@ export interface Offers {
 	reacts: boolean;
 }
 
+/** What someone may do in a chat now, from what the server last said. */
+export interface Can {
+	/** Put a reaction on a message. In a chat it goes with `send`, but nobody sends to Xolace's. */
+	react: boolean;
+	send: boolean;
+}
+
 /** They change the message for everyone, so they need the server. A reply waits in the outbox. */
 export const needsServer = (action: Action) =>
 	action === "delete" || action === "edit";
@@ -22,24 +29,26 @@ export function apartFrom(actions: Action[]): number | undefined {
 }
 
 /**
- * `canSend`: who can't send can't react or edit either, so there is no strip then. They can always
+ * Who can't send can't edit either, and who can't react has no strip. They can always
  * take back what they said. A message of yours that the other person doesn't have can only be
  * copied here: what else can be done with it is under it. `at` is a time by the server's clock.
  */
 export function offersOf(
 	{ canReply, editableUntil = 0, itemId, mine, removed }: MessageRow,
-	canSend: boolean,
+	can: Can,
 	at: number
 ): Offers {
 	const shared = canReply && itemId !== undefined;
-	const reacts = shared && canSend;
 	const all: [Action, boolean][] = [
-		["reply", reacts],
+		["reply", shared && can.send],
 		["copy", !removed],
-		["edit", reacts && at < editableUntil],
+		["edit", shared && can.send && at < editableUntil],
 		["delete", shared && mine],
 	];
-	return { actions: all.flatMap(([one, on]) => (on ? [one] : [])), reacts };
+	return {
+		actions: all.flatMap(([one, on]) => (on ? [one] : [])),
+		reacts: shared && can.react,
+	};
 }
 
 /** Whether all that was offered still is. Once a message is deleted, or a chat ends, it isn't. */

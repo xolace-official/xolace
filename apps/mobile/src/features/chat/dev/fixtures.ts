@@ -400,6 +400,17 @@ const linkOn = (words: string, url: string) => {
 	const start = LINKED.indexOf(words);
 	return { end: start + words.length, start, style: "link", url };
 };
+/** As many kinds as a card shows, in the thousands, with mine among them. */
+export const MANY_COUNTS: NonNullable<TimelineItem["counts"]> = {
+	others: 1045,
+	shown: [..."👍🙏🌱🔥🎉🌊🌙💜😮"]
+		.map((emoji, index) => ({
+			count: Math.round(12_040 / (index * 3 + 1)),
+			emoji,
+			mine: false,
+		}))
+		.concat({ count: 1, emoji: "🫶🏾", mine: true }),
+};
 export const announcement = (
 	place: number,
 	text: string,
@@ -417,11 +428,21 @@ export const ANNOUNCEMENTS: TimelineItem[] = [
 				"This one runs long, to see how a card holds more than a screen of words, line after line, with nothing cut."
 		).join("\n\n"),
 		{
+			counts: MANY_COUNTS,
 			title:
 				"A title as long as one may be, which wraps over more than one line of its card",
 		}
 	),
-	announcement(2, "Quiet hours are back tonight."),
+	announcement(2, "Quiet hours are back tonight.", {
+		counts: {
+			others: 0,
+			shown: [
+				{ count: 310, emoji: "👍", mine: false },
+				{ count: 12, emoji: "🌙", mine: true },
+			],
+		},
+		edited: true,
+	}),
 	announcement(1, LINKED, {
 		parts: [
 			{
@@ -470,6 +491,7 @@ export const INBOX = [
 /** What everyone reads and nobody answers. */
 export const XOLACE_THREAD: Thread = {
 	...THREAD,
+	canReact: true,
 	composer: {
 		state: "read_only",
 		text: "You can read here, but not write.",

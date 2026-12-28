@@ -38,6 +38,7 @@ const FADE = shortFade();
 export type ReplyTo = (itemId: TimelineItemData["itemId"]) => void;
 
 interface Props {
+	canReact: boolean;
 	/** The message that is being asked for. */
 	finding?: TimelineItemData["itemId"];
 	/** It has just landed, so it rises in. */
@@ -62,6 +63,7 @@ export function TimelineItem({ row, ...rest }: Props & { row: TimelineRow }) {
 		return row.announcement ? (
 			<AnnouncementItem
 				announcement={row.announcement}
+				canReact={rest.canReact}
 				hold={rest.hold}
 				onAct={rest.onAct}
 				row={row}
@@ -87,6 +89,7 @@ export function TimelineItem({ row, ...rest }: Props & { row: TimelineRow }) {
 }
 
 function Message({
+	canReact,
 	finding,
 	fresh,
 	goTo,
@@ -107,9 +110,9 @@ function Message({
 		onReply && canReply && itemId ? () => onReply(itemId) : undefined;
 	const lit = marked && marked.itemId === itemId ? marked.id : undefined;
 	const bubble = useScreenReaderFocus<ViewInstance>(lit ?? false);
-	const canSend = onReply !== undefined;
-	const offers = offersOf(row, canSend, serverTime(now));
-	const openMenu = () => openMenuOver(bubble.current, row, canSend, hold);
+	const can = { react: canReact, send: onReply !== undefined };
+	const offers = offersOf(row, can, serverTime(now));
+	const openMenu = () => openMenuOver(bubble.current, row, can, hold);
 	return (
 		<Animated.View entering={fresh ? enter : undefined}>
 			<SwipeToReply onReply={reply}>

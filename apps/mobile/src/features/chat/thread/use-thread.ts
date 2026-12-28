@@ -183,6 +183,7 @@ export function useThread(
 	});
 	const askSure = askSureWith(holdRating);
 
+	const official = thread ? isAnnouncements(thread) : false;
 	const { asked, react } = useReact(thread?.conversationId, canAct);
 	const { canAsk, deleteMessage, discardEdit, editMessage } = useEdits(
 		thread?.conversationId,
@@ -248,7 +249,7 @@ export function useThread(
 			...threadState(
 				status,
 				thread,
-				withEdits(withAsked(showing.items, asked), sentEdits),
+				withEdits(withAsked(showing.items, asked, official), sentEdits),
 				showing.outgoing,
 				now,
 				{

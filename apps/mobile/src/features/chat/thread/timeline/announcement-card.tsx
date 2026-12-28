@@ -1,15 +1,16 @@
 import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
+import { COPY } from "../../copy";
 import { useThreadScreen } from "../thread-data";
-import type { Announcement } from "./rows";
+import type { Announcement, MessageRow } from "./rows";
 
 /** What Xolace told everyone: a card as wide as the thread, with its links in its words. */
 export function AnnouncementCard({
 	announcement: { runs, title },
-	time,
+	row: { edited, time },
 }: {
 	announcement: Announcement;
-	time: string;
+	row: Pick<MessageRow, "edited" | "time">;
 }) {
 	const { actions } = useThreadScreen();
 	return (
@@ -37,7 +38,7 @@ export function AnnouncementCard({
 				)}
 			</AppText>
 			<AppText color="muted" variant="caption">
-				{time}
+				{[time, ...(edited ? [COPY.edited] : [])].join(" · ")}
 			</AppText>
 		</View>
 	);

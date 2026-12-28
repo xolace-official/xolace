@@ -12,7 +12,7 @@ import type { MessageRow } from "./rows";
 
 const { reduceMotion } = PLAY_AS_CHOSEN;
 /** Once the menu it was picked in has gone. */
-const POP = ZoomIn.springify()
+export const POP = ZoomIn.springify()
 	.dampingRatio(0.5)
 	.delay(220)
 	.reduceMotion(reduceMotion);

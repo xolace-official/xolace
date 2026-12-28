@@ -57,6 +57,8 @@ export const COPY = {
 		arrived: (what: string) => `New from Xolace. ${what}`,
 		/** Where the composer would be, beside a lock. */
 		closed: "Only Xolace can write here.",
+		/** The same, for someone who can react. */
+		closedReacts: "Only Xolace can write here. Drop a reaction instead.",
 		link: {
 			cant: "Couldn't open that link",
 			/** What a link does, to a screen reader. */
@@ -64,9 +66,20 @@ export const COPY = {
 			outside: "Opens outside Xolace",
 		},
 		name: "Xolace",
-		/** A card, to a screen reader. */
-		spoken: (title: string | undefined, text: string, time: string) =>
-			["Announcement", title, text, time].filter(Boolean).join(". "),
+		/** In its thread, once the only one is deleted. */
+		none: "No announcements right now",
+		/** To a screen reader, after the counts of the emoji used most. */
+		others: (count: string) => `${count} others`,
+		/** To a screen reader: each emoji with its count. */
+		reactions: (counts: string) => `Reactions: ${counts}`,
+		/** A card, to a screen reader. `more`: that it was edited, and its reactions. */
+		spoken: (
+			title: string | undefined,
+			text: string,
+			time: string,
+			more: string[] = []
+		) =>
+			["Announcement", title, text, time, ...more].filter(Boolean).join(". "),
 		unread: (count: string) => `${count} unread`,
 		/** The name with its seal, to a screen reader. */
 		verified: "Xolace, verified",

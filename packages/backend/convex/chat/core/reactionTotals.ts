@@ -131,8 +131,9 @@ export async function isRollupLost(
 }
 
 /**
- * Counts the changes that wait, the oldest first, all at once with taking them off the list. A
- * saved copy hears of it by the conversation's `revision`, once however many were counted. Says
+ * Counts the changes that wait, the oldest first, all at once with taking them off the list. The
+ * conversation's `revision` moves once, however many were counted, but not the one phones keep
+ * their copies by (`chat_announcements`): each would then fetch them all again every time. Says
  * what is left: `full`, more than one rollup counts, or `some` that were too new.
  */
 export async function rollUp(
