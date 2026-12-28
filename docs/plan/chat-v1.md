@@ -144,12 +144,13 @@ Indexes: `by_conversation_and_profile`, `by_profile_and_unread` (the badge).
 | `blockReason` | optional `"contact_details" \| "sexual_content" \| "threat" \| "violence" \| "minors" \| "other" \| "resting" \| "ended"` | Shown only to the author. The last two: the chat stopped while it was being checked |
 | `audience` | optional profile id | Absent: everyone. Set: one member only (a crisis card, a warning), beside another item at that item's `seq` (§5.3) |
 | `parts` | array of `{ type: "text", text, facets? }` | `facets`: `{ start, end, style, url? }[]`, optional. Announcements use them in v1 (`url` only on a `link` style); chat messages don't set them yet. The union widens to `audio`, `image`, `link`, `poll`, `sticker` when each is built; clients show `fallbackText` for any part they don't know |
+| `title` | optional string | Only an announcement has one |
 | `card` | optional, union by `kind` | v1 kinds: `crisis_resources`, `xolacer_crisis_guide` (how to respond, for the Xolacer), `safety_tips`, `warning`, `report_outcome`. Each has its own payload validator. v1 cards take no answers |
 | `event` | optional `{ kind, actorProfileId?, subjectProfileId?, reason? }` | v1 kinds: `accepted`, `asked_again`, `rested`, `picked_back_up`, `ended`. Drawn as text on the device, folded when consecutive |
 | `ordinal` | number | The conversation's `lastOrdinal` once this item released; a released message from a member raises it by one. A private card has none, nor has a message until it releases, and marking read through one does nothing. A timeline event has one, so marking read through it works |
 | `clientId` | optional string | Idempotency key from the device |
 | `quoteOf` | optional item id | Rendered live from the original; "unavailable" once it is deleted or hidden |
-| `editedAt`, `editId`, `deletedAt` | optional | `editId`: the edit its words are from. `deletedAt`: its author took it back, a tombstone if the others had it |
+| `editedAt`, `editId`, `editedBy`, `deletedAt` | optional | `editId`: the edit its words are from. `editedBy`: the staff member who last edited an announcement, never returned to a camper. `deletedAt`: its author took it back, a tombstone if the others had it. A deleted announcement leaves none: its row stays, `blocked` with no `blockReason`, `parts` empty and no `title` |
 | `hidden` | optional `{ at, reportId? }` | Xolace's "removed by Xolace" tombstone |
 | `viewOnce` | optional boolean | Designed-for; v1 never sets it. Its per-reader opened state gets its own table when it's built |
 | `fallbackText`, `schemaVersion` | string, number | So an old build shows real text and never drops an item. A message's row has no `fallbackText`: the answer takes it from `parts`, so a page reads each text once |

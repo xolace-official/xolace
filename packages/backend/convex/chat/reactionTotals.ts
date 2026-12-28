@@ -57,23 +57,27 @@ export const sweep = internalMutation({
 
 const CLEARED_AT_ONCE = 1000;
 
-/** Takes every reaction off a deleted announcement, some now and the rest in calls of their own. */
+/**
+ * Takes every reaction off a deleted announcement, in calls of their own. The delete itself reads
+ * none: each that comes meanwhile would start it over, and in a rush it might never get through.
+ * Once it is deleted nobody can react to it.
+ */
 export async function clearReactionsTo(
 	ctx: MutationCtx,
 	itemId: Id<"chat_items">
 ): Promise<void> {
-	const { more } = await clearSomeReactions(ctx, itemId, CLEARED_AT_ONCE);
-	if (more) {
-		await ctx.scheduler.runAfter(0, internal.chat.reactionTotals.clear, {
-			itemId,
-		});
-	}
+	await ctx.scheduler.runAfter(0, internal.chat.reactionTotals.clear, {
+		itemId,
+	});
 }
 
 export const clear = internalMutation({
 	args: { itemId: v.id("chat_items") },
 	handler: async (ctx, { itemId }) => {
-		await clearReactionsTo(ctx, itemId);
+		const { more } = await clearSomeReactions(ctx, itemId, CLEARED_AT_ONCE);
+		if (more) {
+			await clearReactionsTo(ctx, itemId);
+		}
 		return null;
 	},
 	returns: v.null(),

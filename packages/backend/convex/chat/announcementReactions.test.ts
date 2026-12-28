@@ -384,6 +384,44 @@ describe("the reactions to an announcement", () => {
 		);
 	});
 
+	it("wait for a call of their own when it is deleted, and show nowhere until then", async () => {
+		const { all, itemId, root } = await camp();
+		const [ash, fern] = all as [SeededUser, SeededUser];
+		await react(ash, itemId, "🌱");
+		await react(fern, itemId, "🌱");
+		await settle();
+		await react(fern, itemId, "🙏");
+		const conversationId = await conversationOf(ash);
+		await publish(root, "Another");
+		await remove(root, itemId);
+		// Reading them there would start the delete over with each reaction that comes meanwhile.
+		const left = await rowsOf(root);
+		expect(left.reactions).toHaveLength(2);
+		expect(left.totals).toEqual([]);
+		expect((await itemsOf(ash)).map((item) => item.itemId)).not.toContain(
+			itemId
+		);
+		expect(await listed(root)).toEqual([[]]);
+		await expectCode(
+			() =>
+				ash.t.mutation(api.chat.messages.react, {
+					conversationId,
+					emoji: null,
+					itemId,
+				}),
+			"message_unavailable"
+		);
+		// A rollup comes first: the clock moves on, but nothing scheduled has run.
+		vi.setSystemTime(Date.now() + SOON);
+		await root.mutation(internal.chat.reactionTotals.count, {});
+		const { changes, reactions, totals } = await rowsOf(root);
+		expect(changes).toEqual([]);
+		expect(reactions).toHaveLength(2);
+		expect(totals).toEqual([]);
+		await settle();
+		expect((await rowsOf(root)).reactions).toEqual([]);
+	});
+
 	it("stay when it is edited", async () => {
 		const { all, itemId, root } = await camp();
 		await react(all[0] as SeededUser, itemId, "❤️");
