@@ -4,7 +4,7 @@ import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { HOUR_MS } from "@/lib/convex/use-query-now";
 import { ASH, NOW } from "../dev/fixtures";
-import { launch, ME, phone, server, settle } from "../dev/phone";
+import { launch, ME, phone, SOMEONE_ELSE, server, settle } from "../dev/phone";
 import type { Page } from "./ask-model";
 
 type App = Awaited<ReturnType<typeof launch>>;
@@ -38,6 +38,8 @@ const primerEvents = () =>
 	phone.capture.mock.calls.filter(([event]) =>
 		String(event).startsWith("xolacer_primer")
 	);
+type Answer = PromiseWithResolvers<string>;
+const tooYoung = () => new ConvexError({ code: "age_required" });
 const now = (page: Partial<Page>) => {
 	server.xolacers = { ash: { ...ASH, ...page } as Page };
 };
@@ -134,7 +136,56 @@ describe("asking from a Xolacer's page", () => {
 	});
 });
 
+describe("someone who signs out before the answer to their ask", () => {
+	it.each([
+		["goes through", (answer: Answer) => answer.resolve("row")],
+		["is refused", (answer: Answer) => answer.reject(tooYoung())],
+	])("hears nothing of it, and is taken nowhere: it %s", async (_, comes) => {
+		const app = await launch(ME);
+		const page = await app.openXolacer("ash");
+		const answer = Promise.withResolvers<string>();
+		phone.ask.mockReturnValueOnce(answer.promise);
+		await tapAsk(page);
+		await app.signedInAs(null);
+		await act(async () => comes(answer));
+		await settle();
+		expect(await toasts()).toEqual([]);
+		expect(phone.went).toEqual([]);
+		const { useAgeAsk } = await import("@/lib/age-ask");
+		expect(useAgeAsk.getState().ask).toBeNull();
+	});
+});
+
 describe("a Xolacer's page", () => {
+	it.each(["13_17", "under_13"])(
+		"tells someone under 18 before the tap (%s)",
+		async (age) => {
+			server.age = age;
+			expect(footerOf(await openAsh())).toMatchObject({
+				body: "Chats with Xolacers are for adults, 18 and over.",
+				kind: "refused",
+			});
+		}
+	);
+
+	it.each(["adult", "unknown"])("lets them ask otherwise (%s)", async (age) => {
+		server.age = age;
+		expect(footerOf(await openAsh())).toMatchObject({ kind: "ask" });
+	});
+
+	it("keeps to itself a no that may be over, while Xolace can't be reached", async () => {
+		now({ ask: { state: "not_taking" } } as Partial<Page>);
+		const app = await launch(ME);
+		const page = await app.openXolacer("ash");
+		expect(footerOf(page)).toMatchObject({ kind: "refused" });
+		server.online = false;
+		page.rerender(null);
+		await settle();
+		expect(footerOf(page)).toEqual({ kind: "ask", label: "Ask to talk" });
+		await app.comesBack(page);
+		expect(footerOf(page)).toMatchObject({ kind: "refused" });
+	});
+
 	it("says how long is left by the server's clock, not the phone's", async () => {
 		phone.minute = NOW.getTime();
 		server.clockAhead = -3 * HOUR_MS;
@@ -155,14 +206,14 @@ describe("a Xolacer's page", () => {
 
 describe("a first ask", () => {
 	it("goes by way of the primer, and later ones don't", async () => {
-		phone.primerSeen = false;
+		phone.flags = {};
 		const page = await openAsh();
 		await tapAsk(page);
 		expect(phone.went).toEqual(["/xolacers/primer"]);
 		expect(phone.ask).not.toHaveBeenCalled();
 
 		await tapSend(await openPrimer());
-		expect(phone.primerSeen).toBe(true);
+		expect(phone.flags).toEqual({ [ME]: ["askPrimerSeen"] });
 		await tapAsk(await openAsh());
 		expect(phone.went).toEqual([
 			"/xolacers/primer",
@@ -171,8 +222,18 @@ describe("a first ask", () => {
 		]);
 	});
 
+	it("shows the primer to each account on a phone", async () => {
+		phone.flags = {};
+		const app = await launch(ME);
+		await tapSend(await app.openPrimer("ash"));
+		phone.went = [];
+		await app.signedInAs(SOMEONE_ELSE);
+		await tapAsk(await app.openXolacer("ash"));
+		expect(phone.went).toEqual(["/xolacers/primer"]);
+	});
+
 	it("opens one primer for two taps", async () => {
-		phone.primerSeen = false;
+		phone.flags = {};
 		const page = await openAsh();
 		await tapAsk(page);
 		phone.covered = true;
@@ -181,11 +242,11 @@ describe("a first ask", () => {
 	});
 
 	it("sends nothing when they leave halfway, and shows the primer again", async () => {
-		phone.primerSeen = false;
+		phone.flags = {};
 		const primer = await openPrimer();
 		primer.unmount();
 		expect(phone.ask).not.toHaveBeenCalled();
-		expect(phone.primerSeen).toBe(false);
+		expect(phone.flags).toEqual({});
 		expect(primerEvents()).toEqual([
 			["xolacer_primer_shown", {}],
 			["xolacer_primer_resolved", { outcome: "dismissed" }],
@@ -203,7 +264,7 @@ describe("a first ask", () => {
 	});
 
 	it("goes back to the page, which says why, once they can't be asked", async () => {
-		phone.primerSeen = false;
+		phone.flags = {};
 		const primer = await openPrimer();
 		server.refuseAsk = () => {
 			now({ ask: { max: 2, state: "pending_limit" } } as Partial<Page>);
@@ -211,7 +272,7 @@ describe("a first ask", () => {
 		};
 		await tapSend(primer);
 		expect(phone.went).toEqual(["back"]);
-		expect(phone.primerSeen).toBe(false);
+		expect(phone.flags).toEqual({});
 	});
 });
 

@@ -9,6 +9,7 @@ import { ConvexError } from "convex/values";
 import { act } from "react";
 import { afterAll, beforeEach, onTestFinished, vi } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
+import type { AccountFlag } from "@/store/account-flags-slice";
 import type { Page } from "../asking/ask-model";
 import type { ServerItem } from "../item-text";
 import type { Incoming } from "../requests/requests-model";
@@ -40,6 +41,8 @@ const phone = vi.hoisted(() => ({
 	decline: vi.fn(),
 	edit: vi.fn(),
 	files: new Map<string, unknown>(),
+	/** What each account on it has seen, as the app's store has it. */
+	flags: {} as Record<string, AccountFlag[]>,
 	/** The file stays, though nothing has it open. */
 	keepsFiles: false,
 	/** What the key store gives out waits here while it is set. */
@@ -57,8 +60,6 @@ const phone = vi.hoisted(() => ({
 	opening: null as Array<() => void> | null,
 	os: "ios",
 	pathname: "/",
-	/** They have read what comes before a first ask, on this phone. */
-	primerSeen: true,
 	/** What waits for the screen they are on to be in front again. */
 	refocus: new Set<() => void>(),
 	report: vi.fn(),
@@ -74,6 +75,8 @@ const phone = vi.hoisted(() => ({
 	tap: vi.fn(),
 	/** Where `dismissTo` took them. */
 	went: [] as unknown[],
+	/** Whom Clerk has signed in. */
+	who: undefined as string | null | undefined,
 	/** Runs before each write: it can hold one up, or fail it, as on a full disk. */
 	writes: null as ((sql: string) => Promise<void> | void) | null,
 }));
@@ -91,6 +94,8 @@ export interface Chat {
 	thread: typeof THREAD;
 }
 const server = vi.hoisted(() => ({
+	/** What it knows of their age. */
+	age: "adult",
 	/** The chats archived, by id. */
 	archived: [] as string[],
 	asked: [] as string[],
@@ -232,7 +237,7 @@ function answer(query: unknown, args: unknown) {
 		query as FunctionReference<"query">
 	).split(":");
 	if (module === "age/declarations") {
-		return { status: "adult" };
+		return { status: server.age };
 	}
 	if (name === "status") {
 		return { live: server.live };
@@ -725,15 +730,17 @@ vi.mock("expo-crypto", () => ({
 	randomUUID: () => globalThis.crypto.randomUUID(),
 }));
 vi.mock("@sentry/react-native", () => ({ captureMessage: phone.report }));
-vi.mock("@/store/store", () => ({
-	useAppStore: (pick: (state: object) => unknown) =>
-		pick({
-			setXolacerPrimerSeen: (seen: boolean) => {
-				phone.primerSeen = seen;
-			},
-			xolacerPrimerSeen: phone.primerSeen,
-		}),
-}));
+vi.mock("@clerk/expo", () => ({ useAuth: () => ({ userId: phone.who }) }));
+vi.mock("@/store/store", async () => {
+	const { createAccountFlagsSlice } = await import(
+		"@/store/account-flags-slice"
+	);
+	const now = () => ({ ...slice, accountFlags: phone.flags });
+	const slice = createAccountFlagsSlice((update) => {
+		phone.flags = update(now()).accountFlags ?? phone.flags;
+	});
+	return { useAppStore: (pick: (state: object) => unknown) => pick(now()) };
+});
 vi.mock("../mounted", () => ({ CHAT_V1_MOUNTED: true }));
 
 /** Time goes by on the phone and the server, which share a clock. */
@@ -752,6 +759,7 @@ export const settle = () =>
  */
 export async function launch(userId: string | null | undefined) {
 	vi.resetModules();
+	phone.who = userId;
 	// What the last run had open closed with it.
 	phone.connections.clear();
 	const { useChatLocalData } = await import("../cache/use-chat-local-data");
@@ -857,6 +865,7 @@ export async function launch(userId: string | null | undefined) {
 			await settle();
 		},
 		signedInAs: async (next: string | null | undefined) => {
+			phone.who = next;
 			root.rerender(next);
 			await settle();
 		},
@@ -960,7 +969,7 @@ beforeEach(() => {
 	phone.notices = "all";
 	phone.opening = null;
 	phone.secureLocked = false;
-	phone.primerSeen = true;
+	phone.flags = { [ME]: ["askPrimerSeen"] };
 	phone.refocus.clear();
 	phone.startedHere = false;
 	phone.went = [];
@@ -987,6 +996,7 @@ beforeEach(() => {
 	phone.edit.mockImplementation(mutate(change));
 	phone.markRead.mockImplementation(mutate(() => null));
 	phone.send.mockImplementation(mutate(take));
+	server.age = "adult";
 	server.archived = [];
 	server.clockAhead = 0;
 	server.changed = [];

@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { useAppStore } from "@/store/store";
+import { useAccountFlag } from "@/store/use-account-flag";
 import type { Page } from "./ask-model";
 import { pageView } from "./page-model";
 import { useAsk } from "./use-ask";
@@ -25,7 +25,7 @@ export function useXolacer({
 		profileId: id,
 		stepId,
 	});
-	const primerSeen = useAppStore((state) => state.xolacerPrimerSeen);
+	const [primerSeen] = useAccountFlag("askPrimerSeen");
 	return {
 		actions: {
 			ask: () => {

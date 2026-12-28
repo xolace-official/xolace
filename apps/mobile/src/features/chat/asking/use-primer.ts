@@ -2,7 +2,7 @@ import { useRouter } from "expo-router";
 import { useIsFocused } from "expo-router/react-navigation";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef } from "react";
-import { useAppStore } from "@/store/store";
+import { useAccountFlag } from "@/store/use-account-flag";
 import { trackChat } from "../analytics";
 import type { Page } from "./ask-model";
 import type { PrimerScreenData } from "./primer-data";
@@ -10,7 +10,7 @@ import { useAsk } from "./use-ask";
 import { useReadPage } from "./use-page";
 import type { XolacerRoute } from "./use-xolacer";
 
-/** What they read before their first ask on this phone. Its last page sends the request. */
+/** What they read before the first ask of their account on this phone. Its last page sends the request. */
 export function usePrimer({
 	profileId,
 	stepId,
@@ -18,7 +18,7 @@ export function usePrimer({
 	const router = useRouter();
 	const posthog = usePostHog();
 	const focused = useIsFocused();
-	const setSeen = useAppStore((state) => state.setXolacerPrimerSeen);
+	const [, markSeen] = useAccountFlag("askPrimerSeen");
 	const id = profileId as Page["xolacerProfileId"];
 	const read = useReadPage(id);
 	const ready = read.phase === "ready" ? read : undefined;
@@ -42,7 +42,7 @@ export function usePrimer({
 			onSent: () => {
 				outcome.current = "sent";
 				leaving.current = sheet.inFront();
-				setSeen(true);
+				markSeen();
 			},
 		}
 	);
