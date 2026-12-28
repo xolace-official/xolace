@@ -25,8 +25,9 @@ export interface Announcement {
 	title: string;
 }
 
-/** An address may hold brackets of its own, one deep: `…/wiki/Camp_(film)`. */
-const LINK = /\[([^[\]]+)\]\(([^()\n]*(?:\([^()\n]*\)[^()\n]*)*)\)/g;
+/** The words and the address may each hold brackets of their own, one deep: `…/wiki/Camp_(film)`. */
+const LINK =
+	/\[(?!\])([^[\]]*(?:\[[^[\]]*\][^[\]]*)*)\]\(([^()\n]*(?:\([^()\n]*\)[^()\n]*)*)\)/g;
 
 const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 

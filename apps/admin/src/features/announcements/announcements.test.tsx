@@ -209,6 +209,41 @@ describe("adding a link", () => {
 		expect(box("Text").value).toBe("Bring a [lamp](https://).");
 	});
 
+	it("puts it on words with brackets of their own", async () => {
+		openForm();
+		type("Text", "Read the [new] guide.");
+		box("Text").setSelectionRange(5, 20);
+		await click("Add link");
+		const linked = "Read [the [new] guide](https://).";
+		expect(box("Text").value).toBe(linked);
+		type("Text", linked.replace("https://", "https://xolace.app/guide"));
+		await click("Publish");
+		await dialog();
+		await click("Publish to everyone");
+		expect(sent()[0]).toMatchObject({
+			facets: [{ end: 20, start: 5, url: "https://xolace.app/guide" }],
+			text: "Read the [new] guide.",
+		});
+	});
+
+	it("leaves brackets that are no part of a link as they are", async () => {
+		openForm();
+		type(
+			"Text",
+			"[a] [b](https://x.co), [see [c](https://y.co)] and [](https://z.co)"
+		);
+		await click("Publish");
+		await dialog();
+		await click("Publish to everyone");
+		expect(sent()[0]).toMatchObject({
+			facets: [
+				{ end: 5, start: 4, url: "https://x.co" },
+				{ end: 13, start: 12, url: "https://y.co" },
+			],
+			text: "[a] b, [see c] and [](https://z.co)",
+		});
+	});
+
 	it("puts in words to change when nothing is", async () => {
 		openForm();
 		await click("Add link");
