@@ -94,6 +94,31 @@ A user saying aloud, for a couple of minutes, what's weighing on them and lettin
 go: Xolace answers in a few spoken words and keeps nothing they said. Not a reflection.
 _Avoid_: reflection, voice note, rant
 
+**opening question**:
+The question Reflect shows a user as they start a reflection: the default one, a monthly
+event's, a library read's, or one picked for them. It is Xolace's words, never the user's.
+_Avoid_: prompt (that is what an AI model is given)
+
+**opening line**:
+A line of the user's own, from a past session or a reply to a quote, that Reflect shows
+back to them to start a reflection from ("You wrote: ..."). Not an opening question,
+which is Xolace's words.
+_Avoid_: seed, prompt
+
+**feeling name**:
+A short name for a feeling the user keeps meeting ("the Sunday brace"), offered by Xolace
+from their own words and kept only once they accept or change it. From then on it is
+theirs: Xolace may say it back to them, and they can forget it like anything else in
+memory. A name they skip is never kept.
+_Avoid_: handle, label, tag (an emotion Xolace reads in a session is Understanding)
+
+**kept question**:
+The one question a user chose, at the end of a reflection, to come back to. It waits for
+them until they answer it, let it go or it lapses, and becomes the opening question of
+the reflection it starts. Not a follow-up, which Xolace opens by itself and which asks
+how something sits now.
+_Avoid_: follow-up, reminder, prompt
+
 ### Memory
 
 **memory**:
