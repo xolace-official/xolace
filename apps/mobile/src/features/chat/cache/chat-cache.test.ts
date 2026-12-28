@@ -41,10 +41,34 @@ describe("offline", () => {
 		await textsIn(online, "long");
 		const app = await offlineAs(ME);
 		expect(await textsIn(app, "long")).toEqual(texts.slice(-50));
-		const cutShort = async (id: string) =>
-			(await app.open(id)).result().state.cutShort;
-		expect(await cutShort("long")).toBe(true);
-		expect(await cutShort("river")).toBe(false);
+		const above = async (id: string) =>
+			(await app.open(id)).result().state.above;
+		expect(await above("long")).toBe("Connect to see earlier messages");
+		expect(await above("river")).toBeUndefined();
+	});
+
+	it("says it of a chat from the old chat too, and at its start that there are none", async () => {
+		const texts = Array.from({ length: 60 }, (_, n) => `m${n + 1}`);
+		const carriedOver = (id: string, ...said: string[]) => {
+			const made = chat(id, "Wren", ...said);
+			server.chats[id] = {
+				...made,
+				thread: { ...made.thread, historyBeforeFlip: true },
+			};
+		};
+		carriedOver("long", ...texts);
+		carriedOver("short", "Hi.");
+		carriedOver("empty");
+		const online = await openedRiver();
+		await textsIn(online, "long");
+		await textsIn(online, "short");
+		await textsIn(online, "empty");
+		const app = await offlineAs(ME);
+		const above = async (id: string) =>
+			(await app.open(id)).result().state.above;
+		expect(await above("long")).toBe("Connect to see earlier messages");
+		expect(await above("short")).toBe("Earlier messages aren't available");
+		expect(await above("empty")).toBe("Earlier messages aren't available");
 	});
 
 	it("never says Read from memory: either of them may have turned receipts off since", async () => {

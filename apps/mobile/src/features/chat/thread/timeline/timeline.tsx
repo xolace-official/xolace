@@ -3,7 +3,6 @@ import { GestureDetector } from "react-native-gesture-handler";
 import type { SharedValue } from "react-native-reanimated";
 import { AppText } from "@/components/shared/app-text";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
-import { COPY } from "../../copy";
 import type { TimelineItem as TimelineItemData } from "../../item-text";
 import type { Action } from "../menu/offers";
 import type { Hold } from "../menu/use-message-menu";
@@ -56,7 +55,7 @@ export function Timeline({
 	const {
 		// By name: `ref={actions.setList}` would make all of `actions` a ref to React Compiler.
 		actions: { goTo: goToItem, loadNewer, loadOlder, setList },
-		state: { cutShort, finding, list, marked, minute, part },
+		state: { above, finding, list, marked, minute, part },
 	} = useThreadScreen();
 	const reduced = useEffectiveReducedMotion();
 	const settledPlace = useLanding(rows, part.away, () => {
@@ -103,14 +102,14 @@ export function Timeline({
 					}
 					ListHeaderComponent={
 						<View style={{ paddingTop: top }}>
-							{cutShort ? (
+							{above ? (
 								<AppText
 									center
 									className="px-gutter py-3"
 									color="muted"
 									variant="footnote"
 								>
-									{COPY.earlier}
+									{above}
 								</AppText>
 							) : null}
 						</View>

@@ -48,6 +48,20 @@ const chat = (id: string, row: Row = {}): Row => ({
 	conversationId: id as Id<"chat_conversations">,
 });
 
+it("says why a chat from the old chat has nothing in it yet, on its row and in its peek", () => {
+	const row = rowOf({ lastItem: null, lastItemAt: at(3, 9) });
+	expect(row.preview).toEqual({
+		at: at(3, 9),
+		kind: "event",
+		text: "Earlier messages aren't available",
+	});
+	expect(row.said).toEqual({
+		by: null,
+		text: "Earlier messages aren't available",
+	});
+	expect(spokenRow(row)).toContain("Earlier messages aren't available");
+});
+
 const theirs = message(4, false, "Now is good.");
 const outbox = (...messages: ReturnType<typeof unsentMessage>[]) => ({
 	unsent: {

@@ -135,7 +135,7 @@ const thread =
 				ThreadScreenState,
 				| "connected"
 				| "connection"
-				| "cutShort"
+				| "above"
 				| "editing"
 				| "elsewhere"
 				| "needs"
@@ -179,7 +179,6 @@ const thread =
 				state: {
 					...threadState(LIVE, conversation, items, outgoing, NOW, told),
 					connected: true,
-					cutShort: false,
 					list: null,
 					minute: NOW.getTime(),
 					own: {
@@ -241,6 +240,13 @@ export const devStates: readonly DevState[] = [
 		id: "list-answered",
 		Screen: list({ inbox: ANSWERED_INBOX, typing: TYPING }),
 		title: "Your last message read, one not read, and one who is typing",
+	},
+	{
+		id: "list-carried-over",
+		Screen: list({
+			inbox: INBOX.map((row) => ({ ...row, lastItem: null })),
+		}),
+		title: "A chat from the old chat, with nothing said here yet",
 	},
 	{
 		id: "list-connecting",
@@ -580,10 +586,20 @@ export const devStates: readonly DevState[] = [
 	{
 		id: "thread-cut-short",
 		Screen: thread(THREAD, MESSAGES, [], {
+			above: COPY.earlier.connect,
 			connection: COPY.waitingForNetwork,
-			cutShort: true,
 		}),
 		title: "Offline, with earlier messages that aren't on this phone",
+	},
+	{
+		id: "thread-carried-over-empty",
+		Screen: thread(THREAD, [], [], { above: COPY.earlier.gone }),
+		title: "A chat from the old chat, with nothing said here yet",
+	},
+	{
+		id: "thread-carried-over",
+		Screen: thread(THREAD, MESSAGES, [], { above: COPY.earlier.gone }),
+		title: "The same, once they have talked here",
 	},
 	{
 		id: "thread-gone",

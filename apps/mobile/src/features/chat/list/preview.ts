@@ -117,7 +117,8 @@ export function previewOf(
 		(row.lastItem && previewOfItem(row.lastItem, name, row.lastItemRead)) ?? {
 			at: row.lastItemAt,
 			kind: "event" as const,
-			text: "",
+			// Only a chat from the old chat has nothing in it: any other begins with an event.
+			text: COPY.earlier.gone,
 		};
 	if (typing) {
 		return { at: last.at, kind: "typing", text: COPY.typing };
@@ -145,7 +146,7 @@ export function saidIn(
 	}
 	const { lastItem } = row;
 	if (!lastItem) {
-		return { by: null, text: "" };
+		return { by: null, text: COPY.earlier.gone };
 	}
 	const side = lastItem.mine ? "you" : "them";
 	const kind = kindOf(lastItem);

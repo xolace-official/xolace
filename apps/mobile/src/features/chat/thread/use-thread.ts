@@ -16,6 +16,7 @@ import {
 	countOf,
 	nameOf,
 	readThrough,
+	type Thread,
 	threadState,
 } from "../chat-model";
 import { COPY } from "../copy";
@@ -57,6 +58,18 @@ function urlFor({ how, number, word }: Reach): string {
 	// iOS takes the message after an `&`, where Android wants a `?`.
 	const mark = Platform.OS === "ios" ? "&" : "?";
 	return word ? `sms:${number}${mark}body=${word}` : `sms:${number}`;
+}
+
+/** `whole`: what is shown goes back to the start of the chat. */
+function earlierIn(
+	thread: Thread | null | undefined,
+	whole: boolean,
+	cantReach: boolean
+): string | undefined {
+	if (whole) {
+		return thread?.historyBeforeFlip ? COPY.earlier.gone : undefined;
+	}
+	return cantReach ? COPY.earlier.connect : undefined;
 }
 
 /**
@@ -225,9 +238,9 @@ export function useThread(
 					refused: lifecycle.refused,
 				}
 			),
+			above: earlierIn(thread, showing.whole, cantReach),
 			connected: canAct,
 			connection: connectionText(reach),
-			cutShort: cantReach && !showing.whole,
 			editing,
 			elsewhere: countOf(elsewhere?.unread ?? 0),
 			finding: jump.finding,

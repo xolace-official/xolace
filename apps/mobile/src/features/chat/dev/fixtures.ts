@@ -397,6 +397,8 @@ const HEADER = {
 export const THREAD = {
 	...HEADER,
 	composer: { state: "can_send" as const },
+	/** It began here. */
+	historyBeforeFlip: undefined as boolean | undefined,
 	role: "seeker" as const,
 	/** Nothing read, or receipts off. */
 	theirReadOrdinal: undefined as number | undefined,

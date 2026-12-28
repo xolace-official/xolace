@@ -41,6 +41,7 @@ const server = vi.hoisted(() => ({
 	around: {} as Record<string, unknown>,
 	composer: { state: "can_send" } as object,
 	elsewhere: 0,
+	historyBeforeFlip: undefined as true | undefined,
 	items: [] as unknown[],
 	live: true,
 	loadMore: vi.fn(),
@@ -126,6 +127,7 @@ vi.mock("convex/react", () => ({
 			thread: {
 				...THREAD,
 				composer: server.composer,
+				historyBeforeFlip: server.historyBeforeFlip,
 				role: server.role,
 				status: server.threadStatus,
 				youBlocked: server.youBlocked,
@@ -300,6 +302,7 @@ beforeEach(async () => {
 	server.around = {};
 	server.typing = null;
 	server.elsewhere = 0;
+	server.historyBeforeFlip = undefined;
 	server.own = { archived: false };
 	server.live = true;
 	server.composer = { state: "can_send" };
@@ -324,6 +327,57 @@ it("shows the holding screen when chat is turned off, and the thread once it is 
 	server.live = true;
 	thread.rerender("conversation");
 	expect(textsOf(thread)).toEqual(["Now is good."]);
+});
+
+describe("over the oldest message", () => {
+	const GONE = "Earlier messages aren't available";
+	const above = () => open().result().state.above;
+
+	it("says nothing in a chat that began here", () => {
+		expect(above()).toBeUndefined();
+	});
+
+	it.each([
+		["with a few messages", () => undefined],
+		[
+			"with nothing in it",
+			() => {
+				server.items = [];
+			},
+		],
+		[
+			"that rests",
+			() => {
+				server.composer = { state: "resting" };
+				server.threadStatus = "resting";
+			},
+		],
+		[
+			"that has ended",
+			() => {
+				server.composer = { state: "ended" };
+				server.threadStatus = "closed";
+			},
+		],
+	])("says that a chat from the old chat has none before: one %s", (_, set) => {
+		server.historyBeforeFlip = true;
+		set();
+		expect(above()).toBe(GONE);
+	});
+
+	it("waits until the oldest is loaded, and says to connect while it can't be", () => {
+		server.historyBeforeFlip = true;
+		server.status = "CanLoadMore";
+		const thread = open();
+		expect(thread.result().state.above).toBeUndefined();
+		phone.offline = true;
+		thread.rerender("conversation");
+		expect(thread.result().state.above).toBe("Connect to see earlier messages");
+		phone.offline = false;
+		server.status = "Exhausted";
+		thread.rerender("conversation");
+		expect(thread.result().state.above).toBe(GONE);
+	});
 });
 
 describe("a message being sent", () => {

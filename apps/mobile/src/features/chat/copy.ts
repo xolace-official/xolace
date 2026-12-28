@@ -165,8 +165,13 @@ export const COPY = {
 		title: "Delete this message?",
 	},
 	draft: (text: string) => `Draft: ${text}`,
-	/** Over the oldest message on this phone, while the server can't be asked for more. */
-	earlier: "Connect to see earlier messages",
+	/** Over the oldest message shown. Never both: there is more to load, or there isn't. */
+	earlier: {
+		/** While the server can't be asked for more. */
+		connect: "Connect to see earlier messages",
+		/** At the start of a chat that began on the old chat. Its row says it too, until they talk. */
+		gone: "Earlier messages aren't available",
+	},
 	/** Under a message that was changed after it was sent. */
 	edited: "Edited",
 	/** The groups in the emoji grid. */

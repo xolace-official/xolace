@@ -11,12 +11,12 @@ import type { Marked, Part } from "./use-jump";
 import { useThread } from "./use-thread";
 
 export type ThreadScreenState = ThreadState & {
+	/** Over the oldest message: why earlier ones aren't here. */
+	above?: string;
 	/** The server can do its part of `act` (`canDo`). */
 	connected: boolean;
 	/** Under the name, while Xolace can't be reached. */
 	connection?: string;
-	/** There are earlier messages, which can't be asked for without a connection. */
-	cutShort: boolean;
 	/** The message that is in the field to edit. */
 	editing?: TimelineItem["itemId"];
 	/** What waits in their other chats, for the back button. */
