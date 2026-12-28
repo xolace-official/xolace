@@ -62,12 +62,22 @@ describe("what a Xolacer's page offers", () => {
 
 	it("still opens one that rests when they can't ask anyone new", () => {
 		expect(asked({ max: 2, state: "pending_limit" }, RESTING)).toEqual(PICK_UP);
-		// They can read it, and it says why it can't be picked up yet.
-		expect(asked({ max: 3, state: "seeker_limit" }, RESTING)).toEqual({
-			conversationId: CHAT,
-			kind: "chat",
-		});
 	});
+
+	it.each<Ask>([
+		{ max: 3, state: "seeker_limit" },
+		{ state: "cooldown", until: TOMORROW },
+		{ state: "not_taking" },
+		{ state: "restricted" },
+	])(
+		"still opens one that can't be picked up now, which says why: %j",
+		(ask) => {
+			expect(asked(ask, RESTING)).toEqual({
+				conversationId: CHAT,
+				kind: "chat",
+			});
+		}
+	);
 
 	it.each([
 		[47 * HOUR + 59 * 60_000, "Request sent · 47h left"],
