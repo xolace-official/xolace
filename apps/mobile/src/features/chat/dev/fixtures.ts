@@ -113,6 +113,11 @@ export const RESTED: TimelineItem[] = [
 	...MESSAGES,
 ];
 export const ENDED: TimelineItem[] = [event(9, "ended", false), ...RESTED];
+/** Ended before anybody wrote in it. */
+export const ENDED_EMPTY: TimelineItem[] = [
+	event(2, "ended", false),
+	...FIRST_VIEW,
+];
 /** Ended by a block. */
 export const BLOCKED: TimelineItem[] = [event(9, "ended", false), ...MESSAGES];
 

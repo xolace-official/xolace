@@ -34,6 +34,7 @@ import {
 	EDITED_ONES,
 	EDITING,
 	ENDED,
+	ENDED_EMPTY,
 	FIRST_VIEW,
 	FOR_XOLACER,
 	IN_CRISIS,
@@ -147,7 +148,12 @@ const thread =
 			>
 		> = {},
 		draft: Draft = NO_DRAFT,
-		told: { earlier?: string; left?: string; refused?: string } = {}
+		told: {
+			earlier?: string;
+			empty?: boolean;
+			left?: string;
+			refused?: string;
+		} = {}
 	) =>
 	() => (
 		<ThreadProvider
@@ -549,6 +555,18 @@ export const devStates: readonly DevState[] = [
 			{ ...NO_DRAFT, own: "I was going to say" }
 		),
 		title: "The same, with a draft they had in it",
+	},
+	{
+		id: "thread-ended-empty",
+		Screen: thread(
+			{ ...THREAD, composer: { state: "ended" }, status: "closed" },
+			ENDED_EMPTY,
+			[],
+			{},
+			NO_DRAFT,
+			{ empty: true }
+		),
+		title: "The same, where nobody had written anything",
 	},
 	{
 		id: "thread-unknown-state",

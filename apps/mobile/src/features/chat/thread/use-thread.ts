@@ -94,7 +94,7 @@ export function useThread(
 	// `answer` is the last one, kept while chat is off, when the server refuses all the rest.
 	const live = (status?.live && answer) || undefined;
 	const conversationId = live?.conversationId;
-	const { cached, items, loading, loadOlder, shown, whole } = useItems(
+	const { cached, empty, items, loading, loadOlder, shown, whole } = useItems(
 		linkId,
 		live
 	);
@@ -233,6 +233,7 @@ export function useThread(
 				now,
 				{
 					earlier: earlierIn(thread, showing.whole, cantReach),
+					empty: empty && outgoing.length === 0,
 					hasNewer: showing.hasNewer,
 					left,
 					offline,

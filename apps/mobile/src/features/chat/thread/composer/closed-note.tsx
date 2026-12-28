@@ -41,9 +41,11 @@ export function ClosedNote({
 						{title}
 					</AppText>
 				) : null}
-				<AppText center color="muted" testID="chat-closed" variant="footnote">
-					{text}
-				</AppText>
+				{text ? (
+					<AppText center color="muted" testID="chat-closed" variant="footnote">
+						{text}
+					</AppText>
+				) : null}
 				{canPickUp ? <PickUp /> : null}
 				{ended ? <LeftDraft /> : null}
 			</View>

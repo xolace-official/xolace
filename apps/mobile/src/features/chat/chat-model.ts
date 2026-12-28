@@ -35,6 +35,7 @@ export interface Closed {
 	canPickUp?: boolean;
 	/** For good, so what they were writing can only be copied. */
 	ended?: boolean;
+	/** Empty where the title says it all. */
 	text: string;
 	title?: string;
 }
@@ -159,7 +160,7 @@ export function stopsIn(thread: Thread): Stop[] {
 /**
  * `items` as the server pages them: newest first. `outgoing` is what it doesn't have. Until it
  * answers, with `status` still unknown, `thread` and `items` are this phone's copy.
- * `earlier`: said above the oldest of them. `hasNewer`: there are newer messages than these.
+ * `earlier`: said above the oldest of them. `empty`: nobody has written in it. `hasNewer`: there are newer messages than these.
  */
 export function threadState(
 	status: Status | undefined,
@@ -169,12 +170,14 @@ export function threadState(
 	now: Date,
 	{
 		earlier,
+		empty = false,
 		hasNewer = false,
 		left,
 		offline = false,
 		refused,
 	}: {
 		earlier?: string;
+		empty?: boolean;
 		hasNewer?: boolean;
 		left?: string;
 		offline?: boolean;
@@ -191,7 +194,9 @@ export function threadState(
 		return { phase: "loading" };
 	}
 	const name = nameOf(thread.counterpart);
-	const closed = closedIn(thread, refused);
+	const why = closedIn(thread, refused);
+	// "You can still read it": not where there is nothing to read.
+	const closed = why?.ended && empty ? { ...why, text: "" } : why;
 	return {
 		avatarUrl: thread.counterpart?.avatarUrl,
 		closed,

@@ -17,6 +17,7 @@ import {
 	ACCEPTED,
 	at,
 	card,
+	FIRST_VIEW,
 	message,
 	NOW,
 	saidAbove,
@@ -56,6 +57,7 @@ const server = vi.hoisted(() => ({
 	live: true,
 	loadMore: vi.fn(),
 	own: { archived: false } as object,
+	revision: 1,
 	role: "seeker",
 	status: "Exhausted",
 	threadStatus: "open",
@@ -138,6 +140,7 @@ vi.mock("convex/react", () => ({
 				...THREAD,
 				composer: server.composer,
 				historyBeforeFlip: server.historyBeforeFlip,
+				revision: server.revision,
 				role: server.role,
 				status: server.threadStatus,
 				youBlocked: server.youBlocked,
@@ -321,6 +324,7 @@ beforeEach(async () => {
 	server.composer = { state: "can_send" };
 	server.threadStatus = "open";
 	server.youBlocked = undefined;
+	server.revision = 1;
 	server.role = "seeker";
 	server.status = "Exhausted";
 	server.items = [message(3, false, "Now is good.")];
@@ -1613,6 +1617,104 @@ describe("a chat that rests or ends while they have it open", () => {
 			"This chat has ended",
 			"You blocked River",
 		]);
+	});
+});
+
+describe("the line under an ended chat's title", () => {
+	const READ_ON = "You can still read it.";
+	/** What it says each time this opens, or changes: empty once it is left out. */
+	const lineOf = (thread: Thread) => {
+		const { state } = thread.result();
+		return state.phase === "ready" ? state.closed?.text : state.phase;
+	};
+	const again = (thread: Thread) => {
+		thread.rerender("conversation");
+		return lineOf(thread);
+	};
+
+	beforeEach(() => {
+		server.composer = { state: "ended" };
+		server.threadStatus = "closed";
+		server.revision = 5;
+	});
+
+	it("stays where there are messages, also one that was deleted", () => {
+		expect(lineOf(open())).toBe(READ_ON);
+		server.items = [{ ...message(2, false, ""), removed: "deleted" }, ACCEPTED];
+		expect(lineOf(open())).toBe(READ_ON);
+	});
+
+	it.each([undefined, true] as const)(
+		"goes where nobody wrote any, whoever ended it (blocked it: %s)",
+		(youBlocked) => {
+			server.youBlocked = youBlocked;
+			server.items = FIRST_VIEW;
+			const thread = open();
+			expect(lineOf(thread)).toBe("");
+			expect(thread.result().state).toMatchObject({
+				closed: {
+					title: youBlocked ? "You blocked River" : "This chat has ended",
+				},
+			});
+		}
+	);
+
+	it("is another where a chat with nothing in it rests, and stays", () => {
+		server.composer = { state: "resting" };
+		server.threadStatus = "resting";
+		server.items = FIRST_VIEW;
+		expect(lineOf(open())).toBe("Either of you can pick it back up.");
+	});
+
+	it("stays where one of theirs that wasn't sent still shows", async () => {
+		server.items = [ACCEPTED];
+		server.composer = { state: "can_send" };
+		const thread = open();
+		phone.send.mockRejectedValue(refusal("ended"));
+		await send(thread, "One more thing");
+		server.composer = { state: "ended" };
+		expect(again(thread)).toBe(READ_ON);
+	});
+
+	it("stays until all of the chat is there", () => {
+		server.items = [ACCEPTED];
+		server.status = "CanLoadMore";
+		const thread = open();
+		expect(lineOf(thread)).toBe(READ_ON);
+		server.status = "Exhausted";
+		expect(again(thread)).toBe("");
+	});
+
+	/** Opened again, from this phone's copy, until the server's messages come. */
+	const reopened = () => {
+		open().unmount();
+		server.status = "LoadingFirstPage";
+		return open();
+	};
+
+	it("doesn't come and go as an empty chat opens again, or offline", () => {
+		server.items = [ACCEPTED];
+		const thread = reopened();
+		expect(lineOf(thread)).toBe("");
+		phone.offline = true;
+		expect(again(thread)).toBe("");
+		phone.offline = false;
+		server.status = "Exhausted";
+		expect(again(thread)).toBe("");
+	});
+
+	it("doesn't go for a moment where the phone's copy is from before the first message", () => {
+		server.composer = { state: "can_send" };
+		server.items = [ACCEPTED];
+		open().unmount();
+		server.composer = { state: "ended" };
+		server.items = [message(3, false, "Now is good."), ACCEPTED];
+		server.revision = 8;
+		server.status = "LoadingFirstPage";
+		const thread = open();
+		expect(lineOf(thread)).toBe(READ_ON);
+		server.status = "Exhausted";
+		expect(again(thread)).toBe(READ_ON);
 	});
 });
 
