@@ -401,7 +401,7 @@ const linkOn = (words: string, url: string) => {
 	return { end: start + words.length, start, style: "link", url };
 };
 /** As many kinds as a card shows, in the thousands, with mine among them. */
-export const MANY_COUNTS: NonNullable<TimelineItem["counts"]> = {
+const MANY_COUNTS: NonNullable<TimelineItem["counts"]> = {
 	others: 1045,
 	shown: [..."👍🙏🌱🔥🎉🌊🌙💜😮"]
 		.map((emoji, index) => ({
