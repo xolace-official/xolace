@@ -138,7 +138,11 @@ function Concern() {
 	);
 }
 
-function What({ left, text }: Pick<Props, "left" | "text">) {
+function What({
+	left,
+	sending,
+	text,
+}: Pick<Props, "left" | "sending" | "text">) {
 	const { actions } = useReportScreen();
 	const scheme = useScheme();
 	return (
@@ -152,6 +156,7 @@ function What({ left, text }: Pick<Props, "left" | "text">) {
 					accessibilityLabel={REPORT.what}
 					autoFocus
 					className="py-0 font-normal text-[17px] text-foreground"
+					editable={!sending}
 					keyboardAppearance={scheme}
 					maxFontSizeMultiplier={BODY_MAX_SCALE}
 					maxLength={CHAT_REPORT_TEXT_MAX_CHARS}
@@ -189,7 +194,6 @@ function AlsoBlock({
 					<AppText variant="body">{label}</AppText>
 				</View>
 				<Switch
-					accessibilityHint={body}
 					accessibilityLabel={label}
 					ios_backgroundColorClassName="accent-foreground/16"
 					onValueChange={actions.block}
@@ -199,7 +203,7 @@ function AlsoBlock({
 					value={on}
 				/>
 			</View>
-			<AppText color="muted" variant="footnote" {...a11yHidden(true)}>
+			<AppText color="muted" variant="footnote">
 				{body}
 			</AppText>
 		</View>

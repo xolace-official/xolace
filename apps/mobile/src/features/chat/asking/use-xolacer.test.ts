@@ -418,6 +418,20 @@ describe("blocking a Xolacer from their page", () => {
 		});
 	});
 
+	it.each([true, false])(
+		"doesn't ask the Xolacer they are blocking (primer seen: %s)",
+		async (seen) => {
+			server.refuseBlock = () => new Promise(() => undefined);
+			phone.flags = seen ? { [ME]: ["askPrimerSeen"] } : {};
+			const page = await openAsh();
+			await tapBlock(page);
+			await confirm(page);
+			await tapAsk(page);
+			expect(phone.ask).not.toHaveBeenCalled();
+			expect(phone.went).toEqual([]);
+		}
+	);
+
 	it("waits to leave until they are back from what opened over the page", async () => {
 		const page = await openAsh();
 		await tapBlock(page);

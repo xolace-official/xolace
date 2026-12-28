@@ -19,10 +19,10 @@ const MOST = 0.5;
 const BELOW = 12;
 
 type Ready = Extract<XolacerScreenData["state"], { phase: "ready" }>;
-type Props = Pick<Ready, "footer" | "needs" | "sending">;
+type Props = Pick<Ready, "blocking" | "footer" | "needs" | "sending">;
 
 /** Pinned under a Xolacer's page: what they can do now, or why they can't. */
-export function PageFooter({ footer, needs, sending }: Props) {
+export function PageFooter({ blocking, footer, needs, sending }: Props) {
 	const { height } = useWindowDimensions();
 	const insets = useSafeAreaInsets();
 	return (
@@ -39,7 +39,12 @@ export function PageFooter({ footer, needs, sending }: Props) {
 				contentContainerClassName="gap-3 px-gutter pt-4"
 				contentContainerStyle={{ paddingBottom: insets.bottom + BELOW }}
 			>
-				<Says footer={footer} needs={needs} sending={sending} />
+				<Says
+					blocking={blocking}
+					footer={footer}
+					needs={needs}
+					sending={sending}
+				/>
 				{footer.kind === "ask" || footer.kind === "sent" ? (
 					<Note>{needs}</Note>
 				) : null}
@@ -48,7 +53,7 @@ export function PageFooter({ footer, needs, sending }: Props) {
 	);
 }
 
-function Says({ footer, needs, sending }: Props) {
+function Says({ blocking, footer, needs, sending }: Props) {
 	const { actions } = useXolacerScreen();
 	switch (footer.kind) {
 		case "ask":
@@ -57,6 +62,7 @@ function Says({ footer, needs, sending }: Props) {
 					<Note>{footer.note}</Note>
 					<FooterButton
 						busy={sending}
+						disabled={blocking}
 						label={footer.label}
 						needs={needs}
 						onPress={actions.ask}

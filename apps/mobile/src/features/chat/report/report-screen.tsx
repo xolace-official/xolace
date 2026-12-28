@@ -76,7 +76,12 @@ export function ReportScreen() {
 				</Says>
 			) : null}
 			{state.phase === "sent" ? (
-				<Says body={state.body} key="sent" title={REPORT.sent.title}>
+				<Says
+					also={state.also}
+					body={state.body}
+					key="sent"
+					title={REPORT.sent.title}
+				>
 					<FooterButton
 						label={REPORT.close}
 						onPress={actions.close}
@@ -108,10 +113,12 @@ function BehindHeader() {
 
 /** In place of the questions: what became of it, and where to go. A screen reader starts there. */
 function Says({
+	also,
 	body,
 	children,
 	title,
 }: {
+	also?: string;
 	body?: string;
 	children: ReactNode;
 	title: string;
@@ -135,6 +142,11 @@ function Says({
 				{body ? (
 					<AppText center color="muted" variant="callout">
 						{body}
+					</AppText>
+				) : null}
+				{also ? (
+					<AppText center variant="callout" weight="semibold">
+						{also}
 					</AppText>
 				) : null}
 			</View>

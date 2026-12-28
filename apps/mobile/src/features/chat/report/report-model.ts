@@ -109,3 +109,11 @@ export const refusedBy = (code: string | undefined): Refused | undefined => {
 			return;
 	}
 };
+
+/** What came of it, kept as it went: the chat no longer says so once they are blocked. */
+export interface Sent {
+	/** That they are blocked, though this one didn't ask for it. */
+	also?: string;
+	blocked: boolean;
+	concern: boolean;
+}

@@ -11,18 +11,13 @@ import { unsentWords } from "../outbox/drafts";
 import { draftIn } from "../outbox/unsent";
 import { ratingHref } from "../paths";
 import { useInFront } from "../use-in-front";
+import { comesTo, isHeld } from "./report-hold";
 import { useMyRating } from "./use-my-rating";
 
 /** What opens over a chat without taking the screen from it, as far as the phone tells. */
 type Over = "alert" | "message menu" | "name menu";
 /** Keeps the rating sheet from rising by itself, while one of them is open over the chat. */
 export type HoldRating = (over: Over, isOpen: boolean) => void;
-
-/**
- * The chats with a report on its way, whose sheet they may have closed already. The rating sheet
- * waits for another visit: a report can block them too, and then it has nothing to ask.
- */
-export const reportedNow = new Set<string>();
 
 /** Time to read that the chat rests or has ended, before anything comes over it. */
 const AFTER_MS = 1200;
@@ -65,6 +60,8 @@ export function useRises(
 			wasOpen.current = true;
 		}
 	}, [open]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells the report sheet, which outlives neither, how long this visit lasts.
+	useEffect(() => (id ? comesTo(id) : undefined), [id]);
 	const risen = useRef(false);
 	const rises =
 		rating?.rises === true &&
@@ -80,7 +77,7 @@ export function useRises(
 		const timer = setTimeout(() => {
 			const clerkUserId = ownerOf(mine);
 			const interrupted = wasOpen.current && unsentWords(draftIn(id)) !== "";
-			if (!clerkUserId || interrupted || risen.current || reportedNow.has(id)) {
+			if (!clerkUserId || interrupted || risen.current || isHeld(id)) {
 				return;
 			}
 			risen.current = true;

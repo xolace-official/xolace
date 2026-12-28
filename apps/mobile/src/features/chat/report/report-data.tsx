@@ -22,7 +22,8 @@ export interface ReportScreenData {
 		| { body?: string; phase: "gone"; title: string }
 		/** Nobody has the message's words any more. */
 		| { name: string; phase: "not held" }
-		| { body: string; phase: "sent" }
+		/** `also`: that they are blocked, where it would come as news. */
+		| { also?: string; body: string; phase: "sent" }
 		| {
 				/** Absent once they have blocked them. `body`: what a block does. */
 				block?: { body: string; on: boolean };

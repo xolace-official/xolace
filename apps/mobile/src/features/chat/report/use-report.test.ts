@@ -284,13 +284,30 @@ describe("one that didn't get through", () => {
 describe("while it is on its way", () => {
 	/** Sends one whose answer comes, or doesn't, when the test says. */
 	const waits = (sheet: Sheet) => {
-		const { promise, reject, resolve } = Promise.withResolvers<void>();
+		const { promise, reject, resolve } = Promise.withResolvers<object>();
 		phone.tell.mockReturnValue(promise);
 		act(() => {
 			sheet.result().actions.send();
 		});
 		return { reject, resolve };
 	};
+
+	it("takes nothing more, which would be lost or make another report", async () => {
+		const sheet = await openOn(MESSAGE);
+		await say(sheet, "something_else", "They follow me.");
+		const { reject } = waits(sheet);
+		await say(sheet, "money", "They follow me. And more");
+		await alsoBlock(sheet);
+		expect(now(sheet)).toMatchObject({
+			block: { on: false },
+			reason: "something_else",
+			text: "They follow me.",
+		});
+		reject(new Error("Connection lost"));
+		await settle();
+		await say(sheet, "something_else", "They follow me. And more");
+		expect(now(sheet).text).toBe("They follow me. And more");
+	});
 
 	it("shows them as they were, though the chat has the block first", async () => {
 		const sheet = await openOn(PERSON);
@@ -312,7 +329,7 @@ describe("while it is on its way", () => {
 			await app.signedInAs(SOMEONE_ELSE);
 			sheet.unmount();
 			if (through) {
-				resolve();
+				resolve({ blocked: false });
 			} else {
 				reject(new Error("Connection lost"));
 			}
@@ -391,6 +408,71 @@ describe("blocking them too", () => {
 		expect(server.reports[0]?.args).toMatchObject({ alsoBlock: false });
 	});
 
+	/** The first try blocks them, and its answer is lost. */
+	const lostBlock = async (about: ReportRoute) => {
+		const sheet = await openOn(about);
+		await alsoBlock(sheet);
+		await say(sheet, "harassment");
+		server.losesAnswers = true;
+		await send(sheet);
+		server.losesAnswers = false;
+		await act(() => sheet.result().actions.block(false));
+		return sheet;
+	};
+
+	it.each<[ReportRoute, string, unknown]>([
+		[REQUEST, ASKER.name, "/connect"],
+		[PAGE, "Ash", { params: {}, pathname: "/xolacers" }],
+	])(
+		"says so after all when a try whose answer was lost did it (%o)",
+		async (about, name, leavesTo) => {
+			const sheet = await lostBlock(about);
+			await send(sheet);
+			expect(server.reports.at(-1)?.args.alsoBlock).toBe(false);
+			expect(sheet.result().state).toEqual({
+				also: `You blocked ${name}`,
+				body: "A person at Xolace will look into it.",
+				phase: "sent",
+			});
+			await close(sheet);
+			expect(phone.went).toEqual([leavesTo]);
+		}
+	);
+
+	it("says it in the toast too, where they closed the sheet first", async () => {
+		await closedFirst(await lostBlock(PAGE), true);
+		expect(phone.toast).toHaveBeenLastCalledWith("Thanks for telling us", {
+			description: "You blocked Ash",
+		});
+	});
+
+	it("never says so of a try that didn't reach the server", async () => {
+		const sheet = await openOn(PAGE);
+		await alsoBlock(sheet);
+		await say(sheet, "harassment");
+		phone.tell.mockRejectedValueOnce(new Error("Connection lost"));
+		await send(sheet);
+		await act(() => sheet.result().actions.block(false));
+		await send(sheet);
+		expect(sheet.result().state).toMatchObject({
+			also: undefined,
+			phase: "sent",
+		});
+	});
+
+	it("says nothing of it after a try that did what they asked, or a block from before", async () => {
+		const sheet = await openOn(PAGE);
+		await alsoBlock(sheet);
+		await say(sheet, "harassment");
+		await send(sheet);
+		expect(sheet.result().state).toMatchObject({ also: undefined });
+		riverIs({ youBlocked: true });
+		const again = await openOn(PERSON);
+		await say(again, "harassment");
+		await send(again);
+		expect(again.result().state).toMatchObject({ also: undefined });
+	});
+
 	it("says what a block does where they are", async () => {
 		const body = async (about: ReportRoute) =>
 			now(await openOn(about)).block?.body;
@@ -410,6 +492,18 @@ describe("blocking them too", () => {
 		);
 	});
 });
+
+/** Closes it with the report on its way, which then gets through. */
+const closedFirst = async (sheet: Sheet, blocked = false) => {
+	const { promise, resolve } = Promise.withResolvers<object>();
+	phone.tell.mockReturnValue(promise);
+	act(() => {
+		sheet.result().actions.send();
+	});
+	sheet.unmount();
+	resolve({ blocked });
+	await settle();
+};
 
 describe("closing it", () => {
 	const sent = async (about: ReportRoute, blocks: boolean) => {
@@ -450,19 +544,8 @@ describe("closing it", () => {
 	it("thanks them in a toast where they closed it before the answer", async () => {
 		const sheet = await openOn(MESSAGE);
 		await say(sheet, "harassment");
-		let answers = (_: string) => undefined as unknown;
-		phone.tell.mockReturnValue(
-			new Promise<string>((resolve) => {
-				answers = resolve;
-			})
-		);
-		act(() => {
-			sheet.result().actions.send();
-		});
-		sheet.unmount();
-		answers("row");
-		await settle();
-		expect(phone.toast).toHaveBeenCalledWith("Thanks for telling us");
+		await closedFirst(sheet);
+		expect(phone.toast).toHaveBeenCalledWith("Thanks for telling us", {});
 	});
 });
 
@@ -476,6 +559,20 @@ describe("a worry about their safety", () => {
 			phase: "sent",
 		});
 		await act(() => sheet.result().actions.openHelp());
+		expect(phone.went).toEqual(["/crisis-resources"]);
+	});
+
+	it("says the same in a toast, long enough to read, where they closed it first", async () => {
+		const sheet = await openOn(MESSAGE);
+		await say(sheet, "safety_concern");
+		await closedFirst(sheet);
+		expect(phone.toast).toHaveBeenCalledWith("Thanks for telling us", {
+			action: { label: "Get help now", onPress: expect.any(Function) },
+			description:
+				"Xolace's team has this now, but we can't send anyone to them. If they're in danger, ask them to call their local emergency number.",
+			ms: 12_000,
+		});
+		await act(() => phone.toast.mock.lastCall?.[1].action.onPress());
 		expect(phone.went).toEqual(["/crisis-resources"]);
 	});
 });

@@ -113,7 +113,7 @@ export interface Sent {
 }
 /** A report, and which of the server's functions it was given to. */
 interface Told {
-	args: { clientId: string };
+	args: { alsoBlock?: boolean; clientId: string };
 	name: string;
 }
 export interface Chat {
@@ -127,6 +127,8 @@ const server = vi.hoisted(() => ({
 	/** The chats archived, by id. */
 	archived: [] as string[],
 	asked: [] as string[],
+	/** They have blocked who they reported. */
+	blockedThem: false,
 	/** The edits it took of messages they have. */
 	changed: [] as { itemId: string; text: string }[],
 	chats: {} as Record<string, Chat>,
@@ -462,29 +464,31 @@ function askedFor({ xolacerProfileId }: { xolacerProfileId: string }) {
 	};
 }
 
-/** One key makes one report, as on the server. */
-function told(report: Told) {
+/** One key makes one report, as on the server, which says whether they have blocked them. */
+function told(report: Told): { blocked: boolean } {
 	server.refuseReport?.();
 	const same = ({ args }: Told) => args.clientId === report.args.clientId;
 	if (!server.reports.some(same)) {
 		server.reports.push(report);
 	}
+	server.blockedThem ||= report.args.alsoBlock === true;
+	return { blocked: server.blockedThem };
 }
 
 /** An action as Convex's client makes it: lost with the connection, never sent later. */
-const inOneGo = <A>(does: (args: A) => void) =>
+const inOneGo = <A>(does: (args: A) => unknown) =>
 	vi.fn((args: A) => {
 		if (!server.online) {
 			return Promise.reject(new Error("Connection lost"));
 		}
 		try {
-			does(args);
+			const said = does(args) ?? "row";
+			return server.losesAnswers
+				? Promise.reject(new Error("Connection lost"))
+				: Promise.resolve(said);
 		} catch (error) {
 			return Promise.reject(error);
 		}
-		return server.losesAnswers
-			? Promise.reject(new Error("Connection lost"))
-			: Promise.resolve("row");
 	});
 
 /** A mutation as Convex's client makes it: held while the server can't be reached, never lost. */
@@ -1167,6 +1171,7 @@ beforeEach(() => {
 	server.refuseRating = undefined;
 	server.refuseReport = undefined;
 	server.reports = [];
+	server.blockedThem = false;
 	server.ratings = {};
 	phone.keyboard = false;
 	server.xolacers = { ash: ASH };

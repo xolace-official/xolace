@@ -1,5 +1,6 @@
 import type { DevState } from "@/dev/dev-state";
 import { NEEDS_CONNECTION } from "@/lib/connection/use-needs-connection";
+import { COPY } from "../../copy";
 import { REPORT } from "../copy";
 import { ReportProvider, type ReportScreenData } from "../report-data";
 import {
@@ -129,6 +130,16 @@ export const devStates: readonly DevState[] = [
 		options: CARD,
 		Screen: sheet({ body: REPORT.sent.concern, phase: "sent" }),
 		title: "The same after a worry about their safety",
+	},
+	{
+		id: "report-sent-blocked",
+		options: CARD,
+		Screen: sheet({
+			also: COPY.composer.blocked("Amara"),
+			body: REPORT.sent.body,
+			phase: "sent",
+		}),
+		title: "Sent, after a try whose answer was lost had blocked them",
 	},
 	{
 		id: "report-not-held",

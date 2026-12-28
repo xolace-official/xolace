@@ -68,6 +68,9 @@ export function useXolacer({
 	return {
 		actions: {
 			ask: () => {
+				if (blocked) {
+					return;
+				}
 				if (primerSeen) {
 					ask();
 				} else if (sheet.inFront()) {

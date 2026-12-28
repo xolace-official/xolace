@@ -11,9 +11,10 @@ import {
 import { convexErrorCode } from "@/lib/convex-error-code";
 import { keptIn } from "../asking/use-sheet";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
+import { COPY } from "../copy";
 import { leave } from "../leave";
 import { pathsIn, type ReportRoute } from "../paths";
-import { reportedNow } from "../rating/use-rises";
+import { reportAnswered, reportGoes } from "../rating/report-hold";
 import { REPORT } from "./copy";
 import type { ReportScreenData } from "./report-data";
 import {
@@ -26,6 +27,7 @@ import {
 	type Reported,
 	reasonsFor,
 	refusedBy,
+	type Sent,
 } from "./report-model";
 import { useReported } from "./use-reported";
 import { useTell } from "./use-tell";
@@ -42,6 +44,26 @@ function sayFailed(code: string | undefined) {
 		// A code is the server's no, which a better connection wouldn't change.
 		description: code ? undefined : REPORT.failed.body,
 		variant: "danger",
+	});
+}
+
+/** One for the same report sent again, so that it is one report. */
+const keyOf = (last: { id: string; of: string }, of: string) =>
+	last.of === of ? last : { id: randomUUID(), of };
+
+/** Longer than a toast stays: for reading that nobody can go to them, and reaching for help. */
+const CONCERN_MS = 12_000;
+
+/** In a toast, where they closed the sheet before its answer. */
+function thank({ also, concern }: Sent, openHelp: () => void) {
+	if (!concern) {
+		toast(REPORT.sent.title, also ? { description: also } : {});
+		return;
+	}
+	toast(REPORT.sent.title, {
+		action: { label: COPY.help, onPress: openHelp },
+		description: also ? `${also}. ${REPORT.sent.concern}` : REPORT.sent.concern,
+		ms: CONCERN_MS,
 	});
 }
 
@@ -62,14 +84,11 @@ export function useReport(route: ReportRoute): ReportScreenData {
 	/** Held as it was, for a block changes the chat before the answer comes. */
 	const [sending, setSending] = useState<Reported | undefined>(undefined);
 	const [refused, setRefused] = useState<Refused | undefined>(undefined);
-	/** What it said as it went, which the chat no longer does once they are blocked. */
-	const [sent, setSent] = useState<{
-		blocked: boolean;
-		concern: boolean;
-	} | null>(null);
+	const [sent, setSent] = useState<Sent | null>(null);
 	/** From the first tap: a second can come before the button has drawn that one. */
-	const busy = useRef(false);
-	/** One for the same report sent again, so that it is one report. */
+	const busy = useRef<boolean>(false);
+	/** A try from here asked for the block: they can turn it off after its answer was lost. */
+	const triedToBlock = useRef<boolean>(false);
 	const key = useRef({ id: "", of: "" });
 	const isHere = useRef<boolean>(true);
 	// biome-ignore lint/plugin/no-unreasoned-effect: remembers that the native sheet has gone, for an answer that comes after it.
@@ -109,6 +128,21 @@ export function useReport(route: ReportRoute): ReportScreenData {
 		}
 	};
 
+	const answered = (now: Sent) => {
+		setSent(now);
+		if (!isHere.current) {
+			thank(now, openHelp);
+		}
+	};
+
+	/** One on its way is as it went: more would be lost, or make another report. */
+	const whenStill = (change: () => void) => {
+		if (!busy.current) {
+			change();
+		}
+	};
+
+	const openHelp = () => router.push(pathsIn(false).help);
 	const chat = route.conversationId ?? "";
 	const send = async () => {
 		const clerkUserId = ownerOf(mine);
@@ -134,29 +168,32 @@ export function useReport(route: ReportRoute): ReportScreenData {
 			wantsBlock,
 			itemId,
 		]);
-		if (key.current.of !== of) {
-			key.current = { id: randomUUID(), of };
-		}
+		key.current = keyOf(key.current, of);
 		busy.current = true;
-		reportedNow.add(chat);
+		triedToBlock.current ||= alsoBlock;
+		reportGoes(chat);
 		setSending(reported);
 		try {
-			await tell(
+			const { blocked } = await tell(
 				{ ...route, itemId },
 				{ ...said, clerkUserId, clientId: key.current.id }
 			);
 			if (ownerOf(mine) !== null) {
-				setSent({ blocked: alsoBlock, concern: reason === "safety_concern" });
-				if (!isHere.current) {
-					toast(REPORT.sent.title);
-				}
+				answered({
+					also:
+						blocked && !alsoBlock && triedToBlock.current
+							? COPY.composer.blocked(reported.name)
+							: undefined,
+					blocked,
+					concern: reason === "safety_concern",
+				});
 			}
 		} catch (error) {
 			if (ownerOf(mine) !== null) {
 				failed(error);
 			}
 		}
-		reportedNow.delete(chat);
+		reportAnswered(chat, !isHere.current && ownerOf(mine) !== null);
 		busy.current = false;
 		setSending(undefined);
 	};
@@ -164,6 +201,7 @@ export function useReport(route: ReportRoute): ReportScreenData {
 	const stateNow = (): ReportScreenData["state"] => {
 		if (sent) {
 			return {
+				also: sent.also,
 				body: sent.concern ? REPORT.sent.concern : REPORT.sent.body,
 				phase: "sent",
 			};
@@ -197,16 +235,16 @@ export function useReport(route: ReportRoute): ReportScreenData {
 
 	return {
 		actions: {
-			block: setWantsBlock,
-			choose: setReason,
+			block: (on) => whenStill(() => setWantsBlock(on)),
+			choose: (one) => whenStill(() => setReason(one)),
 			close,
-			openHelp: () => router.push(pathsIn(false).help),
+			openHelp,
 			reportThem: () => {
 				setOfPerson(true);
 				setRefused(undefined);
 			},
 			send,
-			write: setText,
+			write: (words) => whenStill(() => setText(words)),
 		},
 		state: stateNow(),
 	};
