@@ -24,6 +24,9 @@ interface ChatEvents {
 		/** It left the field while the phone was offline, and waited. */
 		queued_offline: boolean;
 	};
+	xolacer_primer_resolved: { outcome: "dismissed" | "sent" };
+	/** What a seeker reads before their first ask. */
+	xolacer_primer_shown: Record<never, never>;
 }
 type ChatEvent = keyof ChatEvents;
 
@@ -47,6 +50,10 @@ const CHAT_EVENT_KEYS = {
 		kind: (value) => typeof value === "string" && Object.hasOwn(KINDS, value),
 		queued_offline: (value) => typeof value === "boolean",
 	},
+	xolacer_primer_resolved: {
+		outcome: (value) => value === "dismissed" || value === "sent",
+	},
+	xolacer_primer_shown: {},
 } as const satisfies {
 	[E in ChatEvent]: { readonly [K in keyof ChatEvents[E]]: Check };
 };

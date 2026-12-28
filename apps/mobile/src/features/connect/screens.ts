@@ -33,6 +33,11 @@ export const connectScreens: readonly RootScreen[] = [
 	{ capture: "follows", name: "chat/whats-new", options: PLAYER_OPTIONS },
 	{ capture: "follows", name: "xolace-channel", options: THREAD_OPTIONS },
 	{ capture: "follows", name: "xolacer/[profileId]" },
+	{
+		capture: "follows",
+		name: "xolacers",
+		options: { headerShown: false, presentation: "pageSheet" },
+	},
 	{ capture: "follows", name: "xolacer-setup" },
 	{ capture: "follows", name: "xolacer-edit", options: editOptions },
 	{ capture: "follows", name: "age-gate", options: fitSheet },

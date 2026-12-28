@@ -1,0 +1,201 @@
+/** Asking a Xolacer, from their page and from what comes before a first ask. */
+import { ConvexError } from "convex/values";
+import { act } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { ASH } from "../dev/fixtures";
+import { launch, ME, phone, server, settle } from "../dev/phone";
+import type { Page } from "./ask-model";
+
+type App = Awaited<ReturnType<typeof launch>>;
+type XolacerPage = Awaited<ReturnType<App["openXolacer"]>>;
+type Primer = Awaited<ReturnType<App["openPrimer"]>>;
+
+const openAsh = async (stepId?: string) =>
+	(await launch(ME)).openXolacer("ash", stepId);
+const openPrimer = async () => (await launch(ME)).openPrimer("ash");
+const tapAsk = async (page: XolacerPage) => {
+	await act(async () => page.result().actions.ask());
+	await settle();
+	page.rerender(null);
+	await settle();
+};
+const tapSend = async (primer: Primer) => {
+	await act(async () => primer.result().actions.send());
+	await settle();
+	primer.rerender(null);
+	await settle();
+};
+const footerOf = (page: XolacerPage) => {
+	const { state } = page.result();
+	return state.phase === "ready" ? state.footer : state.phase;
+};
+const toasts = async () => {
+	const { toast } = await import("@/components/shared/toast");
+	return vi.mocked(toast).mock.calls.map(([title]) => title);
+};
+const primerEvents = () =>
+	phone.capture.mock.calls.filter(([event]) =>
+		String(event).startsWith("xolacer_primer")
+	);
+const now = (page: Partial<Page>) => {
+	server.xolacers = { ash: { ...ASH, ...page } as Page };
+};
+
+describe("asking from a Xolacer's page", () => {
+	it("sends one request for two taps, as whoever opened the page, and closes the sheet", async () => {
+		const page = await openAsh();
+		const { actions } = page.result();
+		await act(async () => {
+			actions.ask();
+			actions.ask();
+			await settle();
+		});
+		expect(phone.ask.mock.calls).toEqual([
+			[{ clerkUserId: ME, xolacerProfileId: "ash" }],
+		]);
+		expect(phone.went).toEqual(["closed the sheet"]);
+		expect(await toasts()).toEqual(["Request sent"]);
+	});
+
+	it("ticks off the kindling step that led to it", async () => {
+		await tapAsk(await openAsh("step"));
+		expect(phone.acted).toContainEqual({
+			args: { stepId: "step" },
+			name: "completeStep",
+		});
+	});
+
+	it("leaves what has opened over the page where it is", async () => {
+		const page = await openAsh();
+		phone.covered = true;
+		await tapAsk(page);
+		expect(phone.ask).toHaveBeenCalledOnce();
+		expect(phone.went).toEqual([]);
+	});
+
+	it("asks nothing of the server while Xolace can't be reached, and nothing later", async () => {
+		const app = await launch(ME);
+		const page = await app.openXolacer("ash");
+		server.online = false;
+		page.rerender(null);
+		await tapAsk(page);
+		await app.comesBack(page);
+		expect(phone.ask).not.toHaveBeenCalled();
+		expect(phone.went).toEqual([]);
+	});
+
+	it("says it was sent where only the answer was lost", async () => {
+		const page = await openAsh();
+		server.losesAnswers = true;
+		await tapAsk(page);
+		expect(await toasts()).toEqual(["Request sent"]);
+		expect(phone.went).toEqual(["closed the sheet"]);
+	});
+
+	it("shows why not when that changed since they last looked", async () => {
+		const page = await openAsh();
+		server.refuseAsk = () => {
+			now({ ask: { state: "not_taking" } } as Partial<Page>);
+			throw new ConvexError({ code: "xolacer_unavailable" });
+		};
+		await tapAsk(page);
+		expect(await toasts()).toEqual(["Couldn't send your request"]);
+		expect(phone.went).toEqual([]);
+		expect(footerOf(page)).toMatchObject({ kind: "refused" });
+	});
+
+	it("asks for a birth date, and goes on by itself after it", async () => {
+		const page = await openAsh();
+		server.refuseAsk = () => {
+			throw new ConvexError({ code: "age_required" });
+		};
+		await tapAsk(page);
+		expect(await toasts()).toEqual([]);
+		const { useAgeAsk } = await import("@/lib/age-ask");
+		const { ask } = useAgeAsk.getState();
+		expect(ask?.surface).toBe("xolacer_chat");
+
+		server.refuseAsk = undefined;
+		await act(async () => ask?.retry());
+		await settle();
+		expect(phone.ask).toHaveBeenCalledTimes(2);
+		expect(phone.went).toEqual(["closed the sheet"]);
+	});
+});
+
+describe("a first ask", () => {
+	it("goes by way of the primer, and later ones don't", async () => {
+		phone.primerSeen = false;
+		const page = await openAsh();
+		await tapAsk(page);
+		expect(phone.went).toEqual(["/xolacers/primer"]);
+		expect(phone.ask).not.toHaveBeenCalled();
+
+		await tapSend(await openPrimer());
+		expect(phone.primerSeen).toBe(true);
+		await tapAsk(await openAsh());
+		expect(phone.went).toEqual([
+			"/xolacers/primer",
+			"closed the sheet",
+			"closed the sheet",
+		]);
+	});
+
+	it("sends nothing when they leave halfway, and shows the primer again", async () => {
+		phone.primerSeen = false;
+		const primer = await openPrimer();
+		primer.unmount();
+		expect(phone.ask).not.toHaveBeenCalled();
+		expect(phone.primerSeen).toBe(false);
+		expect(primerEvents()).toEqual([
+			["xolacer_primer_shown", {}],
+			["xolacer_primer_resolved", { outcome: "dismissed" }],
+		]);
+	});
+
+	it("tells PostHog of one that was sent", async () => {
+		const primer = await openPrimer();
+		await tapSend(primer);
+		primer.unmount();
+		expect(primerEvents().at(-1)).toEqual([
+			"xolacer_primer_resolved",
+			{ outcome: "sent" },
+		]);
+	});
+
+	it("goes back to the page, which says why, once they can't be asked", async () => {
+		phone.primerSeen = false;
+		const primer = await openPrimer();
+		server.refuseAsk = () => {
+			now({ ask: { max: 2, state: "pending_limit" } } as Partial<Page>);
+			throw new ConvexError({ code: "pending_limit" });
+		};
+		await tapSend(primer);
+		expect(phone.went).toEqual(["back"]);
+		expect(phone.primerSeen).toBe(false);
+	});
+});
+
+describe("the way out of the sheet", () => {
+	it("is Connect where a link opened the page", async () => {
+		phone.startedHere = true;
+		const page = await openAsh();
+		page.result().actions.close();
+		expect(phone.went).toEqual(["/connect"]);
+	});
+
+	it("puts a chat they have in the sheet's place", async () => {
+		now({
+			ask: { state: "accepted" },
+			conversationId: "river",
+		} as Partial<Page>);
+		const page = await openAsh();
+		page.result().actions.openChat();
+		expect(phone.went).toEqual([
+			{
+				params: { conversationId: "river" },
+				pathname: "/chat/[conversationId]",
+			},
+		]);
+	});
+});

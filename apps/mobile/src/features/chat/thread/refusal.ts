@@ -3,6 +3,7 @@ import { ConvexError } from "convex/values";
 import { convexErrorCode } from "@/lib/convex-error-code";
 import type { Closed } from "../chat-model";
 import { COPY } from "../copy";
+import { dateAndTime } from "../times";
 
 /**
  * Why a message didn't send: a code `send` refuses with, `expired` for one that waited a day, or
@@ -63,14 +64,7 @@ export function refusalOf(error: unknown): Refusal {
 
 /** In place of the composer, and under a message refused for the same reason. */
 export const restrictedUntil = (until: number) =>
-	COPY.restrictedUntil(
-		new Date(until).toLocaleString(undefined, {
-			day: "numeric",
-			hour: "numeric",
-			minute: "2-digit",
-			month: "short",
-		})
-	);
+	COPY.restrictedUntil(dateAndTime(until));
 
 export const reasonText = ({ reason, until }: Refusal): string =>
 	reason === ERROR_CODES.chatRestricted && until

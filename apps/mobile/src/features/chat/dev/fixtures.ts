@@ -1,4 +1,5 @@
 import type { Id } from "@xolace/backend/dataModel";
+import type { Page } from "../asking/ask-model";
 import type { InboxRow, ThreadState } from "../chat-model";
 import type { TimelineItem } from "../item-text";
 import type { Draft } from "../outbox/drafts";
@@ -575,3 +576,20 @@ export function saidAbove(state: ThreadState): string | undefined {
 	const [top] = state.phase === "ready" ? state.rows : [];
 	return top?.kind === "note" ? top.text : undefined;
 }
+
+/** A Xolacer they haven't talked with. */
+export const ASH = {
+	ask: { state: "can" },
+	available: true,
+	bio: "I've been through grief, and I like to listen.",
+	canRate: false,
+	conversation: null,
+	displayName: "Ash",
+	isSelf: false,
+	present: true,
+	rating: 4.8,
+	ratingCount: 12,
+	specialties: ["grief", "anxiety"],
+	xolacerProfileId: "ash" as Id<"emotional_profiles">,
+	xolacerSince: at(300, 12),
+} as unknown as Page;
