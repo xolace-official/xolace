@@ -328,14 +328,15 @@ behaviour in §9.2.
 
 ### 2.3 Announcements and admin
 
-- `convex/admin/announcements.ts` (`adminQuery`/`adminMutation`): `list`, `publish`
-  (`{ title?, text, facets?, push }`), `edit`, `remove`. A title is at most 80 graphemes
+- `convex/admin/announcements.ts` (`adminQuery`/`adminMutation`): `list`, `get`,
+  `publish` (`{ title?, text, facets?, push }`), `edit`, `remove`. A title is at most 80 graphemes
   and text at most 4,000, counted as chat counts them; admin says "too long" and never cuts.
   Links may be only `https`, `mailto` or Xolace's in-app links; others are refused on save.
   In-app links are `xolace://` and a screen from `ANNOUNCEMENT_SCREENS` (`lib/shared.ts`),
   or one Lantern entry: `xolace://library/<slug>`.
-  `list` is newest first with the author, the edit history and reaction counts, and **no
-  read counts**. Staff can edit at any time (labelled "Edited", unlike a chat message's 15
+  `list` is newest first with the author, the last edit and reaction counts, and `get` adds
+  the edit history. **No read counts**, and never who reacted. `edit` names the version it
+  was written over, and is refused when someone else changed that meanwhile. Staff can edit at any time (labelled "Edited", unlike a chat message's 15
   minutes); an edit never pushes and never makes it unread again. Delete leaves no
   tombstone. The admin page shows a preview of how it will look before publishing.
 - `convex/admin/chatReports.ts`: `listQueue`, `openReport` (writes `chat_evidence_viewed`),
