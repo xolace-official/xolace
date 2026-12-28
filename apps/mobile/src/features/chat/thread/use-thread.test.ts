@@ -2360,6 +2360,15 @@ describe("what they sent, changed or taken back", () => {
 		expect(own()).toMatchObject({ canBlock: false, reports: "River" });
 	});
 
+	it("opens the report sheet on the person from the chat's menu", async () => {
+		const thread = open();
+		await start(() => thread.result().actions.act("report"));
+		expect(phone.push).toHaveBeenCalledWith({
+			params: { conversationId: THREAD.conversationId },
+			pathname: "/chat/report",
+		});
+	});
+
 	it("offers a reaction to what is still there, to one who can send", () => {
 		const reacts = (chat: Thread) => {
 			const { state } = chat.result();

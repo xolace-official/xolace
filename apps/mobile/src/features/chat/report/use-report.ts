@@ -13,6 +13,7 @@ import { keptIn } from "../asking/use-sheet";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
 import { leave } from "../leave";
 import { pathsIn, type ReportRoute } from "../paths";
+import { reportedNow } from "../rating/use-rises";
 import { REPORT } from "./copy";
 import type { ReportScreenData } from "./report-data";
 import {
@@ -108,6 +109,7 @@ export function useReport(route: ReportRoute): ReportScreenData {
 		}
 	};
 
+	const chat = route.conversationId ?? "";
 	const send = async () => {
 		const clerkUserId = ownerOf(mine);
 		if (
@@ -136,6 +138,7 @@ export function useReport(route: ReportRoute): ReportScreenData {
 			key.current = { id: randomUUID(), of };
 		}
 		busy.current = true;
+		reportedNow.add(chat);
 		setSending(reported);
 		try {
 			await tell(
@@ -153,6 +156,7 @@ export function useReport(route: ReportRoute): ReportScreenData {
 				failed(error);
 			}
 		}
+		reportedNow.delete(chat);
 		busy.current = false;
 		setSending(undefined);
 	};

@@ -18,6 +18,12 @@ type Over = "alert" | "message menu" | "name menu";
 /** Keeps the rating sheet from rising by itself, while one of them is open over the chat. */
 export type HoldRating = (over: Over, isOpen: boolean) => void;
 
+/**
+ * The chats with a report on its way, whose sheet they may have closed already. The rating sheet
+ * waits for another visit: a report can block them too, and then it has nothing to ask.
+ */
+export const reportedNow = new Set<string>();
+
 /** Time to read that the chat rests or has ended, before anything comes over it. */
 const AFTER_MS = 1200;
 
@@ -74,7 +80,7 @@ export function useRises(
 		const timer = setTimeout(() => {
 			const clerkUserId = ownerOf(mine);
 			const interrupted = wasOpen.current && unsentWords(draftIn(id)) !== "";
-			if (!clerkUserId || interrupted || risen.current) {
+			if (!clerkUserId || interrupted || risen.current || reportedNow.has(id)) {
 				return;
 			}
 			risen.current = true;

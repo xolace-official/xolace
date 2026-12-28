@@ -129,6 +129,27 @@ describe("rising by itself", () => {
 		expect(phone.went).toEqual([SHEET]);
 	});
 
+	it("doesn't come after a report whose sheet they closed before the answer", async () => {
+		const { promise, resolve } = Promise.withResolvers<void>();
+		phone.tell.mockReturnValue(promise);
+		const app = await launch(ME);
+		phone.covered = true;
+		const thread = await app.open("river");
+		const sheet = await app.openReport({ conversationId: "river" });
+		act(() => sheet.result().actions.choose("harassment"));
+		act(() => {
+			sheet.result().actions.send();
+		});
+		sheet.unmount();
+		phone.covered = false;
+		await aMoment(thread);
+		expect(phone.went).toEqual([]);
+		resolve();
+		await settle();
+		await aMoment(await app.open("river"));
+		expect(phone.went).toEqual([SHEET]);
+	});
+
 	it("never comes under the launch cover, nor for an account that signed out", async () => {
 		const app = await launch(ME);
 		const under = await app.open("river", true);
