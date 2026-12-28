@@ -177,16 +177,19 @@ describe("initiate: the opening", () => {
 });
 
 describe("who reads the opening", () => {
-	async function mirror(opening?: Opening): Promise<Id<"sessions">> {
+	async function mirror(
+		opening?: Opening,
+		wrote = WROTE
+	): Promise<Id<"sessions">> {
 		await user.root.run((ctx) =>
 			ctx.db.patch("emotional_profiles", user.profileId, { sessionCount: 3 })
 		);
 		const sessionId = await seedSession(user.root, user.profileId, {
-			rawInput: WROTE,
+			rawInput: wrote,
 			...(opening && { opening }),
 		});
 		await user.root.action(internal.ai.process.generateMirror, {
-			rawText: WROTE,
+			rawText: wrote,
 			sessionId,
 		});
 		return sessionId;
@@ -346,6 +349,19 @@ describe("who reads the opening", () => {
 		expect(distill?.args.userLanguageTags).toEqual(["my dad", "😭"]);
 		expect(stub.mirror[0]?.system).not.toContain("I wasn't");
 	});
+
+	it.each([
+		["我想念姐姐", "我还是很想姐姐", "姐姐", "想念"],
+		["언니가 보고 싶어", "언니는 잘 지내", "언니", "보고 싶어"],
+	])(
+		"a word they wrote too stays theirs, spaces between words or not: %s",
+		async (text, wrote, theirs, lifted) => {
+			stub.tags.push(theirs, lifted);
+			await mirror({ ...LINE, text }, wrote);
+			const distill = scheduled(await scheduledCalls(user.root), "distill");
+			expect(distill?.args.userLanguageTags).toEqual([theirs]);
+		}
+	);
 
 	it("moderation, embeddings, the distiller and analytics never do", async () => {
 		stub.tags.push("hardest to grieve", "my dad");

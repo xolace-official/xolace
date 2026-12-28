@@ -45,12 +45,12 @@ export function withoutOpeningWords<T extends { userLanguageTags: string[] }>(
 		return reading;
 	}
 	const shown = plainWords(opening.text);
-	const said = ` ${plainWords(entry)} `;
+	const said = plainWords(entry);
 	return {
 		...reading,
 		userLanguageTags: reading.userLanguageTags.filter((tag) => {
 			const words = plainWords(tag);
-			return !words || said.includes(` ${words} `) || !shown.includes(words);
+			return !words || said.includes(words) || !shown.includes(words);
 		}),
 	};
 }
