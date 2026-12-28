@@ -3,6 +3,7 @@
 import { api } from "@xolace/backend/api";
 import { Spinner } from "@xolace/ui/components/spinner";
 import { useConvexAuth, useQuery } from "convex/react";
+import { hourOf, useMinuteNow } from "@/features/credits/use-minute-now";
 import { EmptyState } from "@/features/flux/empty-state";
 import { KitHeader } from "@/features/kits/kit-header";
 import { DeleteSection } from "./delete-section";
@@ -17,8 +18,13 @@ import { useLastRead } from "./use-last-read";
  */
 export function EditAnnouncementScreen({ itemId }: { itemId: string }) {
 	const { isAuthenticated } = useConvexAuth();
+	// Asked again each hour, so that no earlier version outstays its 30 days on a page left open.
+	const now = hourOf(useMinuteNow());
 	const { current, last } = useLastRead(
-		useQuery(api.admin.announcements.get, isAuthenticated ? { itemId } : "skip")
+		useQuery(
+			api.admin.announcements.get,
+			isAuthenticated ? { itemId, now } : "skip"
+		)
 	);
 	return (
 		<>

@@ -414,6 +414,12 @@ describe("editing an announcement", () => {
 		});
 		vi.setSystemTime(NOW + 31 * 24 * 60 * 60_000);
 		expect((await get(root, itemId))?.earlier).toEqual([]);
+		// The page says what time it is only to have it asked again: it can't bring them back.
+		const asked = await asAdmin(ADMIN, root).query(
+			api.admin.announcements.get,
+			{ itemId, now: NOW }
+		);
+		expect(asked?.earlier).toEqual([]);
 	});
 
 	it("keeps the last 50 versions", async () => {

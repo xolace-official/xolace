@@ -22,7 +22,7 @@ import { textOf } from "../chat/core/timeline";
 import { requireShortKey } from "../chat/limits";
 import { clearReactionsTo } from "../chat/reactionTotals";
 import { adminMutation, adminQuery } from "../lib/adminAuth";
-import { serverNow } from "../lib/queryClock";
+import { queryNowArg, serverNow } from "../lib/queryClock";
 import { ERROR_CODES } from "../lib/shared";
 import {
 	isSame,
@@ -89,7 +89,11 @@ export const list = adminQuery({
  * address that is none.
  */
 export const get = adminQuery({
-	args: { itemId: v.string() },
+	args: {
+		itemId: v.string(),
+		/** Only has it run again. */
+		now: queryNowArg,
+	},
 	handler: async (ctx, { itemId }) => {
 		const item = await announcementBy(ctx, itemId);
 		if (!item || item.deletedAt !== undefined) {

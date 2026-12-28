@@ -1,4 +1,5 @@
 import {
+	act,
 	cleanup,
 	fireEvent,
 	render,
@@ -8,13 +9,22 @@ import {
 import userEvent from "@testing-library/user-event";
 import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	onTestFinished,
+	vi,
+} from "vitest";
 import { EditAnnouncementScreen } from "./edit-announcement-screen";
 
 // What can go wrong (#1321): an edit silently undoes someone else's; a delete is one slip away
 // from Save; what was typed is lost to a refusal, a refresh of the sign-in or a delete.
 
 const server = vi.hoisted(() => ({
+	asked: undefined as unknown,
 	edit: vi.fn(),
 	get: undefined as unknown,
 	remove: vi.fn(),
@@ -27,7 +37,10 @@ vi.mock("convex/react", () => ({
 	useConvexAuth: () => ({ isAuthenticated: true }),
 	useMutation: (fn: never) =>
 		getFunctionName(fn).endsWith(":edit") ? server.edit : server.remove,
-	useQuery: () => server.get,
+	useQuery: (_: never, args: unknown) => {
+		server.asked = args;
+		return server.get;
+	},
 }));
 
 const PUBLISHED = {
@@ -304,6 +317,23 @@ describe("what it shows beside the form", () => {
 		answer(PUBLISHED);
 		expect(screen.getByText("No reactions yet")).toBeTruthy();
 		expect(screen.getByText("No earlier versions")).toBeTruthy();
+	});
+
+	it("asks again each hour, so that no version outstays its 30 days on an open page", () => {
+		vi.useFakeTimers({ now: Date.UTC(2026, 11, 10, 12, 59, 30) });
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
+		open();
+		expect(server.asked).toEqual({
+			itemId: "i1",
+			now: Date.UTC(2026, 11, 10, 12),
+		});
+		act(() => vi.advanceTimersByTime(60_000));
+		expect(server.asked).toEqual({
+			itemId: "i1",
+			now: Date.UTC(2026, 11, 10, 13),
+		});
 	});
 
 	it("shows every kind of reaction, and each earlier version with who wrote it", () => {
