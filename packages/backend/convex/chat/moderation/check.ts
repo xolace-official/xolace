@@ -7,6 +7,7 @@ import {
 	internalQuery,
 	type MutationCtx,
 } from "../../_generated/server";
+import { blockedOnStream } from "../../xolacers/read";
 import {
 	blockChecked,
 	type Checked,
@@ -124,6 +125,16 @@ async function mayShareContact(
 	return !verdicts.some(({ source }) => source === "decisions");
 }
 
+/** Lets the words through. False when nothing goes out here any more, or it was decided on first. */
+async function release(ctx: MutationCtx, checked: Checked): Promise<boolean> {
+	// The core refuses a chat that ended there, and can't tell of this one.
+	if (await blockedOnStream(ctx, checked.item.conversationId)) {
+		await blockChecked(ctx, checked, "ended");
+		return false;
+	}
+	return await releaseChecked(ctx, checked, Date.now());
+}
+
 /**
  * Decides on what no check did, says so, and has it checked again: it goes out while the chat is
  * open, unless it may share contact details. For one already decided on, only sees to its help.
@@ -143,7 +154,7 @@ async function decideWithoutChecks(
 		if (isHeld) {
 			await blockChecked(ctx, checked, "contact_details");
 			decision = "block";
-		} else if (await releaseChecked(ctx, checked, Date.now())) {
+		} else if (await release(ctx, checked)) {
 			decision = "release";
 		}
 		await recordVerdict(ctx, checked, {
@@ -212,7 +223,7 @@ export const settle = internalMutation({
 		} else if (
 			!findings.failed &&
 			(await everyCheckAnswered(ctx, checked.key, check)) &&
-			(await releaseChecked(ctx, checked, Date.now()))
+			(await release(ctx, checked))
 		) {
 			decision = "release";
 		}

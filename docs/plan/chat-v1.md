@@ -530,6 +530,9 @@ it wasn't them. The Xolacer who ended a chat reads "You ended this chat".
 A block needs no approval, age or good standing. A block made on a Stream-era chat before the
 flip (no `blockedByProfileId`) carries over as a pair block in both directions, and both keep
 reading, as they do today: the row's `closedReason` alone says it, with no `chat_blocks` row.
+It closed only that row. The pair's other chat, the other way round, can still be open or
+resting: it is carried over as it stands, and reads as ended to both (`blockedOnStream`), with
+nothing said in it. It keeps its place on both sides until it goes quiet.
 
 ### 5.2 Locks, warnings, restrictions, bans
 

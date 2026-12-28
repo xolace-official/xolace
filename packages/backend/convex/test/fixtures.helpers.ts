@@ -227,6 +227,26 @@ export async function openChat(pair?: {
 	return { conversationId, requestId, root: seeker.root, seeker, xolacer };
 }
 
+/**
+ * Their chat the other way round, blocked on Stream: it closed that row alone, and nobody recorded
+ * who made it.
+ */
+export const blockOnStream = ({
+	root,
+	seeker,
+	xolacer,
+}: Pick<Awaited<ReturnType<typeof openChat>>, "root" | "seeker" | "xolacer">) =>
+	root.run((ctx) =>
+		ctx.db.insert("xolacer_conversations", {
+			closedReason: "blocked",
+			requestedAt: 0,
+			status: "closed",
+			streamChannelId: "xolacer_back",
+			userProfileId: xolacer.profileId,
+			xolacerProfileId: seeker.profileId,
+		})
+	);
+
 export function classificationArgs(
 	args: Partial<StoredMetadata> & {
 		sessionId: Id<"sessions">;

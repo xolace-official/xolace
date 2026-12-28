@@ -1,7 +1,7 @@
 // @vitest-environment edge-runtime
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../../_generated/api";
-import { openChat } from "../../test/fixtures.helpers";
+import { blockOnStream, openChat } from "../../test/fixtures.helpers";
 import type { SeededUser } from "../../test/harness.helpers";
 import {
 	aggregatesMock,
@@ -72,15 +72,31 @@ const noticedBy = async (who: SeededUser, chat: Chat) => ({
 	states: await chat.root.run((ctx) => ctx.db.query("chat_states").collect()),
 });
 
+const by =
+	(how: typeof rest) =>
+	(chat: Chat): Promise<unknown> =>
+		stop(chat, how);
+
 const HOW = [
 	[
 		"rested",
-		rest,
+		by(rest),
 		"resting",
 		"The chat went to rest before this could be sent.",
 	],
-	["ended", end, "ended", "The chat ended before this could be sent."],
-	["was blocked", block, "ended", "The chat ended before this could be sent."],
+	["ended", by(end), "ended", "The chat ended before this could be sent."],
+	[
+		"was blocked",
+		by(block),
+		"ended",
+		"The chat ended before this could be sent.",
+	],
+	[
+		"was blocked on Stream, in their other chat,",
+		blockOnStream,
+		"ended",
+		"The chat ended before this could be sent.",
+	],
 ] as const;
 
 /** Each way a message is let through while the chat is open. */
@@ -108,7 +124,7 @@ describe.each(HOW)("in a chat that %s meanwhile", (_, how, reason, text) => {
 			set();
 			const chat = await openChat();
 			await send(chat.seeker, chat, "Hold on");
-			await stop(chat, how);
+			await how(chat);
 			const noticed = await noticedBy(chat.xolacer, chat);
 
 			await pass(NEVER);
@@ -142,7 +158,7 @@ describe.each(HOW)("in a chat that %s meanwhile", (_, how, reason, text) => {
 				text: "Hold on",
 			})
 		);
-		await stop(chat, how);
+		await how(chat);
 		const noticed = await noticedBy(chat.xolacer, chat);
 		await pass(61_000);
 		await chat.root.mutation(internal.chat.moderation.check.releaseStuck, {});
@@ -164,7 +180,7 @@ describe.each(HOW)("in a chat that %s meanwhile", (_, how, reason, text) => {
 		await send(chat.seeker, chat, "First");
 		await pass(NEVER);
 		await edit(chat, "Second");
-		await stop(chat, how);
+		await how(chat);
 		const noticed = await noticedBy(chat.xolacer, chat);
 
 		await pass(NEVER);
@@ -182,7 +198,7 @@ describe.each(HOW)("in a chat that %s meanwhile", (_, how, reason, text) => {
 		openai.decisions.answers = { crisis: 0.93, self_harm: 0.9 };
 		const chat = await openChat();
 		await send(chat.seeker, chat, "It's tonight");
-		await stop(chat, how);
+		await how(chat);
 		const noticed = await noticedBy(chat.xolacer, chat);
 
 		await pass(NEVER);

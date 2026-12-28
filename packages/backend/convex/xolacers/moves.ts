@@ -9,9 +9,9 @@ import {
 	wakeConversation,
 } from "../chat/core/lifecycle";
 import { addEvent } from "../chat/core/timeline";
-import { isBlocked } from "../lib/conversationGating";
+import { isBlocked, isPairBlocked } from "../lib/conversationGating";
 import { captureXolacerChat } from "./analytics";
-import { loadPairRows } from "./read";
+import { blockedOnStream, loadPairRows } from "./read";
 
 /**
  * Moves a pair's own row and its conversation in the core together (ADR 0015), for old builds and
@@ -56,7 +56,10 @@ export async function restCore(
 ) {
 	if ((await statusOf(ctx, conversationId)) === "open") {
 		await restConversation(ctx, conversationId);
-		await say(ctx, conversationId, "rested", moved);
+		// To both it ended already.
+		if (!(await blockedOnStream(ctx, conversationId))) {
+			await say(ctx, conversationId, "rested", moved);
+		}
 	}
 }
 
@@ -107,6 +110,8 @@ export async function blockPair(
 ) {
 	const isNew = await addBlock(ctx, { blocked, blocker, now });
 	const { forward, reverse } = await loadPairRows(ctx, blocker, blocked);
+	// By a block on Stream: to both, what stands here ended already.
+	const isOver = isPairBlocked(forward, reverse);
 	for (const row of [forward, reverse]) {
 		if (!row) {
 			continue;
@@ -131,7 +136,9 @@ export async function blockPair(
 		}
 		if (conversationId && (await statusOf(ctx, conversationId)) !== "closed") {
 			await endConversation(ctx, conversationId, now);
-			await say(ctx, conversationId, "ended", { now });
+			if (!isOver) {
+				await say(ctx, conversationId, "ended", { now });
+			}
 		}
 	}
 	if (forward?.conversationId) {

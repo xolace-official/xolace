@@ -54,7 +54,7 @@ export const xolacersTables = {
 
 		/**
 		 * Who blocked the other, on a `blocked` one that has a `conversationId`. Absent on one from
-		 * before Chat v1, which nobody recorded: a block both ways, where both go on reading.
+		 * before it had one: a block both ways. Where nobody recorded who made it, both go on reading.
 		 */
 		blockedByProfileId: v.optional(v.id("emotional_profiles")),
 		camperTag: v.optional(v.string()),

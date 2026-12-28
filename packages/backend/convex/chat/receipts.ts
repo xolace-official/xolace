@@ -1,6 +1,7 @@
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { preferencesRow } from "../preferences/row";
+import { blockedOnStream } from "../xolacers/read";
 import { blockedWithin } from "./core/blocks";
 import { counterpartOf, type Membership } from "./core/conversations";
 import { receiptOf } from "./core/unread";
@@ -66,7 +67,8 @@ export async function receiptsSince(
 	if (
 		mine === null ||
 		theirs === null ||
-		(await blockedWithin(ctx, membership))
+		(await blockedWithin(ctx, membership)) ||
+		(await blockedOnStream(ctx, membership.conversation._id))
 	) {
 		return null;
 	}

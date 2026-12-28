@@ -124,6 +124,23 @@ export async function loadPairBlocked(
 	return isPairBlocked(forward, reverse);
 }
 
+/**
+ * Whether a block on Stream ended this chat, which it did without a word in the core: it closed one
+ * of the two rows a pair can have, and nobody recorded who made it (`docs/plan/chat-v1.md` §5.1).
+ * The other row can still be open or resting, and its chat is over all the same. To both it reads
+ * as any chat that ended.
+ */
+export async function blockedOnStream(
+	ctx: QueryCtx,
+	conversationId: Id<"chat_conversations">
+): Promise<boolean> {
+	const row = await rowOf(ctx, conversationId);
+	return (
+		row !== null &&
+		(await loadPairBlocked(ctx, row.userProfileId, row.xolacerProfileId))
+	);
+}
+
 export function xolacerAvailable(
 	profile: Doc<"xolacer_profiles"> | null,
 	openCount: number

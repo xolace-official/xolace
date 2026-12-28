@@ -7,6 +7,7 @@ import { drainConversations } from "../jobs/accountDeletionFinalize";
 import {
 	allScheduledCalls,
 	becomeXolacer,
+	blockOnStream,
 	expectCode,
 	requestedPair,
 } from "../test/fixtures.helpers";
@@ -586,13 +587,31 @@ describe("a chat blocked before it had a conversation", () => {
 		}
 	);
 
-	it("writes no block of its own where nobody recorded who made it", async () => {
-		const pair = await streamChat({
-			closedReason: "blocked",
-			status: "closed",
-		});
+	it("lets neither write, in either of their chats, where nobody recorded who made it", async () => {
+		const pair = await streamChat();
+		await blockOnStream(pair);
 		await migrate(pair.root);
-		expect((await tables(pair.root)).blocks).toEqual([]);
+		const { blocks, conversations } = await tables(pair.root);
+		expect(blocks).toEqual([]);
+		// The other one stands as its row did, and takes its place until it goes quiet.
+		expect(conversations.map(({ status }) => status)).toEqual([
+			"open",
+			"closed",
+		]);
+		live(true);
+		for (const side of SIDES) {
+			for (const { _id } of conversations) {
+				await expectCode(
+					() =>
+						pair[side].t.mutation(api.chat.messages.send, {
+							clientId: _id,
+							conversationId: _id,
+							text: "Hi",
+						}),
+					"ended"
+				);
+			}
+		}
 	});
 });
 
@@ -751,21 +770,50 @@ describe("running it", () => {
 		}
 	);
 
-	it("after the switch, leaves what they did in the new chat", async () => {
+	it("again, shows the Xolacer by the name they go by now", async () => {
+		const pair = await streamChat();
+		await migrate(pair.root);
+		await pair.root.run(async (ctx) => {
+			const profile = await ctx.db.query("xolacer_profiles").first();
+			if (profile) {
+				await ctx.db.patch("xolacer_profiles", profile._id, {
+					displayName: "Brook",
+				});
+			}
+		});
+		await migrate(pair.root);
+		live(true);
+		expect(await inboxOf(pair.seeker)).toMatchObject([
+			{ counterpart: { nameShown: "Brook" } },
+		]);
+	});
+
+	it.each([
+		["after the switch", ["recorded"]],
+		["after the switch, before its time is written", []],
+		["after the switch was turned back", ["recorded", "off"]],
+	])("%s, leaves what they did in the new chat", async (_, since) => {
 		const pair = await streamChat({ archivedByUserAt: NOW });
 		await migrate(pair.root);
 		live(true);
-		await pair.root.mutation(internal.chat.cutover.record, {});
+		if (since.includes("recorded")) {
+			await pair.root.mutation(internal.chat.cutover.record, {});
+		}
 		const { conversationId } = await rowOf(pair);
 		if (!conversationId) {
 			throw new Error("No conversation");
 		}
-		await pair.seeker.t.mutation(api.chat.states.unarchive, { conversationId });
-		await pair.xolacer.t.mutation(api.chat.states.archive, { conversationId });
+		await pair.seeker.t.mutation(api.chat.states.unarchive, {
+			conversationId,
+		});
+		await pair.xolacer.t.mutation(api.chat.states.archive, {
+			conversationId,
+		});
 		vi.setSystemTime(NOW + DAY);
 		await pair.xolacer.t.mutation(api.xolacers.lifecycle.rest, {
 			conversationId,
 		});
+		live(!since.includes("off"));
 		const before = await tables(pair.root);
 		await migrate(pair.root);
 		expect(await tables(pair.root)).toEqual(before);

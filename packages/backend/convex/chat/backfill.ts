@@ -103,7 +103,10 @@ export async function carryOver(ctx: MutationCtx, row: Row): Promise<void> {
 	const members = await membersNow(ctx, row);
 	const lastItemAt = lastTalkedAt(row);
 	if (row.conversationId) {
-		await catchUp(ctx, row.conversationId, { lastItemAt, members });
+		await catchUp(ctx, row.conversationId, {
+			lastItemAt,
+			members: chatLive() ? [] : members,
+		});
 		return;
 	}
 	const conversationId = await createConversation(ctx, {

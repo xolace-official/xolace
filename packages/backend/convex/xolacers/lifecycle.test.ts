@@ -7,6 +7,7 @@ import { addEvent, givePrivateCard, writeMessage } from "../chat/core/timeline";
 import {
 	allScheduledCalls,
 	becomeXolacer,
+	blockOnStream,
 	expectCode,
 	openChat,
 } from "../test/fixtures.helpers";
@@ -266,17 +267,6 @@ const suspend = ({ root }: Chat, { userId }: SeededUser) =>
 	root.run((ctx) =>
 		ctx.db.patch("users", userId, { accountStatus: "suspended" })
 	);
-const blockOnStream = (chat: Chat) =>
-	chat.root.run((ctx) =>
-		ctx.db.insert("xolacer_conversations", {
-			closedReason: "blocked",
-			requestedAt: 0,
-			status: "closed",
-			userProfileId: chat.xolacer.profileId,
-			xolacerProfileId: chat.seeker.profileId,
-		})
-	);
-
 describe("picking a chat back up", () => {
 	it.each(SIDES)(
 		"lets both write again, when the %s does it, and leaves their lists alone",
@@ -413,7 +403,7 @@ describe("picking a chat back up", () => {
 			"one had blocked the other on the old chat",
 			"seeker",
 			blockOnStream,
-			"not_taking",
+			"ended",
 		],
 		[
 			"the seeker is restricted",
@@ -446,7 +436,7 @@ describe("picking a chat back up", () => {
 			(c) => suspend(c, c.seeker),
 			"not_taking",
 		],
-		["one had blocked the other", "xolacer", blockOnStream, "not_taking"],
+		["one had blocked the other", "xolacer", blockOnStream, "ended"],
 		["they are no longer a Xolacer", "xolacer", demote, "not_taking"],
 		[
 			"the Xolacer is restricted",

@@ -33,7 +33,7 @@ import {
 	unreadInAll,
 } from "./core/unread";
 import { chatLive, requireChat, requireMembership } from "./live";
-import { composerOf, composerValidator } from "./policy";
+import { composerOf, composerValidator, standingOf } from "./policy";
 import { receiptsFor, receiptsSince } from "./receipts";
 import {
 	conversationKindValidator,
@@ -111,7 +111,7 @@ async function headerOf(ctx: QueryCtx, membership: Membership) {
 		counterpart: await counterpartView(ctx, membership),
 		kind: conversation.kind,
 		revision: conversation.revision,
-		status: conversation.status,
+		status: await standingOf(ctx, conversation),
 	};
 }
 
