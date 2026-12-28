@@ -19,12 +19,15 @@ export function useOwn(
 		now,
 		saved,
 		seen,
+		sending,
 	}: {
 		covered: boolean;
 		live: boolean;
 		now: number;
 		saved: boolean;
 		seen: TimelineItem["itemId"] | undefined;
+		/** Something they wrote is still on its way (`onItsWay`). */
+		sending: boolean;
 	}
 ) {
 	const id = thread?.conversationId;
@@ -36,7 +39,7 @@ export function useOwn(
 	// The phone's own list, until then. It has no archived chat in it (`stillKept`).
 	const row = useCachedInbox()?.find((kept) => kept.conversationId === id);
 	const known = answer ?? (row && { archived: false, mute: row.mute });
-	const { hold, rates } = useRises(thread, { covered, live });
+	const { hold, rates } = useRises(thread, { covered, live, sending });
 	return {
 		act: async (what: Act) => {
 			if (id) {

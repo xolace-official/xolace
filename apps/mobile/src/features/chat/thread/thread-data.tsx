@@ -4,6 +4,7 @@ import type { ThreadState, Unread } from "../chat-model";
 import type { TimelineItem } from "../item-text";
 import type { Draft } from "../outbox/drafts";
 import type { UnsentMessage } from "../outbox/queue";
+import type { HoldRating } from "../rating/use-rises";
 import type { ReplyingTo } from "./quote";
 import type { Reach } from "./timeline/card-row";
 import type { MountedList } from "./use-at-newest";
@@ -67,8 +68,7 @@ export interface ThreadScreenData {
 		editMessage: (itemId: TimelineItem["itemId"], text: string) => void;
 		/** Goes to a message: at once when it is loaded. `state.marked` is it, once it is there. */
 		goTo: (itemId: TimelineItem["itemId"]) => void;
-		/** Keeps the rating sheet from rising by itself, while something else is open over the chat. */
-		holdRating: (hold: boolean) => void;
+		holdRating: HoldRating;
 		/** For a part of the chat with newer messages below it. */
 		loadNewer: () => void;
 		loadOlder: () => void;

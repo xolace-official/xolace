@@ -42,6 +42,8 @@ interface Props<K extends string> {
 	items: readonly AppMenuItem<K>[];
 	/** A long press opens it. A tap is only the trigger's own. */
 	onHold?: boolean;
+	/** It opened, or closed. */
+	onOpen?: (isOpen: boolean) => void;
 	onPick: (key: K) => void;
 	placement?: "top" | "bottom";
 	/** A heading over the rows, not pickable. */
@@ -70,6 +72,7 @@ export function AppMenu<K extends string>({
 	dark,
 	isDisabled,
 	onHold,
+	onOpen,
 }: Props<K>) {
 	const picker = items.some((i) => i.selected !== undefined);
 	const { height } = useWindowDimensions();
@@ -79,19 +82,26 @@ export function AppMenu<K extends string>({
 	// BackHandler HeroUI's menu listens on.
 	const [open, setOpen] = useState(false);
 	// biome-ignore lint/plugin/no-manual-memo: in useCloseOnLayerBack's effect deps.
-	const close = useCallback(() => setOpen(false), []);
+	const close = useCallback(() => {
+		setOpen(false);
+		onOpen?.(false);
+	}, [onOpen]);
+	const change = (next: boolean) => {
+		setOpen(next);
+		onOpen?.(next);
+	};
 	useCloseOnLayerBack(open, close);
 	return (
 		<Menu
 			isDisabled={isDisabled}
 			isOpen={open}
-			onOpenChange={(next) => setOpen(next && !onHold)}
+			onOpenChange={(next) => change(next && !onHold)}
 		>
 			{/* The trigger's own `aria-disabled` outranks the child's accessibilityState. */}
 			<Menu.Trigger
 				asChild
 				isDisabled={isDisabled}
-				onLongPress={onHold ? () => setOpen(true) : undefined}
+				onLongPress={onHold ? () => change(true) : undefined}
 			>
 				{children}
 			</Menu.Trigger>

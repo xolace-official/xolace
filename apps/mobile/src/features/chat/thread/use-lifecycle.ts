@@ -4,7 +4,6 @@ import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import { useNavigation } from "expo-router";
 import { useRef, useState } from "react";
-import { Alert } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { askAge, onceInFront } from "@/lib/age-ask";
 import { announce } from "@/lib/announce";
@@ -14,6 +13,7 @@ import { type Act, isDanger } from "../acts/acts";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
 import { closedOf, nameOf, type Thread } from "../chat-model";
 import { COPY } from "../copy";
+import type { AskSure } from "./ask-sure";
 
 const { needsBirthDate } = COPY.composer;
 
@@ -54,7 +54,15 @@ function useStillRefused(refused: string | null): string | undefined {
  */
 export function useLifecycle(
 	thread: Thread | null | undefined,
-	{ act, canAsk }: { act: (act: Act) => Promise<void>; canAsk: () => boolean }
+	{
+		act,
+		askSure,
+		canAsk,
+	}: {
+		act: (act: Act) => Promise<void>;
+		askSure: AskSure;
+		canAsk: () => boolean;
+	}
 ) {
 	const mine = useChatGeneration();
 	const navigation = useNavigation();
@@ -150,11 +158,7 @@ export function useLifecycle(
 			if (!thread || doing.current !== null || !canAsk()) {
 				return;
 			}
-			const { body, cancel, confirm, title } = question(thread)[what];
-			Alert.alert(title, body, [
-				{ style: "cancel", text: cancel },
-				{ onPress: () => sure(what), style: "destructive", text: confirm },
-			]);
+			askSure(question(thread)[what], () => sure(what));
 		},
 		pickingUp,
 		pickUp,

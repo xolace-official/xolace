@@ -13,18 +13,24 @@ import { ratingHref } from "../paths";
 import { useInFront } from "../use-in-front";
 import { useMyRating } from "./use-my-rating";
 
+/** What opens over a chat without taking the screen from it, as far as the phone tells. */
+type Over = "alert" | "message menu" | "name menu";
+/** Keeps the rating sheet from rising by itself, while one of them is open over the chat. */
+export type HoldRating = (over: Over, isOpen: boolean) => void;
+
 /** Time to read that the chat rests or has ended, before anything comes over it. */
 const AFTER_MS = 1200;
 
 /**
  * Raises the rating sheet over a chat by itself, once for the chat on any phone: as it rests or
  * ends, or the next time they are in it. The server says when (`ratings.mine`), and never does soon
- * after a crisis card. It waits for whatever else is over the chat, and leaves someone who was
- * writing as it stopped alone until they come back. `rates`: what the chat's menu offers.
+ * after a crisis card. It waits for whatever else is over the chat, and for the check of what they
+ * sent last (`sending`), which may bring a card. It leaves someone who was writing as it stopped
+ * alone until they come back. `rates`: what the chat's menu offers.
  */
 export function useRises(
 	thread: Thread | null | undefined,
-	{ covered, live }: { covered: boolean; live: boolean }
+	{ covered, live, sending }: Record<"covered" | "live" | "sending", boolean>
 ) {
 	const router = useRouter();
 	const mine = useChatGeneration();
@@ -32,7 +38,14 @@ export function useRises(
 	const inFront = useInFront();
 	const writing = useKeyboardShown();
 	const tell = useMutation(api.xolacers.ratings.asked);
-	const [held, hold] = useState(false);
+	const [over, setOver] = useState<readonly Over[]>([]);
+	const hold: HoldRating = (one, isOpen) =>
+		setOver((all) => {
+			if (all.includes(one) === isOpen) {
+				return all;
+			}
+			return isOpen ? [...all, one] : all.filter((other) => other !== one);
+		});
 	const id = thread?.conversationId;
 	const rating = useMyRating(
 		live && thread?.role === "seeker" ? id : undefined
@@ -51,7 +64,8 @@ export function useRises(
 		rating?.rises === true &&
 		connected &&
 		inFront &&
-		!(covered || held || writing);
+		over.length === 0 &&
+		!(covered || sending || writing);
 	// biome-ignore lint/plugin/no-unreasoned-effect: opens the native sheet a moment after the chat stops, unless something else has come up by then.
 	useEffect(() => {
 		if (!(rises && id)) {
@@ -66,7 +80,7 @@ export function useRises(
 			risen.current = true;
 			// Untold, it rises once more, on another visit.
 			tell({ clerkUserId, conversationId: id }).catch(() => undefined);
-			router.push(ratingHref(id));
+			router.push(ratingHref(id, "itself"));
 		}, AFTER_MS);
 		return () => clearTimeout(timer);
 	}, [id, mine, rises, router, tell]);

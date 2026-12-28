@@ -2,7 +2,7 @@ import { api } from "@xolace/backend/api";
 import { ERROR_CODES } from "@xolace/backend/shared";
 import { useAction, useQuery } from "convex/react";
 import { useNavigation, useRouter } from "expo-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "@/components/shared/toast";
 import { onceInFront } from "@/lib/age-ask";
 import { useConnected } from "@/lib/connection/use-connection";
@@ -19,8 +19,14 @@ import { RATING } from "./copy";
 import type { RatingScreenData } from "./rating-data";
 import { useMyRating } from "./use-my-rating";
 
-/** The seeker's rating of a chat's Xolacer, to give or to change. */
-export function useRating(linkId: string): RatingScreenData {
+/**
+ * The seeker's rating of a chat's Xolacer, to give or to change. One that rose by itself makes way
+ * for a crisis card, which can come late, for a message that was sent before its check was done.
+ */
+export function useRating(
+	linkId: string,
+	{ roseItself = false } = {}
+): RatingScreenData {
 	const router = useRouter();
 	const navigation = useNavigation();
 	const mine = useChatGeneration();
@@ -39,6 +45,14 @@ export function useRating(linkId: string): RatingScreenData {
 	/** From the first tap: a second can come before the button has drawn that one. */
 	const busy = useRef(false);
 	const [refused, setRefused] = useState(false);
+
+	const makesWay = roseItself && given?.cardCame === true;
+	// biome-ignore lint/plugin/no-unreasoned-effect: closes the native sheet for a card the server put in the chat beneath it.
+	useEffect(() => {
+		if (makesWay) {
+			onceInFront(navigation, () => leave(router));
+		}
+	}, [makesWay, navigation, router]);
 
 	const stars = choice ?? given?.rating;
 	const changes = sending?.changes ?? given?.rating !== undefined;

@@ -5,9 +5,16 @@ import { RatingScreen } from "@/features/chat/rating/rating-screen";
 import { ReturnTo } from "@/lib/return-to";
 
 export default function RateChatRoute() {
-	const { conversationId } = useLocalSearchParams<{ conversationId: string }>();
+	const { by, conversationId } = useLocalSearchParams<{
+		by?: string;
+		conversationId: string;
+	}>();
 	return CHAT_V1_MOUNTED ? (
-		<RatingData conversationId={conversationId} key={conversationId}>
+		<RatingData
+			conversationId={conversationId}
+			key={conversationId}
+			roseItself={by === "itself"}
+		>
 			<RatingScreen />
 		</RatingData>
 	) : (

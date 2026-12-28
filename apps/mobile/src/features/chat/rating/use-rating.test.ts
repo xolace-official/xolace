@@ -2,6 +2,7 @@
 import { ConvexError } from "convex/values";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { message } from "../dev/fixtures";
 import {
 	type Chat,
 	launch,
@@ -11,7 +12,9 @@ import {
 	server,
 	settle,
 } from "../dev/phone";
+import type { ServerItem } from "../item-text";
 import { NO_DRAFT } from "../outbox/drafts";
+import type { HoldRating } from "./use-rises";
 
 const SHEET = "/chat/rate/[conversationId]";
 const river = () => server.chats.river as Chat;
@@ -59,6 +62,7 @@ describe("rising by itself", () => {
 		expect(phone.went).toEqual([]);
 		await aMoment(thread);
 		expect(phone.went).toEqual([SHEET]);
+		expect(phone.params).toEqual({ by: "itself", conversationId: "river" });
 		expect(asked()).toEqual([
 			{ args: { clerkUserId: ME, conversationId: "river" }, name: "asked" },
 		]);
@@ -138,14 +142,104 @@ describe("rising by itself", () => {
 		expect(phone.went).toEqual([]);
 	});
 
-	it("waits for a message's open menu", async () => {
+	it("waits until every menu over the chat has closed", async () => {
 		const thread = await openRiver();
-		act(() => thread.result().actions.holdRating(true));
+		const hold = (...args: Parameters<HoldRating>) =>
+			act(() => thread.result().actions.holdRating(...args));
+		hold("message menu", true);
+		hold("name menu", true);
+		hold("name menu", false);
 		await aMoment(thread);
 		expect(phone.went).toEqual([]);
-		act(() => thread.result().actions.holdRating(false));
+		hold("message menu", false);
 		await aMoment(thread);
 		expect(phone.went).toEqual([SHEET]);
+	});
+
+	const askBlock = (thread: Thread) => thread.result().actions.act("block");
+	const askDelete = (thread: Thread) => {
+		const { itemId } = river().items.find(({ mine }) => mine) ?? {};
+		thread.result().actions.deleteMessage(itemId as never, true);
+	};
+	it.each([
+		["before a block, until they cancel", askBlock, 0],
+		["before a block, until it is done", askBlock, 1],
+		["before a delete, until they cancel", askDelete, 0],
+		["before a delete, until it is done", askDelete, 1],
+	])("waits for the question %s", async (_, asks, button) => {
+		const thread = await openRiver();
+		await act(async () => asks(thread));
+		await aMoment(thread);
+		expect(phone.went).toEqual([]);
+		await act(async () => {
+			phone.alert.mock.lastCall?.[2][button].onPress();
+			await settle();
+		});
+		await aMoment(thread);
+		expect(phone.went).toEqual([SHEET]);
+	});
+
+	it("doesn't come while a block is on its way", async () => {
+		const thread = await openRiver();
+		await act(() => thread.result().actions.act("block"));
+		server.online = false;
+		act(() => {
+			phone.alert.mock.lastCall?.[2][1].onPress();
+		});
+		phone.notices = "nothing";
+		await aMoment(thread);
+		expect(phone.went).toEqual([]);
+	});
+
+	describe("while a crisis card may still come of what they wrote", () => {
+		const has = (...items: ServerItem[]) => {
+			server.chats.river = { ...river(), items };
+		};
+		const mine = message(7, true, "I can't do this any more");
+
+		it("waits for the check of a message", async () => {
+			has({ ...mine, state: "pending" });
+			const thread = await openRiver();
+			await aMoment(thread);
+			expect(phone.went).toEqual([]);
+			has({ ...mine, state: "released" });
+			await aMoment(thread);
+			expect(phone.went).toEqual([SHEET]);
+		});
+
+		it("waits for the check of an edit", async () => {
+			has({ ...mine, edit: { editId: "edit" as never, text: "Never mind" } });
+			const thread = await openRiver();
+			await aMoment(thread);
+			expect(phone.went).toEqual([]);
+			has(mine);
+			await aMoment(thread);
+			expect(phone.went).toEqual([SHEET]);
+		});
+
+		it.each<[string, (thread: Thread) => unknown]>([
+			[
+				"a message",
+				(thread) => thread.result().actions.send("I can't do this any more"),
+			],
+			[
+				"an edit",
+				(thread) =>
+					thread.result().actions.editMessage(mine.itemId, "Never mind"),
+			],
+		])("waits for %s that hasn't reached the server", async (_, sends) => {
+			has(mine);
+			chatIs("open");
+			const thread = await openRiver();
+			server.online = false;
+			phone.notices = "nothing";
+			act(() => {
+				sends(thread);
+			});
+			chatIs("resting");
+			await aMoment(thread);
+			expect(phone.went).toEqual([]);
+		});
 	});
 
 	it("leaves someone alone who was writing as it stopped, until they come back", async () => {
@@ -187,12 +281,48 @@ describe("the chat's menu", () => {
 		expect(thread.result().state.own?.rates).toBe("change_rating");
 		await act(() => thread.result().actions.act("change_rating"));
 		expect(phone.went).toEqual([SHEET]);
+		expect(phone.params).toEqual({ conversationId: "river" });
 		// Nobody asked the server for anything: the sheet does.
 		expect(phone.acted).toEqual([]);
 	});
 });
 
 describe("the sheet", () => {
+	/** A check that ended after the message was let through (`FAIL_OPEN_AFTER_MS`) puts a card in the chat. */
+	const cardComes = async (sheet: Sheet) => {
+		server.ratings = { river: { cardCame: true, rises: false } };
+		sheet.rerender(null);
+		await act(settle);
+	};
+
+	it("that rose by itself makes way for a crisis card that comes late", async () => {
+		const sheet = await (await launch(ME)).openRating("river", true);
+		expect(phone.went).toEqual([]);
+		await cardComes(sheet);
+		expect(phone.went).toEqual(["back"]);
+	});
+
+	it("makes way once they are back from what had opened over it", async () => {
+		const sheet = await (await launch(ME)).openRating("river", true);
+		phone.covered = true;
+		await cardComes(sheet);
+		expect(phone.went).toEqual([]);
+		phone.covered = false;
+		act(() => {
+			for (const then of phone.refocus) {
+				then();
+			}
+		});
+		expect(phone.went).toEqual(["back"]);
+	});
+
+	it("stays for a card when they opened it from the menu", async () => {
+		const sheet = await open();
+		await cardComes(sheet);
+		expect(phone.went).toEqual([]);
+		expect(sheet.result().state.phase).toBe("ready");
+	});
+
 	const toasts = async () => {
 		const { toast } = await import("@/components/shared/toast");
 		return vi.mocked(toast).mock.calls;

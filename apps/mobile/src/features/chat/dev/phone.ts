@@ -62,6 +62,8 @@ const phone = vi.hoisted(() => ({
 	/** Databases wait here to open while it is set. */
 	opening: null as Array<() => void> | null,
 	os: "ios",
+	/** What the last screen that opened was given. */
+	params: undefined as object | undefined,
 	pathname: "/",
 	/** Rates a chat's Xolacer. */
 	rate: vi.fn(),
@@ -133,7 +135,10 @@ const server = vi.hoisted(() => ({
 	/** What the lists show before the server has answered (Convex's optimistic updates). */
 	optimistic: [] as ((local: OptimisticLocalStore) => void)[],
 	/** By chat: what they gave its Xolacer. Absent where they can't rate it. */
-	ratings: {} as Record<string, { rating?: number; rises: boolean }>,
+	ratings: {} as Record<
+		string,
+		{ cardCame?: boolean; rating?: number; rises: boolean }
+	>,
 	/** Refuses a message by throwing. */
 	refuse: undefined as ((sent: Sent) => void) | undefined,
 	/** Refuses an answer to a request by throwing. */
@@ -320,7 +325,9 @@ function answer(query: unknown, args: unknown) {
 			}
 			return server.introLate ? undefined : server.intro;
 		case "mine":
-			return server.ratings[conversationId] ?? null;
+			return server.ratings[conversationId]
+				? { cardCame: false, ...server.ratings[conversationId] }
+				: null;
 		case "profile":
 			return server.xolacers[xolacerProfileId] ?? null;
 		case "requests":
@@ -775,8 +782,10 @@ vi.mock("expo-router", async () => {
 			back: () => phone.went.push("back"),
 			canGoBack: () => !phone.startedHere,
 			dismissTo: (href: unknown) => phone.went.push(href),
-			push: (href: string | { pathname: string }) =>
-				phone.went.push(typeof href === "string" ? href : href.pathname),
+			push: (href: string | { params?: object; pathname: string }) => {
+				phone.went.push(typeof href === "string" ? href : href.pathname);
+				phone.params = typeof href === "string" ? undefined : href.params;
+			},
 		}),
 	};
 });
@@ -932,7 +941,8 @@ export async function launch(userId: string | null | undefined) {
 		openPrimer: (profileId: string, stepId?: string) =>
 			mounted(() => usePrimer({ profileId, stepId })),
 		/** The stars for a chat's Xolacer. */
-		openRating: (id: string) => mounted(() => useRating(id)),
+		openRating: (id: string, roseItself = false) =>
+			mounted(() => useRating(id, { roseItself })),
 		/** A request's card. */
 		openRequest: (id: string) => mounted(() => useRequest(id)),
 		/** What a request of theirs in the strip opens. */

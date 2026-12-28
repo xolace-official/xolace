@@ -25,7 +25,7 @@ export function ThreadScreen() {
 	const { holdRating } = actions;
 	// biome-ignore lint/plugin/no-unreasoned-effect: tells the timer that raises the rating sheet of a menu that only this screen knows of.
 	useEffect(() => {
-		holdRating(menuOpen);
+		holdRating("message menu", menuOpen);
 	}, [holdRating, menuOpen]);
 	return (
 		<View className="flex-1 bg-background">

@@ -113,6 +113,7 @@ function Who({ name, photoUrl }: { name: string; photoUrl?: string }) {
 					goBack();
 				}
 			}}
+			onOpen={(isOpen) => actions.holdRating("name menu", isOpen)}
 			own={own}
 		>
 			{who}

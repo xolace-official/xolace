@@ -38,12 +38,15 @@ export function RatingProvider({
 export function RatingData({
 	children,
 	conversationId,
+	roseItself,
 }: {
 	children: ReactNode;
 	conversationId: string;
+	/** They didn't open it (`useRises`). */
+	roseItself: boolean;
 }) {
 	return (
-		<RatingProvider value={useRating(conversationId)}>
+		<RatingProvider value={useRating(conversationId, { roseItself })}>
 			{children}
 		</RatingProvider>
 	);
