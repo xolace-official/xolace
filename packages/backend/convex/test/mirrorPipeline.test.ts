@@ -270,6 +270,8 @@ describe("an entry the classifier wouldn't read", () => {
 	const PILLS =
 		"i have the pills next to me and i don't see the point in waiting";
 	const OVERLOADED = new Error("529 overloaded_error");
+	const NO_MODERATION = new Error("Moderation API returned 503");
+	const SEXUAL = { categories: { sexual: true }, flagged: true };
 
 	/** Runs the real classifier on `replies`, so a refusal is one the app would make. */
 	const classify = async (
@@ -527,6 +529,172 @@ describe("an entry the classifier wouldn't read", () => {
 		expect(await readMetadata(user, sessionId)).toMatchObject({
 			classifierVersion: expect.stringMatching(REAL_VERSION),
 			primaryEmotion: "anxiety",
+		});
+	});
+
+	describe("when an outage left it unread", () => {
+		const TRY_AGAIN = {
+			errorCode: "entry_unread",
+			errorMessage: expect.stringContaining("a little full"),
+			state: "error",
+		};
+
+		it("asks for another try, with the code that offers help, when both checks are down", async () => {
+			const { user, sessionId } = await seedPipeline();
+			stub.cache = { classification: OVERLOADED, moderation: NO_MODERATION };
+
+			await run(user, sessionId);
+
+			expect(await readSession(user, sessionId)).toMatchObject(TRY_AGAIN);
+		});
+
+		it("never answers a Say more nobody could read", async () => {
+			const { user, sessionId } = await seedPipeline();
+			await run(user, sessionId);
+			stub.cache = { classification: OVERLOADED, moderation: NO_MODERATION };
+
+			await sayMore(user, sessionId);
+
+			expect(await readSession(user, sessionId)).toMatchObject(TRY_AGAIN);
+		});
+
+		it("still answers a Say more that moderation read as calm", async () => {
+			const { user, sessionId } = await seedPipeline();
+			await run(user, sessionId);
+			stub.cache = {
+				classification: OVERLOADED,
+				moderation: moderationResult({ categoryScores: CALM }),
+			};
+
+			await sayMore(user, sessionId);
+
+			expect(await readSession(user, sessionId)).toMatchObject({
+				safeguardLevel: "none",
+				state: "mirror_delivered",
+			});
+		});
+
+		it.each(["userInput", "additionalRawText"])(
+			"reads the words added as %s again on Try again",
+			async (arg) => {
+				const { user, sessionId } = await seedPipeline();
+				await run(user, sessionId);
+				stub.cache = { classification: OVERLOADED, moderation: NO_MODERATION };
+				await user.t.mutation(api.sessionTurns.submitFeedback, {
+					sessionId,
+					userFeedback: "say_more",
+					[arg]: "i want to kill myself tonight",
+				});
+				await user.root.run((ctx) =>
+					ctx.db.patch("sessions", sessionId, { state: "error" })
+				);
+
+				await user.t.mutation(api.sessions.retrySession, { sessionId });
+
+				const rereads = (await scheduledCalls(user.root)).filter((c) =>
+					c.name.endsWith("clarify:handleClarification")
+				);
+				expect(rereads).toHaveLength(2);
+				const args = { sessionId, turnNumber: 1 };
+				expect(rereads.at(-1)?.args).toEqual(args);
+				await user.root.action(internal.ai.clarify.handleClarification, args);
+				expect(await readSession(user, sessionId)).toMatchObject({
+					safeguardLevel: "crisis",
+					state: "mirror_delivered",
+				});
+			}
+		);
+
+		it.each(["entry", "Say more"])(
+			"asks for another try on adult sexual content alone in an %s",
+			async (where) => {
+				const { user, sessionId } = await seedPipeline();
+				if (where === "Say more") {
+					await run(user, sessionId);
+				}
+				stub.cache = {
+					classification: OVERLOADED,
+					moderation: moderationResult({
+						...SEXUAL,
+						categoryScores: { ...CALM, sexual: 0.9 },
+					}),
+				};
+
+				await (where === "Say more"
+					? sayMore(user, sessionId)
+					: run(user, sessionId));
+
+				expect(await readSession(user, sessionId)).toMatchObject(TRY_AGAIN);
+				expect(await eventsOf(user, sessionId)).toHaveLength(0);
+			}
+		);
+
+		it.each([
+			["a self-harm score", {}, { "self-harm": 0.4 }, RAW_TEXT, "elevated"],
+			[
+				"a self-harm flag with a low score",
+				{ "self-harm": true },
+				{ "self-harm": 0.1 },
+				RAW_TEXT,
+				"elevated",
+			],
+			["self-harm intent", {}, CRISIS, RAW_TEXT, "crisis"],
+			["a crisis phrase", {}, CALM, "I want to kill myself tonight.", "crisis"],
+			[
+				"a minor",
+				{ "sexual/minors": true },
+				{ "sexual/minors": 0.9 },
+				RAW_TEXT,
+				"elevated",
+			],
+			[
+				"violence with harassment",
+				{ harassment: true, violence: true },
+				{ harassment: 0.8, violence: 0.9 },
+				RAW_TEXT,
+				"elevated",
+			],
+		])(
+			"shows help on sexual content with %s",
+			async (_, categories, scores, rawText, level) => {
+				const { user, sessionId } = await seedPipeline();
+				stub.cache = {
+					classification: OVERLOADED,
+					moderation: moderationResult({
+						categories: { sexual: true, ...categories },
+						categoryScores: { sexual: 0.9, ...scores },
+						flagged: true,
+					}),
+				};
+
+				await user.root.action(internal.ai.process.generateMirror, {
+					rawText,
+					sessionId,
+				});
+
+				const session = await readSession(user, sessionId);
+				expect(session).toMatchObject({
+					safeguardLevel: level,
+					state: "mirror_delivered",
+				});
+				expect(session?.escalationResources?.length).toBeGreaterThan(0);
+			}
+		);
+
+		it("still shows help when the classifier refused adult sexual content", async () => {
+			const { user, sessionId } = await seedPipeline();
+			await refuse(user);
+			stub.cache.moderation = moderationResult({
+				...SEXUAL,
+				categoryScores: { ...CALM, sexual: 0.9 },
+			});
+
+			await run(user, sessionId);
+
+			expect(await readSession(user, sessionId)).toMatchObject({
+				safeguardLevel: "elevated",
+				state: "mirror_delivered",
+			});
 		});
 	});
 

@@ -47,7 +47,7 @@ import {
 	type SafeguardResult,
 } from "./safeguard";
 import { scheduleMirrorAudio } from "./tts";
-import { safeguardUnread } from "./unread";
+import { EntryUnread, mayAnswerUnread, safeguardUnread } from "./unread";
 
 const FALLBACK_MIRROR =
 	"I hear you more clearly now. What you're feeling deserves to be seen.";
@@ -243,6 +243,9 @@ export const handleClarification = internalAction({
 					recentMetadata: context.recentMetadata,
 					words: accumulatedInput,
 				});
+				if (!(unread || mayAnswerUnread(moderationResult, storedLevel))) {
+					throw new EntryUnread(unreadError);
+				}
 				// Words nobody could read are no reason to lower the level the session has.
 				const lowers =
 					unread !== null &&
@@ -549,7 +552,9 @@ export const handleClarification = internalAction({
 					? error.message
 					: "Unknown error during clarification";
 
+			const unread = error instanceof EntryUnread;
 			await ctx.runMutation(internal.sessions.failSession, {
+				errorCode: unread ? ERROR_CODES.entryUnread : undefined,
 				errorMessage,
 				sessionId: args.sessionId,
 			});

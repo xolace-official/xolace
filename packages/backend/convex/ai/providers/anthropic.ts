@@ -92,6 +92,22 @@ const NOT_A_FEELING = new Set([
 
 const VALID_SUPPORT_NEEDS = new Set(["none", "light", "active"]);
 
+const INTERRUPTED =
+	"Something interrupted this moment. You can try again when you're ready.";
+const FULL =
+	"The space is a little full right now. Take a breath and try again in a moment.";
+
+/** What a person may be shown of a failed call. */
+export function sanitizeAiError(error: unknown): string {
+	const msg = error instanceof Error ? error.message : "";
+	const busy =
+		msg.includes("overloaded_error") ||
+		msg.startsWith("529") ||
+		msg.includes("rate_limit") ||
+		msg.startsWith("429");
+	return busy ? FULL : INTERRUPTED;
+}
+
 export function extractTextFromResponse(message: Anthropic.Message): string {
 	for (const block of message.content) {
 		if (block.type === "text") {

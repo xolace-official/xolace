@@ -33,6 +33,7 @@ import {
 	CLASSIFIER_VERSION,
 	extractTextFromResponse,
 	getAnthropicClient,
+	sanitizeAiError,
 	thinkingOff,
 } from "./providers/anthropic";
 import { MODERATION_UNAVAILABLE } from "./providers/moderation";
@@ -45,7 +46,7 @@ import {
 	withTalkPeak,
 } from "./safeguard";
 import { scheduleMirrorAudio } from "./tts";
-import { safeguardUnread, UNREAD } from "./unread";
+import { EntryUnread, safeguardUnread, UNREAD } from "./unread";
 
 const FALLBACK_MIRROR = "I hear you, and what you're feeling matters.";
 
@@ -214,7 +215,7 @@ export const generateMirror = internalAction({
 						recentMetadata: context.recentMetadata,
 						talkPeak,
 						words: entry,
-					}) ?? rethrow(reading.error));
+					}) ?? unreadable(reading.error));
 			console.log("safeguard ", safeguard);
 
 			if (safeguard.shouldReject) {
@@ -509,19 +510,18 @@ export const generateMirror = internalAction({
 			}
 			return null;
 		} catch (error) {
-			const errorMessage =
-				error instanceof Error
-					? sanitizeAiError(error)
-					: "Something interrupted this moment. You can try again when you're ready.";
-
+			const unread = error instanceof EntryUnread;
 			await ctx.runMutation(internal.sessions.failSession, {
-				errorMessage,
+				errorCode: unread ? ERROR_CODES.entryUnread : undefined,
+				errorMessage: unread ? error.message : sanitizeAiError(error),
 				sessionId: args.sessionId,
 			});
 			await posthog.capture(ctx, {
 				distinctId: session?.emotionalProfileId ?? (args.sessionId as string),
 				event: "mirror_generation_failed",
-				properties: { errorType: classifyAiError(error) },
+				properties: {
+					errorType: classifyAiError(unread ? error.reason : error),
+				},
 			});
 			return null;
 		}
@@ -529,19 +529,8 @@ export const generateMirror = internalAction({
 	returns: v.null(),
 });
 
-function rethrow(error: unknown): never {
-	throw error;
-}
-
-function sanitizeAiError(error: Error): string {
-	const msg = error.message;
-	if (msg.includes("overloaded_error") || msg.startsWith("529")) {
-		return "The space is a little full right now. Take a breath and try again in a moment.";
-	}
-	if (msg.includes("rate_limit") || msg.startsWith("429")) {
-		return "The space is a little full right now. Take a breath and try again in a moment.";
-	}
-	return "Something interrupted this moment. You can try again when you're ready.";
+function unreadable(error: unknown): never {
+	throw new EntryUnread(error);
 }
 
 function classifyAiError(error: unknown): string {

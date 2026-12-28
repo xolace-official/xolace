@@ -146,6 +146,7 @@ describe("lib/shared, the values every client bundles", () => {
 			    "chatWrongAccount": "wrong_account",
 			    "chatXolacerFull": "xolacer_full",
 			    "chatXolacerLeft": "xolacer_left",
+			    "entryUnread": "entry_unread",
 			    "giftAlreadyClaimed": "gift_already_claimed",
 			    "giftCancelled": "gift_cancelled",
 			    "giftCodeUnknown": "gift_code_unknown",

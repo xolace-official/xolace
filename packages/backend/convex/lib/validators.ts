@@ -31,6 +31,7 @@ export const platformValidator = v.union(
 export const domainValidator = v.union(...DOMAINS.map((d) => v.literal(d)));
 
 export const sessionErrorCodeValidator = v.union(
+	v.literal(ERROR_CODES.entryUnread),
 	v.literal(ERROR_CODES.safeguardRejected),
 	v.literal(ERROR_CODES.reflectionRateLimited)
 );

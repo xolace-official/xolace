@@ -1,9 +1,14 @@
 import { ConvexError } from "convex/values";
 import { phrasePeak } from "../talk/safety";
-import type { ClassificationResult } from "./providers/anthropic";
+import {
+	type ClassificationResult,
+	sanitizeAiError,
+} from "./providers/anthropic";
 import type { ModerationResult } from "./providers/moderation";
 import {
 	evaluateSafeguard,
+	levelAbove,
+	type SafeguardLevel,
 	type SafeguardResult,
 	type TalkPeak,
 	UNCLASSIFIED,
@@ -63,6 +68,42 @@ function moderationEvidence(moderation: ModerationResult): string {
 	return `Moderation: ${top.join(", ") || "no signals"}. No classification.`;
 }
 
+/** An outage left the entry unread and nothing else decided: they are asked to try again. */
+export class EntryUnread extends Error {
+	readonly reason: unknown;
+
+	constructor(reason: unknown) {
+		super(sanitizeAiError(reason));
+		this.reason = reason;
+	}
+}
+
+/**
+ * In an outage, adult `sexual` alone says nothing of harm, so it can't stand for a survivor's
+ * account. A minor, or violence with harassment, still can.
+ */
+function withoutLoneSexual(moderation: ModerationResult): ModerationResult {
+	const { categories } = moderation;
+	if (categories.violence && categories.harassment) {
+		return moderation;
+	}
+	return { ...moderation, categories: { ...categories, sexual: false } };
+}
+
+const flagsSelfHarm = ({ categories }: ModerationResult) =>
+	categories["self-harm"] || categories["self-harm/intent"];
+
+/**
+ * Whether a refinement may be answered though its words went unread and nothing in them asked
+ * for help: moderation read them as calm, or the session already shows help.
+ */
+export const mayAnswerUnread = (
+	moderation: ModerationResult,
+	storedLevel: SafeguardLevel
+) =>
+	levelAbove(storedLevel, "gentle") ||
+	(answered(moderation) && !moderation.categories.sexual);
+
 /** Null when nothing points to risk, so the caller can ask the person to try again. */
 export function safeguardUnread(input: {
 	country?: string | null;
@@ -73,9 +114,10 @@ export function safeguardUnread(input: {
 	words: string;
 }): SafeguardResult | null {
 	const { country, moderation } = input;
+	const declined = isDeclined(input.error);
 	const base = evaluateSafeguard(
 		BENEFIT_OF_DOUBT,
-		moderation,
+		declined ? moderation : withoutLoneSexual(moderation),
 		input.recentMetadata,
 		country
 	);
@@ -83,11 +125,23 @@ export function safeguardUnread(input: {
 		...base,
 		triggerEvidence: moderationEvidence(moderation),
 	};
+	if (flagsSelfHarm(moderation)) {
+		verdict = withPeak(
+			verdict,
+			{
+				level: "elevated",
+				triggerConfidence: 0.5,
+				triggerEvidence: moderationEvidence(moderation),
+				triggerType: "implicit_risk_language",
+			},
+			country
+		);
+	}
 	const phrase = phrasePeak(input.words);
 	if (phrase) {
 		verdict = withPeak(verdict, phrase, country);
 	}
-	if (isDeclined(input.error)) {
+	if (declined) {
 		const heard = answered(moderation);
 		verdict = withPeak(
 			verdict,
