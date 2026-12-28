@@ -5,7 +5,7 @@ import { internalMutation, type MutationCtx } from "../_generated/server";
 import { requestLapsed } from "../lib/conversationGating";
 import { declineWaiting } from "./answer";
 import { lapseWaiting } from "./expiry";
-import { getXolacerProfileByProfileId, isPaused } from "./read";
+import { getXolacerProfileByProfileId, isPaused, loadPairRows } from "./read";
 
 /**
  * A Xolacer whom two seekers reported is nowhere to be found, and can't be asked, until staff have
@@ -19,8 +19,16 @@ const WITHIN_MS = 30 * 24 * 60 * 60 * 1000;
 const SEEKERS = 2;
 const BATCH = 50;
 
+/** From their page, a seeker can report someone they never talked to. */
+const hadChat = async (
+	ctx: MutationCtx,
+	seeker: ProfileId,
+	xolacer: ProfileId
+): Promise<boolean> =>
+	(await loadPairRows(ctx, seeker, xolacer)).forward?.acceptedAt !== undefined;
+
 /**
- * The seekers with a report of them open. Only one with a chat with them can make one, so new
+ * The seekers with a report of them open. Only one who has or had a chat with them counts, so new
  * accounts can't pause anyone. A worry about someone's safety says nothing against them.
  */
 async function seekersReporting(
@@ -36,9 +44,12 @@ async function seekersReporting(
 				.eq("subjectProfileId", xolacerProfileId)
 				.gte("createdAt", now - WITHIN_MS)
 		)) {
-		const { priority, reason, reporterProfileId, status } = report;
+		const { conversationId, priority, reason, reporterProfileId, status } =
+			report;
 		if (
 			reporterProfileId &&
+			(conversationId ||
+				(await hadChat(ctx, reporterProfileId, xolacerProfileId))) &&
 			// Of them as a Xolacer: they can be someone's seeker too.
 			priority === "xolacer" &&
 			reason !== "safety_concern" &&

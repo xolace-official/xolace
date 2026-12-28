@@ -27,6 +27,7 @@ export const reportSentAs = (
 export async function isSaidAlready(
 	ctx: MutationCtx,
 	{
+		conversationId,
 		itemId,
 		latestItemId,
 		otherText,
@@ -43,6 +44,7 @@ export async function isSaidAlready(
 		if (
 			report.status === "open" &&
 			report.subjectProfileId === subjectProfileId &&
+			report.conversationId === conversationId &&
 			report.itemId === itemId &&
 			report.latestItemId === latestItemId &&
 			report.reason === reason &&
@@ -62,10 +64,12 @@ export async function openReport(
 		anchor,
 		editId,
 		now,
+		page,
 	}: {
-		anchor: Doc<"chat_items"> | null;
+		anchor?: Doc<"chat_items"> | null;
 		editId?: Id<"chat_edits">;
 		now: number;
+		page?: Doc<"moderation_snapshots">["page"];
 	}
 ): Promise<Report["_id"]> {
 	const _id = await ctx.db.insert("moderation_reports", {
@@ -73,21 +77,28 @@ export async function openReport(
 		createdAt: now,
 		status: "open",
 	});
-	await freeze(ctx, { anchor, editId, now, report: { ...report, _id } });
+	await freeze(ctx, {
+		anchor,
+		editId,
+		now,
+		page,
+		report: { ...report, _id },
+	});
 	return _id;
 }
 
 /**
  * Tells staff that someone in the chat is worried about the other: once a day for each person in
- * each chat, whoever says it. Call it after the report is opened.
+ * each chat, whoever says it. Before there is a chat, once a day for each who says it. Call it after the report is opened.
  */
 export async function tellOfConcern(
 	ctx: MutationCtx,
 	reportId: Report["_id"],
 	{
 		conversationId,
+		reporterProfileId,
 		subjectProfileId,
-	}: Pick<Report, "conversationId" | "subjectProfileId">,
+	}: Pick<Report, "conversationId" | "reporterProfileId" | "subjectProfileId">,
 	now: number
 ): Promise<void> {
 	for await (const report of ctx.db
@@ -98,6 +109,7 @@ export async function tellOfConcern(
 		if (
 			report._id !== reportId &&
 			report.conversationId === conversationId &&
+			(conversationId || report.reporterProfileId === reporterProfileId) &&
 			report.reason === "safety_concern"
 		) {
 			return;

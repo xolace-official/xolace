@@ -227,8 +227,8 @@ Named `moderation_*`, not `chat_*`, so they sit outside the core's wall.
   (`release | block | none`), `failed` (gave no answer), `late` (arrived after release),
   `modelVersion`, `at`. Replaces `chat_moderation_events` for v1 (that table stays on the boundary
   allow-list until Stream is deleted).
-- **`moderation_reports`**: `conversationId`, `itemId?`, `latestItemId?` (the latest message, on a
-  report of a person), `clientId?` (the phone's key, so a retry makes no second report), `source`
+- **`moderation_reports`**: `conversationId?` (none before there is a chat), `itemId?`,
+  `latestItemId?` (the latest message, on a report of a person), `clientId?` (the phone's key, so a retry makes no second report), `source`
   (`member | classifier`), `reporterProfileId?` (none on the classifier's, or once they deleted
   their account), `subjectProfileId`, `reason` (the seven reasons in §5.4, or a
   classifier category), `otherText?`, `priority` (`severe | xolacer | normal`),
@@ -237,8 +237,8 @@ Named `moderation_*`, not `chat_*`, so they sit outside the core's wall.
   `by_subject_and_createdAt`, `by_reporter_and_clientId`, `by_item`.
 - **`moderation_snapshots`**: the evidence snapshot. `reportId`, `editId?` (the edit a late check
   heard harm in), `items` (each: `seq`, type, the name shown, text, time, state flags,
-  revisions), `frozenAt`, `purgeAfter?` (set at resolve: + 30 days). It survives either party's
-  account deletion. A report has one, and one more for each edit the check adds to it.
+  revisions), `page?` (the Xolacer's page, on a report made from it), `frozenAt`,
+  `purgeAfter?` (set at resolve: + 30 days). It survives either party's account deletion. A report has one, and one more for each edit the check adds to it.
 - **`moderation_notes`**: staff notes on a report. `reportId`, `staffClerkUserId`, `text`,
   `at`. Never in the timeline.
 - **`moderation_restrictions`**: `profileId`, `kind` (`restrict | ban`), `until?` (none on
@@ -490,8 +490,8 @@ details in the same message still do (ADR 0017).
 - **A late result**, of either check and up to about 17 minutes on: a harm to others that would
   have blocked the message hides it ("removed by Xolace") and opens a `severe` classifier
   report. A lower one opens a report and leaves it up: 0.5 from the Decisions API, 0.3 for
-  minors (first guesses; moderation's own scores don't count here). So do contact details,
-  whatever the score. Crisis signals drive §5.3, on a message hidden meanwhile too.
+  minors (guesses that no eval has measured; moderation's own scores don't count here). So do
+  contact details, whatever the score. Crisis signals drive §5.3, on a message hidden meanwhile too.
   - Harm in an **edit** hides the whole message, not back to the words before.
   - One open classifier report a message and cause. A surer answer makes it `severe`.
   - Words that staff have already decided on, in a closed report for that cause, are left as
@@ -653,18 +653,23 @@ the owner before the flip.
   1,000 characters, which it needs).
 - **Who:** either of the two, about the other person, in any state in which they can read the
   chat. Never their own message, a card or a line of the timeline.
+- **Before there is a chat:** a Xolacer can report and block who asks them, from the request, and
+  anyone a Xolacer, from their page (`xolacers/beforeChat.ts`). Such a report has no
+  `conversationId`. Its snapshot holds no message: from a page, it holds the page.
 - **"I'm worried about their safety"** raises an escalation (§5.3), never a strike: one a day for
   each person in each chat, apart from what the check raises. The limit of 10 reports an hour
   never stops it, and it sends no analytics event. The escalation names the report and not the
-  person, whom outreach would otherwise hold back from.
+  person, whom outreach would otherwise hold back from. They get nothing: no help card, no
+  follow-up and no push. The email says so.
 - The sheet offers **Also block**, unticked. Reporting alone never ends the chat.
 - **The same again** (the reason, words, and message or person) while the first is open makes no
   second report. It still blocks, if asked.
 - **Reports against a Xolacer** go to the top of the queue. Two open reports from
   different seekers within 30 days pause the Xolacer (`moderationPausedAt`) pending review:
   off the roster, their page, suggestions and their kits' link, and nobody can ask them. Asks
-  already waiting are declined. Their chats stay open, and one that rests can be picked back
-  up. A worry about their safety and the check's own reports don't count, nor does a report
+  already waiting are declined, and don't come back if the pause is lifted. Their chats stay
+  open, and one that rests can be picked back up. A report from someone who never had a chat
+  with them, a worry about their safety and the check's own reports don't count, nor does one
   whose reporter has deleted their account. The Xolacer isn't told. Staff lift it with
   `unpause` (`xolacers/pause.ts`).
 - The reporter gets a private `report_outcome` card when the report closes ("We looked

@@ -713,6 +713,7 @@ import type * as xolacers_analytics from "../xolacers/analytics.js";
 import type * as xolacers_answer from "../xolacers/answer.js";
 import type * as xolacers_ask from "../xolacers/ask.js";
 import type * as xolacers_askable from "../xolacers/askable.js";
+import type * as xolacers_beforeChat from "../xolacers/beforeChat.js";
 import type * as xolacers_camperNames from "../xolacers/camperNames.js";
 import type * as xolacers_embed from "../xolacers/embed.js";
 import type * as xolacers_expiry from "../xolacers/expiry.js";
@@ -1443,6 +1444,7 @@ declare const fullApi: ApiFromModules<{
   "xolacers/answer": typeof xolacers_answer;
   "xolacers/ask": typeof xolacers_ask;
   "xolacers/askable": typeof xolacers_askable;
+  "xolacers/beforeChat": typeof xolacers_beforeChat;
   "xolacers/camperNames": typeof xolacers_camperNames;
   "xolacers/embed": typeof xolacers_embed;
   "xolacers/expiry": typeof xolacers_expiry;

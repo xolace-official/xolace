@@ -1,5 +1,6 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
+import { specialtyValidator } from "../../lib/specialties";
 import { memberRoleValidator, removedReasonValidator } from "../validators";
 import {
 	findingsFields,
@@ -18,7 +19,8 @@ export const chatModerationTables = {
 	moderation_reports: defineTable({
 		/** The reporter's own key for sending it again. */
 		clientId: v.optional(v.string()),
-		conversationId: v.id("chat_conversations"),
+		/** Absent on one made before there was a chat: from a request, or a Xolacer's page. */
+		conversationId: v.optional(v.id("chat_conversations")),
 		createdAt: v.number(),
 		/** The message reported. Absent on a report of a person. */
 		itemId: v.optional(v.id("chat_items")),
@@ -100,6 +102,15 @@ export const chatModerationTables = {
 				seq: v.number(),
 				/** What it said then, or last said. Empty once that is no longer held. */
 				text: v.string(),
+			})
+		),
+		/** A Xolacer's page as it was, on a report made from it. */
+		page: v.optional(
+			v.object({
+				bio: v.string(),
+				name: v.string(),
+				photoUrl: v.optional(v.string()),
+				specialties: v.array(specialtyValidator),
 			})
 		),
 		reportId: v.id("moderation_reports"),

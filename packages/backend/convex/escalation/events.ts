@@ -153,7 +153,7 @@ export async function raiseReported(
 		now,
 		reportId,
 	}: {
-		conversationId: Id<"chat_conversations">;
+		conversationId?: Id<"chat_conversations">;
 		now: number;
 		reportId: Id<"moderation_reports">;
 	}

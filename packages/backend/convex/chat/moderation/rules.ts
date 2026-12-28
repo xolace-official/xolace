@@ -127,9 +127,9 @@ export const BARS: Record<"decisions" | "moderation", readonly Bar[]> = {
 };
 
 /**
- * Enough for a person at Xolace to look at a message that is out, though not to take it down. First
- * guesses, as the bars were. Of the Decisions API alone: moderation scores someone's account of what
- * was done to them nearly as high as the thing itself.
+ * Enough for a person at Xolace to look at a message that is out, though not to take it down. Both
+ * are guesses: no eval has measured them. Of the Decisions API alone: moderation scores someone's
+ * account of what was done to them nearly as high as the thing itself.
  */
 const DOUBT_AT = 0.5;
 const DOUBT_MINORS_AT = 0.3;

@@ -113,7 +113,8 @@ async function earlierWords(
 
 /**
  * Keeps, for a report's staff, what everyone in the chat could see around this message: 10 before
- * it and 5 after, with what each said before. Nothing, in a chat where nobody has written.
+ * it and 5 after, with what each said before. No message, in a chat where nobody has written, or
+ * before there is one: of a Xolacer reported from their page, the page.
  */
 export async function freeze(
 	ctx: MutationCtx,
@@ -121,11 +122,13 @@ export async function freeze(
 		anchor,
 		editId,
 		now,
+		page,
 		report: { _id: reportId, itemId, subjectProfileId },
 	}: {
-		anchor: Item | null;
+		anchor?: Item | null;
 		editId?: Id<"chat_edits">;
 		now: number;
+		page?: Doc<"moderation_snapshots">["page"];
 		report: Pick<
 			Doc<"moderation_reports">,
 			"_id" | "itemId" | "subjectProfileId"
@@ -177,6 +180,7 @@ export async function freeze(
 		editId,
 		frozenAt: now,
 		items: items.sort((a, b) => a.seq - b.seq),
+		page,
 		reportId,
 	});
 }

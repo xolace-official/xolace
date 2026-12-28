@@ -303,7 +303,10 @@ async function specialtyCandidates(
 			continue;
 		}
 
-		if (isPairBlocked(forward, reverse)) {
+		if (
+			isPairBlocked(forward, reverse) ||
+			(await blockedBetween(ctx, callerId, xolacer.emotionalProfileId))
+		) {
 			continue;
 		}
 		const openCount = await countOpen(ctx, xolacer.emotionalProfileId);
