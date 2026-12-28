@@ -322,7 +322,8 @@ behaviour in §9.2.
   (`{ title?, text, facets?, push }`), `edit`, `remove`. A title is at most 80 graphemes
   and text at most 4,000, counted as chat counts them; admin says "too long" and never cuts.
   Links may be only `https`, `mailto` or Xolace's in-app links; others are refused on save.
-  In-app links are `xolace://` and a screen from `ANNOUNCEMENT_SCREENS` (`lib/shared.ts`).
+  In-app links are `xolace://` and a screen from `ANNOUNCEMENT_SCREENS` (`lib/shared.ts`),
+  or one Lantern entry: `xolace://library/<slug>`.
   `list` is newest first with the author, the edit history and reaction counts, and **no
   read counts**. Staff can edit at any time (labelled "Edited", unlike a chat message's 15
   minutes); an edit never pushes and never makes it unread again. Delete leaves no
