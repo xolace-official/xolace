@@ -3,7 +3,9 @@ import { AccessibilityInfo } from "react-native";
 let quiet = false;
 
 /**
- * Says something to VoiceOver or TalkBack: now, or with `queue` after what's being read.
+ * Says something to VoiceOver or TalkBack: now, or with `queue` after what's being read. `queue`
+ * works on iOS only. React Native drops it on Android, where this can cut off what TalkBack is
+ * reading, so a screen with another over it (crisis help above all) waits until it is in front.
  * The only caller of AccessibilityInfo's announcements, so the app lock can quiet them all.
  */
 export function announce(message: string, options?: { queue: boolean }) {

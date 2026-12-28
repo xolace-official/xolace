@@ -1,12 +1,10 @@
 import CloseIcon from "@expo/material-symbols/close.xml";
 import { Stack } from "expo-router";
-import { useEffect } from "react";
 import { ActivityIndicator, ScrollView, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { GlassButton } from "@/components/shared/glass-button";
 import { Icon, type IconName } from "@/components/shared/icon";
 import { Loading } from "@/components/shared/loading";
-import { announce } from "@/lib/announce";
 import { cn } from "@/lib/cn";
 import { useHeaderOptions } from "@/lib/header-options";
 import { useTokenColor } from "@/lib/use-token-color";
@@ -177,10 +175,6 @@ function Answers({
 /** Also what the card turns into under their eyes, when it lapses or is answered elsewhere. */
 function Gone() {
 	const { body, title } = TEXT.gone;
-	// biome-ignore lint/plugin/no-unreasoned-effect: tells the screen reader (VoiceOver, TalkBack) that what it was reading is gone.
-	useEffect(() => {
-		announce(`${title}. ${body}`, { queue: true });
-	}, [body, title]);
 	return (
 		<View className="grow items-center justify-center gap-1.5 px-6 pb-16">
 			<AppText accessibilityRole="header" center variant="headline">

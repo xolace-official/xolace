@@ -1,11 +1,10 @@
 import { useIsFocused } from "expo-router/react-navigation";
 import { useEffect, useState } from "react";
-import { announce } from "@/lib/announce";
 import { tap } from "@/lib/haptics";
 import { readThrough } from "../chat-model";
-import { COPY } from "../copy";
 import type { TimelineItem } from "../item-text";
 import { arrivalsTracker, type Update } from "./arrivals";
+import type { Said } from "./said";
 import { atNewest, type MountedList, useNewestReached } from "./use-at-newest";
 import type { Part } from "./use-jump";
 
@@ -28,15 +27,15 @@ const allOf = ({ last }: Seen): Seen => ({ last, through: last, unseen: 0 });
 
 /**
  * A tick once the other person has your message, or a message of theirs lands in front of you.
- * A screen reader is told that yours, or an edit of one, was blocked and why, then of a card
- * from Xolace. Returns how many of theirs are unseen, and the item they have read through. That
- * moves only while they are at the newest message, whatever an older page brings. `part`: what
- * the list shows, or is about to.
+ * `said` hears what a screen reader is to be told of. Returns how many of theirs are unseen, and
+ * the item they have read through. That moves only while they are at the newest message, whatever
+ * an older page brings. `part`: what the list shows, or is about to.
  */
 export function useArrivals(
 	{ items, loading, outgoing, sentEdits }: Update,
 	list: MountedList,
-	part: Part
+	part: Part,
+	said: Said
 ): Pick<Seen, "through" | "unseen"> {
 	// The end of an older part isn't the newest message, nor is where a list that isn't there yet
 	// is going to start.
@@ -44,18 +43,10 @@ export function useArrivals(
 	const [track] = useState(arrivalsTracker);
 	const [seen, setSeen] = useState<Seen>({ unseen: 0 });
 	const focused = useIsFocused();
-	// biome-ignore lint/plugin/no-unreasoned-effect: a haptic, announcements and a count when the server's list changes; asked again of the same list, there is nothing new.
+	// biome-ignore lint/plugin/no-unreasoned-effect: a haptic, what is to be announced and a count when the server's list changes; asked again of the same list, there is nothing new.
 	useEffect(() => {
 		const arrived = track({ items, loading, outgoing, sentEdits });
-		for (const reason of arrived.blocked) {
-			announce(COPY.blocked.spoken(reason));
-		}
-		for (const reason of arrived.blockedEdits) {
-			announce(COPY.unsentEdit.spoken(reason));
-		}
-		if (arrived.card) {
-			announce(COPY.card.arrived, { queue: true });
-		}
+		said.arrived(arrived);
 		if (arrived.sent || (focused && arrived.theirs > 0)) {
 			tap();
 		}
@@ -75,7 +66,7 @@ export function useArrivals(
 				? before
 				: after;
 		});
-	}, [away, focused, items, list, loading, outgoing, sentEdits, track]);
+	}, [away, focused, items, list, loading, outgoing, said, sentEdits, track]);
 	useNewestReached(away ? null : list, isBehind(seen), () => setSeen(allOf));
 	return seen;
 }

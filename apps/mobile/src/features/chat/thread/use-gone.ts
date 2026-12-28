@@ -1,7 +1,5 @@
-import { useEffect, useState } from "react";
-import { announce } from "@/lib/announce";
+import { useState } from "react";
 import type { Thread } from "../chat-model";
-import { COPY } from "../copy";
 import { itemText, type ServerItem } from "../item-text";
 import type { Draft } from "../outbox/drafts";
 import { unsentIn } from "../outbox/unsent";
@@ -58,12 +56,5 @@ export function useGone(
 	if (thread === null && had && left === null) {
 		setLeft([checked, unsentIn(linkId)].filter(Boolean).join("\n\n"));
 	}
-	const gone = left !== null;
-	// biome-ignore lint/plugin/no-unreasoned-effect: tells the screen reader (VoiceOver, TalkBack) that the chat they were in has gone.
-	useEffect(() => {
-		if (gone) {
-			announce(COPY.gone.left.title, { queue: true });
-		}
-	}, [gone]);
 	return thread === null && left !== null ? left : undefined;
 }

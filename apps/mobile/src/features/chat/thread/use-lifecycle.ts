@@ -3,7 +3,7 @@ import { ERROR_CODES } from "@xolace/backend/shared";
 import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import { useNavigation } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Alert } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { askAge, onceInFront } from "@/lib/age-ask";
@@ -12,7 +12,7 @@ import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { convexErrorCode } from "@/lib/convex-error-code";
 import { type Act, isDanger } from "../acts/acts";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
-import { closedIn, closedOf, nameOf, type Thread } from "../chat-model";
+import { closedOf, nameOf, type Thread } from "../chat-model";
 import { COPY } from "../copy";
 
 const { needsBirthDate } = COPY.composer;
@@ -69,22 +69,6 @@ export function useLifecycle(
 		// What it was refused for is over: they can write, or the chat has ended.
 		setRefused(null);
 	}
-
-	const closed = thread && closedIn(thread);
-	const says = closed ? (closed.title ?? closed.text) : COPY.composer.open;
-	/** They can block in a chat that has ended, which changes nothing else in it. */
-	const stands = thread?.youBlocked ? "you_blocked" : state;
-	const last = useRef<string | null>(null);
-	// biome-ignore lint/plugin/no-unreasoned-effect: tells the screen reader (VoiceOver, TalkBack) that the field has gone, or is back, as either person or the server changes the chat.
-	useEffect(() => {
-		if (stands === undefined) {
-			return;
-		}
-		if (last.current !== null && last.current !== stands) {
-			announce(says, { queue: true });
-		}
-		last.current = stands;
-	}, [says, stands]);
 
 	const notPickedUp = (error: unknown) => {
 		const why = saidIn(error);
