@@ -466,7 +466,9 @@ describe("wherever the chat stands", () => {
 		const { back, there } = await bothWays();
 		await act(there.xolacer, block, there);
 		for (const { t } of [there.seeker, there.xolacer]) {
-			expect(await t.query(api.xolacers.roster.directory, {})).toEqual([]);
+			expect(await t.query(api.xolacers.roster.directory, {})).toMatchObject({
+				xolacers: [],
+			});
 		}
 		await expectCode(() => ask(there), "not_taking");
 		await declare(back.seeker);
@@ -558,7 +560,9 @@ it("reads a block with nobody on record as one both ways, told to neither", asyn
 				composer: { state: "ended" },
 			});
 			expect(await threadFor(who, chat)).not.toHaveProperty("youBlocked");
-			expect(await who.t.query(api.xolacers.roster.directory, {})).toEqual([]);
+			expect(
+				await who.t.query(api.xolacers.roster.directory, {})
+			).toMatchObject({ xolacers: [] });
 		}
 	}
 });

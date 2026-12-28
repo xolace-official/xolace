@@ -14,6 +14,13 @@ import { blockEdit } from "./core/edits";
 import { givePrivateCard } from "./core/timeline";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
+vi.mock("../presence", async (original) => ({
+	...(await original<typeof import("../presence")>()),
+	presentProfileIds: async () => new Set(),
+}));
+vi.mock("../revenuecat", async () =>
+	(await import("../test/mocks.helpers")).revenuecatMock()
+);
 // A sent message stays held for its check.
 vi.mock("./moderation/check", async (original) => ({
 	...(await original<typeof import("./moderation/check")>()),
@@ -91,10 +98,20 @@ const ASKED: Record<string, (who: SeededUser, chat: Chat) => Promise<unknown>> =
 			t.query(api.chat.typing.get, { conversationId }),
 		"xolacers/requests.requests": ({ t }) =>
 			t.query(api.xolacers.requests.requests, {}),
+		"xolacers/roster.directory": ({ t }) =>
+			t.query(api.xolacers.roster.directory, {}),
+		"xolacers/roster.profile": async ({ t }, { seeker, xolacer }) => [
+			await t.query(api.xolacers.roster.profile, {
+				xolacerProfileId: seeker.profileId,
+			}),
+			await t.query(api.xolacers.roster.profile, {
+				xolacerProfileId: xolacer.profileId,
+			}),
+		],
 	};
 
 const modules = import.meta.glob<Record<string, unknown>>(
-	["./*.ts", "../xolacers/{lifecycle,requests}.ts", "!./*.test.ts"],
+	["./*.ts", "../xolacers/{lifecycle,requests,roster}.ts", "!./*.test.ts"],
 	{ eager: true }
 );
 const PATH = /^\.+\/(.+)\.ts$/;

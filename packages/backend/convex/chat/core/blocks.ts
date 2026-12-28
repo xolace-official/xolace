@@ -26,6 +26,33 @@ export const blockedBetween = async (
 ): Promise<boolean> =>
 	(await hasBlocked(ctx, one, other)) || (await hasBlocked(ctx, other, one));
 
+/** `blockedBetween` for a whole list: everyone this person blocked, or who blocked them. */
+export async function blockedWith(
+	ctx: QueryCtx,
+	profileId: ProfileId
+): Promise<ReadonlySet<ProfileId>> {
+	const others = new Set<ProfileId>();
+	const theirs = ctx.db
+		.query("chat_blocks")
+		.withIndex("by_blocker_and_blocked", (q) =>
+			q.eq("blockerProfileId", profileId)
+		);
+	for await (const { blockedProfileId } of theirs) {
+		others.add(blockedProfileId);
+	}
+	const ofThem = ctx.db
+		.query("chat_blocks")
+		.withIndex("by_blocked_and_blocker", (q) =>
+			q.eq("blockedProfileId", profileId)
+		);
+	for await (const { blockerProfileId } of ofThem) {
+		if (blockerProfileId) {
+			others.add(blockerProfileId);
+		}
+	}
+	return others;
+}
+
 /** Whether this member and anyone else in the conversation blocked one another. */
 export async function blockedWithin(
 	ctx: QueryCtx,

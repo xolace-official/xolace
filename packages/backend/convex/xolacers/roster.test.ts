@@ -1,11 +1,13 @@
 // @vitest-environment edge-runtime
+import type { FunctionArgs } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import { becomeXolacer } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
-import { aggregatesMock } from "../test/mocks.helpers";
+import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
+vi.mock("../revenuecat", () => revenuecatMock());
 vi.mock("../presence", async (orig) => ({
 	...(await orig<typeof import("../presence")>()),
 	presentProfileIds: async () => new Set(),
@@ -23,26 +25,48 @@ afterEach(() => {
 	vi.unstubAllEnvs();
 });
 
+const cardsOnV1 = async ({ t }: Pick<SeededUser, "t">) => {
+	const { xolacers } = await t.query(api.xolacers.roster.directory, {});
+	return xolacers.map(({ ask: _, ...card }) => card);
+};
+const pageOnV1 = async (
+	{ t }: Pick<SeededUser, "t">,
+	args: FunctionArgs<typeof api.xolacers.roster.profile>
+) => {
+	const page = await t.query(api.xolacers.roster.profile, args);
+	const { ask: _, conversationId: __, ...rest } = page ?? {};
+	return page && rest;
+};
+
 /**
  * The same roster and profiles at both paths: shipped builds call the first for
- * as long as they're supported (store-gap), v1 builds the second (ADR 0019).
+ * as long as they're supported (store-gap), v1 builds the second (ADR 0019), which adds whether
+ * each can be asked (`ask.test.ts`).
  */
 const PATHS = {
 	"xolacerChat (shipped builds)": {
-		directory: api.xolacerChat.directory,
+		directory: ({ t }: Pick<SeededUser, "t">) =>
+			t.query(api.xolacerChat.directory, {}),
 		generatePhotoUploadUrl: api.xolacerChat.generatePhotoUploadUrl,
+		live: "false",
 		myProfile: api.xolacerChat.myXolacerProfile,
-		profile: api.xolacerChat.xolacerProfile,
+		notXolacer: { message: "Not a xolacer" },
+		profile: (
+			{ t }: Pick<SeededUser, "t">,
+			args: FunctionArgs<typeof api.xolacerChat.xolacerProfile>
+		) => t.query(api.xolacerChat.xolacerProfile, args),
 		publishProfile: api.xolacerChat.publishProfile,
 		setActive: api.xolacerChat.setXolacerActive,
 		setPhoto: api.xolacerChat.setXolacerPhoto,
 		upsertMyProfile: api.xolacerChat.upsertMyXolacerProfile,
 	},
 	"xolacers/ (v1 builds)": {
-		directory: api.xolacers.roster.directory,
+		directory: cardsOnV1,
 		generatePhotoUploadUrl: api.xolacers.myProfile.generatePhotoUploadUrl,
+		live: "true",
 		myProfile: api.xolacers.myProfile.myProfile,
-		profile: api.xolacers.roster.profile,
+		notXolacer: { message: "Not a xolacer" },
+		profile: pageOnV1,
 		publishProfile: api.xolacers.myProfile.publishProfile,
 		setActive: api.xolacers.myProfile.setActive,
 		setPhoto: api.xolacers.myProfile.setPhoto,
@@ -51,6 +75,10 @@ const PATHS = {
 };
 
 describe.each(Object.entries(PATHS))("%s", (_name, paths) => {
+	beforeEach(() => {
+		vi.stubEnv("CHAT_V1_LIVE", paths.live);
+	});
+
 	it("takes a Xolacer from setup onto the roster, and off it when they pause", async () => {
 		const seeker = await asNewUser(1);
 		const river = await asNewUser(2, seeker.root);
@@ -67,10 +95,8 @@ describe.each(Object.entries(PATHS))("%s", (_name, paths) => {
 		await expect(river.t.mutation(paths.publishProfile, {})).rejects.toThrow(
 			"Profile is incomplete"
 		);
-		expect(await seeker.t.query(paths.directory, {})).toEqual([]);
-		expect(
-			await seeker.t.query(paths.profile, { xolacerProfileId })
-		).toBeNull();
+		expect(await paths.directory(seeker)).toEqual([]);
+		expect(await paths.profile(seeker, { xolacerProfileId })).toBeNull();
 
 		expect(await river.t.mutation(paths.generatePhotoUploadUrl, {})).toEqual(
 			expect.any(String)
@@ -99,7 +125,7 @@ describe.each(Object.entries(PATHS))("%s", (_name, paths) => {
 			active: true,
 			complete: true,
 		});
-		expect(await seeker.t.query(paths.directory, {})).toEqual([
+		expect(await paths.directory(seeker)).toEqual([
 			{ ...publicCard, atCapacity: false },
 		]);
 		const opened = {
@@ -109,13 +135,13 @@ describe.each(Object.entries(PATHS))("%s", (_name, paths) => {
 			conversation: null,
 			isSelf: false,
 		};
-		expect(
-			await seeker.t.query(paths.profile, { now: NOW, xolacerProfileId })
-		).toEqual(opened);
+		expect(await paths.profile(seeker, { now: NOW, xolacerProfileId })).toEqual(
+			opened
+		);
 
 		await river.t.mutation(paths.setActive, { active: false });
-		expect(await seeker.t.query(paths.directory, {})).toEqual([]);
-		expect(await seeker.t.query(paths.profile, { xolacerProfileId })).toEqual({
+		expect(await paths.directory(seeker)).toEqual([]);
+		expect(await paths.profile(seeker, { xolacerProfileId })).toEqual({
 			...opened,
 			available: false,
 		});
@@ -129,7 +155,7 @@ describe.each(Object.entries(PATHS))("%s", (_name, paths) => {
 			await becomeXolacer(xolacer);
 		}
 		const rosterOf = async (viewer: SeededUser) => {
-			const rows = await viewer.t.query(paths.directory, {});
+			const rows = await paths.directory(viewer);
 			return rows.map((row) => row.xolacerProfileId);
 		};
 		expect(await rosterOf(river)).toEqual([sage.profileId, wren.profileId]);
@@ -144,7 +170,9 @@ describe.each(Object.entries(PATHS))("%s", (_name, paths) => {
 				xolacerProfileId: sage.profileId,
 			})
 		);
+		vi.stubEnv("CHAT_V1_LIVE", "false");
 		await river.t.action(api.xolacerChat.blockConversation, { conversationId });
+		vi.stubEnv("CHAT_V1_LIVE", paths.live);
 
 		expect(await rosterOf(river)).toEqual([wren.profileId]);
 		expect(await rosterOf(sage)).toEqual([wren.profileId]);
@@ -166,7 +194,7 @@ describe.each(Object.entries(PATHS))("%s", (_name, paths) => {
 		];
 		for (const write of await Promise.allSettled(writes)) {
 			expect(write).toMatchObject({
-				reason: { message: "Not a xolacer" },
+				reason: paths.notXolacer,
 				status: "rejected",
 			});
 		}

@@ -42,8 +42,8 @@ Ledger for the Store-Gap Rule in `CLAUDE.md` (Deferred Deprecations). Add a line
 - `privacy/retention.countSessionsPastRetention` (remove-after: app >= first version that calls `previewRetention`): the alert's count, on the client's clock. Builds since call the `previewRetention` action, which counts on the server's clock, the one the deletion uses.
 - Chat on Stream (each remove-after: app >= first version with Chat v1; ADR 0019). The path is how the backend tells an old build from a v1 one, so only Stream-era screens call these. "Refuses" is `ConvexError` `chat_moved`, while `CHAT_V1_LIVE` is on. A Xolacer whose chat was taken from them gets from each what someone who was never in it gets.
   - `xolacerChat.status` — replaced by `chat/reads.status` and `xolacers/myProfile.myProfile`. Never turned off: that blanks Connect.
-  - `xolacerChat.directory` — moved to `xolacers/roster.directory`. `[]` while the switch is on.
-  - `xolacerChat.xolacerProfile` — moved to `xolacers/roster.profile`; a wrapper over the same core.
+  - `xolacerChat.directory` — replaced by `xolacers/roster.directory`, which also says who can be asked. `[]` while the switch is on.
+  - `xolacerChat.xolacerProfile` — replaced by `xolacers/roster.profile`, which adds to the same core whether they can be asked.
   - `xolacerChat.myXolacerProfile` — moved to `xolacers/myProfile.myProfile`; a wrapper over the same core.
   - `xolacerChat.upsertMyXolacerProfile` — moved to `xolacers/myProfile.upsertMyProfile`; a wrapper over the same core.
   - `xolacerChat.generatePhotoUploadUrl` — moved to `xolacers/myProfile.generatePhotoUploadUrl`; a wrapper over the same core.

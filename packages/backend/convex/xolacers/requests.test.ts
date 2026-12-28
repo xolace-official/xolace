@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
+import { declare, seedWith, stopped, strangers } from "../test/asking.helpers";
 import {
 	allScheduledCalls,
 	becomeXolacer,
@@ -48,42 +49,12 @@ afterEach(() => {
 	vi.unstubAllEnvs();
 });
 
-const declare = (who: SeededUser, dateOfBirth = "1990-05-01") =>
-	who.t.mutation(api.age.declarations.declare, {
-		dateOfBirth,
-		platform: "ios",
-		promptVersion: "xolacer_chat.v1",
-		surface: "xolacer_chat",
-	});
-
-/** An adult and a Xolacer who have never talked. */
-async function strangers() {
-	const seeker = await asNewUser(1);
-	const xolacer = await asNewUser(2, seeker.root);
-	await declare(seeker);
-	await becomeXolacer(xolacer);
-	return { root: seeker.root, seeker, xolacer };
-}
-
 const ask = (seeker: SeededUser, { profileId }: SeededUser) =>
 	seeker.t.mutation(request, { xolacerProfileId: profileId });
 const rowOf = async ({ root }: SeededUser, requestId: RequestId) =>
 	await root.run((ctx) => ctx.db.get("xolacer_conversations", requestId));
 const change = (who: SeededUser, requestId: RequestId, row: Partial<Row>) =>
 	who.root.run((ctx) => ctx.db.patch("xolacer_conversations", requestId, row));
-const stopped = (
-	{ profileId, root }: SeededUser,
-	kind: Doc<"moderation_restrictions">["kind"] = "ban"
-) =>
-	root.run((ctx) =>
-		ctx.db.insert("moderation_restrictions", {
-			by: "staff",
-			createdAt: 0,
-			kind,
-			profileId,
-			...(kind === "restrict" ? { until: NOW + DAY } : {}),
-		})
-	);
 /** A block on the pair's other row: the Xolacer once asked the seeker, who is one too. */
 const blockedTheOtherWay = ({ root, seeker, xolacer }: Pair) =>
 	root.run((ctx) =>
@@ -119,42 +90,6 @@ const pushesTo = async ({ profileId, root }: SeededUser) =>
 				args.emotionalProfileId === profileId
 		)
 		.map(({ args }) => args.type);
-
-/** `count` other seekers, each with a chat of this standing with this Xolacer. */
-const seedWith = (
-	{ profileId, root }: SeededUser,
-	side: "userProfileId" | "xolacerProfileId",
-	count: number,
-	row: Partial<Row>
-) =>
-	root.run(async (ctx) => {
-		const user = await ctx.db.query("users").first();
-		if (!user) {
-			throw new Error("No user");
-		}
-		const { _creationTime, _id, ...profile } =
-			(await ctx.db.get("emotional_profiles", user.emotionalProfileId)) ?? {};
-		for (let n = 0; n < count; n++) {
-			const other = await ctx.db.insert(
-				"emotional_profiles",
-				profile as Doc<"emotional_profiles">
-			);
-			const { _creationTime: _made, _id: _user, ...account } = user;
-			await ctx.db.insert("users", {
-				...account,
-				emotionalProfileId: other,
-				tokenIdentifier: `seeded|${other}`,
-			});
-			await ctx.db.insert("xolacer_conversations", {
-				requestedAt: Date.now(),
-				status: "open",
-				userProfileId: other,
-				xolacerProfileId: other,
-				...row,
-				[side]: profileId,
-			});
-		}
-	});
 
 it("does nothing while Chat v1 is off", async () => {
 	const { requestId, root, seeker, xolacer } = await requestedPair();

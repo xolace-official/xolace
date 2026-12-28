@@ -1,20 +1,33 @@
 import { type Infer, type ObjectType, v } from "convex/values";
+import type { Doc } from "../_generated/dataModel";
 import { type QueryCtx, query } from "../_generated/server";
+import { requireChat } from "../chat/live";
 import { requireAuth } from "../lib/auth";
 import {
 	canRate,
 	declineCooldownUntil,
 	isAtOpenCap,
 } from "../lib/conversationGating";
-import { clientNow, queryNowArg } from "../lib/queryClock";
+import { hasPremium } from "../lib/premium";
+import { clientNow, queryNowArg, serverNow } from "../lib/queryClock";
 import { specialtyValidator } from "../lib/specialties";
 import { presentProfileIds } from "../presence";
+import {
+	askAnyoneValidator,
+	askOf,
+	askValidator,
+	seekerSide,
+	standingToAsk,
+	xolacerSide,
+} from "./askable";
 import {
 	chatEnabled,
 	closedReasonValidator,
 	countOpen,
 	findRating,
+	getXolacerProfileByProfileId,
 	loadPairBlocked,
+	loadPairRows,
 	MAX_OPEN_CONVERSATIONS,
 	publicRating,
 	statusValidator,
@@ -22,7 +35,7 @@ import {
 	xolacerOpenTo,
 } from "./read";
 
-const directoryRowValidator = v.object({
+const cardFields = {
 	atCapacity: v.boolean(),
 	bio: v.string(),
 	displayName: v.string(),
@@ -34,10 +47,37 @@ const directoryRowValidator = v.object({
 	specialties: v.array(specialtyValidator),
 	xolacerProfileId: v.id("emotional_profiles"),
 	xolacerSince: v.number(),
-});
+};
+const directoryRowValidator = v.object(cardFields);
+const askedCardValidator = v.object({ ...cardFields, ask: askValidator });
+
+function cardOf(
+	xolacer: Doc<"xolacer_profiles">,
+	{ openCount, present }: { openCount: number; present: boolean }
+): Infer<typeof directoryRowValidator> {
+	return {
+		bio: xolacer.bio ?? "",
+		displayName: xolacer.displayName ?? "",
+		photoUrl: xolacer.photoUrl,
+		specialties: xolacer.specialties ?? [],
+		xolacerProfileId: xolacer.emotionalProfileId,
+		...publicRating(xolacer),
+		atCapacity: isAtOpenCap(openCount, MAX_OPEN_CONVERSATIONS),
+		present,
+		xolacerSince: xolacer.createdAt,
+	};
+}
+
+const published = (ctx: QueryCtx) =>
+	ctx.db
+		.query("xolacer_profiles")
+		.withIndex("by_complete_and_active", (q) =>
+			q.eq("complete", true).eq("active", true)
+		);
 
 export const directoryValidator = v.array(directoryRowValidator);
 
+/** The roster for builds on Stream, as they have always had it. */
 export async function directoryCore(ctx: QueryCtx) {
 	if (!chatEnabled()) {
 		return [];
@@ -46,12 +86,7 @@ export async function directoryCore(ctx: QueryCtx) {
 
 	const present = await presentProfileIds(ctx);
 
-	const xolacers = await ctx.db
-		.query("xolacer_profiles")
-		.withIndex("by_complete_and_active", (q) =>
-			q.eq("complete", true).eq("active", true)
-		)
-		.take(50);
+	const xolacers = await published(ctx).take(50);
 
 	const rows: Infer<typeof directoryRowValidator>[] = [];
 	for (const xolacer of xolacers) {
@@ -62,25 +97,73 @@ export async function directoryCore(ctx: QueryCtx) {
 			continue;
 		}
 		const openCount = await countOpen(ctx, xolacer.emotionalProfileId);
-		rows.push({
-			bio: xolacer.bio ?? "",
-			displayName: xolacer.displayName ?? "",
-			photoUrl: xolacer.photoUrl,
-			specialties: xolacer.specialties ?? [],
-			xolacerProfileId: xolacer.emotionalProfileId,
-			...publicRating(xolacer),
-			atCapacity: isAtOpenCap(openCount, MAX_OPEN_CONVERSATIONS),
-			present: present.has(xolacer.emotionalProfileId),
-			xolacerSince: xolacer.createdAt,
-		});
+		rows.push(
+			cardOf(xolacer, {
+				openCount,
+				present: present.has(xolacer.emotionalProfileId),
+			})
+		);
 	}
 	return rows;
 }
 
+/** The most cards shown at once: each is read, and watched, for as long as the roster is open. */
+const MOST_CARDS = 100;
+
+/**
+ * The Xolacers this seeker can find, and whether they can be asked (`askOf`). By the server's
+ * clock: `now` only runs it again. Who isn't one any more, or shares a block with the seeker, is
+ * left out before the most is counted.
+ */
 export const directory = query({
-	args: {},
-	handler: directoryCore,
-	returns: directoryValidator,
+	args: { now: queryNowArg },
+	handler: async (ctx) => {
+		const { profile } = await requireChat(ctx);
+		const seeker = await seekerSide(ctx, profile._id, serverNow());
+		const present = await presentProfileIds(ctx);
+		const chats = new Map(
+			(
+				await ctx.db
+					.query("xolacer_conversations")
+					.withIndex("by_user_and_status", (q) =>
+						q.eq("userProfileId", profile._id)
+					)
+					.collect()
+			).map((chat) => [chat.xolacerProfileId, chat])
+		);
+		const xolacers: Infer<typeof askedCardValidator>[] = [];
+		for await (const xolacer of chatEnabled() ? published(ctx) : []) {
+			const id = xolacer.emotionalProfileId;
+			if (id === profile._id || seeker.blocked.has(id)) {
+				continue;
+			}
+			const them = await xolacerSide(ctx, xolacer, id);
+			if (!them.approved) {
+				continue;
+			}
+			xolacers.push({
+				...cardOf(xolacer, {
+					openCount: them.openCount,
+					present: present.has(id),
+				}),
+				ask: askOf(standingToAsk(seeker, them, chats.get(id) ?? null)),
+			});
+			if (xolacers.length === MOST_CARDS) {
+				break;
+			}
+		}
+		return {
+			askAnyone: seeker.stopped,
+			hasPlus: await hasPremium(ctx, profile),
+			xolacers,
+		};
+	},
+	returns: v.object({
+		askAnyone: askAnyoneValidator,
+		/** For what Plus could one day change about a limit. */
+		hasPlus: v.boolean(),
+		xolacers: v.array(askedCardValidator),
+	}),
 });
 
 export const profileArgs = {
@@ -88,37 +171,36 @@ export const profileArgs = {
 	xolacerProfileId: v.id("emotional_profiles"),
 };
 
-export const profileValidator = v.union(
-	v.null(),
-	v.object({
-		available: v.boolean(),
-		bio: v.string(),
-		/** May the viewer rate this xolacer right now. False on your own profile. */
-		canRate: v.boolean(),
-		conversation: v.union(
-			v.null(),
-			v.object({
-				closedReason: closedReasonValidator,
-				id: v.id("xolacer_conversations"),
-				retryAvailableAt: v.optional(v.number()),
-				status: statusValidator,
-			})
-		),
-		displayName: v.string(),
-		/** Viewing your own profile. */
-		isSelf: v.boolean(),
-		/** The score the viewer already gave, if any. */
-		myRating: v.optional(v.number()),
-		photoUrl: v.optional(v.string()),
-		/** In the app right now. */
-		present: v.boolean(),
-		rating: v.optional(v.number()),
-		ratingCount: v.number(),
-		specialties: v.array(specialtyValidator),
-		xolacerProfileId: v.id("emotional_profiles"),
-		xolacerSince: v.number(),
-	})
-);
+const profileFields = {
+	available: v.boolean(),
+	bio: v.string(),
+	/** May the viewer rate this xolacer right now. False on your own profile. */
+	canRate: v.boolean(),
+	conversation: v.union(
+		v.null(),
+		v.object({
+			closedReason: closedReasonValidator,
+			id: v.id("xolacer_conversations"),
+			retryAvailableAt: v.optional(v.number()),
+			status: statusValidator,
+		})
+	),
+	displayName: v.string(),
+	/** Viewing your own profile. */
+	isSelf: v.boolean(),
+	/** The score the viewer already gave, if any. */
+	myRating: v.optional(v.number()),
+	photoUrl: v.optional(v.string()),
+	/** In the app right now. */
+	present: v.boolean(),
+	rating: v.optional(v.number()),
+	ratingCount: v.number(),
+	specialties: v.array(specialtyValidator),
+	xolacerProfileId: v.id("emotional_profiles"),
+	xolacerSince: v.number(),
+};
+
+export const profileValidator = v.union(v.null(), v.object(profileFields));
 
 export async function profileCore(
 	ctx: QueryCtx,
@@ -178,9 +260,48 @@ export async function profileCore(
 	};
 }
 
-/** Public profile + my relationship to this xolacer (drives the CTA). */
+/**
+ * A Xolacer's page, and whether the viewer can ask them (`askOf`, by the server's clock). Null for
+ * who can't be found: not set up, blocked, or no longer a Xolacer, unless the two are talking. It
+ * never says which.
+ */
 export const profile = query({
 	args: profileArgs,
-	handler: profileCore,
-	returns: profileValidator,
+	handler: async (ctx, args) => {
+		const { profile: viewer } = await requireChat(ctx);
+		const page = await profileCore(ctx, args);
+		if (!page || page.isSelf) {
+			return page && { ...page, ask: null, conversationId: undefined };
+		}
+		const id = args.xolacerProfileId;
+		const seeker = await seekerSide(ctx, viewer._id, serverNow());
+		const them = await xolacerSide(
+			ctx,
+			await getXolacerProfileByProfileId(ctx, id),
+			id
+		);
+		const { forward: chat } = await loadPairRows(ctx, viewer._id, id);
+		const standing = standingToAsk(seeker, them, chat);
+		if (
+			seeker.blocked.has(id) ||
+			!(them.approved || standing.state === "live")
+		) {
+			return null;
+		}
+		return {
+			...page,
+			ask: askOf(standing),
+			conversationId: chat?.conversationId,
+		};
+	},
+	returns: v.union(
+		v.null(),
+		v.object({
+			...profileFields,
+			/** Null on their own page. */
+			ask: v.union(v.null(), askValidator),
+			/** The chat the two have, once a request was accepted. */
+			conversationId: v.optional(v.id("chat_conversations")),
+		})
+	),
 });

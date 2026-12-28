@@ -8,7 +8,8 @@ import { camperName, camperTagOf } from "../lib/camperTag";
 import { queryNowArg, serverNow } from "../lib/queryClock";
 import { ERROR_CODES } from "../lib/shared";
 import { captureRequestAccepted, declineWaiting, wasDeclined } from "./answer";
-import { askLimit, askStanding, openOrWaiting, sendRequest } from "./ask";
+import { sendRequest } from "./ask";
+import { seekerSide, standingToAsk, xolacerSide } from "./askable";
 import { requestExpiresAt, requestLapsed } from "./expiry";
 import { openLimitReached } from "./limits";
 import { notifyConversation } from "./notify";
@@ -17,7 +18,7 @@ import {
 	getXolacerProfileByProfileId,
 	loadPairRows,
 } from "./read";
-import { canStillTalk, isXolacerNow, NOT_ASKED, refusal } from "./standing";
+import { canStillTalk, NOT_ASKED, refusal } from "./standing";
 import { startConversation } from "./start";
 
 type Chat = Doc<"xolacer_conversations">;
@@ -43,27 +44,26 @@ export const request = mutation({
 			throw refusal(ERROR_CODES.chatAskSelf, "That's your own profile");
 		}
 		const now = Date.now();
-		const pair = await loadPairRows(ctx, profileId, xolacerProfileId);
-		const live = openOrWaiting(pair.forward, now);
-		if (live) {
-			return live._id;
-		}
-		await requireAdult(ctx, { profile, user }, "ask", now);
-		await requireNoSanction(ctx, profileId, now);
-		let standing = (await isXolacerNow(ctx, xolacerProfileId))
-			? await askStanding(ctx, pair, { now, profileId, xolacerProfileId })
-			: ({ state: "not_taking" } as const);
-		if (standing.state === "resting") {
-			standing = (await askLimit(ctx, profileId, now)) ?? {
-				...standing,
-				state: "can",
-			};
-		}
-		if (standing.state === "can") {
-			return await sendRequest(ctx, { ...standing, now, profileId });
-		}
+		const { forward: chat } = await loadPairRows(
+			ctx,
+			profileId,
+			xolacerProfileId
+		);
+		const standing = standingToAsk(
+			await seekerSide(ctx, profileId, now),
+			await xolacerSide(
+				ctx,
+				await getXolacerProfileByProfileId(ctx, xolacerProfileId),
+				xolacerProfileId
+			),
+			chat
+		);
 		if (standing.state === "live") {
 			return standing.chat._id;
+		}
+		await requireAdult(ctx, { profile, user }, "ask", now);
+		if (standing.state === "can") {
+			return await sendRequest(ctx, { ...standing, now, profileId });
 		}
 		const [code, message] = NOT_ASKED[standing.state];
 		throw refusal(code, message, {

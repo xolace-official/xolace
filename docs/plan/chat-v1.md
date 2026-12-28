@@ -289,12 +289,15 @@ behaviour in §9.2.
 - **Roster and profiles:** `directory`, `profile`, `myProfile`, `upsertMyProfile`,
   `generatePhotoUploadUrl`, `setPhoto`, `publishProfile`, `setActive`. For a seeker,
   `directory` and `profile` also say whether they can ask, so the app shows a refusal
-  before the tap (§8.7): `directory` returns `askAnyone: null | "seeker_limit" |
-  "pending_limit"` and `hasPlus`, and each Xolacer's `ask`; `profile` returns that
-  Xolacer's `ask`. `ask` is `{ state: "can" | "requested" | "accepted" | "declined" |
-  "expired" | "cooldown" | "left" | "not_taking" | "seeker_limit" | "pending_limit",
-  until?, requestExpiresAt? }`, worked out with the same rules `request` enforces, which
-  still refuses on its own.
+  before the tap (§8.7): `directory` returns `askAnyone` (null, or `{ state:
+  "seeker_limit" | "pending_limit" | "restricted" | "banned", max?, until? }`), `hasPlus`,
+  and `xolacers`, each with an `ask`; `profile` returns that Xolacer's `ask` (null on your
+  own page) and the pair's `conversationId`. `ask` is `{ state: "can" | "requested" |
+  "accepted" | "expired" | "cooldown" | "left" | "not_taking"` or one of `askAnyone`'s,
+  `until?, requestExpiresAt?, max? }`, by the server's clock and by the same function
+  `request` goes by (`xolacers/askable.ts`). A decline is `cooldown`, then `can`. Someone
+  blocked or no longer a Xolacer is on no roster and has no page. Age isn't in it: a
+  missing or under-18 date of birth shows at the tap.
 - **Requests:** `requests` (query: incoming for a Xolacer, the caller's outgoing for a
   seeker, with `requestExpiresAt`), `request`, `accept`, `decline`. `accept` is a
   mutation now, with no Stream call.

@@ -3,6 +3,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { blockedBetween } from "../chat/core/blocks";
 import { isBanned } from "../chat/moderation/restrictions";
+import { STOPPED } from "../chat/policy";
 import { ERROR_CODES, type ErrorCode } from "../lib/shared";
 import type { AskStanding } from "./ask";
 import { loadPairBlocked } from "./read";
@@ -17,15 +18,20 @@ export const refusal = (
 
 /** What a seeker is told when a chat with this Xolacer can't be had now. */
 export const NOT_ASKED = {
+	banned: [ERROR_CODES.chatBanned, STOPPED[ERROR_CODES.chatBanned]],
 	blocked: [ERROR_CODES.chatNotTaking, "They aren't taking new chats now"],
 	cooldown: [ERROR_CODES.chatAskCooldown, "You can ask them again later"],
 	left: [ERROR_CODES.chatXolacerLeft, "This chat can't be opened again"],
 	// The same as a block, so that neither gives the other away.
 	not_taking: [ERROR_CODES.chatNotTaking, "They aren't taking new chats now"],
 	pending_limit: [ERROR_CODES.chatPendingLimit, "You have requests waiting"],
+	restricted: [ERROR_CODES.chatRestricted, STOPPED[ERROR_CODES.chatRestricted]],
 	seeker_limit: [ERROR_CODES.chatSeekerLimit, "You have enough chats open"],
 } as const satisfies Partial<
-	Record<AskStanding["state"], readonly [ErrorCode, string]>
+	Record<
+		AskStanding["state"] | "banned" | "restricted",
+		readonly [ErrorCode, string]
+	>
 >;
 
 const userOf = (ctx: QueryCtx, profileId: ProfileId) =>
