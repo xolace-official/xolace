@@ -33,7 +33,7 @@ export function WaitingScreen() {
 }
 
 /** Around what a small sheet over a chat, or the chats, holds. */
-export function SheetBody({ children }: { children: ReactNode }) {
+function SheetBody({ children }: { children: ReactNode }) {
 	const insets = useSafeAreaInsets();
 	return (
 		<View
@@ -111,7 +111,7 @@ function Ready({
 }
 
 /** A sheet's lesser button. */
-export function Quiet({
+function Quiet({
 	disabled = false,
 	label,
 	onPress,
