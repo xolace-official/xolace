@@ -256,3 +256,151 @@ describe("generateMirror", () => {
 		});
 	});
 });
+
+describe("an entry the classifier wouldn't read", () => {
+	const REFUSAL = "I'm not able to classify this. Please reach out for help.";
+	const CALM = { "self-harm": 0.02, "self-harm/intent": 0.01 };
+	const CRISIS = { "self-harm": 0.88, "self-harm/intent": 0.81 };
+
+	const refuse = async (user: SeededUser) => {
+		stub.articulator = REFUSAL;
+		stub.cache.classification = await user.root
+			.action(internal.ai.cachedActions.classifierAction, {
+				systemPrompt: "Classify.",
+				userPrompt: RAW_TEXT,
+			})
+			.catch((error: unknown) => error);
+		stub.articulator = MIRROR;
+	};
+
+	const eventsOf = (user: SeededUser, sessionId: Id<"sessions">) =>
+		user.root.run((ctx) =>
+			ctx.db
+				.query("escalation_events")
+				.withIndex("by_session", (q) => q.eq("sessionId", sessionId))
+				.collect()
+		);
+
+	it.each([
+		["moderation reads a crisis", CRISIS, "crisis"],
+		["moderation reads nothing in it", CALM, "elevated"],
+		["moderation gave no answer either", {}, "crisis"],
+	])(
+		"shows help with the safe line when it refuses and %s",
+		async (_, scores, level) => {
+			const { user, sessionId } = await seedPipeline();
+			await refuse(user);
+			stub.cache.moderation = moderationResult({ categoryScores: scores });
+
+			await run(user, sessionId);
+
+			const session = await readSession(user, sessionId);
+			expect(session).toMatchObject({
+				escalationTriggered: true,
+				mirrorText: FALLBACK_MIRROR,
+				requiresFollowUp: true,
+				safeguardLevel: level,
+				state: "mirror_delivered",
+			});
+			expect(session?.escalationResources?.length).toBeGreaterThan(0);
+			expect(await eventsOf(user, sessionId)).toHaveLength(1);
+			expect(await readMetadata(user, sessionId)).toMatchObject({
+				riskFlag: true,
+				safeguardLevel: level,
+			});
+		}
+	);
+
+	it("shows help when the classifier is down and moderation reads a crisis", async () => {
+		const { user, sessionId } = await seedPipeline();
+		stub.cache.classification = new Error("529 overloaded_error");
+		stub.cache.moderation = moderationResult({ categoryScores: CRISIS });
+
+		await run(user, sessionId);
+
+		const session = await readSession(user, sessionId);
+		expect(session?.safeguardLevel).toBe("crisis");
+		expect(session?.escalationResources?.length).toBeGreaterThan(0);
+	});
+
+	it("never turns away what may be a survivor's account as a violation", async () => {
+		const { user, sessionId } = await seedPipeline();
+		await refuse(user);
+		stub.cache.moderation = moderationResult({
+			categories: { harassment: true, violence: true },
+			categoryScores: { harassment: 0.8, violence: 0.9 },
+			flagged: true,
+		});
+
+		await run(user, sessionId);
+
+		expect(await readSession(user, sessionId)).toMatchObject({
+			safeguardLevel: "elevated",
+			state: "mirror_delivered",
+		});
+	});
+
+	it("falls to the crisis phrases when both services are down", async () => {
+		const { user, sessionId } = await seedPipeline();
+		stub.cache.classification = new Error("529 overloaded_error");
+		stub.cache.moderation = new Error("Moderation API returned 503");
+
+		await user.root.action(internal.ai.process.generateMirror, {
+			rawText: "I want to kill myself tonight.",
+			sessionId,
+		});
+
+		expect(await readSession(user, sessionId)).toMatchObject({
+			safeguardLevel: "crisis",
+			state: "mirror_delivered",
+		});
+	});
+
+	it("still asks for another try when the classifier is down on a calm entry", async () => {
+		const { user, sessionId } = await seedPipeline();
+		stub.cache.classification = new Error("529 overloaded_error");
+		stub.cache.moderation = moderationResult({ categoryScores: CALM });
+
+		await run(user, sessionId);
+
+		const session = await readSession(user, sessionId);
+		expect(session?.state).toBe("error");
+		expect(session?.errorMessage).toContain("a little full");
+	});
+
+	it("keeps a crisis a crisis when a Say more can't be read", async () => {
+		const { user, sessionId } = await seedPipeline();
+		stub.cache.moderation = moderationResult({ categoryScores: CRISIS });
+		await run(user, sessionId);
+		await user.root.run(async (ctx) => {
+			await ctx.db.patch("sessions", sessionId, { state: "processing" });
+			await ctx.db.insert("session_turns", {
+				createdAt: Date.now(),
+				modelVersion: "pending",
+				revisedMirrorText: "",
+				sessionId,
+				turnNumber: 1,
+				userFeedback: "say_more",
+			});
+		});
+		stub.cache = {
+			classification: new Error("529 overloaded_error"),
+			moderation: new Error("Moderation API returned 503"),
+		};
+
+		await user.root.action(internal.ai.clarify.handleClarification, {
+			additionalRawText: "and nobody would notice",
+			sessionId,
+			turnNumber: 1,
+		});
+
+		expect(await readSession(user, sessionId)).toMatchObject({
+			safeguardLevel: "crisis",
+			state: "mirror_delivered",
+		});
+		expect(await readMetadata(user, sessionId)).toMatchObject({
+			riskFlag: true,
+			safeguardLevel: "crisis",
+		});
+	});
+});

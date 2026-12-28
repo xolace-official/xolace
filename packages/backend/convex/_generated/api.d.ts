@@ -162,6 +162,7 @@ import type * as ai_telegram_reply from "../ai/telegram/reply.js";
 import type * as ai_telegram_replyPrompt from "../ai/telegram/replyPrompt.js";
 import type * as ai_transcribe from "../ai/transcribe.js";
 import type * as ai_tts from "../ai/tts.js";
+import type * as ai_unread from "../ai/unread.js";
 import type * as ai_ventAcknowledge from "../ai/ventAcknowledge.js";
 import type * as ai_xolacers_embed from "../ai/xolacers/embed.js";
 import type * as ai_xolacers_suggest from "../ai/xolacers/suggest.js";
@@ -886,6 +887,7 @@ declare const fullApi: ApiFromModules<{
   "ai/telegram/replyPrompt": typeof ai_telegram_replyPrompt;
   "ai/transcribe": typeof ai_transcribe;
   "ai/tts": typeof ai_tts;
+  "ai/unread": typeof ai_unread;
   "ai/ventAcknowledge": typeof ai_ventAcknowledge;
   "ai/xolacers/embed": typeof ai_xolacers_embed;
   "ai/xolacers/suggest": typeof ai_xolacers_suggest;

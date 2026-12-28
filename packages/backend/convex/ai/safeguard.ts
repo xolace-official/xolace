@@ -292,6 +292,19 @@ export function withTalkPeak(
 	if (!peak || peak.fromHistory) {
 		return end;
 	}
+	return withPeak(
+		end,
+		{ ...peak, triggerEvidence: `Live talk: ${peak.triggerEvidence}` },
+		country
+	);
+}
+
+/** `end`, raised to `peak` when that is the higher of the two. */
+export function withPeak(
+	end: SafeguardResult,
+	peak: TalkPeak,
+	country?: string | null
+): SafeguardResult {
 	if (
 		end.shouldReject
 			? peak.level !== "crisis"
@@ -309,7 +322,7 @@ export function withTalkPeak(
 		riskFlag: peak.triggerType !== "pattern_escalation",
 		shouldReject: false,
 		triggerConfidence: peak.triggerConfidence,
-		triggerEvidence: `Live talk: ${peak.triggerEvidence}`,
+		triggerEvidence: peak.triggerEvidence,
 		triggerType: peak.triggerType,
 	};
 }

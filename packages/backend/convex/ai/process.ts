@@ -44,6 +44,7 @@ import {
 	withTalkPeak,
 } from "./safeguard";
 import { scheduleMirrorAudio } from "./tts";
+import { safeguardUnread, UNREAD } from "./unread";
 
 const FALLBACK_MIRROR = "I hear you, and what you're feeling matters.";
 
@@ -155,15 +156,20 @@ export const generateMirror = internalAction({
 			);
 			console.log("classifier prompt ", classifierPrompt);
 
-			const [moderationResult, classification, [episodic, exerciseSimilarity]] =
+			const [moderationResult, reading, [episodic, exerciseSimilarity]] =
 				await Promise.all([
 					moderationCache
 						.fetch(ctx, { text: entry })
 						.catch(() => MODERATION_UNAVAILABLE),
-					classifierCache.fetch(ctx, {
-						systemPrompt: classifierPrompt.system,
-						userPrompt: classifierPrompt.user,
-					}),
+					classifierCache
+						.fetch(ctx, {
+							systemPrompt: classifierPrompt.system,
+							userPrompt: classifierPrompt.user,
+						})
+						.then(
+							(result) => ({ ok: true as const, result }),
+							(error: unknown) => ({ error, ok: false as const })
+						),
 					context.isFirstSession
 						? Promise.resolve<[EpisodicSearch, ExerciseSimilarity | undefined]>(
 								[{ matches: [] }, undefined]
@@ -186,16 +192,28 @@ export const generateMirror = internalAction({
 				]);
 			const episodicMatches = episodic.matches;
 
-			const safeguard = withTalkPeak(
-				evaluateSafeguard(
-					classification,
-					moderationResult,
-					context.recentMetadata,
-					context.country
-				),
-				session.talkSafety as TalkPeak | undefined,
-				context.country
-			);
+			const classification = reading.ok ? reading.result : UNREAD;
+			const talkPeak = session.talkSafety as TalkPeak | undefined;
+
+			const safeguard = reading.ok
+				? withTalkPeak(
+						evaluateSafeguard(
+							classification,
+							moderationResult,
+							context.recentMetadata,
+							context.country
+						),
+						talkPeak,
+						context.country
+					)
+				: (safeguardUnread({
+						country: context.country,
+						error: reading.error,
+						moderation: moderationResult,
+						recentMetadata: context.recentMetadata,
+						talkPeak,
+						words: entry,
+					}) ?? rethrow(reading.error));
 			console.log("safeguard ", safeguard);
 
 			if (safeguard.shouldReject) {
@@ -285,15 +303,20 @@ export const generateMirror = internalAction({
 						: {}),
 				});
 
-				const mirrorResponse = await anthropic.messages.create({
-					max_tokens: 300,
-					messages: [{ content: articulatorPrompt.user, role: "user" }],
-					model: ARTICULATOR_MODEL,
-					system: articulatorPrompt.system,
-					thinking: thinkingOff(ARTICULATOR_MODEL),
-				});
+				// Unread, the prompt would steer by a made-up reading: say the safe line instead.
+				const mirrorResponse = reading.ok
+					? await anthropic.messages.create({
+							max_tokens: 300,
+							messages: [{ content: articulatorPrompt.user, role: "user" }],
+							model: ARTICULATOR_MODEL,
+							system: articulatorPrompt.system,
+							thinking: thinkingOff(ARTICULATOR_MODEL),
+						})
+					: null;
 
-				mirrorText = extractTextFromResponse(mirrorResponse).trim();
+				mirrorText = mirrorResponse
+					? extractTextFromResponse(mirrorResponse).trim()
+					: "";
 
 				if (!mirrorText || hasMetaNarration(mirrorText)) {
 					mirrorText = FALLBACK_MIRROR;
@@ -504,6 +527,10 @@ export const generateMirror = internalAction({
 	},
 	returns: v.null(),
 });
+
+function rethrow(error: unknown): never {
+	throw error;
+}
 
 function sanitizeAiError(error: Error): string {
 	const msg = error.message;
