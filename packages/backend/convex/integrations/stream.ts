@@ -19,7 +19,7 @@
  *  - webhook sig:  hex HMAC-SHA256 of the raw body, keyed by the API secret
  */
 
-import { chatMoved, streamGone } from "../lib/oldChat";
+import { streamGone } from "../lib/oldChat";
 import { timingSafeEqual } from "../lib/timingSafeEqual";
 
 const TRAILING_BASE64_PADDING = /[=]+$/;
@@ -118,7 +118,7 @@ async function streamRequest(
 ): Promise<Record<string, unknown>> {
 	// The one way to Stream, so that nothing gets there whoever forgets to ask first.
 	if (streamGone()) {
-		throw chatMoved();
+		throw new Error("Stream has been deleted (STREAM_GONE)");
 	}
 	const { apiKey, apiSecret } = getStreamEnv();
 	const serverToken = await signJwt({ server: true }, apiSecret);

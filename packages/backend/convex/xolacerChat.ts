@@ -1472,6 +1472,9 @@ export const getStreamToken = action({
 		if (!chatEnabled()) {
 			throw new Error("Xolacer chat is not available");
 		}
+		if (streamGone()) {
+			throw chatMoved();
+		}
 		const identity: {
 			userId: Id<"emotional_profiles">;
 			name: string;

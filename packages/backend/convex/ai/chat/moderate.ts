@@ -10,6 +10,7 @@ import {
 	flagStreamMessage,
 	sendStreamSystemMessage,
 } from "../../integrations/stream";
+import { streamGone } from "../../lib/oldChat";
 import { CRISIS_RESOURCES_KIND } from "../../lib/shared";
 import {
 	chatModerationCategoryValidator,
@@ -131,31 +132,38 @@ type DeliveryArgs = ObjectType<typeof deliveryArgs>;
 const MAX_DELIVERY_ATTEMPTS = 5;
 const DELIVERY_BACKOFF_MS = 30_000;
 
+async function sendVerdict(ctx: ActionCtx, args: DeliveryArgs): Promise<void> {
+	const resources = crisisResourcesFor(
+		args.level,
+		args.level === "crisis" || args.level === "elevated"
+			? await ctx.runQuery(internal.ai.chat.moderate.senderCountry, {
+					conversationId: args.conversationId,
+					senderRole: args.senderRole,
+				})
+			: null
+	);
+	if (resources) {
+		await sendStreamSystemMessage(args.streamChannelId, {
+			id: `${CRISIS_RESOURCES_KIND}_${args.streamMessageId}`,
+			kind: CRISIS_RESOURCES_KIND,
+			level: args.level,
+			resources,
+			text: "Support is available — see the resources below.",
+		});
+	}
+	if (args.categories.length > 0) {
+		await flagStreamMessage(args.streamMessageId, args.categories.join(","));
+	}
+}
+
 async function deliverVerdict(
 	ctx: ActionCtx,
 	args: DeliveryArgs
 ): Promise<void> {
 	try {
-		const resources = crisisResourcesFor(
-			args.level,
-			args.level === "crisis" || args.level === "elevated"
-				? await ctx.runQuery(internal.ai.chat.moderate.senderCountry, {
-						conversationId: args.conversationId,
-						senderRole: args.senderRole,
-					})
-				: null
-		);
-		if (resources) {
-			await sendStreamSystemMessage(args.streamChannelId, {
-				id: `${CRISIS_RESOURCES_KIND}_${args.streamMessageId}`,
-				kind: CRISIS_RESOURCES_KIND,
-				level: args.level,
-				resources,
-				text: "Support is available — see the resources below.",
-			});
-		}
-		if (args.categories.length > 0) {
-			await flagStreamMessage(args.streamMessageId, args.categories.join(","));
+		// Once Stream is deleted there is nowhere to send it, and the verdict is kept all the same.
+		if (!streamGone()) {
+			await sendVerdict(ctx, args);
 		}
 	} catch (error) {
 		const next = args.attempt + 1;

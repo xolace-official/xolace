@@ -3,7 +3,7 @@ import { specialtyListensTo } from "@xolace/backend/convex/lib/specialties";
 import { useAction, useConvexAuth } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useEffect, useState } from "react";
-import { SESSION_OFFER } from "@/features/chat/session-offer";
+import { SESSION_OFFER } from "@/lib/session-offer";
 import type { ListenerCard } from "./session-end-data";
 
 const MATCH_WAIT_MS = 2000;

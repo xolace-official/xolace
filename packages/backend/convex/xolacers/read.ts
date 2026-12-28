@@ -1,9 +1,14 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import { hasBlocked } from "../chat/core/blocks";
 import { membershipOf } from "../chat/core/conversations";
 import { flippedAt } from "../chat/core/cutover";
-import { isAtOpenCap, isPairBlocked } from "../lib/conversationGating";
+import {
+	isAtOpenCap,
+	isBlocked,
+	isPairBlocked,
+} from "../lib/conversationGating";
 
 export const closedReasonValidator = v.optional(
 	v.union(
@@ -75,8 +80,8 @@ export function roleIn(
 
 /**
  * The same, for what may be shown or done: null too for a Xolacer the chat was taken from
- * (`takeAccess`). A request waiting in it is theirs to answer all the same: only their yes gives the
- * chat back.
+ * (`takeAccess`), or whose seeker blocked them before there was one to take. A request waiting in it
+ * is theirs to answer all the same: only their yes gives the chat back.
  */
 export async function sideOf(
 	ctx: QueryCtx,
@@ -84,12 +89,16 @@ export async function sideOf(
 	profileId: Id<"emotional_profiles">
 ) {
 	const role = roleIn(row, profileId);
-	const taken =
-		role === "xolacer" &&
-		row.conversationId !== undefined &&
-		row.status !== "requested" &&
-		!(await membershipOf(ctx, row.conversationId, profileId));
-	return taken ? null : role;
+	if (role !== "xolacer" || row.status === "requested") {
+		return role;
+	}
+	const has = row.conversationId
+		? await membershipOf(ctx, row.conversationId, profileId)
+		: !(
+				isBlocked(row.closedReason) &&
+				(await hasBlocked(ctx, row.userProfileId, profileId))
+			);
+	return has ? role : null;
 }
 
 export async function loadPairRows(

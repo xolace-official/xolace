@@ -1,5 +1,5 @@
 // @vitest-environment edge-runtime
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import {
 	CRISIS_RESOURCES,
@@ -85,6 +85,10 @@ beforeEach(() => {
 	stub.sendFailures = 0;
 });
 
+afterEach(() => {
+	vi.unstubAllEnvs();
+});
+
 describe("moderateChatMessage", () => {
 	it("records a verdict without the message text", async () => {
 		const { rows, args } = await moderate(
@@ -143,6 +147,31 @@ describe("moderateChatMessage", () => {
 		);
 		expect(after).toHaveLength(1);
 		expect(stub.calls).toBe(1);
+	});
+
+	it("a delivery that waited while Stream was deleted keeps the verdict, and calls nobody", async () => {
+		stub.reply = verdict({ crisis: "crisis", harassment: true });
+		stub.sendFailures = 1;
+		const { args, user } = await moderate("i can't do this anymore");
+		vi.stubEnv("STREAM_GONE", "true");
+		await user.root.action(internal.ai.chat.moderate.retryDelivery, {
+			attempt: 1,
+			categories: ["harassment"],
+			confidence: 0.9,
+			conversationId: args.conversationId,
+			level: "crisis",
+			senderRole: "user",
+			streamChannelId: args.streamChannelId,
+			streamMessageId: args.streamMessageId,
+		});
+		expect(stub.systemMessages).toEqual([]);
+		expect(stub.flags).toEqual([]);
+		const rows = await user.root.run((ctx) =>
+			ctx.db.query("chat_moderation_events").collect()
+		);
+		expect(rows).toMatchObject([
+			{ categories: ["harassment"], level: "crisis" },
+		]);
 	});
 
 	it("elevated → the support set", async () => {

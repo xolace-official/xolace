@@ -11,6 +11,7 @@ import { otherIn, sideOf } from "./xolacers/read";
  * concern: no text, no budget. The subject is always the counterpart, derived
  * here rather than accepted from the client.
  */
+// DEPRECATED(remove-after: app >= first version with Chat v1): only builds on Stream flag a message; reports take its place (#1315).
 export const flagMessage = mutation({
 	args: {
 		context: contextValidator,

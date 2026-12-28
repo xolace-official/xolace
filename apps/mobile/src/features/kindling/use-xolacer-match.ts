@@ -2,7 +2,7 @@ import { captureException } from "@sentry/react-native";
 import { useAction } from "convex/react";
 import { type Href, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { SESSION_OFFER } from "@/features/chat/session-offer";
+import { SESSION_OFFER } from "@/lib/session-offer";
 import type { ActiveKindling, ServerTwig } from "./kindling-model";
 import { twigHref } from "./twig-links";
 

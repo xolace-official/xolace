@@ -255,6 +255,21 @@ describe("a chat taken from its Xolacer", () => {
 		}
 	);
 
+	it.each([true, false])(
+		"does so too where they were blocked before they had answered, Chat v1 on: %s",
+		async (live) => {
+			const chat = await requestedPair();
+			const stranger = await asNewUser(9, chat.root);
+			await chat.seeker.t.action(old.blockConversation, {
+				conversationId: chat.requestId,
+			});
+			switchTo(live);
+			expect(await everyAnswer(chat.xolacer, chat)).toEqual(
+				await everyAnswer(stranger, chat)
+			);
+		}
+	);
+
 	it("leaves the seeker's as it was, but for who ended it", async () => {
 		const chat = await openChat();
 		await chat.seeker.t.action(old.blockConversation, {

@@ -65,4 +65,5 @@ Ledger for the Store-Gap Rule in `CLAUDE.md` (Deferred Deprecations). Add a line
   - `xolacerChat.touchConversation` — nothing takes its place: the core keeps when a chat last spoke.
   - `xolacerChat.rateConversation` — its Chat v1 place comes with #1314.
   - `xolacerChat.getStreamToken` — nothing takes its place. Refuses once `STREAM_GONE` is on, not at the flip: announcements stay on Stream until it is deleted.
+  - `productFeedbackFlags.flagMessage` — flags a message on Stream; reports take its place with #1315.
   - `POST /webhooks/stream` — while the switch is on, a Xolacer message is counted and checked for a crisis, but not pushed. Once `STREAM_GONE` is on, 200 and nothing else. `integrations/stream.ts`, `streamSetup.ts` and `ai/chat/moderate.ts` go with it.
