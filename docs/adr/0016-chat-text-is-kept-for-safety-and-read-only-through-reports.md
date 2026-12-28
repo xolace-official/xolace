@@ -69,7 +69,7 @@ Decided in [Who holds the message text](https://github.com/xolace-official/xolac
 
 - The in-app privacy policy and settings copy change at cutover, as a step of [The switch-over plan](https://github.com/xolace-official/xolace/issues/1270):
   - Xolace stores chat text, and AI screens it for safety;
-  - staff read only reported messages;
+  - staff see part of a chat, the reported message and those around it, only if one of the two or that screening reports it;
   - "all personal data is permanently purged" gains an exception for removed text held 30 days and for open reports;
   - the sub-processor list changes, with Stream off once it is deleted.
 - Removed text needs its own admin-only storage with a purge time, kept apart from what clients can read.
