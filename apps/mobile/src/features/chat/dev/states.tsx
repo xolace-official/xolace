@@ -236,7 +236,9 @@ const waiting = (id: string, from: FromMe = FROM_ME) => {
 					: { phase: "loading" },
 			}}
 		>
-			<WaitingScreen />
+			<View className="pt-16">
+				<WaitingScreen />
+			</View>
 		</WaitingProvider>
 	);
 };
@@ -251,7 +253,9 @@ const rating = (state: RatingScreenData["state"]) => () => (
 	<RatingProvider
 		value={{ actions: { choose: noop, close: noop, send: noop }, state }}
 	>
-		<RatingScreen />
+		<View className="pt-16">
+			<RatingScreen />
+		</View>
 	</RatingProvider>
 );
 const UNRATED = {
@@ -261,6 +265,7 @@ const UNRATED = {
 	sending: false,
 } as const;
 const CARD = { headerShown: true, title: "" };
+const SHEET = { headerShown: false };
 const WAITING = requestsWaiting([...REQUESTS], NOW.getTime());
 const [FIRST, SECOND] = WAITING as [RequestRow, RequestRow];
 
@@ -373,41 +378,49 @@ export const devStates: readonly DevState[] = [
 	},
 	{
 		id: "rating",
+		options: SHEET,
 		Screen: rating(UNRATED),
 		title: "The rating sheet, as it rises",
 	},
 	{
 		id: "rating-change",
+		options: SHEET,
 		Screen: rating({ ...UNRATED, changes: true, stars: 4 }),
 		title: "Changing a rating, from the chat's menu",
 	},
 	{
 		id: "rating-needs",
+		options: SHEET,
 		Screen: rating({ ...UNRATED, needs: NEEDS_CONNECTION, stars: 3 }),
 		title: "The rating sheet without a connection",
 	},
 	{
 		id: "rating-gone",
+		options: SHEET,
 		Screen: rating({ phase: "gone" }),
 		title: "A chat that can't be rated any more",
 	},
 	{
 		id: "waiting",
+		options: SHEET,
 		Screen: waiting("to-amara", ONE_WAITS),
 		title: "A waiting request's sheet",
 	},
 	{
 		id: "waiting-two",
+		options: SHEET,
 		Screen: waiting("to-ash"),
 		title: "The same with two waiting, so nobody else to find",
 	},
 	{
 		id: "waiting-declined",
+		options: SHEET,
 		Screen: waiting("to-theo"),
 		title: "A declined request's sheet",
 	},
 	{
 		id: "waiting-expired",
+		options: SHEET,
 		Screen: waiting("to-kai"),
 		title: "The sheet of one that ran out",
 	},
