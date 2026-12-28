@@ -1,6 +1,7 @@
 import { api } from "@xolace/backend/api";
 import { ERROR_CODES } from "@xolace/backend/shared";
 import { useMutation } from "convex/react";
+import { useIsFocused } from "expo-router/react-navigation";
 import { useEffect, useRef } from "react";
 import { Alert } from "react-native";
 import { toast } from "@/components/shared/toast";
@@ -23,6 +24,7 @@ import {
 } from "../outbox/drafts";
 import { changeDraft, draftIn } from "../outbox/unsent";
 import { editReasonText, editRefusalOf } from "./refusal";
+import type { Said } from "./said";
 
 type ItemId = TimelineItem["itemId"];
 
@@ -41,7 +43,8 @@ function failed(title: string, error: unknown) {
 /**
  * Changing and deleting what they sent. Both need the server, so neither waits in the outbox. The
  * words of an edit stay on this phone until it has them. `newest` is the end of the thread as this
- * phone has it, and `onScreen` the part they are in.
+ * phone has it, and `onScreen` the part they are in. `said` keeps what a screen reader is told of a
+ * refusal while something is over the chat.
  */
 export function useEdits(
 	conversationId: Thread["conversationId"] | undefined,
@@ -49,7 +52,8 @@ export function useEdits(
 		newest,
 		onScreen,
 	}: Record<"newest" | "onScreen", TimelineItem[] | undefined>,
-	connected: boolean
+	connected: boolean,
+	said: Said
 ) {
 	const mine = useChatGeneration();
 	const edit = useMutation(api.chat.messages.edit);
@@ -75,6 +79,17 @@ export function useEdits(
 	useEffect(() => {
 		connectedNow.current = connected;
 	}, [connected]);
+
+	const focused = useIsFocused();
+	/** Something is open over the chat. Not once they have left it, when nothing else would tell them. */
+	const covered = useRef(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: keeps whether the chat is in front for the server's answer to an edit, which can come after they have left.
+	useEffect(() => {
+		covered.current = !focused;
+		return () => {
+			covered.current = false;
+		};
+	}, [focused]);
 
 	/** With what each of them names, or nothing where it can't be asked. */
 	const about = (itemId: ItemId) => {
@@ -181,7 +196,11 @@ export function useEdits(
 				}
 				const refusal = editRefusalOf(error);
 				change((draft) => editAnswered(draft, itemId, sent, refusal));
-				announce(COPY.unsentEdit.spoken(editReasonText(refusal)));
+				if (covered.current) {
+					said.editRefused(itemId);
+				} else {
+					announce(COPY.unsentEdit.spoken(editReasonText(refusal)));
+				}
 			}
 		},
 	};

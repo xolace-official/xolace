@@ -3,9 +3,11 @@ import { ERROR_CODES } from "@xolace/backend/shared";
 import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import { useNavigation, useRouter } from "expo-router";
+import { useIsFocused } from "expo-router/react-navigation";
 import { useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { toast } from "@/components/shared/toast";
+import { announce } from "@/lib/announce";
 import { useConnected } from "@/lib/connection/use-connection";
 import {
 	NEEDS_CONNECTION,
@@ -24,6 +26,25 @@ type Answer = "accept" | "decline";
 /** What the refusal says is the most, when it is of a limit. */
 const maxIn = (error: unknown): number =>
 	(error instanceof ConvexError && (error.data as { max?: number }).max) || 0;
+
+/**
+ * Tells a screen reader that the request is gone. Once they are back, if something is over the
+ * card: Android can't queue it, so it would cut off a line read out in Help.
+ */
+function useGoneSaid(gone: boolean) {
+	const focused = useIsFocused();
+	const said = useRef(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells the screen reader (VoiceOver, TalkBack) that what it was reading is gone.
+	useEffect(() => {
+		if (!gone) {
+			said.current = false;
+		} else if (focused && !said.current) {
+			said.current = true;
+			const { body, title } = COPY.requests.gone;
+			announce(`${title}. ${body}`, { queue: true });
+		}
+	}, [focused, gone]);
+}
 
 /** One request to a Xolacer, to answer. */
 export function useRequest(requestId: string): RequestScreenData {
@@ -53,6 +74,9 @@ export function useRequest(requestId: string): RequestScreenData {
 
 	const waiting = requests?.find(({ id }) => id === requestId);
 	const request = answering?.request ?? (gone ? undefined : waiting);
+
+	const isGone = !request && (requests !== undefined || status?.live === false);
+	useGoneSaid(isGone);
 
 	const close = () => {
 		if (router.canGoBack()) {
@@ -149,6 +173,6 @@ export function useRequest(requestId: string): RequestScreenData {
 					phase: "ready",
 					request,
 				}
-			: { phase: requests || status?.live === false ? "gone" : "loading" },
+			: { phase: isGone ? "gone" : "loading" },
 	};
 }

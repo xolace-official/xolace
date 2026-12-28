@@ -223,6 +223,28 @@ describe("a request that goes away", () => {
 		expect(card.result().state.phase).toBe("gone");
 	});
 
+	it("says so to a screen reader once, and never over Help", async () => {
+		const card = await openCard();
+		const covers = (covered: boolean) => {
+			phone.covered = covered;
+			card.rerender(null);
+		};
+		covers(true);
+		server.requests = [LATER];
+		card.rerender(null);
+		expect(card.result().state.phase).toBe("gone");
+		expect(phone.announce).not.toHaveBeenCalled();
+		covers(false);
+		covers(true);
+		covers(false);
+		expect(phone.announce.mock.calls).toEqual([
+			[
+				"This request isn't here any more. It may have expired, or it's been answered already.",
+				{ queue: true },
+			],
+		]);
+	});
+
 	it("is gone from an old link, but only once the server has said so", async () => {
 		server.online = false;
 		const waiting = await openCard("answered long ago");

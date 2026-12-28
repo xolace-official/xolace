@@ -3,13 +3,13 @@ import type { Draft } from "../outbox/drafts";
 import type { Outgoing } from "./outgoing";
 
 /** What one update of the thread brought that wasn't there before. */
-interface Arrivals {
-	/** Why the check blocked each of yours that it did, in the server's words. */
+export interface Arrivals {
+	/** Each of yours that the check blocked, by `keyOf`. */
 	blocked: string[];
-	/** The same for each edit of yours. */
+	/** Each edit of yours that it did, by its own id. */
 	blockedEdits: string[];
-	/** A card from Xolace. */
-	card: boolean;
+	/** Cards from Xolace, by item. */
+	cards: string[];
 	/** One of yours that you watched being sent is with the other person now. */
 	sent: boolean;
 	/** How many messages of theirs. */
@@ -43,7 +43,7 @@ export function arrivalsTracker() {
 		const arrived: Arrivals = {
 			blocked: [],
 			blockedEdits: [],
-			card: false,
+			cards: [],
 			sent: false,
 			theirs: 0,
 		};
@@ -90,12 +90,12 @@ function blockedEditsTracker() {
 	/** The messages whose edit you've seen on its way. */
 	const watched = new Set<string>();
 	return (items: TimelineItem[], sentEdits: Update["sentEdits"] = {}) => {
-		const reasons: string[] = [];
+		const blocked: string[] = [];
 		for (const { edit, itemId } of items) {
 			if (edit?.blocked && !known.has(edit.editId)) {
 				known.add(edit.editId);
 				if (watched.delete(itemId)) {
-					reasons.push(edit.blocked.text);
+					blocked.push(edit.editId);
 				}
 			}
 		}
@@ -106,7 +106,7 @@ function blockedEditsTracker() {
 				watched.add(item.itemId);
 			}
 		}
-		return reasons;
+		return blocked;
 	};
 }
 
@@ -119,7 +119,8 @@ const onTheirWay = (items: TimelineItem[], outgoing: Outgoing[]) => [
 	...items.filter(isChecked).map(keyOf),
 ];
 
-const keyOf = (item: TimelineItem) => item.clientId ?? item.itemId;
+/** The same for a message as it leaves this phone and once the server has it. */
+export const keyOf = (item: TimelineItem) => item.clientId ?? item.itemId;
 
 /** Only its author has a message that the check hasn't decided on. */
 const isChecked = ({ state }: TimelineItem) => state === "pending";
@@ -138,17 +139,14 @@ const waitsToBeSaid = ({ card, place }: TimelineItem, items: TimelineItem[]) =>
 	);
 
 /** `watched` is one of yours that you saw being sent. */
-function note(
-	arrived: Arrivals,
-	{ blocked, card, mine, type }: TimelineItem,
-	watched: boolean
-) {
+function note(arrived: Arrivals, item: TimelineItem, watched: boolean) {
+	const { blocked, card, itemId, mine, type } = item;
 	if (watched && blocked) {
-		arrived.blocked.push(blocked.text);
+		arrived.blocked.push(keyOf(item));
 	} else if (watched) {
 		arrived.sent = true;
 	} else if (card) {
-		arrived.card = true;
+		arrived.cards.push(itemId);
 	} else if (type === "message" && !mine) {
 		arrived.theirs += 1;
 	}

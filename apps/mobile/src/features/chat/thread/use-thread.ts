@@ -36,6 +36,7 @@ import { pathsIn } from "../paths";
 import { useTyping } from "../use-typing";
 import { outgoingIn } from "./outgoing";
 import { replyingTo } from "./quote";
+import { saidTracker } from "./said";
 import type { ThreadScreenData } from "./thread-data";
 import type { Reach } from "./timeline/card-row";
 import { useAnswer } from "./use-answer";
@@ -49,6 +50,7 @@ import { useLifecycle } from "./use-lifecycle";
 import { useOwn } from "./use-own";
 import { useReact, withAsked } from "./use-react";
 import { useReadMarks } from "./use-read-marks";
+import { useSaid } from "./use-said";
 import { useTellTyping } from "./use-tell-typing";
 
 function urlFor({ how, number, word }: Reach): string {
@@ -131,11 +133,14 @@ export function useThread(
 	const sentEdits = useSentEditsIn(writingIn);
 	const checking = items && stillChecked(items, outgoing, sentEdits);
 	const left = useGone(linkId, thread, checking);
+	const [said] = useState(saidTracker);
 	const { through, unseen } = useArrivals(
 		{ items, loading, outgoing, sentEdits },
 		list,
-		part
+		part,
+		said
 	);
+	useSaid(said, { gone: left !== undefined, items, sentEdits, thread });
 	// A thread opens at the newest, so offline they have seen all this phone has of it.
 	const last = readThrough(shown ?? []);
 	const read = items || !cantReach ? through : last;
@@ -170,7 +175,8 @@ export function useThread(
 	const { canAsk, deleteMessage, discardEdit, editMessage } = useEdits(
 		thread?.conversationId,
 		{ newest: shown, onScreen: showing.items },
-		canAct
+		canAct,
+		said
 	);
 	const lifecycle = useLifecycle(thread, { act, canAsk });
 	const editing = useEditingIn(writingIn);
