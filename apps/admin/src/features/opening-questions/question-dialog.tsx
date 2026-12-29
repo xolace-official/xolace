@@ -38,7 +38,7 @@ import {
 } from "./question-model";
 
 interface FormProps {
-	/** Resolves true once saved. Until then the dialog keeps what was typed. */
+	/** Resolves true once saved, false when it couldn't be: the dialog then keeps what was typed. Never rejects. */
 	onSave: (words: QuestionWords) => Promise<boolean>;
 	/** The question being edited; none for a new one. */
 	question?: OpeningQuestion;
@@ -82,12 +82,10 @@ function QuestionForm({
 			return;
 		}
 		setSaving(true);
-		try {
-			if (await onSave({ text: line, timeOfDay, topic })) {
-				onSaved();
-			}
-		} finally {
-			setSaving(false);
+		const saved = await onSave({ text: line, timeOfDay, topic });
+		setSaving(false);
+		if (saved) {
+			onSaved();
 		}
 	};
 
