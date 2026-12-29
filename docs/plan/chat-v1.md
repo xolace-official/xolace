@@ -684,9 +684,9 @@ those of §5.2 and §5.4 with them. This is the record of that approval; the sou
   again or block them." Under every card: "From Xolace. {name} can't see this." Not "only you":
   at `crisis`, staff are told which help lines a card showed.
 - A screen reader hears "the Get help now button" for the lifebuoy, which is that button's name.
-- **What no card says:** that a message was read, flagged or judged, since the help card also reaches people
-  who are fine; that the other person got a card; that Xolace was told, which is so only at `crisis`; nor
-  a promise of secrecy, of a reply or of someone watching.
+- **What the help card and the guide never say:** that a message was read, flagged or judged, since the
+  help card also reaches people who are fine; that the other person got a card; that Xolace was told,
+  which is so only at `crisis`. No card promises secrecy, a reply or someone watching.
 - **Where the words are:** on the phone (`copy.ts`), so a change needs an app update, and then
   reaches old cards too. What a build shows for a card it doesn't know (`fallbackText`) and the help
   lines are kept with each card, so a change reaches new ones only. Why a message was blocked is

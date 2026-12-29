@@ -599,9 +599,14 @@ describe("a mention of Instagram", () => {
 		["can't say", UNCHECKED, { refused: ["contact_details"] }],
 		["fails", UNCHECKED, { status: 500 }],
 		["takes too long", UNCHECKED, { after: 1600 }],
+		[
+			"says too late that it shares them",
+			UNCHECKED,
+			{ after: 1600, answers: { contact_details: 0.86 } },
+		],
 		["never answers", UNCHECKED, { after: NEVER }],
 	])(
-		"stays with its author when the Decisions API %s, who reads %s",
+		"stays with its author when the Decisions API %s, who reads %s, and opens no report",
 		async (_, reason, decisions) => {
 			Object.assign(openai.decisions, decisions);
 			const chat = await openChat();
@@ -612,6 +617,11 @@ describe("a mention of Instagram", () => {
 			await pass(NEVER);
 			expect(await messagesFor(chat.seeker, chat)).toEqual(blockedFor(reason));
 			expect(await noticedBy(chat.xolacer, chat)).toEqual(before);
+			expect(
+				await chat.root.run((ctx) =>
+					ctx.db.query("moderation_reports").collect()
+				)
+			).toEqual([]);
 		}
 	);
 

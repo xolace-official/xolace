@@ -211,8 +211,12 @@ describe("editing a message", () => {
 	it.each([
 		["fails", { status: 500 }],
 		["never answers", { after: NEVER }],
+		[
+			"says too late that it does",
+			{ after: 1600, answers: { contact_details: 0.86 } },
+		],
 	])(
-		"that may share contact details, when the check %s: its author learns it wasn't checked, and it can go when sent again",
+		"that may share contact details, when the check %s: its author learns it wasn't checked, no report opens, and it can go when sent again",
 		async (_, decisions) => {
 			const chat = await openChat();
 			const { seeker, xolacer } = chat;
@@ -229,6 +233,11 @@ describe("editing a message", () => {
 				text: "Old",
 			});
 			expect(await noticedBy(xolacer, chat)).toEqual(before);
+			expect(
+				await chat.root.run((ctx) =>
+					ctx.db.query("moderation_reports").collect()
+				)
+			).toEqual([]);
 
 			Object.assign(openai.decisions, working);
 			await edit(seeker, chat, itemId, text);
