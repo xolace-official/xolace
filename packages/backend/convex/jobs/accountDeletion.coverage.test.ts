@@ -75,6 +75,7 @@ const ERASED: Record<string, string> = {
 	moderation_restrictions: "chat/moderation/restrictions.ts",
 	monthly_event_states: "monthlyEvents/prompt.ts",
 	notification_log: "jobs/accountDeletionSteps.ts",
+	opening_question_views: "openingQuestions/pick.ts",
 	outreach: "outreach/erasure.ts",
 	paths: "lib/sessionCascade.ts",
 	piece_removals: "pieces/erasure.ts",

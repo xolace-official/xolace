@@ -23,6 +23,7 @@ import { libraryTables } from "./library/tables";
 import { memoryTables } from "./memory/tables";
 import { monthlyEventsTables } from "./monthlyEvents/tables";
 import { notificationsTables } from "./notifications/tables";
+import { openingQuestionsTables } from "./openingQuestions/tables";
 import { outreachTables } from "./outreach/tables";
 import { pathsTables } from "./paths/tables";
 import { piecesTables } from "./pieces/tables";
@@ -71,6 +72,7 @@ export default defineSchema({
 	...memoryTables,
 	...monthlyEventsTables,
 	...notificationsTables,
+	...openingQuestionsTables,
 	...outreachTables,
 	...pathsTables,
 	...piecesTables,
