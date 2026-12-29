@@ -59,10 +59,13 @@ export type BlockReason = Infer<typeof blockReasonValidator>;
 
 /**
  * Why a message or an edit stayed its author's alone: a rule, a chat no longer open, or that Xolace
- * stopped the chat (`locked`) or them, while it was being checked.
+ * stopped the chat (`locked`) or them, while it was being checked. `contact_unchecked`: it may share
+ * contact details, and the check that would know gave no answer. That is no rule broken, so it is
+ * never a reason to report.
  */
 export const notSentReasonValidator = v.union(
 	...blockReasonValidator.members,
+	v.literal("contact_unchecked"),
 	v.literal("resting"),
 	v.literal("ended"),
 	v.literal("locked"),

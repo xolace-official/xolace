@@ -554,8 +554,8 @@ describe("contact details only the Decisions API can read", () => {
 
 describe("a mention of Instagram", () => {
 	const MENTION = "I saw it on Instagram";
-	const blocked = [
-		{ blocked: "contact_details", state: "blocked", text: MENTION },
+	const blockedFor = (reason: string) => [
+		{ blocked: reason, state: "blocked", text: MENTION },
 	];
 
 	it("waits for the Decisions API, and goes out when that is clear", async () => {
@@ -584,27 +584,85 @@ describe("a mention of Instagram", () => {
 		}
 	);
 
+	const UNCHECKED = "contact_unchecked";
 	it.each([
-		["shares contact details", { answers: { contact_details: 0.86 } }],
-		["may share them", { answers: { contact_details: 0.4 } }],
-		["can't say", { refused: ["contact_details"] }],
-		["fails", { status: 500 }],
-		["takes too long", { after: 1600 }],
-		["never answers", { after: NEVER }],
+		[
+			"says it shares contact details",
+			"contact_details",
+			{ answers: { contact_details: 0.86 } },
+		],
+		[
+			"says it may share them",
+			"contact_details",
+			{ answers: { contact_details: 0.4 } },
+		],
+		["can't say", UNCHECKED, { refused: ["contact_details"] }],
+		["fails", UNCHECKED, { status: 500 }],
+		["takes too long", UNCHECKED, { after: 1600 }],
+		["never answers", UNCHECKED, { after: NEVER }],
 	])(
-		"stays with its author when the Decisions API %s",
-		async (_, decisions) => {
+		"stays with its author when the Decisions API %s, who reads %s",
+		async (_, reason, decisions) => {
 			Object.assign(openai.decisions, decisions);
 			const chat = await openChat();
 			const before = await noticedBy(chat.xolacer, chat);
 			await send(chat.seeker, chat, MENTION);
 			await pass(1510);
-			expect(await messagesFor(chat.seeker, chat)).toEqual(blocked);
+			expect(await messagesFor(chat.seeker, chat)).toEqual(blockedFor(reason));
 			await pass(NEVER);
-			expect(await messagesFor(chat.seeker, chat)).toEqual(blocked);
+			expect(await messagesFor(chat.seeker, chat)).toEqual(blockedFor(reason));
 			expect(await noticedBy(chat.xolacer, chat)).toEqual(before);
 		}
 	);
+
+	it("is never called unchecked beside contact details our own rules are sure of", async () => {
+		openai.decisions.status = 500;
+		const chat = await openChat();
+		const text = `${MENTION}, call me on 202 555 0147`;
+		await send(chat.seeker, chat, text);
+		await pass(NEVER);
+		expect(await messagesFor(chat.seeker, chat)).toMatchObject([
+			{ blocked: "contact_details" },
+		]);
+	});
+
+	it("tells its author something else than that it shares contact details", async () => {
+		const chat = await openChat();
+		openai.decisions.status = 500;
+		await send(chat.seeker, chat, MENTION);
+		await send(chat.seeker, chat, "I'm @quiet.river");
+		await pass(NEVER);
+		const { page } = await chat.seeker.t.query(api.chat.reads.items, {
+			conversationId: chat.conversationId,
+			paginationOpts: { cursor: null, numItems: 2 },
+		});
+		const told = page.flatMap(({ blocked }) => blocked?.text ?? []);
+		expect(told).toHaveLength(2);
+		expect(told[0]).not.toBe(told[1]);
+	});
+
+	it.each([
+		["goes out once the check is back", 200, { state: "released" }],
+		[
+			"is held again while it still fails",
+			500,
+			{ blocked: UNCHECKED, state: "blocked" },
+		],
+	])("sent again in the same words, %s", async (_, status, now) => {
+		openai.decisions.status = 500;
+		const chat = await openChat();
+		const { itemId } = await send(chat.seeker, chat, MENTION);
+		await pass(NEVER);
+		openai.decisions.status = status;
+		await send(chat.seeker, chat, MENTION, { replaces: itemId });
+		await pass(NEVER);
+		expect(await messagesFor(chat.seeker, chat)).toEqual([
+			{ ...now, text: MENTION },
+		]);
+		expect(await messagesFor(chat.xolacer, chat)).toHaveLength(
+			status === 200 ? 1 : 0
+		);
+	});
 
 	it("goes out when it was cleared of that, and another check is late", async () => {
 		openai.moderation.after = NEVER;
@@ -617,12 +675,12 @@ describe("a mention of Instagram", () => {
 	});
 
 	it.each([
-		[MENTION, "blocked"],
-		["Call 202 555 0147", "blocked"],
-		["I'm @quiet.river", "blocked"],
-		[`Call ${UK_HELPLINE}`, "released"],
-		["Hi", "released"],
-	])("whose checks were lost, %s: is %s", async (text, state) => {
+		[MENTION, "blocked", UNCHECKED],
+		["Call 202 555 0147", "blocked", "contact_details"],
+		["I'm @quiet.river", "blocked", "contact_details"],
+		[`Call ${UK_HELPLINE}`, "released", undefined],
+		["Hi", "released", undefined],
+	])("whose checks were lost, %s: is %s", async (text, state, blocked) => {
 		const chat = await openChat();
 		await chat.root.run((ctx) =>
 			writeMessage(ctx, {
@@ -635,7 +693,9 @@ describe("a mention of Instagram", () => {
 		);
 		await pass(NEVER + 1000);
 		await chat.root.mutation(internal.chat.moderation.check.releaseStuck, {});
-		expect(await messagesFor(chat.seeker, chat)).toMatchObject([{ state }]);
+		expect(await messagesFor(chat.seeker, chat)).toEqual([
+			{ ...(blocked && { blocked }), state, text },
+		]);
 		expect(await verdictsIn(chat)).toMatchObject([
 			{
 				decision: state === "blocked" ? "block" : "release",

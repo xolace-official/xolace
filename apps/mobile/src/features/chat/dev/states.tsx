@@ -35,6 +35,7 @@ import {
 	at,
 	BLOCKED,
 	CHECKED,
+	COULDNT_CHECK,
 	DELETED_ONES,
 	EDITED,
 	EDITED_ONES,
@@ -659,6 +660,11 @@ export const devStates: readonly DevState[] = [
 		id: "thread-checked",
 		Screen: thread(THREAD, CHECKED),
 		title: "One message blocked by the check, with Edit, and one being checked",
+	},
+	{
+		id: "thread-couldnt-check",
+		Screen: thread(THREAD, COULDNT_CHECK),
+		title: "A message and an edit that the check gave no answer on",
 	},
 	{
 		id: "thread-editing",
