@@ -28,8 +28,8 @@ import { dropLeftBehind } from "./restrictions";
  * The daily sweep (ADR 0016, `docs/plan/chat-v1.md` §5.6). It deletes removed words 30 days on,
  * unless their author has a report open or a restriction (`hold.ts`), what a report keeps of the
  * chat 30 days after it was closed, staff's notes a year after, the rows of who read the evidence
- * after a year, and what stopped someone once their account is deleted and nothing they said is
- * held. It also ends what a ban should have. Each part runs by itself, a page at a time, and what
+ * after a year, what stopped someone once their account is deleted and nothing they said is held,
+ * and what a banned one signed in with a year from the ban (`banRecord.ts`). It also ends what a ban should have. Each part runs by itself, a page at a time, and what
  * fails is passed over until the next day. It never logs what it deletes.
  */
 
@@ -73,6 +73,11 @@ export const run = internalMutation({
 		await ctx.scheduler.runAfter(0, retention.copies, {});
 		await ctx.scheduler.runAfter(0, retention.views, {});
 		await ctx.scheduler.runAfter(0, retention.restrictions, {});
+		await ctx.scheduler.runAfter(
+			0,
+			internal.chat.moderation.banRecord.dropOver,
+			{}
+		);
 		if (chatLive()) {
 			await ctx.scheduler.runAfter(0, retention.bans, {});
 		}
@@ -404,15 +409,18 @@ const CHATS = 200;
 /** The chats that aren't over of some of those banned. Almost always none. */
 export const leftOpenByBans = internalQuery({
 	args: dueArgs,
-	handler: async (ctx, { cursor }) => {
+	handler: async (ctx, { cursor, now }) => {
 		const rows = await ctx.db
 			.query("moderation_restrictions")
 			.withIndex("by_liftedAt_and_endsAt", (q) =>
-				q.eq("liftedAt", undefined).eq("endsAt", Number.POSITIVE_INFINITY)
+				q.eq("liftedAt", undefined).gt("endsAt", now)
 			)
 			.paginate({ cursor, numItems: PAGE });
 		const page: LeftOpen[] = [];
-		for (const { profileId } of rows.page) {
+		for (const { kind, profileId } of rows.page) {
+			if (kind !== "ban") {
+				continue;
+			}
 			for (const { _id } of await liveChatsOf(ctx, profileId, CHATS)) {
 				page.push({ chatId: _id, profileId });
 			}

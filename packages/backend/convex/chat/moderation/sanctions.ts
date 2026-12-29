@@ -81,7 +81,7 @@ export async function restrict(
 	);
 }
 
-/** Takes chat off their account for good, and ends every chat they have (`xolacers/ban.ts`). */
+/** Takes chat off their account for good (`banRecord.ts` has what outlives it), and ends every chat they have (`xolacers/ban.ts`). */
 export async function ban(
 	ctx: MutationCtx,
 	profileId: ProfileId,

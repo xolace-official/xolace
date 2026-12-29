@@ -188,6 +188,40 @@ describe("the restrictions", () => {
 		).toEqual(["/chat-reports/r1", "/chat-reports/r2"]);
 	});
 
+	it("say of someone banned who came back that they did, and until when", () => {
+		const until = NOW + 30 * DAY;
+		const OLD = { ...BAN, about: { isDeleted: true }, isReturn: false, until };
+		const NEW = {
+			...BAN,
+			_id: "s4",
+			about: { isDeleted: false },
+			isReturn: true,
+			until,
+		};
+		show([OLD, NEW]);
+		const rows = screen.getAllByRole("row").slice(1);
+		expect(rows.map((one) => one.textContent)).toEqual([
+			"Deleted accountBanned19 Jan 2027, 15:00 UTCuser_ashOpen the reportLift",
+			"Came back on a new accountBanned19 Jan 2027, 15:00 UTCuser_ashOpen the reportLift",
+		]);
+	});
+
+	it.each([
+		["the old account", { isDeleted: true }, false],
+		["the new one", { isDeleted: false }, true],
+	])(
+		"say that lifting it for %s lifts it for both, and what goes with it",
+		async (_, about, isReturn) => {
+			show([{ ...BAN, about, isReturn, until: NOW + DAY }]);
+			await userEvent.click(
+				screen.getByRole("button", { name: "Lift for this person" })
+			);
+			expect((await screen.findByRole("alertdialog")).textContent).toContain(
+				"They can use chat again, on any account they have or make. Their old chats stay ended. The record of their sign-in is deleted. This is logged with your name."
+			);
+		}
+	);
+
 	it("load more as of when they were opened", async () => {
 		show([BAN], "CanLoadMore");
 		vi.setSystemTime(NOW + 5 * 60_000);

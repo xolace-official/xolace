@@ -4,8 +4,10 @@ import type { Id } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
 import { drainListenProgress } from "../audio/progress";
 import { forgetAnnouncementsRead } from "../chat/core/announcements";
+import { waitsForRecord } from "../chat/moderation/banRecord";
 import { drainReportsMade } from "../chat/moderation/reports";
 import { drainRestrictions } from "../chat/moderation/restrictions";
+import { drainSignInChecks } from "../chat/moderation/returning";
 import { drainReactions } from "../chat/reactionTotals";
 import { drainCreditRecords } from "../credits/erasure";
 import { drainFollowUpCards } from "../followUps/erasure";
@@ -171,9 +173,8 @@ export const purgeUser = internalMutation({
 			forgetAnnouncementsRead,
 			drainReactions,
 			drainReportsMade,
-			// Before this one the bans on them are as they were. So is their sign-in, until
-			// `finalizePurge`: what has to outlive the account for a ban goes here.
 			drainRestrictions,
+			drainSignInChecks,
 			drainRatingsGiven,
 			drainRatingsReceived,
 			drainSemanticVersions,
@@ -224,6 +225,12 @@ export const purgeUser = internalMutation({
 			return;
 		}
 
+		// Their sign-in is gone right after, so what a ban is remembered by is made before.
+		if (
+			await said(user._id, "waitsForRecord", () => waitsForRecord(ctx, user))
+		) {
+			return;
+		}
 		await said(user._id, "finalizePurge", () =>
 			finalizePurge(ctx, profileId, user)
 		);

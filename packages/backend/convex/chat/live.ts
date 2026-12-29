@@ -6,21 +6,32 @@ import { ERROR_CODES } from "../lib/shared";
 import { announcementsReadBy } from "./core/announcements";
 import { membershipOf, type Reading } from "./core/conversations";
 import { isBanned } from "./moderation/restrictions";
+import { askInChat, isWaiting } from "./moderation/returning";
 
 /** The switch for Chat v1: the Convex env var `CHAT_V1_LIVE` (ADR 0019). */
 export const chatLive = () => process.env.CHAT_V1_LIVE === "true";
 
 type Caller = Awaited<ReturnType<typeof requireAuth>>;
 
-/** Who is asking, banned or not. Refuses while the switch is off. */
+const notLive = () =>
+	new ConvexError({
+		code: ERROR_CODES.chatNotLive,
+		message: "Chat isn't open yet",
+	});
+
+/**
+ * Who is asking, banned or not. Refuses while the switch is off, and on a new account that may be
+ * of someone banned, until we know (`moderation/returning.ts`).
+ */
 async function callerOf(ctx: QueryCtx): Promise<Caller> {
 	if (!chatLive()) {
-		throw new ConvexError({
-			code: ERROR_CODES.chatNotLive,
-			message: "Chat isn't open yet",
-		});
+		throw notLive();
 	}
-	return await requireAuth(ctx);
+	const caller = await requireAuth(ctx);
+	if (await isWaiting(ctx, caller.profile._id)) {
+		throw notLive();
+	}
+	return caller;
 }
 
 /**
@@ -61,6 +72,9 @@ export async function requireChat(
 			code: ERROR_CODES.chatBanned,
 			message: "Chat is no longer available on your account.",
 		});
+	}
+	if ("scheduler" in ctx) {
+		await askInChat(ctx, caller.user);
 	}
 	return caller;
 }

@@ -66,6 +66,10 @@ old repo deployed to prod Convex; after that, never deploy Convex from the old
 
 - Chat v1: before `CHAT_V1_LIVE` goes on, a person carries the chats over from Stream, by
   hand. See [chat-carry-over.md](./chat-carry-over.md).
+- Chat v1 also needs, on prod before `CHAT_V1_LIVE` goes on and in this order: a random
+  `CHAT_BAN_RECORD_KEY` of its own (32+ bytes, kept in the password manager, never changed),
+  and in Clerk's user settings, "Allow users to delete their accounts" off. An account deleted
+  there never comes past us, so a ban on it would leave no record. Do both on staging too.
 
 ## Step 1: Convex deploy key → GitHub
 

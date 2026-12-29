@@ -53,6 +53,7 @@ import {
 	requireReading,
 } from "./live";
 import { isBanned } from "./moderation/restrictions";
+import { isWaiting } from "./moderation/returning";
 import {
 	canReactToAnnouncements,
 	composerOf,
@@ -111,9 +112,12 @@ export const status = query({
 					q.eq("tokenIdentifier", identity.tokenIdentifier)
 				)
 				.unique());
-		return user && (await isBanned(ctx, user.emotionalProfileId))
-			? { banned: true, live }
-			: { live };
+		if (user && (await isBanned(ctx, user.emotionalProfileId))) {
+			return { banned: true, live };
+		}
+		return {
+			live: live && !(user && (await isWaiting(ctx, user.emotionalProfileId))),
+		};
 	},
 	returns: v.object({
 		/** Xolace took chat off this account: every query here says that there is nothing. */

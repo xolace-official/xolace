@@ -41,8 +41,17 @@ const ASK: Record<Restriction["kind"], Question> = {
 };
 const BANNED_TOO =
 	"They're also banned from chat, so they still can't send messages. It no longer counts as a strike. Nobody is told. This is logged with your name.";
-const questionOf = ({ isBannedToo, kind }: Restriction): Question =>
-	isBannedToo ? { ...ASK[kind], description: BANNED_TOO } : ASK[kind];
+/** Of a deleted account, or on the new one of its owner: only these bans have an end (#1416). */
+const ON_RECORD =
+	"They can use chat again, on any account they have or make. Their old chats stay ended. The record of their sign-in is deleted. This is logged with your name.";
+function questionOf({ isBannedToo, kind, until }: Restriction): Question {
+	if (isBannedToo) {
+		return { ...ASK[kind], description: BANNED_TOO };
+	}
+	return kind === "ban" && until !== undefined
+		? { ...ASK.ban, description: ON_RECORD }
+		: ASK[kind];
+}
 const LIFTED = {
 	ban: "Ban lifted",
 	restrict: "Restriction lifted",
@@ -95,7 +104,11 @@ export function RestrictionsTab() {
 					rows={running.map((row) => ({
 						cells: [
 							<div className="min-w-32 max-w-56 whitespace-normal" key="who">
-								<PersonName person={row.about} />
+								{row.isReturn ? (
+									"Came back on a new account"
+								) : (
+									<PersonName person={row.about} />
+								)}
 							</div>,
 							row.kind === "ban" ? "Banned" : "Restricted",
 							row.until === undefined ? "For good" : formatDateTime(row.until),
