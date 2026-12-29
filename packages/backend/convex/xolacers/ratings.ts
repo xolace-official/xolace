@@ -21,6 +21,7 @@ import { CRISIS_RESOURCES_KIND, ERROR_CODES } from "../lib/shared";
 import {
 	findRating,
 	getXolacerProfileByProfileId,
+	hasBoth,
 	loadPairBlocked,
 	rowOf,
 } from "./read";
@@ -98,7 +99,7 @@ async function rateable(
 ) {
 	const membership = await membershipOf(ctx, conversationId, profileId);
 	const row = membership && (await rowOf(ctx, conversationId));
-	if (!(membership && row) || row.userProfileId !== profileId) {
+	if (!(membership && row && hasBoth(row)) || row.userProfileId !== profileId) {
 		return null;
 	}
 	const { userProfileId: seeker, xolacerProfileId: xolacer } = row;

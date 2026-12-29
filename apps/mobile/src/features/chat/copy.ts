@@ -552,6 +552,8 @@ export const COPY = {
 			title: "Couldn't save that",
 		},
 	},
+	/** Someone whose account is deleted, in a sentence: "Deleted account" is nobody's name. */
+	somebodyGone: { first: "This person", later: "this person" },
 	someone: "Someone",
 	/** A message as a screen reader says it. `name` is null for your own. */
 	spoken: (name: string | null, text: string, time: string) =>

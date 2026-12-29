@@ -117,6 +117,7 @@ type Sheet = DeleteSheet["state"];
 
 export const DELETE_DATA: Sheet = {
 	busy: false,
+	chat: false,
 	deleted: false,
 	kind: "data",
 	kits: { record: false, waiting: null },
@@ -125,6 +126,7 @@ export const DELETE_DATA: Sheet = {
 export const DELETE_DATA_BUSY: Sheet = { ...DELETE_DATA, busy: true };
 export const DELETE_ACCOUNT: Sheet = {
 	busy: false,
+	chat: false,
 	deleted: false,
 	kind: "account",
 	kits: { record: false, waiting: null },
@@ -138,6 +140,8 @@ export const DELETE_ACCOUNT_KIT_RECORD: Sheet = {
 	...DELETE_ACCOUNT,
 	kits: { record: true, waiting: null },
 };
+export const DELETE_ACCOUNT_CHAT: Sheet = { ...DELETE_ACCOUNT, chat: true };
+export const DELETE_DATA_CHAT: Sheet = { ...DELETE_DATA, chat: true };
 export const DELETE_ACCOUNT_PLUS: Sheet = { ...DELETE_ACCOUNT, plus: "plus" };
 export const DELETE_ACCOUNT_PLUS_LOADING: Sheet = {
 	...DELETE_ACCOUNT,

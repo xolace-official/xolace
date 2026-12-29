@@ -38,6 +38,9 @@ export function camperName(tag: string): string {
 
 export const GENERIC_CAMPER_NAME = "Camper";
 
+/** What takes the place of anyone's name once their account is deleted. */
+export const DELETED_NAME = "Deleted account";
+
 export function camperTagOf(row: { _id: string; camperTag?: string }): string {
 	return row.camperTag ?? legacyCamperTag(row._id);
 }

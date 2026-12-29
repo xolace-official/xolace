@@ -23,6 +23,7 @@ import {
 	goneFrom,
 	isComplete,
 	leftOf,
+	notHeldOf,
 	type Refused,
 	type Reported,
 	reasonsFor,
@@ -216,7 +217,10 @@ export function useReport(route: ReportRoute): ReportScreenData {
 		}
 		const { blocked, name, place } = reported;
 		if (refused === "not held") {
-			return { name, phase: "not held" };
+			return {
+				...notHeldOf(reported, itemId !== undefined),
+				phase: "not held",
+			};
 		}
 		return {
 			...askedOf(reported, itemId !== undefined),

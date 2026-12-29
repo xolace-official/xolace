@@ -104,7 +104,11 @@ export async function personIn(
 		: { forward: null };
 	return {
 		isDeleted: gone,
-		name: forward ? camperName(camperTagOf(forward)) : undefined,
+		// Their tag went with their account, and one would be made up in its place.
+		name:
+			forward && forward.userDeletedAt === undefined
+				? camperName(camperTagOf(forward))
+				: undefined,
 		role: "seeker",
 	};
 }

@@ -59,15 +59,17 @@ export function ReportScreen() {
 			) : null}
 			{state.phase === "not held" ? (
 				<Says
-					body={REPORT.notHeld.body(state.name)}
-					key="not held"
-					title={REPORT.notHeld.title}
+					body={state.body}
+					key={`not held: ${state.title}`}
+					title={state.title}
 				>
-					<FooterButton
-						label={REPORT.them(state.name)}
-						onPress={actions.reportThem}
-						testID="report-them"
-					/>
+					{state.them ? (
+						<FooterButton
+							label={REPORT.them(state.them)}
+							onPress={actions.reportThem}
+							testID="report-them"
+						/>
+					) : null}
 					<Quiet
 						label={REPORT.close}
 						onPress={actions.close}

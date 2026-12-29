@@ -45,6 +45,7 @@ import {
 	FIRST_VIEW,
 	FOR_XOLACER,
 	FROM_ME,
+	FROM_ME_GONE,
 	IN_CRISIS,
 	IN_CRISIS_NO_LINES,
 	INBOX,
@@ -54,6 +55,8 @@ import {
 	MESSAGES,
 	NOT_SENT,
 	NOW,
+	PERSON_GONE,
+	PERSON_GONE_ITEMS,
 	PREVIEWS_INBOX,
 	REACTED,
 	REPLIES,
@@ -419,6 +422,20 @@ export const devStates: readonly DevState[] = [
 		),
 		title:
 			"Started while Xolace can't be reached: the way to this phone's chats",
+	},
+	{
+		id: "list-person-gone",
+		Screen: list(
+			{
+				inbox: INBOX.map((row) => ({
+					...row,
+					...PERSON_GONE,
+					lastItem: PERSON_GONE_ITEMS[0] ?? null,
+				})),
+			},
+			strip(FROM_ME_GONE)
+		),
+		title: "People who deleted their accounts: a chat, and two requests",
 	},
 	{
 		id: "list-previews",
@@ -798,6 +815,11 @@ export const devStates: readonly DevState[] = [
 			LEFT_RESTING
 		),
 		title: "A chat that ended",
+	},
+	{
+		id: "thread-person-gone",
+		Screen: thread({ ...THREAD, ...PERSON_GONE }, PERSON_GONE_ITEMS),
+		title: "The other person deleted their account",
 	},
 	{
 		id: "thread-ended-draft",

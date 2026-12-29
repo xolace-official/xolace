@@ -66,8 +66,11 @@ describe("deleteSheet", () => {
 	it("says on both sheets that the team keeps what it reviewed, also once a wipe has emptied their kits", () => {
 		const stays = (kind: "account" | "data", states: string[]) =>
 			deleteSheet(kind, "free", "ios", {
-				record: kitRecord(states.map((state) => ({ state }))),
-				waiting: null,
+				chat: false,
+				kits: {
+					record: kitRecord(states.map((state) => ({ state }))),
+					waiting: null,
+				},
 			}).stays;
 		for (const kind of ["account", "data"] as const) {
 			for (const states of [[], ["draft"], ["rejected", "listed"]]) {
@@ -77,6 +80,28 @@ describe("deleteSheet", () => {
 		// Kits switched off, or still loading.
 		expect(kitRecord(null)).toBe(false);
 		expect(kitRecord(undefined)).toBe(false);
+	});
+
+	it("says what stays of their chats while there is chat, and that the wipe leaves them", () => {
+		const on = { chat: true, kits: { record: false, waiting: null } };
+		const account = deleteSheet("account", "free", "ios", on);
+		expect(account.stays).toContain(
+			"Your chats, for the people you talked to, without your name or your messages. We hold what you sent for 30 days in case someone reports it, or longer if a report is open. Then it’s deleted."
+		);
+		expect(account.lead).toBe(DELETE_COPY.sheets.account.lead);
+		const data = deleteSheet("data", "free", "ios", on);
+		expect(data.stays).toContain(
+			"Your chats, because each one belongs to two people. You can delete any message you sent, or delete your account."
+		);
+		expect(data.lead).toBe(
+			"Everything you’ve written outside chat goes, now and for good. Your account stays, so you can start again."
+		);
+		// Someone banned from chat can't open one to delete a message there.
+		const banned = { ...on, banned: true };
+		expect(deleteSheet("data", "free", "ios", banned).stays).toContain(
+			"Your chats, because each one belongs to two people."
+		);
+		expect(deleteSheet("account", "free", "ios", banned)).toEqual(account);
 	});
 });
 

@@ -131,6 +131,8 @@ export const chatModerationTables = {
 
 	/** Every `restrict` row is a strike, unless it was lifted (`sanctions.ts`). */
 	moderation_restrictions: defineTable({
+		/** When the deletion of their account came to it. The daily sweep does the rest. */
+		accountDeletedAt: v.optional(v.number()),
 		/** `auto`: two reports of them were upheld within 90 days. */
 		by: v.union(v.literal("staff"), v.literal("auto")),
 		/** The Clerk id of the staff member. None on an automatic one. */
@@ -148,7 +150,9 @@ export const chatModerationTables = {
 		/** None on a ban. */
 		until: v.optional(v.number()),
 	})
+		.index("by_accountDeletedAt", ["accountDeletedAt"])
 		.index("by_liftedAt_and_endsAt", ["liftedAt", "endsAt"])
+		.index("by_profile_and_accountDeletedAt", ["profileId", "accountDeletedAt"])
 		.index("by_profile_and_createdAt", ["profileId", "createdAt"]),
 
 	/**

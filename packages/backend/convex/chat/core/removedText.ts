@@ -3,7 +3,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 
 /** How long removed words are held: a report can still show them until then (ADR 0016). */
-const HELD_FOR_MS = 30 * 24 * 60 * 60_000;
+export const HELD_FOR_MS = 30 * 24 * 60 * 60_000;
 
 /** Keeps what a message says now, just before it stops saying it. For staff only. */
 export async function holdText(
@@ -30,6 +30,16 @@ export async function holdText(
 		title,
 	});
 }
+
+/** Whether anything they wrote is held still. */
+export const isHoldingTextOf = async (
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<boolean> =>
+	(await ctx.db
+		.query("chat_removed_text")
+		.withIndex("by_author", (q) => q.eq("authorProfileId", profileId))
+		.first()) !== null;
 
 /** On an announcement: who wrote what it says now, and when. */
 export function staffWriterOf({

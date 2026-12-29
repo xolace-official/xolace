@@ -20,8 +20,8 @@ export async function purgeModerationEvents(
 }
 
 /**
- * Deletes a Xolacer chat for both people, its Chat v1 conversation included, until
- * #1319 keeps the other person's side. False: call again for the rest.
+ * Deletes a Xolacer chat for both people, its Chat v1 conversation included. False: call again for
+ * the rest.
  */
 export async function deleteConversationRow(
 	ctx: MutationCtx,

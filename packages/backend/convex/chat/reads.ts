@@ -76,6 +76,8 @@ const NO_PAGE = { continueCursor: "", isDone: true, page: [] };
 
 const counterpartValidator = v.object({
 	avatarUrl: v.optional(v.string()),
+	/** Their account is deleted. `nameShown` says so, and nobody is left to block or to rate. */
+	deleted: v.optional(v.boolean()),
 	nameShown: v.string(),
 });
 
@@ -83,6 +85,10 @@ async function counterpartView(
 	ctx: QueryCtx,
 	counterpart: Doc<"chat_members"> | null
 ): Promise<Infer<typeof counterpartValidator> | null> {
+	if (counterpart?.state === "account_deleted") {
+		// Nor the picture that stands for someone who has chosen none.
+		return { deleted: true, nameShown: counterpart.nameShown };
+	}
 	return (
 		counterpart && {
 			avatarUrl: await memberAvatar(ctx, counterpart),

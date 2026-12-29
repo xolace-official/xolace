@@ -1,5 +1,5 @@
 import type { announce } from "@/lib/announce";
-import { closedIn, isAnnouncements, nameOf, type Thread } from "../chat-model";
+import { closedIn, isAnnouncements, nameIn, type Thread } from "../chat-model";
 import { COPY } from "../copy";
 import { itemText, type TimelineItem } from "../item-text";
 import type { Draft } from "../outbox/drafts";
@@ -78,7 +78,7 @@ export function saidTracker() {
 			...messages,
 			...edits,
 			...(thread && card
-				? [[COPY.card.arrived(nameOf(thread)), { queue: true }] satisfies Line]
+				? [[COPY.card.arrived(nameIn(thread)), { queue: true }] satisfies Line]
 				: []),
 		];
 	};

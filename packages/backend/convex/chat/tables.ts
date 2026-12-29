@@ -215,7 +215,9 @@ export const chatTables = {
 		state: v.union(
 			v.literal("active"),
 			v.literal("left"),
-			v.literal("removed")
+			v.literal("removed"),
+			/** Only that they were here is left (`core/departure.ts`). */
+			v.literal("account_deleted")
 		),
 	})
 		.index("by_conversation_and_profile", ["conversationId", "profileId"])

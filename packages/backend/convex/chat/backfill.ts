@@ -8,6 +8,7 @@ import {
 	type QueryCtx,
 } from "../_generated/server";
 import { isArchivedFor, isBlocked } from "../lib/conversationGating";
+import { hasBoth } from "../xolacers/read";
 import { membersOf } from "../xolacers/start";
 import { catchUp, isBehind } from "./core/catchUp";
 import { createConversation } from "./core/conversations";
@@ -43,6 +44,9 @@ async function leftOut(
 ): Promise<"neverAccepted" | "personGone" | null> {
 	if (!wasAccepted(row)) {
 		return "neverAccepted";
+	}
+	if (!hasBoth(row)) {
+		return "personGone";
 	}
 	const seeker = await ctx.db.get("emotional_profiles", row.userProfileId);
 	const xolacer = await ctx.db.get("emotional_profiles", row.xolacerProfileId);

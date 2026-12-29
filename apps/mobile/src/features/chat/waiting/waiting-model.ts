@@ -18,6 +18,8 @@ export interface StripRow {
 	avatarUrl?: string;
 	/** Whether the Xolacer's page is there to open. */
 	canOpen: boolean;
+	/** The Xolacer's account is. */
+	deleted?: boolean;
 	id: Waiting["requestId"];
 	kind: "waiting" | Answered["answer"];
 	/** How much of the 48 hours is left, from 1 down to 0. Only while it waits. */
@@ -77,19 +79,26 @@ function waitingRow(
 	};
 }
 
+const answerTitle = (
+	{ deleted, name }: Pick<StripRow, "deleted" | "name">,
+	answer: Answered["answer"]
+) => (deleted ? WAITING.deleted[answer] : WAITING[answer].title(name));
+
 function answerRow({
 	answer,
 	avatarUrl,
 	canOpen,
+	deleted,
 	name,
 	requestId,
 	xolacerProfileId,
 }: Answered): StripRow {
-	const { line, title: titleOf } = WAITING[answer];
-	const title = titleOf(name);
+	const { line } = WAITING[answer];
+	const title = answerTitle({ deleted, name }, answer);
 	return {
 		avatarUrl,
 		canOpen,
+		deleted,
 		id: requestId,
 		kind: answer,
 		line,
@@ -132,7 +141,7 @@ export function rowOf(
 
 /** What a row opens, while `waiting` of their requests wait. */
 export function sheetOf(
-	{ canOpen, kind, name }: StripRow,
+	{ canOpen, deleted, kind, name }: StripRow,
 	waiting: number
 ): { body: string; title: string; ways: Way[] } {
 	if (kind === "waiting") {
@@ -145,13 +154,13 @@ export function sheetOf(
 	if (kind === "declined") {
 		return {
 			body: WAITING.declined.sheet,
-			title: WAITING.declined.title(name),
+			title: answerTitle({ deleted, name }, kind),
 			ways: ["others"],
 		};
 	}
 	return {
-		body: WAITING.expired.sheet(name),
-		title: WAITING.expired.title(name),
+		body: deleted ? WAITING.deleted.expiredSheet : WAITING.expired.sheet(name),
+		title: answerTitle({ deleted, name }, kind),
 		ways: canOpen ? ["page", "others"] : ["others"],
 	};
 }
@@ -170,7 +179,7 @@ export const newsOf = (
 		.flatMap(({ name, requestId }) => {
 			const answer = after.answered.find((one) => one.requestId === requestId);
 			if (answer) {
-				return [`${WAITING[answer.answer].title(name)}.`];
+				return [`${answerTitle(answer, answer.answer)}.`];
 			}
 			const accepted = chats.some(
 				({ counterpart, status }) =>

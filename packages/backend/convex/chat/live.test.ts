@@ -1,6 +1,8 @@
 // @vitest-environment edge-runtime
+import type { ConvexError } from "convex/values";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
+import { deleteAccounts } from "../test/deletion.helpers";
 import { expectCode, openChat } from "../test/fixtures.helpers";
 import { makeIdentity, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
@@ -9,6 +11,9 @@ import { writeEdit } from "./core/edits";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 // The eager glob below loads the modules before this file's own imports are ready.
+vi.mock("../lib/pushNotifications", async (original) =>
+	(await import("../test/mocks.helpers")).pushNotificationsMock(original)
+);
 vi.mock("../lib/rateLimits", async () =>
 	(await import("../test/mocks.helpers")).rateLimiterMock()
 );
@@ -171,6 +176,35 @@ const STILL = new Set([
 	"reports.reportItem",
 	"reports.reportPerson",
 ]);
+
+it("answers all that it did, but for writing, once the other person's account is deleted", async () => {
+	const chat = await openChat();
+	const { root, seeker, xolacer } = chat;
+	for (const { t } of [seeker, xolacer]) {
+		const { itemId } = await t.mutation(api.chat.messages.send, {
+			clientId: "c0",
+			conversationId: chat.conversationId,
+			text: "Hello",
+		});
+		await root.run((ctx) => releaseMessage(ctx, itemId, Date.now()));
+	}
+	await deleteAccounts(xolacer);
+	const refused: Record<string, string> = {};
+	// The one that is made by the other of the two has nobody to make it.
+	const { "reports.reportItem": _, ...calls } = CALLS;
+	for (const [name, call] of Object.entries(calls)) {
+		try {
+			await call(seeker.t, chat);
+		} catch (error) {
+			refused[name] = (error as ConvexError<{ code: string }>).data.code;
+		}
+	}
+	expect(refused).toEqual({
+		"messages.edit": "ended",
+		"messages.react": "ended",
+		"messages.send": "ended",
+	});
+});
 
 describe("someone Xolace banned", () => {
 	it("finds nothing in any query, and is refused by all the rest but what keeps people safe", async () => {

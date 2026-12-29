@@ -255,8 +255,10 @@ describe("one that didn't get through", () => {
 			refuse(code);
 			await send(sheet);
 			expect(sheet.result().state).toEqual({
-				name: "River",
+				body: "It was deleted too long ago. You can still report River.",
 				phase: "not held",
+				them: "River",
+				title: "This message can't be reported any more",
 			});
 			server.refuseReport = undefined;
 			await act(() => sheet.result().actions.reportThem());
@@ -266,6 +268,31 @@ describe("one that didn't get through", () => {
 			});
 			await send(sheet);
 			expect(server.reports.map(({ name }) => name)).toEqual(["reportPerson"]);
+		}
+	);
+
+	it.each([
+		[
+			"a message of someone",
+			MESSAGE,
+			"This message can't be reported any more",
+			"It was deleted too long ago.",
+		],
+		[
+			"someone",
+			PERSON,
+			"This person can't be reported any more",
+			"Their account was deleted too long ago.",
+		],
+	])(
+		"offers nothing more where %s whose account is deleted can't be",
+		async (_, about, title, body) => {
+			riverIs({ counterpart: { deleted: true, nameShown: "Deleted account" } });
+			const sheet = await openOn(about);
+			await say(sheet, "harassment");
+			refuse("not_reportable");
+			await send(sheet);
+			expect(sheet.result().state).toEqual({ body, phase: "not held", title });
 		}
 	);
 

@@ -524,6 +524,23 @@ export const INBOX = [
 	},
 ];
 
+/** The Xolacer deleted their account: what they wrote is a tombstone, and the rest stays. */
+export const PERSON_GONE = {
+	...HEADER,
+	composer: { state: "ended" as const },
+	counterpart: { deleted: true, nameShown: "Deleted account" },
+	status: "closed" as const,
+};
+export const PERSON_GONE_ITEMS: TimelineItem[] = [
+	event(9, "ended", false),
+	event(8, "rested", false),
+	...MESSAGES.map((said) =>
+		said.type === "message" && !said.mine
+			? { ...said, parts: [], removed: "deleted" as const }
+			: said
+	),
+];
+
 /** What everyone reads and nobody answers. */
 export const XOLACE_THREAD: Thread = {
 	...THREAD,
@@ -767,4 +784,15 @@ export const FROM_ME = {
 			xolacerProfileId: "ash" as Id<"emotional_profiles">,
 		},
 	],
+} satisfies FromMe;
+
+/** Two they asked have deleted their accounts. */
+export const FROM_ME_GONE = {
+	answered: FROM_ME.answered.map((one) => ({
+		...one,
+		canOpen: false,
+		deleted: true,
+		name: "Deleted account",
+	})),
+	outgoing: [],
 } satisfies FromMe;

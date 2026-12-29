@@ -61,7 +61,12 @@ function Row({ onPress, row }: { onPress: () => void; row: StripRow }) {
 /** The Xolacer's face, in the ring while the request waits. */
 export function Face({ row, size }: { row: StripRow; size: number }) {
 	const face = (
-		<PersonAvatar name={row.name} photoUrl={row.avatarUrl} size={size} />
+		<PersonAvatar
+			deleted={row.deleted}
+			name={row.name}
+			photoUrl={row.avatarUrl}
+			size={size}
+		/>
 	);
 	return row.left === undefined ? (
 		<View

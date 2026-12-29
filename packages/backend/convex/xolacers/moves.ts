@@ -170,6 +170,10 @@ export async function blockPair(
 		now,
 	}: Record<"blocked" | "blocker", Id<"emotional_profiles">> & { now: number }
 ) {
+	if (!(await ctx.db.get("emotional_profiles", blocked))) {
+		// Their account is deleted, and the chats with it ended. A block would outlive them.
+		return;
+	}
 	const isNew = await addBlock(ctx, { blocked, blocker, now });
 	const { forward, reverse } = await loadPairRows(ctx, blocker, blocked);
 	// By a block on Stream: to both, what stands here ended already.
@@ -181,6 +185,13 @@ export async function blockPair(
 		const { conversationId, streamChannelId } = row;
 		if (streamChannelId) {
 			await freezeOnStream(ctx, streamChannelId);
+		}
+		if (row.userProfileId === blocker && row.unseenAnswer) {
+			// The block hides it from them, but may go before it: with the Xolacer's account.
+			await ctx.db.patch("xolacer_conversations", row._id, {
+				answerShownAt: undefined,
+				unseenAnswer: undefined,
+			});
 		}
 		if (!isBlocked(row.closedReason)) {
 			await ctx.db.patch("xolacer_conversations", row._id, {

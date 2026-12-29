@@ -3,7 +3,6 @@ import { internal } from "../_generated/api";
 import { internalMutation } from "../_generated/server";
 import { drainListenProgress } from "../audio/progress";
 import { forgetAnnouncementsRead } from "../chat/core/announcements";
-import { drainChatBlocks } from "../chat/core/erasure";
 import { drainReportsMade } from "../chat/moderation/reports";
 import { drainRestrictions } from "../chat/moderation/restrictions";
 import { drainReactions } from "../chat/reactionTotals";
@@ -33,8 +32,8 @@ import {
 } from "../outreach/erasure";
 import { drainPieces } from "../pieces/erasure";
 import { drainTalkHolds } from "../talk/erasure";
+import { drainChats } from "../xolacers/accountDeletion";
 import {
-	drainConversations,
 	drainPushDevices,
 	drainRatingsGiven,
 	drainRatingsReceived,
@@ -122,11 +121,12 @@ export const purgeUser = internalMutation({
 			drainProductFeedback,
 			drainQuotes,
 			drainWaitlist,
-			drainConversations,
-			drainChatBlocks,
+			drainChats,
 			forgetAnnouncementsRead,
 			drainReactions,
 			drainReportsMade,
+			// Before this one the bans on them are as they were. So is their sign-in, until
+			// `finalizePurge`: what has to outlive the account for a ban goes here.
 			drainRestrictions,
 			drainRatingsGiven,
 			drainRatingsReceived,

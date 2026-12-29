@@ -54,6 +54,13 @@ crons.interval(
 );
 
 crons.interval(
+	"go on erasing chats of deleted accounts",
+	{ hours: 2 },
+	internal.xolacers.accountDeletion.resume,
+	{}
+);
+
+crons.interval(
 	"retry clerk user deletions",
 	isProd ? { hours: 1 } : { hours: 12 },
 	internal.jobs.clerkUserDeletion.sweep,

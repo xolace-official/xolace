@@ -3,7 +3,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
-import { drainConversations } from "../jobs/accountDeletionFinalize";
 import {
 	allScheduledCalls,
 	becomeXolacer,
@@ -12,6 +11,7 @@ import {
 	requestedPair,
 } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
+import { drainChats } from "../xolacers/accountDeletion";
 
 const h = vi.hoisted(() => ({ capture: vi.fn() }));
 // The deletion job loads some of these before this file's own imports are ready.
@@ -377,6 +377,16 @@ describe("carrying a chat over", () => {
 			});
 		}
 	);
+
+	it("makes none where the deletion of an account came to the chat", async () => {
+		const pair = await streamChat({ xolacerDeletedAt: NOW });
+		await migrate(pair.root);
+		expect(await check(pair.root)).toMatchObject({
+			leftToDo: 0,
+			skippedPersonGone: 1,
+		});
+		expect((await tables(pair.root)).conversations).toEqual([]);
+	});
 
 	it("goes on for a Xolacer who paused, was made a plain user, or whose profile is gone", async () => {
 		const pair = await streamChat();
@@ -744,12 +754,10 @@ describe("a chat blocked before the switch", () => {
 	});
 });
 
-it("goes with either person's account, as it does today", async () => {
+it("goes with either person's account while Chat v1 is off", async () => {
 	const pair = await streamChat();
 	await migrate(pair.root);
-	while (
-		await pair.root.run((ctx) => drainConversations(ctx, pair.seeker.profileId))
-	) {
+	while (await pair.root.run((ctx) => drainChats(ctx, pair.seeker.profileId))) {
 		// Until there is no more to delete.
 	}
 	expect(await tables(pair.root)).toEqual({
