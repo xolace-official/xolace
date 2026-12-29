@@ -344,6 +344,16 @@ describe("what was said", () => {
 		expect(section("Their page").getByText("Sleep")).toBeTruthy();
 		expect(section("What they wrote").getByText("They were rude")).toBeTruthy();
 	});
+
+	it("says that what the reporter wrote was deleted, only where they wrote something", async () => {
+		const deleted = "Deleted 30 days after this report was closed.";
+		server.openReport.mockResolvedValue(evidence({ copies: [] }));
+		const old = { ...CLOSED, resolvedAt: NOW - 30 * DAY };
+		const { now } = await open({ ...old, reason: "something_else" });
+		expect(section("What they wrote").getByText(deleted)).toBeTruthy();
+		now(old);
+		expect(screen.queryByText("What they wrote")).toBeNull();
+	});
 });
 
 describe("deciding", () => {

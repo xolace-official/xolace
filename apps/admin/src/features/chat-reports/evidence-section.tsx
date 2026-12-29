@@ -43,11 +43,18 @@ export function EvidenceSection({
 	const { copies, hasOlder, otherText } = evidence;
 	const [first] = copies;
 	const single = copies.length === 1 ? first : undefined;
+	// Nobody can send that reason without words.
+	const wasTextDeleted = !otherText && report.reason === "something_else";
 	return (
 		<div className="flex min-w-0 flex-col gap-8">
 			{otherText ? (
 				<Section title="What they wrote">
 					<Words>{otherText}</Words>
+				</Section>
+			) : null}
+			{wasTextDeleted ? (
+				<Section title="What they wrote">
+					<p>Deleted 30 days after this report was closed.</p>
 				</Section>
 			) : null}
 			{first?.page ? (
