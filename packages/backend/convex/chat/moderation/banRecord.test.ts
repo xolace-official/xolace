@@ -2,7 +2,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
-import { stopped } from "../../test/asking.helpers";
 import { banned, type FakeSignIns, fakeClerk } from "../../test/clerk.helpers";
 import {
 	allScheduledCalls,
@@ -166,16 +165,36 @@ describe("someone banned who deletes their account and signs up again", () => {
 	it("has their screens told when the year is over", async () => {
 		const { root } = await goneWith(GOOGLE);
 		await comesBack(2, root, GOOGLE);
-		const [mark] = (await allScheduledCalls(root)).filter(({ name }) =>
-			name.endsWith("restrictionOver:mark")
+		const jobs = await root.run((ctx) =>
+			ctx.db.system.query("_scheduled_functions").collect()
 		);
-		expect(mark).toBeDefined();
-		const [, back] = await bansIn(root);
+		expect(
+			jobs
+				.filter(({ name }) => name.endsWith("restrictionOver:mark"))
+				.map(({ scheduledTime }) => scheduledTime)
+		).toEqual([NOW - 10 * DAY + YEAR]);
+	});
+
+	it("has one ban there, however often they sign in", async () => {
+		const { root } = await goneWith(GOOGLE);
+		const { t } = await comesBack(2, root, GOOGLE);
+		later(HOUR);
+		await t.mutation(api.users.getOrCreate, { authProvider: "google" });
+		await settle(root);
+		expect(
+			clerk.calls.filter((call) => call === "GET user_test_2")
+		).toHaveLength(2);
+		expect(await bansIn(root)).toHaveLength(2);
+	});
+
+	it("adds nothing to a record whose year is over when they delete that one too", async () => {
+		const { root } = await goneWith(GOOGLE);
+		const back = await comesBack(2, root, { ...GOOGLE, apple: "a-2" });
 		vi.setSystemTime(NOW - 10 * DAY + YEAR);
-		await root.mutation(internal.chat.moderation.restrictionOver.mark, {
-			restrictionId: must(back)._id,
-		});
-		expect((await bansIn(root))[1]?.overAt).toBeDefined();
+		await deleteAccount(back);
+		expect(await isGone(back)).toBe(true);
+		expect(await codesIn(root)).toHaveLength(2);
+		expect(clerk.calls.slice(-1)).toEqual(["DELETE user_test_2"]);
 	});
 
 	it("gains nothing by doing it again, with another sign-in added on the way", async () => {
@@ -246,7 +265,20 @@ describe("nobody else", () => {
 
 	it.each<[string, (who: SeededUser) => Promise<unknown>]>([
 		["was never banned", () => Promise.resolve()],
-		["was only restricted", (who) => stopped(who, "restrict")],
+		[
+			"was only restricted",
+			({ profileId, root }) =>
+				root.run((ctx) =>
+					ctx.db.insert("moderation_restrictions", {
+						by: "staff",
+						createdAt: NOW,
+						endsAt: NOW + DAY,
+						kind: "restrict",
+						profileId,
+						until: NOW + DAY,
+					})
+				),
+		],
 		["was banned more than a year ago", (who) => banned(who, NOW - YEAR)],
 		[
 			"had their ban lifted",
@@ -271,6 +303,7 @@ describe("nobody else", () => {
 		vi.setSystemTime(NOW - 10 * DAY + YEAR);
 		expect(await codesIn(root)).toHaveLength(2);
 		expect(await statusOf(await comesBack(2, root, GOOGLE))).toEqual(OPEN);
+		expect(await bansIn(root)).toHaveLength(1);
 	});
 });
 
@@ -418,6 +451,11 @@ describe("the record", () => {
 		// Clerk answers once they are back.
 		await old.t.mutation(api.users.getOrCreate, { authProvider: "google" });
 		await settle(old.root);
+		expect(clerk.calls).toEqual([]);
+		await old.root.mutation(internal.chat.moderation.banRecord.write, {
+			codes: ["one that was on its way"],
+			userId: old.userId,
+		});
 		expect(await codesIn(old.root)).toEqual([]);
 		expect(await statusOf(old)).toEqual(BANNED);
 
@@ -427,6 +465,23 @@ describe("the record", () => {
 		expect(await isGone(old)).toBe(true);
 		const back = await comesBack(2, old.root, { google: "g-9" });
 		expect(await statusOf(back)).toEqual(BANNED);
+	});
+
+	it("brings no second ban on the account it was made for, if that stays", async () => {
+		clerk.has(1, GOOGLE);
+		const old = await signUp(1);
+		await banned(old);
+		await old.t.mutation(api.users.requestDeletion, {});
+		await old.root.mutation(internal.chat.moderation.banRecord.write, {
+			codes: ["one"],
+			userId: old.userId,
+		});
+		await old.t.mutation(api.users.getOrCreate, { authProvider: "google" });
+		await old.root.mutation(internal.chat.moderation.returning.settle, {
+			codes: ["one"],
+			userId: old.userId,
+		});
+		expect(await bansIn(old.root)).toHaveLength(1);
 	});
 
 	it("isn't made when staff lift the ban while Clerk is asked", async () => {
@@ -612,6 +667,22 @@ describe("a new account that Clerk can't speak for yet", () => {
 		await vi.advanceTimersByTimeAsync(3 * 60_000);
 		await settle(who.root);
 		expect(await statusOf(who)).toEqual(OPEN);
+	});
+
+	it("has no chat either where Clerk doesn't know them yet", async () => {
+		const { root } = await goneWith(GOOGLE);
+		expect(await statusOf(await signUp(2, root))).toEqual({ live: false });
+	});
+
+	it("gets no ban while it is being deleted", async () => {
+		const who = await unknown(GOOGLE);
+		const [code] = await codesIn(who.root);
+		await who.t.mutation(api.users.requestDeletion, {});
+		await who.root.mutation(internal.chat.moderation.returning.settle, {
+			codes: [must(code).code],
+			userId: who.userId,
+		});
+		expect(await bansIn(who.root)).toHaveLength(1);
 	});
 
 	it("is banned once it says that they were", async () => {
