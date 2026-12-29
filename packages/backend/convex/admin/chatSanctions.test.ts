@@ -1,6 +1,6 @@
 // @vitest-environment edge-runtime
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { api } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
 	allScheduledCalls,
@@ -202,6 +202,40 @@ describe("a restriction", () => {
 			await send(xolacer, chat);
 		}
 	);
+
+	it("tells the screens they have open once it is over, and nobody before", async () => {
+		const chat = await withReport();
+		const until = Date.now() + DAY;
+		await decide(chat, chat.reportId, { action: "restrict", length: "day" });
+		const [row] = await restrictions(chat);
+		const restrictionId = row?._id as Id<"moderation_restrictions">;
+		const jobs = await chat.root.run((ctx) =>
+			ctx.db.system.query("_scheduled_functions").collect()
+		);
+		expect(jobs.filter(({ name }) => name.includes("restrictionOver"))).toEqual(
+			[
+				expect.objectContaining({
+					args: [{ restrictionId }],
+					scheduledTime: until,
+				}),
+			]
+		);
+		const mark = () =>
+			chat.root.mutation(internal.chat.moderation.restrictionOver.mark, {
+				restrictionId,
+			});
+		vi.setSystemTime(until - 1);
+		await mark();
+		expect(await restrictions(chat)).toEqual([row]);
+		vi.setSystemTime(until);
+		await mark();
+		expect(await restrictions(chat)).toEqual([{ ...row, overAt: until }]);
+		// An account deleted since took it along.
+		await chat.root.run((ctx) =>
+			ctx.db.delete("moderation_restrictions", restrictionId)
+		);
+		await mark();
+	});
 
 	it("needs a length, and one that ends after the one running, whose place it takes", async () => {
 		const chat = await withReport();
