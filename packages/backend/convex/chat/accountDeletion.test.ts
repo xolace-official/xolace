@@ -9,6 +9,7 @@ import {
 	settle,
 } from "../test/deletion.helpers";
 import {
+	allScheduledCalls,
 	becomeXolacer,
 	blockOnStream,
 	expectCode,
@@ -1143,9 +1144,20 @@ describe("with Chat v1 switched", () => {
 		};
 		await resume();
 		expect(await rowIn(chat)).not.toBeNull();
+		await root.run((ctx) =>
+			ctx.db.patch("xolacer_conversations", chat.requestId, {
+				streamChannelId: "on-stream",
+			})
+		);
 		vi.setSystemTime(Date.now() + 2 * HOUR);
 		await resume();
 		expect(await rowIn(chat)).toBeNull();
+		// An old build can still write there, and nothing would check it.
+		expect(
+			(await allScheduledCalls(root))
+				.filter(({ name }) => name.endsWith("xolacerChat:freezeBlocked"))
+				.map(({ args }) => args)
+		).toContainEqual({ channelId: "on-stream", tries: 0 });
 		expect(await threadOf(xolacer, chat)).toBeNull();
 		expect(await rowIn(other)).toMatchObject({ status: "open" });
 	});

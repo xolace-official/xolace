@@ -304,6 +304,10 @@ export const resume = internalMutation({
 				erasingSince: now,
 			});
 			if (goesWhole(row)) {
+				if (row.streamChannelId) {
+					// They may be back, and with the row gone nothing checks what an old build sends there.
+					await freezeOnStream(ctx, row.streamChannelId);
+				}
 				await ctx.scheduler.runAfter(
 					0,
 					internal.xolacers.accountDeletion.purge,
