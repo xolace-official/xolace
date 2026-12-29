@@ -51,20 +51,25 @@ const TOO_MANY = "MessageRateExceeded";
 /**
  * Dead: Expo said that the app is gone (`failed`), or, on a row from before component 0.4, it
  * refused five times in a row (`unable_to_deliver`). Any other `failed` is about what was sent, and
- * the other states are mid-send or unsure.
+ * the other states are mid-send or unsure. One from before it last registered is about the app they
+ * had then.
  */
 export function classifyPushDevice(args: {
 	/** The newest push to it. */
-	latest?: { errorMessage?: string; state: PushNotificationState };
+	latest?: {
+		_creationTime: number;
+		errorMessage?: string;
+		state: PushNotificationState;
+	};
 	lastRegisteredAt: number;
 	now: number;
 }): PushDeviceVerdict {
-	const { errorMessage, state } = args.latest ?? {};
+	const { _creationTime = 0, errorMessage, state } = args.latest ?? {};
 	const gone =
 		state === "failed"
 			? errorMessage?.startsWith(GONE)
 			: state === "unable_to_deliver" && !errorMessage?.startsWith(TOO_MANY);
-	if (gone) {
+	if (gone && _creationTime >= args.lastRegisteredAt) {
 		return "dead";
 	}
 	if (args.now - args.lastRegisteredAt > PUSH_DEVICE_MAX_AGE_MS) {

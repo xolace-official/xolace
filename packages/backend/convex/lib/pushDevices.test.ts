@@ -57,7 +57,9 @@ describe("classifyPushDevice", () => {
 		"maybe_delivered",
 		"delivered",
 	] as const)("keeps a device whose newest notification is %s", (state) => {
-		expect(classifyPushDevice({ latest: { state }, ...recent })).toBe("keep");
+		expect(
+			classifyPushDevice({ latest: { _creationTime: NOW, state }, ...recent })
+		).toBe("keep");
 	});
 
 	it.each([
@@ -67,9 +69,24 @@ describe("classifyPushDevice", () => {
 		["unable_to_deliver", "MessageRateExceeded: Slow down.", "keep"],
 	] as const)("on %s with %s: %s", (state, errorMessage, verdict) => {
 		expect(
-			classifyPushDevice({ latest: { errorMessage, state }, ...recent })
+			classifyPushDevice({
+				latest: { _creationTime: NOW, errorMessage, state },
+				...recent,
+			})
 		).toBe(verdict);
 	});
+
+	it.each(["failed", "unable_to_deliver"] as const)(
+		"keeps a device that registered again after a push to it was %s",
+		(state) => {
+			const latest = {
+				_creationTime: recent.lastRegisteredAt - 1,
+				errorMessage: "DeviceNotRegistered: The recipient isn't registered.",
+				state,
+			};
+			expect(classifyPushDevice({ latest, ...recent })).toBe("keep");
+		}
+	);
 });
 
 describe("decidePushHistoryPrune", () => {

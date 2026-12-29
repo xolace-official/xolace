@@ -389,6 +389,21 @@ describe("the number on the icon", () => {
 		expect(again.map(({ badge }) => badge)).toEqual([1]);
 	});
 
+	it("goes to their phones each time they read, not only the first", async () => {
+		const chat = await withTwoPhones();
+		for (const _ of [1, 2]) {
+			const itemId = await say(chat.xolacer, chat);
+			await pushesOf(chat);
+			await takePushes(chat.root, "seeker-old");
+			await markRead(chat.seeker, chat, itemId);
+			await runPushes(chat.root);
+			for (const phone of ["seeker-new", "seeker-old"]) {
+				expect(await takePushes(chat.root, phone)).toEqual([quiet(0)]);
+			}
+			later(MINUTE);
+		}
+	});
+
 	it("isn't sent when the last push already gave it", async () => {
 		const chat = await withTwoPhones();
 		const itemId = await say(chat.xolacer, chat);
