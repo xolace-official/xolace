@@ -39,6 +39,10 @@ const ASK: Record<Restriction["kind"], Question> = {
 		title: "Lift this restriction?",
 	},
 };
+const BANNED_TOO =
+	"They're also banned from chat, so they still can't send messages. It no longer counts as a strike. Nobody is told. This is logged with your name.";
+const questionOf = ({ isBannedToo, kind }: Restriction): Question =>
+	isBannedToo ? { ...ASK[kind], description: BANNED_TOO } : ASK[kind];
 const LIFTED = {
 	ban: "Ban lifted",
 	restrict: "Restriction lifted",
@@ -71,8 +75,8 @@ export function RestrictionsTab() {
 		}
 	);
 	// Goes with its row, or closing it would take the keyboard back to a button that is gone.
-	const isListed = running.some(({ _id }) => _id === asked?._id);
-	useFocusNext(isListed, ABOVE);
+	const listed = running.find(({ _id }) => _id === asked?._id);
+	useFocusNext(listed !== undefined, ABOVE);
 	if (status === "LoadingFirstPage") {
 		return <Reading>Reading the restrictions…</Reading>;
 	}
@@ -142,13 +146,13 @@ export function RestrictionsTab() {
 					Load more
 				</Button>
 			) : null}
-			{asked && isListed ? (
+			{listed ? (
 				<AskDialog
 					cancel="Cancel"
-					onAct={() => send({ restrictionId: asked._id })}
+					onAct={() => send({ restrictionId: listed._id })}
 					onOpenChange={setIsAsking}
 					open={isAsking}
-					question={ASK[asked.kind]}
+					question={questionOf(listed)}
 				/>
 			) : null}
 		</div>

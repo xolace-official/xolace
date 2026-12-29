@@ -34,7 +34,7 @@ export function LockCard({
 }) {
 	const [asked, setAsked] = useState(LOCK);
 	const [isAsking, setIsAsking] = useState(false);
-	const { isSending, send } = useSend(
+	const { isSending, send, unanswered } = useSend(
 		useMutation(api.admin.chatSanctions.setLock),
 		{
 			onDone: (_, { locked }) => ({
@@ -67,7 +67,9 @@ export function LockCard({
 					: "Neither of them can send here. Closing the report doesn't unlock it."}
 			</p>
 			<Button
-				disabled={isSending}
+				disabled={
+					isSending || (unanswered && unanswered.locked !== (question === LOCK))
+				}
 				focusableWhenDisabled
 				onClick={() => {
 					setAsked(question);
