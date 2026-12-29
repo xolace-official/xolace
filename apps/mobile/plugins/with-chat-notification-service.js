@@ -46,8 +46,26 @@ ${entries}
 </plist>
 `;
 
+/**
+ * The whole of it: Xcode generates none. It would put its own build number over the one that EAS
+ * writes here, or leave it out.
+ */
 const infoPlist = (config, { groupIdentifier, usesLocalServer }) =>
-	plist(`	<key>CFBundleShortVersionString</key>
+	plist(`	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>Xolace</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
+	<key>CFBundleShortVersionString</key>
 	<string>${config.version}</string>
 	<key>CFBundleVersion</key>
 	<string>${config.ios?.buildNumber ?? "1"}</string>
@@ -126,7 +144,7 @@ const withFiles = (config, props) =>
 	]);
 
 /** Adds the target to an Xcode project (`xcode`'s), once. */
-function addExtension(project, { bundleIdentifier, buildNumber, version }) {
+function addExtension(project, { bundleIdentifier }) {
 	// `addTarget` writes the name in quotes.
 	if (project.pbxTargetByName(`"${TARGET}"`)) {
 		return;
@@ -169,11 +187,9 @@ function addExtension(project, { bundleIdentifier, buildNumber, version }) {
 			APPLICATION_EXTENSION_API_ONLY: "YES",
 			CODE_SIGN_ENTITLEMENTS: `"${TARGET}/${TARGET}.entitlements"`,
 			CODE_SIGN_STYLE: "Automatic",
-			CURRENT_PROJECT_VERSION: `"${buildNumber}"`,
-			GENERATE_INFOPLIST_FILE: "YES",
+			GENERATE_INFOPLIST_FILE: "NO",
 			INFOPLIST_FILE: `"${TARGET}/Info.plist"`,
 			IPHONEOS_DEPLOYMENT_TARGET: DEPLOYMENT_TARGET,
-			MARKETING_VERSION: `"${version}"`,
 			SWIFT_VERSION: "5.0",
 			TARGETED_DEVICE_FAMILY: `"1,2"`,
 		});
@@ -182,11 +198,7 @@ function addExtension(project, { bundleIdentifier, buildNumber, version }) {
 
 const withTarget = (config, { bundleIdentifier }) =>
 	withXcodeProject(config, (mod) => {
-		addExtension(mod.modResults, {
-			buildNumber: mod.ios?.buildNumber ?? "1",
-			bundleIdentifier,
-			version: mod.version,
-		});
+		addExtension(mod.modResults, { bundleIdentifier });
 		return mod;
 	});
 
@@ -219,3 +231,4 @@ module.exports = function withChatNotificationService(config, props) {
 	);
 };
 module.exports.addExtension = addExtension;
+module.exports.infoPlist = infoPlist;

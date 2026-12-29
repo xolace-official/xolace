@@ -62,6 +62,11 @@ async function configOf(variant: string, chatV1: string): Promise<Built> {
 	};
 }
 
+const {
+	addExtension,
+	infoPlist: writePlist,
+} = require("../plugins/with-chat-notification-service.js");
+const PLIST_TEXT = /<key>(\w+)<\/key>\s*<string>(.*?)<\/string>/g;
 const NAME_IN_APP = /const NAME = "(.+)"/;
 const TARGET = "XolaceNotificationService";
 const COMMUNICATION = "com.apple.developer.usernotifications.communication";
@@ -114,9 +119,6 @@ describe("a build without it, as the store's", () => {
 describe("the Xcode project", () => {
 	let folder: string;
 	let project: ReturnType<typeof parse>;
-	const {
-		addExtension,
-	} = require("../plugins/with-chat-notification-service.js");
 	const parse = (file: string) =>
 		require("expo/config-plugins").IOSConfig.XcodeUtils.getPbxproj(
 			path.dirname(path.dirname(path.dirname(file)))
@@ -137,9 +139,7 @@ describe("the Xcode project", () => {
 			path.join(folder, "package/ios/HelloWorld.xcodeproj/project.pbxproj")
 		);
 		const props = {
-			buildNumber: "7",
 			bundleIdentifier: "com.xolace.test.NotificationService",
-			version: "1.2.3",
 		};
 		addExtension(project, props);
 		addExtension(project, props);
@@ -200,15 +200,32 @@ describe("the Xcode project", () => {
 		for (const one of settings) {
 			expect(one).toMatchObject({
 				CODE_SIGN_ENTITLEMENTS: `"${TARGET}/${TARGET}.entitlements"`,
-				CURRENT_PROJECT_VERSION: '"7"',
-				MARKETING_VERSION: '"1.2.3"',
 				PRODUCT_BUNDLE_IDENTIFIER: '"com.xolace.test.NotificationService"',
 			});
 		}
-		// Without it Xcode puts no id in the extension, and refuses the whole app.
+		// Xcode would put its own build number, or none, over the one EAS writes in the Info.plist.
 		for (const one of settings) {
-			expect(one).toMatchObject({ GENERATE_INFOPLIST_FILE: "YES" });
+			expect(one).toMatchObject({ GENERATE_INFOPLIST_FILE: "NO" });
 		}
+	});
+});
+
+it("gives the extension's Info.plist all that Xcode and the App Store ask of it", () => {
+	const written = writePlist(
+		{ ios: { buildNumber: "7" }, version: "1.2.3" },
+		{ groupIdentifier: "group.test", usesLocalServer: false }
+	);
+	expect(
+		Object.fromEntries(
+			[...written.matchAll(PLIST_TEXT)].map(([, key, value]) => [key, value])
+		)
+	).toMatchObject({
+		CFBundleDisplayName: "Xolace",
+		CFBundleExecutable: "$(EXECUTABLE_NAME)",
+		CFBundleIdentifier: "$(PRODUCT_BUNDLE_IDENTIFIER)",
+		CFBundlePackageType: "$(PRODUCT_BUNDLE_PACKAGE_TYPE)",
+		CFBundleShortVersionString: "1.2.3",
+		CFBundleVersion: "7",
 	});
 });
 
