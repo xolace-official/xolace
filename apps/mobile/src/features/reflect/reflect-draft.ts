@@ -11,8 +11,18 @@ export interface HeldOpening {
 	pickedAt?: number;
 }
 
-/** Drafts saved by an older app have no opening. */
+/** What someone has begun: their words, and the feeling words they picked. */
+export interface Draft {
+	picks: readonly string[];
+	text: string;
+}
+
+export const isBegun = ({ picks, text }: Draft): boolean =>
+	picks.length > 0 || text.trim().length > 0;
+
+/** Drafts saved by an older app have no opening, and no picks. */
 interface StoredDraft extends Partial<HeldOpening> {
+	picks?: string[];
 	savedAt: number;
 	text: string;
 	userId: string;
@@ -33,17 +43,24 @@ function read(): StoredDraft | null {
 
 export function readReflectDraft(
 	userId: string | null | undefined
-): StoredDraft | null {
+): (StoredDraft & Draft) | null {
 	const draft = read();
 	if (!(draft && userId) || draft.userId !== userId) {
 		return null;
 	}
-	return Date.now() - draft.savedAt < MAX_AGE_MS ? draft : null;
+	return Date.now() - draft.savedAt < MAX_AGE_MS
+		? { ...draft, picks: draft.picks ?? [] }
+		: null;
 }
 
 let pendingWrite: ReturnType<typeof setTimeout> | undefined;
 let pendingSave: (() => void) | undefined;
 const wipeListeners = new Set<() => void>();
+
+/** Saves a draft still waiting for its write, so a send that is cut short can't lose it. */
+export function flushReflectDraft() {
+	pendingSave?.();
+}
 
 export function clearReflectDraft(): Promise<void> {
 	clearTimeout(pendingWrite);
@@ -73,19 +90,19 @@ export function onReflectDraftWiped(listener: () => void) {
 
 export function usePersistReflectDraft(
 	userId: string | null | undefined,
-	text: string,
+	{ picks, text }: Draft,
 	held: HeldOpening | null,
 	/** The words are still a draft: not sent, whatever is on screen. */
 	unsent: boolean
 ) {
 	// biome-ignore lint/plugin/no-unreasoned-effect: saves a draft still waiting for its write (device storage) on unmount.
-	useEffect(() => () => pendingSave?.(), []);
+	useEffect(() => flushReflectDraft, []);
 	// biome-ignore lint/plugin/no-unreasoned-effect: saves the draft (device storage) after a pause, or when the app leaves the foreground (AppState).
 	useEffect(() => {
 		if (!(unsent && userId)) {
 			return;
 		}
-		if (!text.trim()) {
+		if (!isBegun({ picks, text })) {
 			clearReflectDraft();
 			return;
 		}
@@ -95,6 +112,7 @@ export function usePersistReflectDraft(
 			pendingSave = undefined;
 			const draft: StoredDraft = {
 				...held,
+				picks: [...picks],
 				savedAt: Date.now(),
 				text,
 				userId,
@@ -119,7 +137,7 @@ export function usePersistReflectDraft(
 			}
 			sub.remove();
 		};
-	}, [userId, text, held, unsent]);
+	}, [userId, text, picks, held, unsent]);
 }
 
 export function ReflectDraftGuard() {

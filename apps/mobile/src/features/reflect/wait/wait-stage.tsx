@@ -26,7 +26,7 @@ const CARD_IN = { ms: 400, rise: 10 } as const;
 
 export function WaitStage() {
 	const { state, actions } = useReflect();
-	const { stage, waitStage, slow, reach, error } = state;
+	const { stage, waitStage, slow, reach, error, held } = state;
 	const unreachable = reach === "reachable" ? null : reach;
 	const { late, reduced, live, low } = useReflectDraw();
 	const y = useBoardY();
@@ -84,15 +84,18 @@ export function WaitStage() {
 	} else if (unreachable === null) {
 		card = {
 			actions: [stepAway, { go: () => setKept(true), label: W.keepWaiting }],
-			body: W.slow,
+			body: held ? `${W.held.slow} ${W.held.card}` : W.slow,
 		};
 	} else {
-		card = { actions: [stepAway], body: W.unreachableCard };
+		card = {
+			actions: [stepAway],
+			body: held ? W.held.card : W.unreachableCard,
+		};
 	}
 	const line =
 		unreachable === null
 			? (W.stages[waitStage] ?? W.stages[0])
-			: unreachableLine(unreachable);
+			: unreachableLine(unreachable, held);
 	const wordsAt = { x: LAYOUT.words.side, y: y(LAYOUT.words.top) };
 
 	return (

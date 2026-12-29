@@ -18,6 +18,7 @@ import {
 import { trackOpeningAnswered } from "@/features/reflect/analytics";
 import {
 	clearReflectDraft,
+	flushReflectDraft,
 	onReflectDraftWiped,
 	readReflectDraft,
 } from "@/features/reflect/reflect-draft";
@@ -37,7 +38,7 @@ import { useSession } from "@/features/reflect/session/use-session";
 import { useDictation } from "@/features/reflect/write/dictation/use-dictation";
 import { trackFirstReflection } from "@/lib/intake-analytics";
 import { useMarkToolUsed } from "@/lib/tool-use/use-mark-tool-used";
-import { initialState, timedReducer } from "./reflection-reducer";
+import { openedWith, timedReducer } from "./reflection-reducer";
 
 const MIRROR_SCREENS: ReadonlySet<ReflectionStateName> = new Set([
 	"mirror",
@@ -49,10 +50,9 @@ const MIRROR_SCREENS: ReadonlySet<ReflectionStateName> = new Set([
 
 export function useReflectionMachine() {
 	const { userId } = useAuth();
-	const [state, dispatchAt] = useReducer(timedReducer, initialState, (s) => ({
-		...s,
-		entryText: readReflectDraft(userId)?.text ?? "",
-	}));
+	const [state, dispatchAt] = useReducer(timedReducer, userId, (id) =>
+		openedWith(readReflectDraft(id))
+	);
 	// Stable like a reducer's dispatch: this hook bails out of the compiler (try/finally),
 	// so the callbacks below list their deps by hand.
 	const dispatch = useCallback(
@@ -62,10 +62,7 @@ export function useReflectionMachine() {
 	const [draftOwner, setDraftOwner] = useState(userId);
 	if (draftOwner !== userId) {
 		setDraftOwner(userId);
-		dispatch({
-			entryText: readReflectDraft(userId)?.text ?? "",
-			type: "ACCOUNT_SWITCHED",
-		});
+		dispatch({ draft: readReflectDraft(userId), type: "ACCOUNT_SWITCHED" });
 	}
 	const posthog = usePostHog();
 	const voicePrefixRef = useRef<string>("");
@@ -230,6 +227,7 @@ export function useReflectionMachine() {
 			}
 			busyRef.current = true;
 			abortRecording();
+			flushReflectDraft();
 			dispatch({ type: "SUBMIT" });
 			// biome-ignore lint/style/useDestructuring: `const { typing } = state` reads as a capture of all of `state`, so useExhaustiveDependencies would want `state` as the dependency instead of `state.typing`.
 			const typing = state.typing;
@@ -283,6 +281,7 @@ export function useReflectionMachine() {
 				return;
 			}
 			busyRef.current = true;
+			flushReflectDraft();
 			dispatch({ type: "SCAFFOLD_SUBMIT" });
 			try {
 				await initiateAndSubmit(
@@ -294,6 +293,7 @@ export function useReflectionMachine() {
 					undefined,
 					state.selectedTextures
 				);
+				clearReflectDraft();
 				posthog.capture("reflection_submitted", {
 					entry_type: "scaffold",
 					freeze_occurred: false,

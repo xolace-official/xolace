@@ -1,3 +1,4 @@
+import type { Draft } from "@/features/reflect/reflect-draft";
 import { WRITE_SCREENS } from "@/features/reflect/reflect-model";
 import type {
 	EntryType,
@@ -22,6 +23,19 @@ export const initialState: ReflectionState = {
 	typing: { froze: false, frozeAt: null, frozeMs: undefined, startedAt: null },
 	unsent: false,
 };
+
+/** Reflect as it opens: with what they had begun, if it was kept. */
+export function openedWith(draft: Draft | null): ReflectionState {
+	if (!draft) {
+		return initialState;
+	}
+	return {
+		...initialState,
+		entryText: draft.text,
+		entryType: draft.picks.length > 0 ? "hybrid" : "typed",
+		selectedTextures: [...draft.picks],
+	};
+}
 
 /** An open session takes the screen: what they had begun is kept, as not its own. */
 function setAside(state: ReflectionState): ReflectionState {
@@ -90,6 +104,7 @@ export function reducer(
 				entryText: "",
 				heldSend: null,
 				screen: state.heldSend ? "idle" : state.screen,
+				selectedTextures: [],
 			};
 
 		case "TEXT_CHANGE": {
@@ -217,7 +232,7 @@ export function reducer(
 				: initialState;
 
 		case "ACCOUNT_SWITCHED":
-			return { ...initialState, entryText: action.entryText };
+			return openedWith(action.draft);
 
 		default:
 			return state;

@@ -39,6 +39,7 @@ const FIXTURE_DEFAULTS: FixtureState = {
 	error: null,
 	flash: { line: -1, n: 0 },
 	heavy: false,
+	held: false,
 	kitOffer: null,
 	landN: 0,
 	late: false,
@@ -223,7 +224,8 @@ export function useFixtureReflect(
 				setF({ ...FIXTURE_DEFAULTS });
 			},
 			startSpeaking: () => patch({ listening: true }),
-			stepAway: () => toast(COPY.wait.keepsGoing),
+			stepAway: () =>
+				toast(f.held ? COPY.write.draftKept : COPY.wait.keepsGoing),
 			stopSpeaking: () =>
 				setF((s) => ({
 					...s,

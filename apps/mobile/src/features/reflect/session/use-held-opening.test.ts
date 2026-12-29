@@ -63,11 +63,10 @@ const PICKED: Opening = {
 const props = (current: Opening, text: string, pickedAt?: number) => ({
 	asked: current,
 	current,
+	draft: { picks: [] as string[], text },
 	looking: true,
 	part: "morning",
 	pickedAt,
-	picking: false,
-	text,
 });
 /** A line arriving over the question Reflect would ask without it. */
 const over = (asked: Opening, text: string, pickedAt?: number) => ({
@@ -179,8 +178,9 @@ describe("coming back to a question left open", () => {
 		expect(hook.result()).toEqual(ASKED);
 		hook.rerender(evening());
 		expect(hook.result()).toEqual(ASKED);
-		const picked = mount({ ...props(ASKED, ""), picking: true });
-		go(picked, AWAY, { ...evening(), picking: true });
+		const draft = { picks: ["hollow"], text: "" };
+		const picked = mount({ ...props(ASKED, ""), draft });
+		go(picked, AWAY, { ...evening(), draft });
 		expect(picked.result()).toEqual(ASKED);
 	});
 });
@@ -264,6 +264,14 @@ describe("the opening a draft was written under", () => {
 		hook.rerender(props(NEXT, ""));
 		hook.rerender(over(NEXT, ""));
 		expect(hook.result()).toEqual(LINE);
+	});
+
+	it("comes back with words they only picked", () => {
+		const draft = { picks: ["hollow"], text: "" };
+		const hook = mount(props(ASKED, ""));
+		hook.rerender({ ...props(ASKED, ""), draft });
+		hook.unmount();
+		expect(mount({ ...props(NEXT, ""), draft }).result()).toEqual(ASKED);
 	});
 
 	it("loads a draft an older app saved, under what Reflect shows now", async () => {

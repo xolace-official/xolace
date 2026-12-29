@@ -2,7 +2,9 @@ import { useAuth } from "@clerk/expo";
 import { useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import {
+	type Draft,
 	type HeldOpening,
+	isBegun,
 	readReflectDraft,
 	usePersistReflectDraft,
 } from "../reflect-draft";
@@ -53,37 +55,35 @@ export function useHeldOpening({
 	asked,
 	current,
 	looking,
+	draft,
 	part,
-	picking,
 	pickedAt,
-	text,
 	unsent,
 }: {
 	/** The question Reflect would ask now. Words already there never get a line. */
 	asked: Opening;
 	/** What Reflect would show now: a line, if there is one, else `asked`. */
 	current: Opening;
+	/** The words they have written and picked. */
+	draft: Draft;
 	/** The write screen is up. */
 	looking: boolean;
 	/** Which part of which day it is (`dayPartAt`). */
 	part: string;
-	/** They have picked feeling words, so they are answering already. */
-	picking: boolean;
 	/** Tells one pick from another. Never compared as a time: clocks move back. */
 	pickedAt: number | undefined;
-	text: string;
 	/** The words are still a draft, even with an open session on screen. */
 	unsent: boolean;
 }): Opening {
 	const { userId } = useAuth();
 	const restore = (): HeldOpening => {
-		const draft = readReflectDraft(userId);
-		return draft?.opening
-			? { opening: draft.opening, pickedAt: draft.pickedAt }
+		const kept = readReflectDraft(userId);
+		return kept?.opening
+			? { opening: kept.opening, pickedAt: kept.pickedAt }
 			: { opening: asked, pickedAt };
 	};
 	const returns = useReturns();
-	const writing = text.trim().length > 0;
+	const writing = isBegun(draft);
 	const [stored, setStored] = useState<Stored>(() => ({
 		...NOTHING,
 		held: writing ? restore() : null,
@@ -104,7 +104,7 @@ export function useHeldOpening({
 		passed = sameOpening(passed, current) ? passed : current;
 	} else {
 		held = null;
-		if (returns !== stored.returns && part !== stored.seenIn && !picking) {
+		if (returns !== stored.returns && part !== stored.seenIn) {
 			seen = null;
 		}
 		passed = sameOpening(passed, current) ? passed : null;
@@ -123,6 +123,6 @@ export function useHeldOpening({
 	) {
 		setStored({ held, passed, returns, seen, seenIn, userId });
 	}
-	usePersistReflectDraft(userId, text, held, unsent);
+	usePersistReflectDraft(userId, draft, held, unsent);
 	return held?.opening ?? seen ?? current;
 }

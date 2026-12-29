@@ -1,4 +1,5 @@
 import type { SessionErrorCode } from "@xolace/backend/shared";
+import type { Draft } from "@/features/reflect/reflect-draft";
 import type { Opening } from "@/features/reflect/reflect-model";
 
 export type ReflectionStateName =
@@ -40,7 +41,7 @@ export type ReflectionAction =
 	| { type: "MISS_REASON"; reason: MissReason }
 	| { type: "CLARIFY_TEXT_CHANGE"; text: string }
 	| { type: "RESET" }
-	| { type: "ACCOUNT_SWITCHED"; entryText: string }
+	| { type: "ACCOUNT_SWITCHED"; draft: Draft | null }
 	| { type: "SESSION_ERROR"; message: string; code?: SessionErrorCode }
 	| { type: "SESSION_RESUMED"; screen: ReflectionStateName }
 	| { type: "VOICE_START" }

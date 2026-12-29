@@ -97,6 +97,26 @@ export const devStates: readonly DevState[] = [
 		...reflect({ ...SENT, reach: "cant_reach", stage: "wait" }),
 	},
 	{
+		id: "held-offline",
+		title: "Offline, with the send held",
+		...reflect({ ...SENT, held: true, reach: "offline", stage: "wait" }),
+	},
+	{
+		id: "held-cant-reach",
+		title: "Picked words only, held while Xolace can't be reached",
+		...reflect({
+			held: true,
+			reach: "cant_reach",
+			sentPicks: ["hollow", "tender"],
+			stage: "wait",
+		}),
+	},
+	{
+		id: "held-slow",
+		title: "Held, and slow to hear back",
+		...reflect({ ...SENT, held: true, slow: true, stage: "wait" }),
+	},
+	{
 		id: "error",
 		title: "The session failed (Try again)",
 		...reflect({ ...SENT, error: waitError("", "free"), stage: "wait" }),

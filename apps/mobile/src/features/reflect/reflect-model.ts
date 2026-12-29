@@ -486,8 +486,13 @@ export function resourceRows(
 }
 
 /** "Offline" only when the device is; otherwise Xolace is the one that can't be reached. */
-export const unreachableLine = (reach: Exclude<Reach, "reachable">): string =>
-	reach === "offline" ? COPY.wait.offline : COPY.wait.cantReach;
+export function unreachableLine(
+	reach: Exclude<Reach, "reachable">,
+	held: boolean
+): string {
+	const lines = held ? COPY.wait.held : COPY.wait;
+	return reach === "offline" ? lines.offline : lines.cantReach;
+}
 
 export interface WaitError {
 	body: string;

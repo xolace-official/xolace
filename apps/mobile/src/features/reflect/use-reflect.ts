@@ -20,6 +20,7 @@ import { useMirrorAudio } from "./mirror/use-mirror-audio";
 import { useTalkSayMore } from "./mirror/use-talk-say-more";
 import { NUDGE } from "./motion";
 import type { ReflectUi, Reflect as ReflectValue } from "./reflect-data";
+import { isBegun } from "./reflect-draft";
 import {
 	holdsArrivals,
 	mirrorSentences,
@@ -112,12 +113,8 @@ export function useReflectData(): ReflectValue {
 	const takes = useDictationTakes(m, s.entryText);
 	const plus = m.plusDictation;
 
-	useReflectBridge(
-		s.screen,
-		holdsArrivals(stage),
-		s.entryText.trim().length > 0,
-		s.unsent
-	);
+	const draft = { picks: s.selectedTextures, text: s.entryText };
+	useReflectBridge(s.screen, holdsArrivals(stage), isBegun(draft), s.unsent);
 
 	const scaffold = s.entryType === "scaffold";
 	const sent = m.rawInput || (s.unsent ? "" : s.entryText);
@@ -140,11 +137,10 @@ export function useReflectData(): ReflectValue {
 			line: replySeed,
 			picked: waiting?.[0],
 		}),
+		draft,
 		looking,
 		part,
 		pickedAt: chosen?.pickedAt,
-		picking: s.selectedTextures.length > 0,
-		text: s.entryText,
 		unsent: s.unsent || s.heldSend !== null || WRITE_SCREENS.has(s.screen),
 	});
 	// Until it's known that no session is open, this one may be about to give way to it.
@@ -312,6 +308,7 @@ export function useReflectData(): ReflectValue {
 			error,
 			flash,
 			heavy: s.screen === "escalation",
+			held: s.heldSend !== null,
 			kitOffer: solo.offer,
 			landN: versions.landN,
 			late,

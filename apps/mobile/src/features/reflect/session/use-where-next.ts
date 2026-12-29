@@ -14,7 +14,7 @@ import { useProfileSummary } from "@/lib/profile-summary";
 import { useSingleFlight } from "@/lib/use-single-flight";
 import { useAppStore } from "@/store/store";
 import { COPY, type PathId } from "../copy";
-import type { ResourceRow } from "../reflect-model";
+import { type ResourceRow, WRITE_SCREENS } from "../reflect-model";
 import { reportFailure } from "./report-failure";
 import { extractErrorMessage } from "./session-service";
 import type { useReflectionMachine } from "./use-reflection-machine";
@@ -123,9 +123,9 @@ export function useWhereNext(
 
 	return {
 		close: () => {
-			const writing =
-				m.state.screen === "typing" || m.state.screen === "typing-nudge";
-			if (writing && m.state.entryText.trim()) {
+			const { entryText, screen, selectedTextures } = m.state;
+			const wrote = screen !== "idle" && entryText.trim().length > 0;
+			if (WRITE_SCREENS.has(screen) && (wrote || selectedTextures.length > 0)) {
 				toast(COPY.write.draftKept);
 			}
 			clearReplySeed();
@@ -163,11 +163,7 @@ export function useWhereNext(
 		},
 		spaceNameOpen,
 		stepAway: () => {
-			if (!m.state.heldSend) {
-				toast(COPY.wait.keepsGoing);
-			} else if (m.state.entryText.trim()) {
-				toast(COPY.write.draftKept);
-			}
+			toast(m.state.heldSend ? COPY.write.draftKept : COPY.wait.keepsGoing);
 			leave();
 		},
 		streak: summary?.currentStreak ?? null,

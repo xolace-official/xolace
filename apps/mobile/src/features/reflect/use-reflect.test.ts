@@ -31,6 +31,7 @@ const app = vi.hoisted(() => ({
 	store: {} as Record<string, unknown>,
 	take: false,
 	toast: vi.fn(),
+	userId: "user_1",
 	waiting: undefined as unknown,
 }));
 vi.mock("react", async (original) => {
@@ -52,7 +53,7 @@ vi.mock("convex/react", () => ({
 }));
 const posthog = vi.hoisted(() => ({ capture: vi.fn() }));
 vi.mock("posthog-react-native", () => ({ usePostHog: () => posthog }));
-vi.mock("@clerk/expo", () => ({ useAuth: () => ({ userId: "user_1" }) }));
+vi.mock("@clerk/expo", () => ({ useAuth: () => ({ userId: app.userId }) }));
 vi.mock("@sentry/react-native", () => ({ captureException: vi.fn() }));
 vi.mock("expo-observe", () => ({ AppMetrics: { logEvent: vi.fn() } }));
 vi.mock("react-native", () => ({
@@ -137,6 +138,7 @@ beforeEach(async () => {
 	app.called = [];
 	app.server = {};
 	app.take = false;
+	app.userId = "user_1";
 	app.waiting = undefined;
 	app.store = {
 		clearReplySeed: vi.fn(),
@@ -188,6 +190,81 @@ describe("before the server has answered", () => {
 			"sessions:submitInput",
 			expect.objectContaining({ rawText: "hollow" }),
 		]);
+	});
+});
+
+describe("feeling words they picked", () => {
+	/** Reflect closed, or the app gone, and opened again. */
+	const reopen = async () => {
+		hook.unmount();
+		hook = renderHook(() => useReflectData(), undefined);
+		await settle();
+	};
+	const pick = () => act(() => hook.result().actions.togglePick("hollow"));
+	const SENT = expect.objectContaining({ textures: ["hollow"] });
+
+	it("wait as a draft when Reflect closes on a held send, with or without text", async () => {
+		pick();
+		await send();
+		expect(state()).toMatchObject({ held: true, stage: "wait" });
+		await reopen();
+		expect(state()).toMatchObject({
+			held: false,
+			picks: ["hollow"],
+			stage: "write",
+			text: "",
+		});
+		write("long day");
+		await send();
+		await reopen();
+		expect(state()).toMatchObject({ picks: ["hollow"], text: "long day" });
+		await answer({ [ACTIVE]: null });
+		expect(started()).toBe(0);
+	});
+
+	it("still go with the text they came back with, as both", async () => {
+		pick();
+		write("long day");
+		await reopen();
+		await answer({ [ACTIVE]: null });
+		await send();
+		expect(app.called).toContainEqual([
+			"sessions:initiate",
+			expect.objectContaining({ entryType: "guided_entry" }),
+		]);
+		expect(app.called).toContainEqual(["sessions:submitInput", SENT]);
+	});
+
+	it("are a draft until they have gone, and none after", async () => {
+		await answer({ [ACTIVE]: null });
+		pick();
+		act(() => {
+			hook.result().actions.send();
+		});
+		expect(await zustandJSONStorage.getItem(DRAFT)).toContain("hollow");
+		await settle();
+		expect(app.called).toContainEqual(["sessions:submitInput", SENT]);
+		expect(await zustandJSONStorage.getItem(DRAFT)).toBeNull();
+	});
+
+	it("aren't another account's", async () => {
+		pick();
+		await reopen();
+		app.userId = "user_2";
+		hook.rerender(undefined);
+		expect(state().picks).toEqual([]);
+		await reopen();
+		expect(state().picks).toEqual([]);
+	});
+
+	it("are kept, and said to be, when a session is found open", async () => {
+		pick();
+		await send();
+		await answer({ [ACTIVE]: MIRROR, [BY_ID]: MIRROR });
+		expect(app.toast).toHaveBeenCalledWith("Draft kept on the card");
+		expect(state().sentPicks).toEqual([]);
+		await reopen();
+		expect(state().picks).toEqual(["hollow"]);
 	});
 });
 
