@@ -3,7 +3,7 @@ import type { Opening } from "../../sessions/opening";
 import type { SafeguardLevel } from "../safeguard";
 
 /** The opening as a quoted fact. JSON-quoted, so its text can't close the quote. */
-export const openingFact = ({ kind, text }: Opening): string =>
+const openingFact = ({ kind, text }: Opening): string =>
 	kind === "line"
 		? `Before writing they were shown a line of their own, written another time: ${JSON.stringify(text)}`
 		: `Before they wrote, Xolace asked: ${JSON.stringify(text)}`;
