@@ -122,5 +122,7 @@ export const usersTables = {
 
 		.index("by_deletion", ["accountStatus", "deletionRequestedAt"])
 
+		.index("by_accountStatus_and_updatedAt", ["accountStatus", "updatedAt"])
+
 		.index("by_emotional_profile", ["emotionalProfileId"]),
 };
