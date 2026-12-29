@@ -208,6 +208,47 @@ describe("editing a message", () => {
 		).not.toContain("quiet.river");
 	});
 
+	it.each([
+		["fails", { status: 500 }],
+		["never answers", { after: NEVER }],
+		[
+			"says too late that it does",
+			{ after: 1600, answers: { contact_details: 0.86 } },
+		],
+	])(
+		"that may share contact details, when the check %s: its author learns it wasn't checked, no report opens, and it can go when sent again",
+		async (_, decisions) => {
+			const chat = await openChat();
+			const { seeker, xolacer } = chat;
+			const itemId = await say(seeker, chat, "Old");
+			const before = await noticedBy(xolacer, chat);
+			const text = "I saw it on Instagram";
+			const working = { ...openai.decisions };
+
+			Object.assign(openai.decisions, decisions);
+			await edit(seeker, chat, itemId, text);
+			await pass(NEVER);
+			expect(await readBy(seeker, chat, itemId)).toEqual({
+				edit: { blocked: "contact_unchecked", text },
+				text: "Old",
+			});
+			expect(await noticedBy(xolacer, chat)).toEqual(before);
+			expect(
+				await chat.root.run((ctx) =>
+					ctx.db.query("moderation_reports").collect()
+				)
+			).toEqual([]);
+
+			Object.assign(openai.decisions, working);
+			await edit(seeker, chat, itemId, text);
+			await pass(NEVER);
+			expect(await readBy(xolacer, chat, itemId)).toEqual({
+				edited: true,
+				text,
+			});
+		}
+	);
+
 	it("goes by its own check, not by what the message's own had answered", async () => {
 		const chat = await openChat();
 		const itemId = await say(chat.seeker, chat, "Old");

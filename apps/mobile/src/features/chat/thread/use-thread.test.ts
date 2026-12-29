@@ -1898,7 +1898,7 @@ describe("a line on a crisis card", () => {
 });
 
 describe("a card from Xolace, to a screen reader", () => {
-	const SAID = "Xolace added a card to this chat. Only you can see it.";
+	const SAID = "Xolace added a card to this chat. River can't see it.";
 	const mine = message(4, true, "Hi", at(0, 21));
 	const theirs = message(3, false, "Now is good.", at(0, 20));
 	const resources = (beside = mine, minute = 1) =>
@@ -2689,7 +2689,7 @@ describe("what they sent, changed or taken back", () => {
 		expect(phone.announce.mock.calls).toEqual([
 			["Edit not sent. It reads as a threat."],
 			[
-				"Xolace added a card to this chat. Only you can see it.",
+				"Xolace added a card to this chat. River can't see it.",
 				{ queue: true },
 			],
 		]);

@@ -322,6 +322,28 @@ export const CHECKED: TimelineItem[] = [
 	},
 	...MESSAGES,
 ];
+/** A message, then an edit, that may share contact details and that the check gave no answer on. */
+const UNCHECKED = {
+	reason: "contact_unchecked",
+	text: "We couldn't check this just now, and it may share contact details. Try again in a moment, or take them out.",
+} as const;
+export const COULDNT_CHECK: TimelineItem[] = [
+	{
+		...message(5, true, "I saw it on Instagram", at(0, 21, 21)),
+		blocked: UNCHECKED,
+		ordinal: undefined,
+		state: "blocked",
+	},
+	{
+		...message(4, true, "I saw it somewhere", at(0, 21, 20)),
+		edit: {
+			blocked: UNCHECKED,
+			editId: "edit-unchecked" as NonNullable<TimelineItem["edit"]>["editId"],
+			text: "I saw it on Instagram",
+		},
+	},
+	...MESSAGES,
+];
 /** Written with no signal, while the chat came to rest. */
 export const LEFT_RESTING: Outgoing[] = [
 	refused(5.5, "Are you around tomorrow?", "resting"),

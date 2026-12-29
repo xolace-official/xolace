@@ -142,21 +142,35 @@ export const COPY = {
 	/** Cards from Xolace, each for one person's eyes only. */
 	card: {
 		/** What a screen reader says as one arrives. Out loud, so never what it is about. */
-		arrived: "Xolace added a card to this chat. Only you can see it.",
+		arrived: (name: string) =>
+			`Xolace added a card to this chat. ${name} can't see it.`,
 		cant: {
 			call: "This phone can't make calls.",
 			text: "This phone can't send texts.",
 		},
-		/** Never says what the seeker was shown. */
+		/**
+		 * Never says what the seeker was shown, nor that Xolace knows: staff are told only of the
+		 * worst.
+		 */
 		guide: {
 			steps: [
-				{ text: "Stay with them and listen, before you try to fix anything." },
-				{ text: "Ask plainly if they're safe right now." },
+				{ text: "Listen first. You don't have to fix it." },
+				{ text: 'Ask plainly: "Are you safe right now?" It\'s okay to ask.' },
 				{
-					text: "If they're in danger, ask them to call their local emergency number. Get help now, at the top of the chat, has people to call.",
+					text: "Try not to judge or argue, and don't promise to keep it secret.",
+				},
+				{
+					spoken:
+						"If they're in danger, ask them to call their local emergency number. For other help, they can tap the Get help now button at the top of the chat.",
+					text: "If they're in danger, ask them to call their local emergency number. For other help, they can tap the red lifebuoy at the top of the chat.",
+				},
+				{
+					spoken:
+						"You don't have to carry this alone. The Get help now button is there for you too.",
+					text: "You don't have to carry this alone. The lifebuoy is there for you too.",
 				},
 			],
-			title: "They may be in crisis",
+			title: "They may need extra care right now",
 		},
 		/** To the person who reported, once Xolace has closed it. Never what was decided. */
 		outcome: {
@@ -190,11 +204,16 @@ export const COPY = {
 		outcomeGoesOn: {
 			text: "If it goes on, you can report it again or block them.",
 		},
-		private: "From Xolace. Only you can see this.",
+		/** Not "only you": at the worst, staff are told which help lines a card showed. */
+		private: (name: string) => `From Xolace. ${name} can't see this.`,
+		/**
+		 * Reaches people who are fine too, since either check can bring it. So it never says that
+		 * something they wrote was read, or how it sounded.
+		 */
 		resources: {
-			body: "What you wrote sounds heavy. If you might be in danger, reach someone now.",
+			body: "If you're in danger, call your local emergency number. If it all feels like too much, there are people you can talk to. If you're okay, you can leave this here.",
 			reach: { call: "Call", text: "Text" },
-			title: "You don't have to carry this alone",
+			title: "Help is here if you need it",
 		},
 		/** The first thing a seeker sees in a chat with a Xolacer. */
 		tips: {

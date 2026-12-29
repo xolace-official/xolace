@@ -1,5 +1,5 @@
 import type { announce } from "@/lib/announce";
-import { closedIn, isAnnouncements, type Thread } from "../chat-model";
+import { closedIn, isAnnouncements, nameOf, type Thread } from "../chat-model";
 import { COPY } from "../copy";
 import { itemText, type TimelineItem } from "../item-text";
 import type { Draft } from "../outbox/drafts";
@@ -57,7 +57,10 @@ export function saidTracker() {
 			? [[lines.reverse().join(" "), { queue: true }]]
 			: [];
 	};
-	const fromItems = (items: TimelineItem[]): Line[] => {
+	const fromItems = (
+		items: TimelineItem[],
+		thread: Standing["thread"]
+	): Line[] => {
 		const messages: Line[] = [];
 		const edits: Line[] = [];
 		let card = false;
@@ -74,7 +77,9 @@ export function saidTracker() {
 		return [
 			...messages,
 			...edits,
-			...(card ? [[COPY.card.arrived, { queue: true }] satisfies Line] : []),
+			...(thread && card
+				? [[COPY.card.arrived(nameOf(thread)), { queue: true }] satisfies Line]
+				: []),
 		];
 	};
 	const fromEdits = (sentEdits: Draft["sentEdits"]): Line[] => {
@@ -118,7 +123,7 @@ export function saidTracker() {
 			}
 			const lines = [
 				...(thread && isAnnouncements(thread) ? fromXolace(items ?? []) : []),
-				...fromItems(items ?? []),
+				...fromItems(items ?? [], thread),
 				...fromEdits(sentEdits),
 				...(thread ? fromField(thread) : []),
 			];
