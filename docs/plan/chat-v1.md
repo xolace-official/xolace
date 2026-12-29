@@ -626,6 +626,7 @@ quiet.
 - **A ban outlives its account** by up to a year from its day (§5.6). A new account with the same
   sign-in gets the same ban with that end, by itself. It is no strike, and lifting it on one account
   lifts it on all, with any other ban tied to the same person by an account or a sign-in. `status` doesn't say that it ends.
+  Staff can still ban the new account for what was done there: that one is a ban like any other.
 - **Still being checked** when any of these lands: it never goes out (§6), and says why to its author.
 - **Nobody to act on:** no warning, restriction, ban or lock comes of a worry about someone's safety,
   nor a sanction of someone banned or whose account is deleted.

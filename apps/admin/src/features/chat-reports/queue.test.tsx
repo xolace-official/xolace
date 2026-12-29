@@ -208,7 +208,7 @@ describe("the restrictions", () => {
 
 	it("say that lifting one with a record lifts it everywhere, and what goes with it", async () => {
 		const about = { isDeleted: false };
-		show([{ ...BAN, about, isReturn: true, until: NOW + DAY }]);
+		show([{ ...BAN, about, isOnRecord: true }]);
 		await userEvent.click(
 			screen.getByRole("button", { name: "Lift for this person" })
 		);

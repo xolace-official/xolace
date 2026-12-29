@@ -242,8 +242,13 @@ async function requireOffered(
 		}
 		return;
 	}
-	const { person, restrictedUntil = 0, warning } = await actsOf(ctx, report);
-	if (person !== "here") {
+	const {
+		canBanAnew,
+		person,
+		restrictedUntil = 0,
+		warning,
+	} = await actsOf(ctx, report);
+	if (person !== "here" && !(action === "ban" && canBanAnew)) {
 		throw refuse("not_offered", "Nothing can be done about this person here.");
 	}
 	if (action === "warn" && warning !== "can") {

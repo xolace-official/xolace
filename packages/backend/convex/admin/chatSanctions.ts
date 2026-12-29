@@ -6,7 +6,7 @@ import { type Infer, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { lock, unlock } from "../chat/core/lock";
-import { liftBan } from "../chat/moderation/banRecord";
+import { bansOn, liftBan } from "../chat/moderation/banRecord";
 import { isBanned } from "../chat/moderation/restrictions";
 import { isInForce } from "../chat/moderation/sanctions";
 import { chatModerationTables } from "../chat/moderation/tables";
@@ -58,6 +58,8 @@ const restrictionValidator = v.object({
 	createdAt: v.number(),
 	/** On a restriction: lifting it won't let them send. */
 	isBannedToo: v.boolean(),
+	/** A ban whose record goes with it when it is lifted, and that is lifted on every account. */
+	isOnRecord: v.boolean(),
 	/** A ban that came with someone to a new account: lifting it lifts the one it came from. */
 	isReturn: v.boolean(),
 	kind: fields.kind,
@@ -90,6 +92,9 @@ async function viewOf(
 		byClerkUserId,
 		createdAt,
 		isBannedToo: kind === "restrict" && (await isBanned(ctx, profileId)),
+		isOnRecord:
+			kind === "ban" &&
+			(until !== undefined || (await bansOn(ctx, profileId)).length > 1),
 		isReturn: returnOf !== undefined,
 		kind,
 		reportId,

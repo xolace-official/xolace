@@ -12,6 +12,7 @@ import {
 import {
 	asAdmin,
 	asNewUser,
+	makeIdentity,
 	type SeededUser,
 } from "../../test/harness.helpers";
 import {
@@ -23,6 +24,7 @@ import {
 	revenuecatMock,
 } from "../../test/mocks.helpers";
 import { must } from "../../test/must.helpers";
+import { heldFor } from "./hold";
 
 /** Someone banned from chat who deletes their account and comes back (#1416). */
 
@@ -43,6 +45,7 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const YEAR = 365 * DAY;
 const MINUTE = 60_000;
+const KEY = "a key for tests, 32 long or more";
 const CODE = /^[0-9a-f]{64}$/;
 
 let clerk: ReturnType<typeof fakeClerk>;
@@ -52,7 +55,7 @@ beforeEach(() => {
 	vi.useFakeTimers({ now: NOW });
 	vi.stubEnv("CHAT_V1_LIVE", "true");
 	vi.stubEnv("XOLACER_CHAT_ENABLED", "true");
-	vi.stubEnv("CHAT_BAN_RECORD_KEY", "a key for tests");
+	vi.stubEnv("CHAT_BAN_RECORD_KEY", KEY);
 	clerk = fakeClerk();
 	logged = [];
 	vi.spyOn(console, "error").mockImplementation((...said: unknown[]) => {
@@ -131,6 +134,17 @@ async function comesBack(n: number, root: Root, signIns: FakeSignIns) {
 	clerk.has(n, signIns);
 	return await signUp(n, root);
 }
+const reportOf = ({ profileId, root }: SeededUser) =>
+	root.run((ctx) =>
+		ctx.db.insert("moderation_reports", {
+			createdAt: Date.now(),
+			priority: "normal",
+			reason: "harassment",
+			source: "member",
+			status: "open",
+			subjectProfileId: profileId,
+		})
+	);
 const GOOGLE = { emails: ["river@x.com"], google: "g-1" };
 
 describe("someone banned who deletes their account and signs up again", () => {
@@ -324,7 +338,7 @@ describe("the record", () => {
 		}
 		// Made with the key: the same address under another is another code.
 		const [first] = codes;
-		vi.stubEnv("CHAT_BAN_RECORD_KEY", "another key");
+		vi.stubEnv("CHAT_BAN_RECORD_KEY", `another ${KEY}`);
 		const back = await comesBack(3, root, GOOGLE);
 		expect(await statusOf(back)).toEqual(OPEN);
 		expect(await codesIn(root)).toContainEqual(first);
@@ -442,6 +456,54 @@ describe("the record", () => {
 		}
 	);
 
+	/** Deletes the account of someone banned who signs in with this. Our id for them, and what is on record. */
+	async function recordOf(signIns: FakeSignIns) {
+		clerk.has(1, signIns);
+		const old = await signUp(1);
+		await banned(old);
+		await deleteAccount(old);
+		expect(await isGone(old)).toBe(true);
+		return {
+			codes: await codesIn(old.root),
+			// There is no Stream here.
+			said: logged.filter((line) => !line.startsWith("[xolacerChat]")),
+			userId: old.userId,
+		};
+	}
+
+	it.each<[string, FakeSignIns]>([
+		["nothing", {}],
+		["an address that is empty", { emails: ["  "] }],
+		["only what they typed in", { unverified: GOOGLE }],
+	])("says so when it comes out empty, as Clerk has %s", async (_, signIns) => {
+		const { codes, said, userId } = await recordOf(signIns);
+		expect(codes).toEqual([]);
+		expect(said).toEqual([
+			`[ban record] no way that ${userId} signs in is one we can tell them by`,
+		]);
+	});
+
+	it("names a provider that it can't use, and not who they are there", async () => {
+		const { codes, said } = await recordOf({
+			emails: ["river@x.com"],
+			other: { id: "n-1", provider: "oauth_new" },
+		});
+		expect(codes).toHaveLength(1);
+		expect(said).toEqual([
+			"[clerk] user sign-ins: can't use one from oauth_new",
+		]);
+	});
+
+	it("isn't made with a key that could be guessed, and the log doesn't say it", async () => {
+		const short = KEY.slice(0, 31);
+		vi.stubEnv("CHAT_BAN_RECORD_KEY", short);
+		const { codes, said, userId } = await recordOf(GOOGLE);
+		expect(codes).toEqual([]);
+		expect(said).toEqual([
+			`[ban record] can't tell who ${userId} is: CHAT_BAN_RECORD_KEY has fewer than 32 characters`,
+		]);
+	});
+
 	it("is of how they sign in now, where they had called a deletion off", async () => {
 		clerk.has(1, { emails: ["old@x.com"] });
 		const old = await signUp(1);
@@ -558,14 +620,19 @@ describe("lifting it", () => {
 
 	/** Banned on two accounts with nothing in common, and back on one that has the sign-ins of both. */
 	async function goneTwice() {
-		const { root } = await goneWith(GOOGLE);
+		clerk.has(1, GOOGLE);
+		const one = await signUp(1);
+		const { root } = one;
 		const other = await comesBack(2, root, { apple: "a-2" });
-		await banned(other);
-		await deleteAccount(other);
-		return {
-			back: await comesBack(3, root, { ...GOOGLE, apple: "a-2" }),
-			root,
-		};
+		const reports: Id<"moderation_reports">[] = [];
+		for (const who of [one, other]) {
+			const reportId = await reportOf(who);
+			reports.push(reportId);
+			await banned(who, NOW, reportId);
+			await deleteAccount(who);
+		}
+		const back = await comesBack(3, root, { ...GOOGLE, apple: "a-2" });
+		return { back, reports, root };
 	}
 	const actsOf = (root: Root) =>
 		root.run((ctx) => ctx.db.query("admin_audit_log").collect());
@@ -573,14 +640,26 @@ describe("lifting it", () => {
 	it.each([0, 1, 2, 3])(
 		"opens chat for someone who had two, whichever is lifted (%i)",
 		async (which) => {
-			const { back, root } = await goneTwice();
+			const { back, reports, root } = await goneTwice();
 			const bans = await bansIn(root);
 			expect(bans).toHaveLength(4);
 			await lift(root, must(bans[which])._id);
 			expect(await statusOf(back)).toEqual(OPEN);
 			expect(await listed(root)).toEqual([]);
 			expect(await codesIn(root)).toEqual([]);
-			expect(await actsOf(root)).toHaveLength(2);
+			const acts = await actsOf(root);
+			expect(acts).toHaveLength(2);
+			expect(acts).toEqual(
+				expect.arrayContaining(
+					reports.map((reportId) =>
+						expect.objectContaining({
+							action: "chat_ban_lifted",
+							adminClerkUserId: makeIdentity(90).subject,
+							reportId,
+						})
+					)
+				)
+			);
 		}
 	);
 
@@ -610,7 +689,12 @@ describe("lifting it", () => {
 		expect(page).toHaveLength(2);
 		expect(page).toEqual(
 			expect.arrayContaining([
-				expect.objectContaining({ isReturn: false, kind: "ban", until }),
+				expect.objectContaining({
+					isOnRecord: true,
+					isReturn: false,
+					kind: "ban",
+					until,
+				}),
 				expect.objectContaining({
 					byClerkUserId: "user_staff",
 					isReturn: true,
@@ -623,6 +707,94 @@ describe("lifting it", () => {
 		for (const { code } of await codesIn(root)) {
 			expect(said).not.toContain(code);
 		}
+	});
+});
+
+describe("a ban of its own on an account that a ban came back to", () => {
+	const actsOn = async (root: Root, reportId: Id<"moderation_reports">) =>
+		must(await staff(root).query(api.admin.chatReports.get, { reportId })).acts;
+	const decide = (
+		root: Root,
+		reportId: Id<"moderation_reports">,
+		action: "ban" | "restrict" | "warn"
+	) =>
+		staff(root).mutation(api.admin.chatReports.decide, {
+			action,
+			reportId,
+			...(action === "restrict" && { length: "day" as const }),
+		});
+
+	/** Back for 100 days when staff ban them for what they did there. */
+	async function bannedAnew() {
+		const { root } = await goneWith(GOOGLE);
+		const back = await comesBack(2, root, GOOGLE);
+		later(100 * DAY);
+		const reportId = await reportOf(back);
+		expect(await actsOn(root, reportId)).toMatchObject({
+			canBanAnew: true,
+			person: "banned",
+		});
+		for (const action of ["warn", "restrict"] as const) {
+			await expectCode(() => decide(root, reportId, action), "not_offered");
+		}
+		expect(await decide(root, reportId, "ban")).toMatchObject({
+			action: "ban",
+			changed: true,
+		});
+		const own = must((await bansIn(root)).at(-1));
+		expect(own.profileId).toBe(back.profileId);
+		return { at: own.createdAt, back, root };
+	}
+
+	it("can be given, once, and outlasts the first", async () => {
+		const { back, root } = await bannedAnew();
+		const next = await reportOf(back);
+		expect(await actsOn(root, next)).toMatchObject({
+			canBanAnew: false,
+			person: "banned",
+		});
+		await expectCode(() => decide(root, next, "ban"), "not_offered");
+		vi.setSystemTime(NOW - 10 * DAY + YEAR);
+		await sweep(root);
+		expect(await statusOf(back)).toEqual(BANNED);
+	});
+
+	it("is on record with its own end when they delete that account too", async () => {
+		const { at, back, root } = await bannedAnew();
+		await deleteAccount(back);
+		expect(await isGone(back)).toBe(true);
+		const third = await comesBack(3, root, GOOGLE);
+		vi.setSystemTime(NOW - 10 * DAY + YEAR);
+		await sweep(root);
+		expect(await statusOf(third)).toEqual(BANNED);
+		vi.setSystemTime(at + YEAR - 1);
+		expect(await statusOf(third)).toEqual(BANNED);
+		later(1);
+		expect(await statusOf(third)).toEqual(OPEN);
+	});
+
+	it("is what staff see for good, and lifting it lifts both", async () => {
+		const { back, root } = await bannedAnew();
+		const [first] = await listed(root);
+		expect(first).toMatchObject({ isOnRecord: true, isReturn: false });
+		expect(first).not.toHaveProperty("until");
+		await lift(root, must(first)._id);
+		expect(await statusOf(back)).toEqual(OPEN);
+		expect(await codesIn(root)).toEqual([]);
+	});
+
+	it("holds what they said for 30 days from its own day", async () => {
+		const { at, back, root } = await bannedAnew();
+		// Without the report it was given on, which would hold it as long.
+		const until = await root.run(async (ctx) => {
+			for (const { _id } of await ctx.db
+				.query("moderation_reports")
+				.collect()) {
+				await ctx.db.delete("moderation_reports", _id);
+			}
+			return await heldFor(ctx, back.profileId, Date.now());
+		});
+		expect(until).toBe(at + 30 * DAY);
 	});
 });
 

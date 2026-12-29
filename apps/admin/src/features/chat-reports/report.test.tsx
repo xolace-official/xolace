@@ -66,6 +66,7 @@ vi.mock("convex/react", () => ({
 }));
 
 const ACTS = {
+	canBanAnew: false,
 	leavesRoster: true,
 	lock: {} as { lockedAt?: number } | null,
 	person: "here",
@@ -745,6 +746,21 @@ describe("doing something about the person", () => {
 			expect(says(why ?? "")).toBeTruthy();
 			expect(screen.queryByText("No strikes")).toBeNull();
 		}
+	});
+
+	it("offers a ban, and no more, where the one they have came from another account", async () => {
+		const { now } = await open({
+			...REPORT,
+			acts: { ...ACTS, canBanAnew: true, person: "banned" },
+		});
+		const offers = () =>
+			section("Decide")
+				.getAllByRole("button")
+				.map((one) => one.textContent);
+		expect(offers()).toEqual(["Hide message", "Dismiss", "Ban from chat"]);
+		expect(says("They're banned from chat already.")).toBeTruthy();
+		now({ ...REPORT, acts: { ...ACTS, canBanAnew: false, person: "banned" } });
+		expect(offers()).toEqual(["Hide message", "Dismiss"]);
 	});
 
 	it("counts their strikes beside it, but no ban and none that was lifted", async () => {

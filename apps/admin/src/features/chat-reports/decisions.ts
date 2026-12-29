@@ -103,7 +103,7 @@ export function offeredOn({ acts, message }: Report): {
 	if (acts.person !== "here") {
 		return {
 			actions: [about, "dismiss"],
-			canBan: false,
+			canBan: acts.canBanAnew,
 			why: WHY_NOBODY[acts.person],
 		};
 	}

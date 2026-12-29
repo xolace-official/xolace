@@ -241,7 +241,7 @@ async function dropReturned(
 }
 
 /** The bans on this account that nobody lifted, each as the one it came from. */
-async function bansOn(ctx: QueryCtx, profileId: ProfileId) {
+export async function bansOn(ctx: QueryCtx, profileId: ProfileId) {
 	const rows = await ctx.db
 		.query("moderation_restrictions")
 		.withIndex("by_profile_and_createdAt", (q) => q.eq("profileId", profileId))

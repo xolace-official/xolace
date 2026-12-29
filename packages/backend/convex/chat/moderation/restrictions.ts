@@ -42,6 +42,25 @@ export const isBanned = async (
 	// No restriction outlasts this, so only a ban is left: the clock is read for one with an end.
 	(await sanctionOn(ctx, profileId, Number.POSITIVE_INFINITY)) !== null;
 
+/**
+ * Whether all that bans them came from an account they deleted (`returning.ts`), and so ends with
+ * its record. What they did on this one can still bring a ban of its own.
+ */
+export async function isOnlyBannedByReturn(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<boolean> {
+	const rows = await ctx.db
+		.query("moderation_restrictions")
+		.withIndex("by_profile_and_createdAt", (q) => q.eq("profileId", profileId))
+		.collect();
+	const bans = rows.filter(
+		({ endsAt = Number.POSITIVE_INFINITY, kind, liftedAt }) =>
+			kind === "ban" && liftedAt === undefined && endsAt > serverNow()
+	);
+	return bans.length > 0 && bans.every(({ returnOf }) => returnOf);
+}
+
 const BATCH = 100;
 
 /**

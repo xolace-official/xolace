@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { makeIdentity, type SeededUser } from "./harness.helpers";
 
@@ -7,6 +8,8 @@ export interface FakeSignIns {
 	apple?: string;
 	emails?: string[];
 	google?: string;
+	/** One that they were let in with, by what Clerk calls it. */
+	other?: { id: string; provider: string };
 	unverified?: { emails?: string[]; google?: string };
 }
 
@@ -59,6 +62,7 @@ export function fakeClerk() {
 				external_accounts: [
 					...(one.google ? [accountOf("oauth_google", one.google)] : []),
 					...(one.apple ? [accountOf("oauth_apple", one.apple)] : []),
+					...(one.other ? [accountOf(one.other.provider, one.other.id)] : []),
 					...(one.unverified?.google
 						? [accountOf("oauth_google", one.unverified.google, false)]
 						: []),
@@ -77,7 +81,11 @@ export function fakeClerk() {
 }
 
 /** Staff banned them, now unless told when. */
-export const banned = ({ profileId, root }: SeededUser, at = Date.now()) =>
+export const banned = (
+	{ profileId, root }: SeededUser,
+	at = Date.now(),
+	reportId?: Id<"moderation_reports">
+) =>
 	root.run((ctx: MutationCtx) =>
 		ctx.db.insert("moderation_restrictions", {
 			by: "staff",
@@ -86,5 +94,6 @@ export const banned = ({ profileId, root }: SeededUser, at = Date.now()) =>
 			endsAt: Number.POSITIVE_INFINITY,
 			kind: "ban",
 			profileId,
+			reportId,
 		})
 	);

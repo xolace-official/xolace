@@ -9,7 +9,11 @@ import {
 	outcomeOf,
 	reporterIn,
 } from "../chat/moderation/outcome";
-import { isBanned, sanctionOn } from "../chat/moderation/restrictions";
+import {
+	isBanned,
+	isOnlyBannedByReturn,
+	sanctionOn,
+} from "../chat/moderation/restrictions";
 import { autoRestrictionBy } from "../chat/moderation/sanctions";
 import { chatModerationTables } from "../chat/moderation/tables";
 import { standingOf } from "../chat/policy";
@@ -155,6 +159,8 @@ export async function lockableOf(
 }
 
 const actsValidator = v.object({
+	/** They are banned, but only by a ban from an account they deleted: it can get one of its own. */
+	canBanAnew: v.boolean(),
 	/** A ban takes them off the roster too. They can be a seeker in this chat all the same. */
 	leavesRoster: v.boolean(),
 	/** The chat's lock. Null where there is no chat to lock. */
@@ -213,6 +219,9 @@ export async function actsOf(
 	}
 	const xolacer = await getXolacerProfileByProfileId(ctx, subjectProfileId);
 	return {
+		canBanAnew:
+			person === "banned" &&
+			(await isOnlyBannedByReturn(ctx, subjectProfileId)),
 		leavesRoster:
 			xolacer?.complete === true &&
 			xolacer.active &&
