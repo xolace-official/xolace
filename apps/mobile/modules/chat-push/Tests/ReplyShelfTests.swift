@@ -97,6 +97,39 @@ final class ReplyShelfTests: XCTestCase {
     XCTAssertTrue(FileManager.default.fileExists(atPath: folder.path))
   }
 
+  /// A file is where the folder should be, so nothing can be written.
+  func full() throws -> ReplyShelf {
+    try Data().write(to: folder)
+    return ReplyShelf(folder: folder)
+  }
+
+  func testTheAppStillGetsOneThatThePhoneCouldNotSave() throws {
+    let shelf = try full()
+    shelf.start(reply("b", at: 2))
+    shelf.start(reply("a", at: 1))
+    XCTAssertEqual(keys(shelf), [])
+    shelf.end("a", isDone: false)
+    shelf.end("b", isDone: false)
+    XCTAssertEqual(shelf.left(by: "me"), [reply("a", at: 1), reply("b", at: 2)])
+  }
+
+  func testOneThatCouldNotBeSavedGoesAsAnyOther() throws {
+    let shelf = try full()
+    for key in ["sent", "taken", "left"] {
+      shelf.start(reply(key))
+      shelf.end(key, isDone: key == "sent")
+    }
+    XCTAssertEqual(Set(keys(shelf)), ["taken", "left"])
+    shelf.drop(["taken"])
+    XCTAssertEqual(keys(shelf), ["left"])
+    shelf.wipe()
+    XCTAssertEqual(keys(shelf), [])
+    shelf.start(reply("theirs", "them"))
+    shelf.end("theirs", isDone: false)
+    XCTAssertEqual(keys(shelf, "me"), [])
+    XCTAssertEqual(keys(shelf, "them"), [])
+  }
+
   func testABrokenOneIsPassedOver() throws {
     let shelf = ReplyShelf(folder: folder)
     shelf.start(reply("a"))

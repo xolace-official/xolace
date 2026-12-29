@@ -91,7 +91,19 @@ final class ReplyDelegate: NSObject, UNUserNotificationCenterDelegate {
   }
 
   private func finish(_ reply: WrittenReply, _ push: ChatMessagePush, _ end: ReplyEnd) async {
-    // Whoever wrote it may have signed out meanwhile: nothing about it is for the next person.
+    // First, or one that was sent could still be said to be unconfirmed.
+    if shelf.isStill(reply.clientId) {
+      switch noticeChange(after: end) {
+      case .leave:
+        break
+      case .show(let notice):
+        await ReplyNotices.show(notice, in: reply.conversationId, for: reply.clientId)
+      case .takeBack:
+        ReplyNotices.clear([reply.clientId])
+      }
+    }
+    // Whoever wrote it may have signed out meanwhile: nothing about it is for the next person. Asked
+    // once the notice is there: a sign-out before this may have missed it, and one after finds it.
     let isStill = shelf.isStill(reply.clientId)
     switch end {
     case .blocked, .sent:
@@ -102,15 +114,6 @@ final class ReplyDelegate: NSObject, UNUserNotificationCenterDelegate {
     guard isStill else {
       ReplyNotices.clear([reply.clientId])
       return
-    }
-    // First, or one that was sent could still be said to be unconfirmed.
-    switch noticeChange(after: end) {
-    case .leave:
-      break
-    case .show(let notice):
-      await ReplyNotices.show(notice, in: reply.conversationId, for: reply.clientId)
-    case .takeBack:
-      ReplyNotices.clear([reply.clientId])
     }
     if case .sent(let badge, _) = end {
       await clear(readWith: push)

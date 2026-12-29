@@ -183,7 +183,7 @@ export const isUnsettled = ({ refusal, unplaced }: UnsentMessage) =>
 
 /**
  * Gives the refused ones that were written on a notification the place of when they were, by the
- * server's clock (`timeOf`). Those refused after them stay below.
+ * server's clock (`timeOf`). Those refused after them stay below: each was placed under the last.
  */
 export function settled(
 	outbox: Outbox,
@@ -191,7 +191,9 @@ export function settled(
 ): Outbox {
 	const lowest = new Map<string, number>();
 	const next = new Map(outbox);
-	for (const message of inTurn(outbox)) {
+	for (const message of [...outbox.values()].sort(
+		(a, b) => a.place - b.place
+	)) {
 		const { clientId, conversationId, refusal, unplaced, ...rest } = message;
 		if (!refusal) {
 			continue;

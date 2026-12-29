@@ -919,8 +919,9 @@ and [Chat push previews and reply on Expo 58](https://github.com/xolace-official
   **Blocked** only once that says so. A blocked one isn't handed over: the server has it, and the
   chat shows it. A reply carries the notification's `itemId`, and marks the chat read up to that
   message once it is sent. Without one it marks nothing read.
-  On iOS each reply is a file of its own in the app's own folder from before it is sent until the
-  outbox has it in its database (`ReplyShelf.swift`).
+  On iOS each reply is a file of its own in the app's own folder from before it is sent until Xolace
+  has it, or else the outbox has it in its database. Where the phone can't write the file, it is
+  kept only while the app runs (`ReplyShelf.swift`).
 - **A reply that is itself a crisis message** (the owner, 29 December 2026): its writer, and only
   they, get a quiet notification on that phone, titled "Xolace": "There's something for you in
   your chat." A tap opens the chat, where their help card waits. The reply route's answer says when

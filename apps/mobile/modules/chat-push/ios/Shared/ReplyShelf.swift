@@ -18,13 +18,14 @@ struct WrittenReply: Codable, Equatable {
  Replies that Xolace isn't known to have, until the app's outbox takes them over. Each is on disk
  before it is sent, so one the phone kills halfway isn't lost. They are someone's private words: a
  file each, which a locked phone can write but not read, in no backup, and gone with their chats
- (`resetChatLocalData`).
+ (`resetChatLocalData`). One that couldn't be written, on a full phone, is kept while the app runs.
  */
 final class ReplyShelf {
   private let folder: URL
   private let lock = NSLock()
   /// Being sent by this run of the app.
   private var going: Set<String> = []
+  private var unwritten: [String: WrittenReply] = [:]
 
   init(folder: URL) {
     self.folder = folder
@@ -38,8 +39,10 @@ final class ReplyShelf {
   func start(_ reply: WrittenReply) {
     locked {
       going.insert(reply.clientId)
-      if let words = try? JSONEncoder().encode(reply) {
-        write(words, to: file(reply.clientId))
+      do {
+        try write(JSONEncoder().encode(reply), to: file(reply.clientId))
+      } catch {
+        unwritten[reply.clientId] = reply
       }
     }
   }
@@ -62,10 +65,10 @@ final class ReplyShelf {
   /// Those for the app to send, now that these are `person`'s chats. Anyone else's are deleted.
   func left(by person: String) -> [WrittenReply] {
     locked {
-      write(Data(person.utf8), to: ownerFile)
+      try? write(Data(person.utf8), to: ownerFile)
       let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
       let all = files.filter { $0.pathExtension == Self.ending }
-        .compactMap { try? JSONDecoder().decode(WrittenReply.self, from: Data(contentsOf: $0)) }
+        .compactMap { try? JSONDecoder().decode(WrittenReply.self, from: Data(contentsOf: $0)) } + unwritten.values
       for other in all where other.owner != person {
         delete(other.clientId)
       }
@@ -81,6 +84,7 @@ final class ReplyShelf {
   func wipe() {
     locked {
       going = []
+      unwritten = [:]
       try? FileManager.default.removeItem(at: folder)
     }
   }
@@ -93,16 +97,17 @@ final class ReplyShelf {
   }
 
   private func delete(_ clientId: String) {
+    unwritten[clientId] = nil
     try? FileManager.default.removeItem(at: file(clientId))
   }
 
-  private func write(_ data: Data, to file: URL) {
+  private func write(_ data: Data, to file: URL) throws {
     var kept = folder
     var values = URLResourceValues()
     values.isExcludedFromBackup = true
     try? FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
     try? kept.setResourceValues(values)
-    try? data.write(to: file, options: [.atomic, .completeFileProtectionUnlessOpen])
+    try data.write(to: file, options: [.atomic, .completeFileProtectionUnlessOpen])
   }
 
   private func locked<T>(_ work: () -> T) -> T {

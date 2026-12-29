@@ -372,6 +372,25 @@ describe("one that Xolace has refused since", () => {
 		expect(await textsIn(app, "river")).toEqual(["Hi.", "On my way", "Hello?"]);
 	});
 
+	it("stays above what was refused after it, though that left first", async () => {
+		const writtenAt = NOW.getTime() - 25 * HOUR;
+		const river = server.chats.river as ReturnType<typeof chat>;
+		river.items = [message(1, false, "Hi.", writtenAt - HOUR)];
+		await openedRiver();
+		server.online = false;
+		const app = await launch(ME);
+		const thread = await app.open("river");
+		thread.result().actions.send("Hello?");
+		thread.unmount();
+		// Too old to send, so it is refused at once.
+		left("key", { writtenAt });
+		await app.replyEnds();
+		refused();
+		await app.comesBack();
+		await settle();
+		expect(await textsIn(app, "river")).toEqual(["Hi.", "On my way", "Hello?"]);
+	});
+
 	it("stays below what this phone had already when it was refused", async () => {
 		const river = server.chats.river as ReturnType<typeof chat>;
 		river.items = [message(1, false, "Hello?", NOW.getTime() - HOUR)];
