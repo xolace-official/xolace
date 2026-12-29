@@ -623,6 +623,37 @@ describe("who reads the opening", () => {
 		}
 	);
 
+	it.each([
+		["elevated", { "self-harm": 0.4 }],
+		["crisis", { "self-harm": 0.88, "self-harm/intent": 0.81 }],
+	])(
+		"nothing about the opening makes a mirror at %s lighter or shorter",
+		async (level, categoryScores) => {
+			const lightens = "then the mirror is light too";
+			const sessionId = await mirror(QUESTION);
+			expect(stub.mirror[0]?.system).not.toContain("## Safety Note");
+			expect(stub.mirror[0]?.user).toContain(lightens);
+
+			const atRisk = moderationResult({ categoryScores });
+			stub.moderationReplies.push(atRisk);
+			await refine(sessionId, "say_more");
+			stub.moderationReplies.push(atRisk);
+			expect(await readSession(await mirror(QUESTION))).toMatchObject({
+				safeguardLevel: level,
+			});
+
+			expect(stub.mirror).toHaveLength(3);
+			for (const { system, user: said } of stub.mirror.slice(1)) {
+				expect(system).toContain("## Safety Note");
+				expect(said).toContain(
+					"The Safety Note in your instructions comes before everything here"
+				);
+				expect(said).not.toContain(lightens);
+				expect(said).not.toContain("say little");
+			}
+		}
+	);
+
 	it.each(PLACES)(
 		"an outage on a calm %s is no refusal, so it is read only once",
 		async (where) => {

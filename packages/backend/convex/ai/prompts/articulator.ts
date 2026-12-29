@@ -129,7 +129,7 @@ ${buildMemoryContext(semanticProfile, episodicRecall, isFaint)}${correctionNote(
 ${lastMirror ? `\n## Last Mirror (this is where you left them, orient from it; if they've shifted, that shift is data too; never quote it back or name it directly)\n"${lastMirror}"` : ""}${olderMirrors.length > 0 ? `\n\n## Previous Mirrors (avoid same metaphors, sentence structures, opening words, and imagery family)\n${olderMirrors.map((m, i) => `${i + 1}. "${m}"`).join("\n")}` : ""}${existingMirror ? buildRefinementContext(existingMirror, userFeedback, claimStrength === "holding") : ""}${useAudioTags ? `\n${AUDIO_TAG_INSTRUCTIONS}` : ""}`;
 
 	const user = opening
-		? `${openingForMirror(opening, isFaint)}\n\n${rawInput}`
+		? `${openingForMirror(opening, isFaint, safeguardLevel)}\n\n${rawInput}`
 		: rawInput;
 
 	return { system, user };
