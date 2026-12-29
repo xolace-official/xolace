@@ -118,7 +118,9 @@ export const xolacersTables = {
 		/** When the deletion of the seeker's account came to this chat, which the Xolacer keeps. */
 		userDeletedAt: v.optional(v.number()),
 		userProfileId: v.id("emotional_profiles"),
-		/** The same of the Xolacer's. */
+		/** Beside `erasingSince`: a block on Stream had ended the chat, to both, before the deletion. */
+		wasOver: v.optional(v.boolean()),
+		/** When the deletion of the Xolacer's account came to it, which the seeker keeps. */
 		xolacerDeletedAt: v.optional(v.number()),
 		xolacerProfileId: v.id("emotional_profiles"),
 	})

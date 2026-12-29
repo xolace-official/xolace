@@ -27,8 +27,10 @@ import {
 	revenuecatMock,
 } from "../test/mocks.helpers";
 import { drainChats } from "../xolacers/accountDeletion";
+import { blockPair } from "../xolacers/moves";
 import { carryOver } from "./backfill";
 import { releaseMessage } from "./core/delivery";
+import { holdText } from "./core/removedText";
 import { givePrivateCard } from "./core/timeline";
 
 /**
@@ -497,6 +499,75 @@ describe("what the deleted one wrote", () => {
 describe("a request, once an account is deleted", () => {
 	const answersTo = async ({ t }: SeededUser) =>
 		await t.query(api.xolacers.requests.requests, {});
+	/** A request in a chat they had already, which rests until it is answered. */
+	async function askedAgain() {
+		const { seeker, xolacer } = await strangers();
+		const chat = await openChat({ seeker, xolacer });
+		await xolacer.t.mutation(api.xolacers.lifecycle.rest, {
+			conversationId: chat.conversationId,
+		});
+		await seeker.t.action(api.xolacers.requests.requestNow, {
+			xolacerProfileId: xolacer.profileId,
+		});
+		return chat;
+	}
+
+	it.each<[string, Side, string[]]>([
+		["stays hidden from a seeker who had blocked them", "seeker", []],
+		["is still there where the Xolacer blocked", "xolacer", ["declined"]],
+	])("that got its answer %s", async (_, blocker, answers) => {
+		const first = await requestedPair();
+		const again = await askedAgain();
+		for (const chat of [first, again]) {
+			const { requestId, seeker, xolacer } = chat;
+			await xolacer.t.mutation(api.xolacers.requests.decline, { requestId });
+			await chat.root.run((ctx) =>
+				blockPair(ctx, {
+					blocked: chat[blocker === "seeker" ? "xolacer" : "seeker"].profileId,
+					blocker: chat[blocker].profileId,
+					now: Date.now(),
+				})
+			);
+			await deleteAccounts(xolacer);
+			expect(
+				(await answersTo(seeker)).answered.map(({ answer }) => answer)
+			).toEqual(answers);
+		}
+	});
+
+	it("stays hidden where the Xolacer has more chats than one step takes", async () => {
+		const { seeker, xolacer } = await strangers();
+		await seedWith(xolacer, "xolacerProfileId", 150, { status: "closed" });
+		await seeker.root.run(async (ctx) => {
+			await ctx.db.insert("xolacer_conversations", {
+				closedReason: "blocked",
+				requestedAt: Date.now(),
+				status: "closed",
+				unseenAnswer: "declined",
+				userProfileId: seeker.profileId,
+				xolacerProfileId: xolacer.profileId,
+			});
+			await ctx.db.insert("chat_blocks", {
+				blockedProfileId: xolacer.profileId,
+				blockerProfileId: seeker.profileId,
+				createdAt: 0,
+			});
+		});
+		await deleteAccounts(xolacer);
+		expect((await answersTo(seeker)).answered).toEqual([]);
+	});
+
+	it("is answered at once in a chat they had, whatever becomes of the switch", async () => {
+		const { root, seeker, xolacer } = await askedAgain();
+		vi.useFakeTimers({ now: Date.now() });
+		await root.run((ctx) => drainChats(ctx, xolacer.profileId));
+		const told = { answered: [{ answer: "declined" }], outgoing: [] };
+		expect(await answersTo(seeker)).toMatchObject(told);
+		vi.stubEnv("CHAT_V1_LIVE", "false");
+		await settle();
+		vi.stubEnv("CHAT_V1_LIVE", "true");
+		expect(await answersTo(seeker)).toMatchObject(told);
+	});
 
 	it.each([
 		["declined", 0],
@@ -592,6 +663,62 @@ describe("the deletion", () => {
 		);
 		expect((await rowIn(chat))?.erasingSince).toBeUndefined();
 		expect((await threadOf(xolacer, chat))?.status).toBe("closed");
+	});
+
+	/** The longest messages, and more of them than Convex reads or deletes at once. */
+	const fill = async ({ conversationId, root, seeker }: Chat) => {
+		const text = "a".repeat(100_000);
+		for (let n = 0; n < 60; n += 1) {
+			await root.run(async (ctx) => {
+				const itemId = await ctx.db.insert("chat_items", {
+					author: { kind: "member", profileId: seeker.profileId },
+					authorProfileId: seeker.profileId,
+					clientId: `long-${n}`,
+					conversationId,
+					createdAt: Date.now(),
+					ordinal: n + 1,
+					parts: [{ text, type: "text" }],
+					releasedAt: Date.now(),
+					schemaVersion: 1,
+					seq: n + 100,
+					state: "released",
+					type: "message",
+				});
+				const item = await ctx.db.get("chat_items", itemId);
+				if (item) {
+					await holdText(ctx, item, { now: Date.now(), reason: "edited" });
+				}
+			});
+		}
+	};
+	const nothingLeft = async ({ root }: Pick<Chat, "root">) => {
+		expect(await allOf(root, "chat_items")).toEqual([]);
+		expect(await allOf(root, "chat_removed_text")).toEqual([]);
+		expect(
+			await root.run((ctx) => ctx.db.query("xolacer_conversations").collect())
+		).toEqual([]);
+	};
+
+	it("goes through several chats of very long messages with the switch off", async () => {
+		const chat = await openChat(await pairWithLimits({}));
+		const chats = [
+			chat,
+			await anotherChat(chat, 3),
+			await anotherChat(chat, 4),
+		];
+		for (const one of chats) {
+			await fill(one);
+		}
+		vi.stubEnv("CHAT_V1_LIVE", "false");
+		await deleteAccounts(chat.seeker);
+		await nothingLeft(chat);
+	});
+
+	it("goes through a chat of very long messages that both have left", async () => {
+		const chat = await openChat(await pairWithLimits({}));
+		await fill(chat);
+		await deleteAccounts(chat.seeker, chat.xolacer);
+		await nothingLeft(chat);
 	});
 
 	it("goes through more chats than one step takes", async () => {
@@ -740,6 +867,20 @@ describe("the deletion", () => {
 		await blockOnStream(chat);
 		await deleteAccounts(chat.seeker);
 		expect(await linesOf(chat.xolacer, chat)).toEqual(["accepted"]);
+	});
+
+	it("still says nothing new there when it had to start again", async () => {
+		const chat = await openChat();
+		const { root, seeker, xolacer } = chat;
+		await blockOnStream(chat);
+		h.neverLeaves = seeker.profileId;
+		await deleteAccounts(seeker);
+		h.neverLeaves = "";
+		vi.setSystemTime(Date.now() + 3 * HOUR);
+		await root.mutation(internal.xolacers.accountDeletion.resume, {});
+		await settle();
+		expect((await rowIn(chat))?.erasingSince).toBeUndefined();
+		expect(await linesOf(xolacer, chat)).toEqual(["accepted"]);
 	});
 
 	it("leaves a chat ended for someone who signs in again before it is done", async () => {

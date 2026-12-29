@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
+import { hasBlocked } from "../chat/core/blocks";
 import { hasReader } from "../chat/core/conversations";
 import {
 	ERASE_FROM,
@@ -9,11 +10,12 @@ import {
 	eraseSome,
 	removeMember,
 } from "../chat/core/departure";
+import { drainChatBlocks } from "../chat/core/erasure";
 import { endConversation, statusOf } from "../chat/core/lifecycle";
 import { chatLive } from "../chat/live";
 import { deleteConversationRow } from "../lib/conversationErasure";
 import { isBlocked } from "../lib/conversationGating";
-import { answerAsStopped, freezeOnStream, refuseWaiting, say } from "./moves";
+import { answerAsStopped, freezeOnStream, say } from "./moves";
 import { notifyConversation } from "./notify";
 import { blockedOnStream } from "./read";
 
@@ -33,7 +35,10 @@ type ProfileId = Id<"emotional_profiles">;
 
 const BATCH = 100;
 
-/** A step of the account's deletion (`jobs/accountDeletion.ts`). True while more remain. */
+/**
+ * A step of the account's deletion (`jobs/accountDeletion.ts`). True while more remain. The blocks
+ * on them and by them go after the last chat, for until then they say what its seeker is told.
+ */
 export async function drainChats(
 	ctx: MutationCtx,
 	profileId: ProfileId
@@ -50,19 +55,24 @@ export async function drainChats(
 			q.eq("xolacerProfileId", profileId).eq("xolacerDeletedAt", undefined)
 		)
 		.take(BATCH);
-	let more = [asSeeker, asXolacer].some((side) => side.length === BATCH);
 	const rows = [
 		...asSeeker,
 		...asXolacer.filter(({ userProfileId }) => userProfileId !== profileId),
 	];
+	const chats = rows.filter(({ conversationId }) => conversationId);
+	// A chat that goes whole can take all that one call may read and delete.
+	const now = chatLive() ? chats : chats.slice(0, 1);
+	let more =
+		now.length < chats.length ||
+		[asSeeker, asXolacer].some((side) => side.length === BATCH);
 	// Those that are kept first: a row that goes may be what says that the pair's other one is over.
 	for (const row of [
-		...rows.filter(({ conversationId }) => conversationId),
+		...now,
 		...rows.filter(({ conversationId }) => !conversationId),
 	]) {
 		more = !(await leaveOne(ctx, row, profileId)) || more;
 	}
-	return more;
+	return more || (await drainChatBlocks(ctx, profileId));
 }
 
 /** False: it has more to it than one call takes. */
@@ -74,14 +84,19 @@ async function leaveOne(
 	const now = Date.now();
 	const isXolacer = row.xolacerProfileId === profileId;
 	if (chatLive() && row.conversationId) {
+		// Before the row closes, which is what it goes by.
+		const wasOver =
+			row.wasOver || (await blockedOnStream(ctx, row.conversationId));
 		await ctx.db.patch("xolacer_conversations", row._id, {
 			erasingSince: now,
-			...(isXolacer ? { xolacerDeletedAt: now } : { userDeletedAt: now }),
+			wasOver: wasOver || undefined,
+			...(isXolacer
+				? { ...(await answerLeft(ctx, row, now)), xolacerDeletedAt: now }
+				: { userDeletedAt: now }),
 		});
 		await ctx.scheduler.runAfter(0, internal.xolacers.accountDeletion.leave, {
 			chatId: row._id,
 			profileId,
-			wasOver: await blockedOnStream(ctx, row.conversationId),
 		});
 		return true;
 	}
@@ -100,25 +115,37 @@ async function keepAnswer(
 	row: Row,
 	now: number
 ): Promise<boolean> {
-	if (row.status !== "requested") {
-		if (!row.unseenAnswer) {
-			return false;
-		}
-		await ctx.db.patch("xolacer_conversations", row._id, {
-			xolacerDeletedAt: now,
-		});
-		return true;
+	const { unseenAnswer } = row;
+	const left = { unseenAnswer, ...(await answerLeft(ctx, row, now)) };
+	if (!left.unseenAnswer) {
+		return false;
 	}
-	const { push, unseenAnswer } = answerAsStopped(row, now);
 	await ctx.db.patch("xolacer_conversations", row._id, {
-		closedReason: unseenAnswer,
-		requestExpiresAt: undefined,
-		status: "closed",
-		unseenAnswer,
+		...left,
 		xolacerDeletedAt: now,
 	});
-	await notifyConversation(ctx, push, row._id, row.userProfileId);
 	return true;
+}
+
+/**
+ * What changes of the seeker's answer as the Xolacer's account goes. A request that waits gets its
+ * no at once. One they had an answer to keeps it, unless they had blocked the Xolacer: that hid it,
+ * and the block goes with the account.
+ */
+async function answerLeft(ctx: MutationCtx, row: Row, now: number) {
+	if (row.status === "requested") {
+		const { push, unseenAnswer } = answerAsStopped(row, now);
+		await notifyConversation(ctx, push, row._id, row.userProfileId);
+		return {
+			closedReason: unseenAnswer,
+			requestExpiresAt: undefined,
+			status: "closed" as const,
+			unseenAnswer,
+		};
+	}
+	return (await hasBlocked(ctx, row.userProfileId, row.xolacerProfileId))
+		? { answerShownAt: undefined, unseenAnswer: undefined }
+		: {};
 }
 
 const chatArgs = {
@@ -133,20 +160,14 @@ const chatArgs = {
  * it where nobody can read it any more. Done again, it goes on from what is left.
  */
 export const leave = internalMutation({
-	args: {
-		...chatArgs,
-		/** A block on Stream had ended it, to both. Its row may be gone since. */
-		wasOver: v.optional(v.boolean()),
-	},
-	handler: async (ctx, { chatId, profileId, wasOver }) => {
+	args: chatArgs,
+	handler: async (ctx, { chatId, profileId }) => {
 		const row = await ctx.db.get("xolacer_conversations", chatId);
 		if (!row?.conversationId) {
 			return null;
 		}
-		const { conversationId, streamChannelId } = row;
+		const { conversationId, streamChannelId, wasOver } = row;
 		const now = Date.now();
-		// Before the row closes, which is what it goes by.
-		const isOver = wasOver ?? (await blockedOnStream(ctx, conversationId));
 		if (streamChannelId) {
 			await freezeOnStream(ctx, streamChannelId);
 		}
@@ -157,14 +178,12 @@ export const leave = internalMutation({
 			requestExpiresAt: undefined,
 			restingReason: undefined,
 			status: "closed",
-			...(row.xolacerProfileId === profileId
-				? await refuseWaiting(ctx, row)
-				: // What the Xolacer knew them as.
-					{ camperTag: undefined }),
+			// What the Xolacer knew them as.
+			...(row.userProfileId === profileId && { camperTag: undefined }),
 		});
 		if ((await statusOf(ctx, conversationId)) !== "closed") {
 			await endConversation(ctx, conversationId, now);
-			if (!isOver) {
+			if (!wasOver) {
 				await say(ctx, conversationId, "ended", { now });
 			}
 		}
@@ -208,6 +227,7 @@ export const erase = internalMutation({
 			// With both going, the other's part of it is still to come, and may fail.
 			await ctx.db.patch("xolacer_conversations", chatId, {
 				erasingSince: undefined,
+				wasOver: undefined,
 			});
 		}
 		return null;
