@@ -137,6 +137,24 @@ describe("a ban", () => {
 		expect(thread.result().state).toMatchObject({ left: "I was going to" });
 	});
 
+	it("gives them back though that chat was taken from them just before", async () => {
+		const app = await openedRiver();
+		const thread = await app.open("river");
+		await isWriting(thread, "I was going to");
+		// An archived one is watched by itself, and that can hear before the wipe does.
+		server.archived = ["river"];
+		await app.update();
+		server.banned = true;
+		act(() => {
+			for (const heard of server.watching) {
+				heard();
+			}
+		});
+		await app.update();
+		thread.rerender(null);
+		expect(thread.result().state).toMatchObject({ left: "I was going to" });
+	});
+
 	it("opens nothing here again while the server hasn't said it is lifted", async () => {
 		const app = await openedRiver();
 		await bans(app);

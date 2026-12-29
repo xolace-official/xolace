@@ -7,8 +7,10 @@ import { useClosed } from "./use-closed";
 
 const keyboard = vi.hoisted(() => ({
 	down: () => undefined as unknown,
+	isTheirs: true,
 	isUp: false,
 }));
+vi.mock("../../use-in-front", () => ({ useInFront: () => keyboard.isTheirs }));
 vi.mock("react-native-keyboard-controller", () => ({
 	KeyboardController: {
 		dismiss: () =>
@@ -25,7 +27,18 @@ const open = (closed?: Closed) => renderHook(useClosed, closed);
 const goesDown = () => act(async () => keyboard.down());
 
 beforeEach(() => {
+	keyboard.isTheirs = true;
 	keyboard.isUp = false;
+});
+
+it("leaves the keyboard to what is open over the chat", async () => {
+	keyboard.isTheirs = false;
+	keyboard.isUp = true;
+	keyboard.down = vi.fn();
+	const [down, field] = [keyboard.down, open()];
+	await act(async () => field.rerender(LOCKED));
+	expect(field.result()).toBe(LOCKED);
+	expect(keyboard.down).toBe(down);
 });
 
 it("says at once why a chat that opens closed is", () => {

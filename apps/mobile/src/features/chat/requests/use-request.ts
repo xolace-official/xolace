@@ -106,11 +106,17 @@ export function useRequest(requestId: string): RequestScreenData {
 			toast(NEEDS_CONNECTION);
 			return;
 		}
+		// A ban can come before the answer, and be lifted with the card still open.
+		const settled = () => {
+			busy.current = false;
+			setAnswering(null);
+		};
 		busy.current = true;
 		setAnswering({ answer: which, request });
 		try {
 			const go = await tell({ clerkUserId, requestId: request.id });
 			if (ownerOf(mine) === null) {
+				settled();
 				return;
 			}
 			if (navigation.isFocused()) {
@@ -121,11 +127,10 @@ export function useRequest(requestId: string): RequestScreenData {
 				setAnswering(null);
 			}
 		} catch (error) {
+			settled();
 			if (ownerOf(mine) === null) {
 				return;
 			}
-			busy.current = false;
-			setAnswering(null);
 			if (convexErrorCode(error) === ERROR_CODES.chatRequestGone) {
 				setGone(true);
 				return;

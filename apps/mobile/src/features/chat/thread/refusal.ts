@@ -39,7 +39,7 @@ const untilOf = (data: unknown): number | undefined =>
 		: undefined;
 
 /** What can be over by the time they look. */
-const PASSING: ReadonlySet<NotSentReason> = new Set([
+const PASSING: ReadonlySet<EditRefusal["reason"]> = new Set([
 	ERROR_CODES.chatLocked,
 	ERROR_CODES.chatResting,
 	ERROR_CODES.chatRestricted,
@@ -49,7 +49,10 @@ const PASSING: ReadonlySet<NotSentReason> = new Set([
  * As it stands now: the chat rested then, say, and has been picked back up, was locked or has
  * ended since.
  */
-export function asOfNow(refusal: Refusal, closed: Closed | undefined): Refusal {
+export function asOfNow<R extends EditRefusal>(
+	refusal: R,
+	closed: Closed | undefined
+): R | Refusal {
 	if (!PASSING.has(refusal.reason)) {
 		return refusal;
 	}

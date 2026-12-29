@@ -7,7 +7,7 @@ import { announce } from "@/lib/announce";
 import { NEEDS_CONNECTION } from "@/lib/connection/use-needs-connection";
 import { convexErrorCode } from "@/lib/convex-error-code";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
-import type { Thread } from "../chat-model";
+import type { Closed, Thread } from "../chat-model";
 import { COPY } from "../copy";
 import type { TimelineItem } from "../item-text";
 import {
@@ -23,7 +23,7 @@ import {
 import { changeDraft, draftIn } from "../outbox/unsent";
 import { useInFront } from "../use-in-front";
 import type { AskSure } from "./ask-sure";
-import { editReasonText, editRefusalOf } from "./refusal";
+import { asOfNow, editReasonText, editRefusalOf } from "./refusal";
 import type { Said } from "./said";
 
 type ItemId = TimelineItem["itemId"];
@@ -202,10 +202,14 @@ export function useEdits(
 	};
 }
 
-/** The same items, with my edits as the server gives one it is checking, or has blocked. */
+/**
+ * The same items, with my edits as the server gives one it is checking, or has blocked. `closed`:
+ * why they can't write now, which may not be what an edit was refused for.
+ */
 export function withEdits<Items extends TimelineItem[] | undefined>(
 	items: Items,
-	sent: Draft["sentEdits"]
+	sent: Draft["sentEdits"],
+	closed: Closed | undefined
 ): Items {
 	if (!(items && sent)) {
 		return items;
@@ -218,7 +222,7 @@ export function withEdits<Items extends TimelineItem[] | undefined>(
 		const { refusal, text } = one;
 		const blocked = refusal && {
 			reason: "other" as const,
-			text: editReasonText(refusal),
+			text: editReasonText(asOfNow(refusal, closed)),
 		};
 		return { ...item, edit: { ...item.edit, blocked, text } };
 	}) as Items;

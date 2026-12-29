@@ -12,6 +12,7 @@ import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useLocalNow } from "@/lib/day-clock";
 import { useChatGeneration, useChatsOpening } from "../cache/chat-store";
 import {
+	closedIn,
 	connectionText,
 	countOf,
 	isAnnouncements,
@@ -19,6 +20,7 @@ import {
 	readThrough,
 	type Thread,
 	threadState,
+	withoutOver,
 } from "../chat-model";
 import { COPY } from "../copy";
 import { openChatPolicy } from "../intro/use-intro";
@@ -35,6 +37,7 @@ import {
 	useSentEditsIn,
 } from "../outbox/unsent";
 import { pathsIn, reportHref } from "../paths";
+import { serverTime } from "../server-clock";
 import { emailSupport } from "../use-support";
 import { useTyping } from "../use-typing";
 import { askSureWith } from "./ask-sure";
@@ -70,6 +73,16 @@ function urlFor({ how, number, word }: Reach): string {
 /** Nobody types in what Xolace tells everyone. */
 const typingIn = (live: Thread | undefined) =>
 	live && !isAnnouncements(live) ? [live.conversationId] : [];
+
+/** While the server can't say that a restriction is over, its clock does. */
+const asOf = (
+	thread: Thread | null | undefined,
+	connected: boolean,
+	minute: number
+) => (thread && !connected ? withoutOver(thread, serverTime(minute)) : thread);
+
+const closedNow = (thread: Thread | null | undefined) =>
+	thread ? closedIn(thread) : undefined;
 
 /** Why what came before isn't here. `whole`: what is shown goes back to the start of the chat. */
 function earlierIn(
@@ -112,7 +125,7 @@ export function useThread(
 	// With what they wrote here before: it comes from the phone too, and sooner.
 	const opening = useChatsOpening();
 	const known = answer === undefined ? cached?.thread : answer;
-	const thread = opening ? undefined : known;
+	const thread = opening ? undefined : asOf(known, connected, minute);
 	const outbox = useOutboxMessages();
 	const writingIn = thread?.conversationId ?? "";
 	const newest = shown?.[0]?.place;
@@ -263,7 +276,11 @@ export function useThread(
 			...threadState(
 				status,
 				thread,
-				withEdits(withAsked(showing.items, asked, official), sentEdits),
+				withEdits(
+					withAsked(showing.items, asked, official),
+					sentEdits,
+					closedNow(thread)
+				),
 				showing.outgoing,
 				now,
 				{

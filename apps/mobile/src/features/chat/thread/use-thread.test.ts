@@ -1498,6 +1498,21 @@ describe("a chat that rests or ends while they have it open", () => {
 		]);
 	});
 
+	it("opens again by itself offline, once a restriction has run out", () => {
+		// The minute is always 0 here.
+		const thread = open();
+		change(thread, { state: "restricted", until: 0 });
+		// The server's word, while it has one.
+		expect(closedIn(thread)).toBeDefined();
+		phone.offline = true;
+		thread.rerender("conversation");
+		expect(closedIn(thread)).toBeUndefined();
+		change(thread, { state: "restricted", until: 1 });
+		expect(closedIn(thread)).toBeDefined();
+		change(thread, { state: "locked" });
+		expect(closedIn(thread)).toBeDefined();
+	});
+
 	it("says nothing of a restriction in a chat that has ended already", () => {
 		server.threadStatus = "closed";
 		server.composer = { state: "ended" };
@@ -2518,6 +2533,28 @@ describe("what they sent, changed or taken back", () => {
 		expect(phone.announce.mock.calls).toEqual([
 			["Edit not sent. It reads as a threat."],
 		]);
+	});
+
+	it("keeps no time that has passed under an edit they were restricted for", async () => {
+		const until = at(0, 23, 15);
+		server.items = [SENT];
+		server.composer = { state: "restricted", until };
+		const thread = open();
+		phone.acted.mockRejectedValue(
+			new ConvexError({ code: "restricted", until })
+		);
+		await start(() =>
+			thread.result().actions.editMessage(SENT.itemId, "See you at nine")
+		);
+		thread.rerender("conversation");
+		expect(last(thread)).toMatchObject({
+			unsentEdit: { reason: expect.stringMatching(UNTIL) },
+		});
+		server.composer = { state: "can_send" };
+		thread.rerender("conversation");
+		expect(last(thread)).toMatchObject({
+			unsentEdit: { reason: "Something went wrong. Try again." },
+		});
 	});
 
 	it("says nothing of an edit that was blocked before the thread opened", () => {

@@ -70,7 +70,9 @@ const NOTHING: OnlyHere = {
 const unsent: ChatPart<OnlyHere> = chatPart<OnlyHere>({
 	closing: (kept) => ({
 		...NOTHING,
-		taken: new Map(writtenIn(kept).map((id) => [id, unsentIn(id)])),
+		taken: new Map(
+			[...kept.taken.keys(), ...writtenIn(kept)].map((id) => [id, unsentIn(id)])
+		),
 	}),
 	empty: NOTHING,
 	read: readUnsent,
