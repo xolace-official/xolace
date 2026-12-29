@@ -1,7 +1,9 @@
 import { COPY } from "../copy";
 
-const notToldOfReport = (name: string) =>
-	`${name} isn't told that you reported them.`;
+const notToldOfReport = (name: string) => {
+	const { first, later } = COPY.somebodyGone;
+	return `${name === later ? first : name} isn't told that you reported them.`;
+};
 const notToldOfBlock = (name: string) => `${name} isn't told you blocked them.`;
 const EMERGENCY = "ask them to call their local emergency number.";
 

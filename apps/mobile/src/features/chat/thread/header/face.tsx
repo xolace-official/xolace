@@ -6,10 +6,12 @@ const SIZE = 54;
 
 /** Whose thread this is. The name beside it speaks for it. */
 export function Face({
+	deleted,
 	name,
 	official,
 	photoUrl,
 }: {
+	deleted?: boolean;
 	name: string;
 	official?: boolean;
 	photoUrl?: string;
@@ -22,7 +24,12 @@ export function Face({
 			{official ? (
 				<XolaceMark size={SIZE} />
 			) : (
-				<PersonAvatar name={name} photoUrl={photoUrl} size={SIZE} />
+				<PersonAvatar
+					deleted={deleted}
+					name={name}
+					photoUrl={photoUrl}
+					size={SIZE}
+				/>
 			)}
 		</View>
 	);

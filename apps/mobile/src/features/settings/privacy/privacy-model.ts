@@ -122,10 +122,13 @@ export function deleteSheet(
 	kind: SheetKind,
 	plus: PlusStatus,
 	os: "ios" | "android",
-	kits: { record: boolean; waiting: KitWaiting | null } = {
-		record: false,
-		waiting: null,
-	}
+	{
+		chat,
+		kits,
+	}: {
+		chat: boolean;
+		kits: { record: boolean; waiting: KitWaiting | null };
+	} = { chat: false, kits: { record: false, waiting: null } }
 ): DeleteSheetCopy {
 	const sheet = DELETE_COPY.sheets[kind];
 	const goes =
@@ -133,6 +136,7 @@ export function deleteSheet(
 			? [DELETE_COPY.kitWaiting[kits.waiting]]
 			: [];
 	const stays = [
+		...(chat ? [DELETE_COPY.chat[kind]] : []),
 		...(kits.record ? [DELETE_COPY.kitRecord] : []),
 		...(kind === "account" && plus !== "free"
 			? [DELETE_COPY.plusBilling[os]]
@@ -141,6 +145,7 @@ export function deleteSheet(
 	return {
 		...sheet,
 		goes: [...sheet.goes, ...goes],
+		lead: chat && kind === "data" ? DELETE_COPY.chat.lead : sheet.lead,
 		stays: [...sheet.stays, ...stays],
 	};
 }

@@ -121,8 +121,6 @@ const incomingValidator = v.object({
 });
 const outgoingValidator = v.object({
 	...waitingFields,
-	/** As on an answered one, for the moment until it is. */
-	deleted: v.optional(v.boolean()),
 	xolacerProfileId: v.id("emotional_profiles"),
 });
 
@@ -235,7 +233,8 @@ async function outgoingFrom(
 		)) {
 		if (requestLapsed(row, now)) {
 			await addAnswer(row, "expired");
-		} else {
+		} else if (row.xolacerDeletedAt === undefined) {
+			// Of a Xolacer who is gone nobody waits: the no comes with the end of their chat.
 			outgoing.push({
 				...(await xolacerIn(ctx, row)),
 				requestExpiresAt: requestExpiresAt(row),

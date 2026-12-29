@@ -16,7 +16,7 @@ import {
 	connectionText,
 	countOf,
 	isAnnouncements,
-	nameOf,
+	nameIn,
 	readThrough,
 	type Thread,
 	threadState,
@@ -300,7 +300,7 @@ export function useThread(
 			pickingUp: lifecycle.pickingUp,
 			replyingTo: replyingTo(
 				replyTo,
-				thread ? nameOf(thread) : undefined,
+				thread ? nameIn(thread, "later") : undefined,
 				showing.items,
 				shown
 			),

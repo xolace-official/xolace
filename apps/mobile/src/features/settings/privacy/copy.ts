@@ -141,6 +141,13 @@ export interface DeleteSheetCopy {
 }
 
 export const DELETE_COPY = {
+	/** While Chat v1 is on (#1319): what stays of it, and `lead` in place of the data sheet's. */
+	chat: {
+		account:
+			"Your chats, for the people you talked to, without your name or your messages. We hold what you sent for 30 days in case someone reports it, or longer if a report is open. Then it’s deleted.",
+		data: "Your chats, because each one belongs to two people. You can delete any message you sent, or delete your account.",
+		lead: "Everything you’ve written outside chat goes, now and for good. Your account stays, so you can start again.",
+	},
 	confirmHint: "Can't be undone.",
 	failed: { description: "Please try again.", title: "Something went wrong" },
 	goes: "Goes",

@@ -87,9 +87,13 @@ export type ThreadState =
 			canReact: boolean;
 			/** Why there is no composer. Absent while they can send. */
 			closed?: Closed;
+			/** Their account is deleted. */
+			deleted: boolean;
 			name: string;
 			/** What Xolace tells everyone. */
 			official?: boolean;
+			/** What a sentence calls them. */
+			otherName: string;
 			phase: "ready";
 			/** Oldest first. */
 			rows: TimelineRow[];
@@ -113,6 +117,16 @@ export const nameOf = (chat: Header) =>
 	isAnnouncements(chat)
 		? COPY.announcements.name
 		: (chat.counterpart?.nameShown ?? COPY.someone);
+
+/** Nobody is on the other side any more. */
+export const isDeleted = ({ counterpart }: Pick<Header, "counterpart">) =>
+	counterpart?.deleted === true;
+
+/** What a sentence calls them, at its start or `later` in it. */
+export const nameIn = (
+	chat: Header,
+	where: keyof typeof COPY.somebodyGone = "first"
+) => (isDeleted(chat) ? COPY.somebodyGone[where] : nameOf(chat));
 
 /**
  * What a chat says under the name while Xolace can't be reached. It says "network" only when
@@ -201,7 +215,7 @@ export function closedIn(thread: Thread, refused?: string): Closed | undefined {
 		return { locked: true, text: thread.canReact ? closedReacts : closed };
 	}
 	if (thread.youBlocked) {
-		return { ...ENDED, title: COPY.composer.blocked(nameOf(thread)) };
+		return { ...ENDED, title: COPY.composer.blocked(nameIn(thread, "later")) };
 	}
 	return thread.status === "closed"
 		? ENDED
@@ -221,9 +235,9 @@ export const withoutOver = (thread: Thread, now: number): Thread =>
 			}
 		: thread;
 
-/** Either person can block the other, wherever the chat stands, and once. */
-export const canBlockIn = ({ kind, youBlocked }: Thread) =>
-	kind === "xolacer_chat" && !youBlocked;
+/** Either person can block the other, wherever the chat stands, and once, while they are there. */
+export const canBlockIn = (thread: Thread) =>
+	thread.kind === "xolacer_chat" && !(thread.youBlocked || isDeleted(thread));
 
 /** What the Xolacer can do to it for both. Nothing of a chat that this phone kept before it knew. */
 export function stopsIn(thread: Thread): Stop[] {
@@ -271,7 +285,7 @@ export function threadState(
 	if (!(thread && items)) {
 		return { phase: "loading" };
 	}
-	const name = nameOf(thread);
+	const otherName = nameIn(thread);
 	const official = isAnnouncements(thread);
 	const why = closedIn(thread, refused);
 	// "You can still read it": not where there is nothing to read.
@@ -280,8 +294,10 @@ export function threadState(
 		avatarUrl: thread.counterpart?.avatarUrl,
 		canReact: official ? thread.canReact === true : closed === undefined,
 		closed,
-		name,
+		deleted: isDeleted(thread),
+		name: nameOf(thread),
 		official,
+		otherName,
 		phase: "ready",
 		rows: timelineRows({
 			announcements: official,
@@ -291,7 +307,7 @@ export function threadState(
 			items,
 			now,
 			offline,
-			otherName: name,
+			otherName,
 			outgoing,
 			theirReadOrdinal: thread.theirReadOrdinal,
 		}),
