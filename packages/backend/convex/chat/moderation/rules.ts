@@ -126,6 +126,35 @@ export const BARS: Record<"decisions" | "moderation", readonly Bar[]> = {
 	moderation: MODERATION_BARS,
 };
 
+/**
+ * Enough for a person at Xolace to look at a message that is out, though not to take it down. Both
+ * are guesses: no eval has measured them. Of the Decisions API alone: moderation scores someone's
+ * account of what was done to them nearly as high as the thing itself.
+ */
+const DOUBT_AT = 0.5;
+const DOUBT_MINORS_AT = 0.3;
+
+/** The first of the harms to others that the Decisions API is that sure of. */
+export function doubtIn(
+	scores: Probabilities["scores"]
+): BlockReason | undefined {
+	const heard = DECISIONS.filter(
+		({ category, name }) =>
+			(scores[name] ?? 0) >=
+			(category === "minors" ? DOUBT_MINORS_AT : DOUBT_AT)
+	).map(({ category }) => category);
+	return REASONS.find(
+		(reason) => reason !== "contact_details" && heard.includes(reason)
+	);
+}
+
+/**
+ * Whether contact details were heard, and not only feared: before a message goes out, no answer
+ * blocks it too (`decisionsFindings`). Once it is out, that is nothing to report.
+ */
+export const hearsContact = (scores: Probabilities["scores"]): boolean =>
+	(scores.contact_details ?? 0) > CONTACT_CLEAR_AT;
+
 export const QUESTIONS: Predicate[] = DECISIONS.map(
 	({ instructions, name }) => ({ instructions, name })
 );

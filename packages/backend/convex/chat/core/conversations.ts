@@ -125,6 +125,18 @@ export async function membershipsOf(
 		.slice(0, limit);
 }
 
+/** Everyone in a conversation, those it was taken from too. */
+export const membersOf = (
+	ctx: QueryCtx,
+	conversationId: Id<"chat_conversations">
+): Promise<Member[]> =>
+	ctx.db
+		.query("chat_members")
+		.withIndex("by_conversation_and_profile", (q) =>
+			q.eq("conversationId", conversationId)
+		)
+		.collect();
+
 /** The other person in a one-to-one conversation. */
 export async function counterpartOf(
 	ctx: QueryCtx,

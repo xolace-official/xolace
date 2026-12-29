@@ -14,6 +14,7 @@ import {
 	MODERATION_UNAVAILABLE,
 	type ModerationResult,
 } from "./providers/moderation";
+import { classifierDeclined } from "./unread";
 
 export const moderationAction = internalAction({
 	args: { text: v.string() },
@@ -49,6 +50,14 @@ export const moderationAction = internalAction({
 	},
 });
 
+function readingOf(raw: string): ClassificationResult | null {
+	try {
+		return parseClassificationResponse(raw);
+	} catch {
+		return null;
+	}
+}
+
 export const classifierAction = internalAction({
 	args: { systemPrompt: v.string(), userPrompt: v.string() },
 	handler: async (_ctx, args): Promise<ClassificationResult> => {
@@ -61,14 +70,17 @@ export const classifierAction = internalAction({
 			thinking: thinkingOff(CLASSIFIER_MODEL),
 		});
 		const raw = extractTextFromResponse(response);
-		try {
-			return parseClassificationResponse(raw);
-		} catch {
-			const retryResponse = await anthropic.messages.create({
+		const reading = readingOf(raw);
+		if (reading) {
+			return reading;
+		}
+		const retryResponse = await anthropic.messages
+			.create({
 				max_tokens: 512,
 				messages: [
 					{ content: args.userPrompt, role: "user" },
-					{ content: raw, role: "assistant" },
+					// The API rejects an empty turn, and a refusal can come back empty.
+					...(raw ? [{ content: raw, role: "assistant" as const }] : []),
 					{
 						content:
 							"Your response was not valid JSON. Respond with ONLY a valid JSON object, no other text.",
@@ -78,23 +90,24 @@ export const classifierAction = internalAction({
 				model: CLASSIFIER_MODEL,
 				system: args.systemPrompt,
 				thinking: thinkingOff(CLASSIFIER_MODEL),
+			})
+			// The first reply already gave no reading, so an outage here can't make it one.
+			.catch((error: unknown) => {
+				console.error("[classifierAction] the retry failed:", error);
+				return null;
 			});
-			const retryRaw = extractTextFromResponse(retryResponse);
-			try {
-				return parseClassificationResponse(retryRaw);
-			} catch (error) {
-				console.error(
-					"[classifierAction] retry parse failed. Response length:",
-					retryRaw.length,
-					"| Raw:",
-					retryRaw
-				);
-				throw new Error(
-					"Classification retry failed: model returned non-JSON after two attempts.",
-					{ cause: error }
-				);
-			}
+		const corrected =
+			retryResponse && readingOf(extractTextFromResponse(retryResponse));
+		if (!corrected) {
+			// Never the reply itself: a refusal can quote the entry back.
+			console.error(
+				"[classifierAction] no reading after two attempts:",
+				response.stop_reason,
+				retryResponse?.stop_reason
+			);
+			throw classifierDeclined();
 		}
+		return corrected;
 	},
 });
 

@@ -5,6 +5,7 @@ import type { ExerciseSimilarity } from "../exercises/match";
 import { slotKeysToFill } from "../exercises/slots";
 import { AI_MIRROR_LIMITS_PLUS, rateLimiter } from "../lib/rateLimits";
 import { ERROR_CODES } from "../lib/shared";
+import { UNREAD_VERSION } from "../lib/understandingVocab";
 import { keepCorrections, startCorrectionRead } from "../memory/corrections";
 import type { EpisodicSearch } from "../memory/episodes";
 import { recall } from "../memory/gate";
@@ -34,6 +35,7 @@ import {
 	CLASSIFIER_VERSION,
 	extractTextFromResponse,
 	getAnthropicClient,
+	sanitizeAiError,
 	thinkingOff,
 } from "./providers/anthropic";
 import { MODERATION_UNAVAILABLE } from "./providers/moderation";
@@ -46,6 +48,7 @@ import {
 	withTalkPeak,
 } from "./safeguard";
 import { scheduleMirrorAudio } from "./tts";
+import { EntryUnread, safeguardUnread, UNREAD } from "./unread";
 
 const FALLBACK_MIRROR = "I hear you, and what you're feeling matters.";
 
@@ -159,15 +162,20 @@ export const generateMirror = internalAction({
 				session.opening
 			);
 
-			const [moderationResult, classified, [episodic, exerciseSimilarity]] =
+			const [moderationResult, reading, [episodic, exerciseSimilarity]] =
 				await Promise.all([
 					moderationCache
 						.fetch(ctx, { text: entry })
 						.catch(() => MODERATION_UNAVAILABLE),
-					classifierCache.fetch(ctx, {
-						systemPrompt: classifierPrompt.system,
-						userPrompt: classifierPrompt.user,
-					}),
+					classifierCache
+						.fetch(ctx, {
+							systemPrompt: classifierPrompt.system,
+							userPrompt: classifierPrompt.user,
+						})
+						.then(
+							(result) => ({ ok: true as const, result }),
+							(error: unknown) => ({ error, ok: false as const })
+						),
 					context.isFirstSession
 						? Promise.resolve<[EpisodicSearch, ExerciseSimilarity | undefined]>(
 								[{ matches: [] }, undefined]
@@ -189,22 +197,30 @@ export const generateMirror = internalAction({
 							),
 				]);
 			const episodicMatches = episodic.matches;
-			const classification = withoutOpeningWords(
-				classified,
-				session.opening,
-				entry
-			);
+			const classification = reading.ok
+				? withoutOpeningWords(reading.result, session.opening, entry)
+				: UNREAD;
+			const talkPeak = session.talkSafety as TalkPeak | undefined;
 
-			const safeguard = withTalkPeak(
-				evaluateSafeguard(
-					classification,
-					moderationResult,
-					context.recentMetadata,
-					context.country
-				),
-				session.talkSafety as TalkPeak | undefined,
-				context.country
-			);
+			const safeguard = reading.ok
+				? withTalkPeak(
+						evaluateSafeguard(
+							classification,
+							moderationResult,
+							context.recentMetadata,
+							context.country
+						),
+						talkPeak,
+						context.country
+					)
+				: (safeguardUnread({
+						country: context.country,
+						error: reading.error,
+						moderation: moderationResult,
+						recentMetadata: context.recentMetadata,
+						talkPeak,
+						words: entry,
+					}) ?? unreadable(reading.error));
 			console.log("safeguard ", safeguard);
 
 			if (safeguard.shouldReject) {
@@ -295,15 +311,20 @@ export const generateMirror = internalAction({
 						: {}),
 				});
 
-				const mirrorResponse = await anthropic.messages.create({
-					max_tokens: 300,
-					messages: [{ content: articulatorPrompt.user, role: "user" }],
-					model: ARTICULATOR_MODEL,
-					system: articulatorPrompt.system,
-					thinking: thinkingOff(ARTICULATOR_MODEL),
-				});
+				// Unread, the prompt would steer by a made-up reading: say the safe line instead.
+				const mirrorResponse = reading.ok
+					? await anthropic.messages.create({
+							max_tokens: 300,
+							messages: [{ content: articulatorPrompt.user, role: "user" }],
+							model: ARTICULATOR_MODEL,
+							system: articulatorPrompt.system,
+							thinking: thinkingOff(ARTICULATOR_MODEL),
+						})
+					: null;
 
-				mirrorText = extractTextFromResponse(mirrorResponse).trim();
+				mirrorText = mirrorResponse
+					? extractTextFromResponse(mirrorResponse).trim()
+					: "";
 
 				if (!mirrorText || hasMetaNarration(mirrorText)) {
 					mirrorText = FALLBACK_MIRROR;
@@ -370,7 +391,7 @@ export const generateMirror = internalAction({
 			});
 
 			await ctx.runMutation(internal.emotionalMetadata.store, {
-				classifierVersion: CLASSIFIER_VERSION,
+				classifierVersion: reading.ok ? CLASSIFIER_VERSION : UNREAD_VERSION,
 				emotionalProfileId: session.emotionalProfileId as ReturnType<
 					typeof v.id<"emotional_profiles">
 				>["type"],
@@ -495,19 +516,18 @@ export const generateMirror = internalAction({
 			}
 			return null;
 		} catch (error) {
-			const errorMessage =
-				error instanceof Error
-					? sanitizeAiError(error)
-					: "Something interrupted this moment. You can try again when you're ready.";
-
+			const unread = error instanceof EntryUnread;
 			await ctx.runMutation(internal.sessions.failSession, {
-				errorMessage,
+				errorCode: unread ? ERROR_CODES.entryUnread : undefined,
+				errorMessage: unread ? error.message : sanitizeAiError(error),
 				sessionId: args.sessionId,
 			});
 			await posthog.capture(ctx, {
 				distinctId: session?.emotionalProfileId ?? (args.sessionId as string),
 				event: "mirror_generation_failed",
-				properties: { errorType: classifyAiError(error) },
+				properties: {
+					errorType: classifyAiError(unread ? error.reason : error),
+				},
 			});
 			return null;
 		}
@@ -515,15 +535,8 @@ export const generateMirror = internalAction({
 	returns: v.null(),
 });
 
-function sanitizeAiError(error: Error): string {
-	const msg = error.message;
-	if (msg.includes("overloaded_error") || msg.startsWith("529")) {
-		return "The space is a little full right now. Take a breath and try again in a moment.";
-	}
-	if (msg.includes("rate_limit") || msg.startsWith("429")) {
-		return "The space is a little full right now. Take a breath and try again in a moment.";
-	}
-	return "Something interrupted this moment. You can try again when you're ready.";
+function unreadable(error: unknown): never {
+	throw new EntryUnread(error);
 }
 
 function classifyAiError(error: unknown): string {

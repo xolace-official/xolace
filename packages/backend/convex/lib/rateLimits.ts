@@ -40,6 +40,9 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
 	/** One person's reactions, in all their conversations together. */
 	chatReact: { kind: "token bucket", period: MINUTE, rate: 60 },
 
+	/** One person's reports of others, but for those who say someone isn't safe. */
+	chatReport: { kind: "fixed window", period: HOUR, rate: 10 },
+
 	/** One person's messages, in all their conversations together. */
 	chatSend: { capacity: 20, kind: "token bucket", period: MINUTE, rate: 60 },
 	/**
@@ -47,6 +50,9 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
 	 * them how much the other sent, blocked messages too (ADR 0017).
 	 */
 	chatSendInConversation: { kind: "token bucket", period: MINUTE, rate: 20 },
+
+	/** One person's worries about others' safety. Past it they are kept with no evidence. */
+	chatWorry: { kind: "fixed window", period: HOUR, rate: 10 },
 
 	concernReport: { kind: "fixed window", period: DAY, rate: 2 },
 

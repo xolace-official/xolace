@@ -45,7 +45,7 @@ export function OpenThread({
 	const canSend = thread.closed === undefined;
 	useEdgeBack(canSend);
 	const {
-		actions: { copy, deleteMessage },
+		actions: { copy, deleteMessage, reportMessage },
 	} = useThreadScreen();
 	const onAct = (action: Action, row: MessageRow) => {
 		const { itemId, text } = row;
@@ -60,6 +60,8 @@ export function OpenThread({
 			if (edit) {
 				composer.current?.edit(edit);
 			}
+		} else if (action === "report") {
+			reportMessage(itemId);
 		} else {
 			composer.current?.reply(itemId);
 		}
@@ -75,6 +77,7 @@ export function OpenThread({
 			>
 				<Timeline
 					bottom={covered}
+					canReact={thread.canReact}
 					composerGrowth={grown}
 					hold={hold}
 					keyboardOffset={givenBack}

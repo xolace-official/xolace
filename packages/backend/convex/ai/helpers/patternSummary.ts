@@ -4,6 +4,8 @@ interface RecentMetadataEntry {
 	primaryEmotion: string;
 	temporalContext?: string;
 	thematicTags: string[];
+	/** The classifier gave no reading, so there is no feeling here to report. */
+	unread?: boolean;
 	userLanguageTags: string[];
 }
 
@@ -88,9 +90,8 @@ export function buildArticulatorPatternSummary(
 	return lines.length > 0 ? lines.join(" ") : "No recent emotional data.";
 }
 
-function buildEmotionPatternLines(
-	recentMetadata: RecentMetadataEntry[]
-): string[] {
+function buildEmotionPatternLines(entries: RecentMetadataEntry[]): string[] {
+	const recentMetadata = entries.filter((m) => !m.unread);
 	if (recentMetadata.length === 0) {
 		return [];
 	}

@@ -11,6 +11,7 @@ import { unsentWords } from "../outbox/drafts";
 import { draftIn } from "../outbox/unsent";
 import { ratingHref } from "../paths";
 import { useInFront } from "../use-in-front";
+import { comesTo, isHeld } from "./report-hold";
 import { useMyRating } from "./use-my-rating";
 
 /** What opens over a chat without taking the screen from it, as far as the phone tells. */
@@ -59,6 +60,8 @@ export function useRises(
 			wasOpen.current = true;
 		}
 	}, [open]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells the report sheet, which outlives neither, how long this visit lasts.
+	useEffect(() => (id ? comesTo(id) : undefined), [id]);
 	const risen = useRef(false);
 	const rises =
 		rating?.rises === true &&
@@ -74,7 +77,7 @@ export function useRises(
 		const timer = setTimeout(() => {
 			const clerkUserId = ownerOf(mine);
 			const interrupted = wasOpen.current && unsentWords(draftIn(id)) !== "";
-			if (!clerkUserId || interrupted || risen.current) {
+			if (!clerkUserId || interrupted || risen.current || isHeld(id)) {
 				return;
 			}
 			risen.current = true;

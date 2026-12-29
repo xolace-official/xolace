@@ -66,6 +66,19 @@ export const itemViewValidator = v.object({
 	card: v.optional(cardValidator),
 	/** The author's own key for retrying a send; only they get it back. */
 	clientId: v.optional(v.string()),
+	/**
+	 * How many reacted to an announcement, in its thread: the most used emoji first, the viewer's
+	 * own always among them, and all the `others` together. It follows a few seconds behind, but
+	 * for what the viewer did. Absent when nobody did.
+	 */
+	counts: v.optional(
+		v.object({
+			others: v.number(),
+			shown: v.array(
+				v.object({ count: v.number(), emoji: v.string(), mine: v.boolean() })
+			),
+		})
+	),
 	createdAt: v.number(),
 	/**
 	 * On the viewer's own message, in a thread: their edit of it, which nobody else has or is told
@@ -166,22 +179,39 @@ const eventView = ({
 	quiet: (kind === "rested" && !actorProfileId) || undefined,
 });
 
+/** How many emoji one announcement shows. */
+const SHOWN = 10;
+
+function countsView(counts: { count: number; emoji: string; mine: boolean }[]) {
+	const own = counts.findIndex(({ mine }) => mine);
+	const shown =
+		own < SHOWN
+			? counts.slice(0, SHOWN)
+			: [...counts.slice(0, SHOWN - 1), ...counts.slice(own, own + 1)];
+	const all = [counts, shown].map((some) =>
+		some.reduce((sum, { count }) => sum + count, 0)
+	) as [number, number];
+	return { others: all[0] - all[1], shown };
+}
+
 /** Never a message's own field: an older server filled it, and an edit doesn't change it. */
 const fallbackOf = (item: Doc<"chat_items">) =>
 	(item.type === "message" ? undefined : item.fallbackText) ?? textOf(item);
 
 /**
  * With what a thread shows on the item: what it quotes, for this viewer (`core/quotes.ts`), and
- * its reactions (`core/reactions.ts`).
+ * its reactions (`core/reactions.ts`), or how many there are (`core/reactionTotals.ts`).
  */
 export function itemView(
 	item: Doc<"chat_items">,
 	viewerId: Id<"emotional_profiles">,
 	{
+		counts = [],
 		edit,
 		quoted,
 		reactions = [],
 	}: {
+		counts?: Parameters<typeof countsView>[0];
 		edit?: Doc<"chat_edits">;
 		quoted?: Doc<"chat_items"> | null;
 		reactions?: Doc<"chat_reactions">[];
@@ -196,6 +226,7 @@ export function itemView(
 		blocked: blockReason && blockedView(blockReason),
 		card: item.card,
 		clientId: mine ? item.clientId : undefined,
+		counts: counts.length ? countsView(counts) : undefined,
 		createdAt: item.createdAt,
 		edit:
 			edit && mine && !removed

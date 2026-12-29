@@ -4,12 +4,17 @@ export interface ToastOptions {
 	action?: { label: string; onPress: () => void };
 	description?: string;
 	haptic?: (() => void) | false;
+	/** How long it stays, for words that take longer to read. */
+	ms?: number;
 	variant?: ToastVariant;
 }
 
 const TOAST_MS = { action: 5000, long: 4000, short: 2600 } as const;
 
 export const toastDuration = (opts: ToastOptions): number => {
+	if (opts.ms !== undefined) {
+		return opts.ms;
+	}
 	if (opts.action) {
 		return TOAST_MS.action;
 	}

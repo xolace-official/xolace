@@ -1,7 +1,8 @@
 // @vitest-environment edge-runtime
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
-import { expectCode } from "../test/fixtures.helpers";
+import type { Id } from "../_generated/dataModel";
+import { expectCode, openChat } from "../test/fixtures.helpers";
 import {
 	asAdmin,
 	asNewUser,
@@ -61,14 +62,24 @@ describe("publishing an announcement", () => {
 		const draft = { clientId: "c", text: "Hi" };
 		const opts = { paginationOpts: { cursor: null, numItems: 1 } };
 		const { announcements } = api.admin;
+		const { itemId } = await publish(root);
+		const change = { expectedVersion: NOW, itemId, text: "Hi" };
 		for (const [who, code] of [
 			[root, "not_authenticated"],
 			[asUser(1, root), "forbidden"],
 		] as const) {
+			await expectCode(() => who.query(announcements.get, { itemId }), code);
+			await expectCode(() => who.mutation(announcements.edit, change), code);
+			await expectCode(
+				() => who.mutation(announcements.remove, { itemId }),
+				code
+			);
 			await expectCode(() => who.mutation(announcements.publish, draft), code);
 			await expectCode(() => who.query(announcements.list, opts), code);
 		}
-		expect(await list(root)).toEqual([]);
+		expect((await list(root)).map(({ text }) => text)).toEqual([
+			"The tent opens at six.",
+		]);
 	});
 
 	it("lists the newest first, with who wrote it", async () => {
@@ -83,15 +94,19 @@ describe("publishing an announcement", () => {
 				itemId: expect.any(String),
 				links: [],
 				publishedAt: NOW + 1000,
+				reactions: [],
 				text: "Two",
 				title: "Second",
+				version: NOW + 1000,
 			},
 			{
 				by: subject,
 				itemId: expect.any(String),
 				links: [],
 				publishedAt: NOW,
+				reactions: [],
 				text: "One",
+				version: NOW,
 			},
 		]);
 	});
@@ -316,5 +331,209 @@ describe("the links in an announcement", () => {
 		const text = "a ".repeat(21);
 		await publish(root, { facets: facets.slice(1), text });
 		await expectCode(() => publish(root, { facets, text }), "link_refused");
+	});
+});
+
+const get = (root: Root, itemId: string) =>
+	asAdmin(ADMIN, root).query(api.admin.announcements.get, { itemId });
+
+type Edit = (typeof api.admin.announcements.edit)["_args"];
+
+/** Staff save an edit over the words that are there now, unless given others. */
+async function edit(
+	root: Root,
+	itemId: Id<"chat_items">,
+	change: Partial<Edit>,
+	staff = ADMIN
+) {
+	const now = await get(root, itemId);
+	await asAdmin(staff, root).mutation(api.admin.announcements.edit, {
+		expectedVersion: now?.version ?? 0,
+		itemId,
+		text: "The tent opens at six.",
+		...change,
+	});
+}
+const remove = (root: Root, itemId: Id<"chat_items">) =>
+	asAdmin(ADMIN, root).mutation(api.admin.announcements.remove, { itemId });
+
+const actsIn = async (root: Root) =>
+	(await root.run((ctx) => ctx.db.query("admin_audit_log").collect())).map(
+		({ action, adminClerkUserId, announcementId }) => ({
+			action,
+			adminClerkUserId,
+			announcementId,
+		})
+	);
+const heldIn = (root: Root) =>
+	root.run((ctx) => ctx.db.query("chat_removed_text").collect());
+
+describe("editing an announcement", () => {
+	it("keeps what it said before for staff, with who wrote it and when", async () => {
+		const root = asUnauthed();
+		const { itemId } = await publish(root, {
+			...linked("https://xolace.app"),
+			title: "Tonight",
+		});
+		vi.setSystemTime(NOW + 1000);
+		await edit(root, itemId, { text: "Two" }, 8);
+		vi.setSystemTime(NOW + 2000);
+		await edit(root, itemId, { text: "Three" });
+		const [ash, fern] = [ADMIN, 8].map((n) => makeIdentity(n).subject);
+		expect(await get(root, itemId)).toEqual({
+			by: ash,
+			earlier: [
+				{
+					at: NOW + 1000,
+					by: fern,
+					links: [],
+					replacedAt: NOW + 2000,
+					text: "Two",
+				},
+				{
+					at: NOW,
+					by: ash,
+					links: [{ end: 9, start: 0, url: "https://xolace.app" }],
+					replacedAt: NOW + 1000,
+					text: "Read more",
+					title: "Tonight",
+				},
+			],
+			edited: { at: NOW + 2000, by: ash },
+			itemId,
+			links: [],
+			publishedAt: NOW,
+			reactions: [],
+			text: "Three",
+			version: NOW + 2000,
+		});
+		expect((await list(root))[0]).toMatchObject({
+			by: ash,
+			edited: { at: NOW + 2000, by: ash },
+			text: "Three",
+		});
+		vi.setSystemTime(NOW + 31 * 24 * 60 * 60_000);
+		expect((await get(root, itemId))?.earlier).toEqual([]);
+		// The page says what time it is only to have it asked again: it can't bring them back.
+		const asked = await asAdmin(ADMIN, root).query(
+			api.admin.announcements.get,
+			{ itemId, now: NOW }
+		);
+		expect(asked?.earlier).toEqual([]);
+	});
+
+	it("keeps the last 50 versions", async () => {
+		const root = asUnauthed();
+		const { itemId } = await publish(root, { text: "Version 0" });
+		for (let n = 1; n <= 52; n++) {
+			await edit(root, itemId, { text: `Version ${n}` });
+		}
+		const earlier = (await get(root, itemId))?.earlier ?? [];
+		expect(earlier).toHaveLength(50);
+		expect(earlier[0]?.text).toBe("Version 51");
+		expect(earlier.at(-1)?.text).toBe("Version 2");
+		expect(await heldIn(root)).toHaveLength(50);
+	});
+
+	it("doesn't write over what someone else saved meanwhile, in the same moment too", async () => {
+		const root = asUnauthed();
+		const { itemId } = await publish(root);
+		const version = (await get(root, itemId))?.version;
+		await edit(root, itemId, { text: "Theirs" }, 8);
+		await expectCode(
+			() => edit(root, itemId, { expectedVersion: version, text: "Mine" }),
+			"announcement_changed"
+		);
+		expect((await get(root, itemId))?.text).toBe("Theirs");
+		await edit(root, itemId, { text: "Mine" });
+		expect((await get(root, itemId))?.text).toBe("Mine");
+	});
+
+	it("changes nothing when it says the same, so one sent twice is made once", async () => {
+		const root = asUnauthed();
+		const { itemId } = await publish(root, linked("https://xolace.app"));
+		const before = await get(root, itemId);
+		await edit(root, itemId, linked("https://xolace.app"));
+		expect(await get(root, itemId)).toEqual(before);
+
+		const change = {
+			expectedVersion: before?.version,
+			...linked("https://xolace.org"),
+		};
+		await edit(root, itemId, change);
+		const after = await get(root, itemId);
+		await edit(root, itemId, change);
+		expect(await get(root, itemId)).toEqual(after);
+		expect((await actsIn(root)).map(({ action }) => action)).toEqual([
+			"announcement_published",
+			"announcement_edited",
+		]);
+	});
+
+	it.each<[string, Partial<Edit>, string]>([
+		["a text of 4,001", { text: "a".repeat(4001) }, "too_long"],
+		["a title of 81", { title: "a".repeat(81) }, "title_too_long"],
+		["no text", { text: " " }, "empty"],
+		["a script for a link", linked("javascript:alert(1)"), "link_refused"],
+	])("refuses %s, as publishing does", async (_, change, code) => {
+		const root = asUnauthed();
+		const { itemId } = await publish(root);
+		await expectCode(() => edit(root, itemId, change), code);
+		expect((await get(root, itemId))?.edited).toBeUndefined();
+	});
+});
+
+describe("deleting an announcement", () => {
+	it("holds its words 30 days for staff, and takes them from everywhere else", async () => {
+		const root = asUnauthed();
+		const { itemId } = await publish(root, { text: "One", title: "Tonight" });
+		await publish(root, { text: "Two" });
+		await edit(root, itemId, { text: "One again", title: "Tonight" });
+		vi.setSystemTime(NOW + 5000);
+		await remove(root, itemId);
+		expect((await list(root)).map(({ text }) => text)).toEqual(["Two"]);
+		expect(await get(root, itemId)).toBeNull();
+		const item = await root.run((ctx) => ctx.db.get("chat_items", itemId));
+		expect(item).toMatchObject({ deletedAt: NOW + 5000, parts: [] });
+		expect(item?.title).toBeUndefined();
+		expect((await heldIn(root)).at(-1)).toMatchObject({
+			parts: [{ text: "One again" }],
+			purgeAfter: NOW + 5000 + 30 * 24 * 60 * 60_000,
+			reason: "deleted",
+			staff: { at: NOW + 1, clerkUserId: makeIdentity(ADMIN).subject },
+			title: "Tonight",
+		});
+	});
+
+	it("happens once, however often it is asked, and can't be edited back", async () => {
+		const root = asUnauthed();
+		const { itemId } = await publish(root);
+		await Promise.all([remove(root, itemId), remove(root, itemId)]);
+		await remove(root, itemId);
+		await expectCode(
+			() => edit(root, itemId, { text: "Back" }),
+			"announcement_deleted"
+		);
+		expect(await heldIn(root)).toHaveLength(1);
+		const by = { adminClerkUserId: makeIdentity(ADMIN).subject };
+		expect(await actsIn(root)).toEqual([
+			{ ...by, action: "announcement_published", announcementId: itemId },
+			{ ...by, action: "announcement_deleted", announcementId: itemId },
+		]);
+	});
+
+	it("and editing are for announcements only, never someone's message", async () => {
+		const { conversationId, root, seeker } = await openChat();
+		await publish(root);
+		const { itemId } = await seeker.t.mutation(api.chat.messages.send, {
+			clientId: "m1",
+			conversationId,
+			text: "Hi",
+		});
+		const code = "announcement_not_found";
+		await expectCode(() => remove(root, itemId), code);
+		await expectCode(() => edit(root, itemId, {}), code);
+		expect(await get(root, itemId)).toBeNull();
+		expect(await get(root, "not-an-id")).toBeNull();
 	});
 });

@@ -596,6 +596,21 @@ export const retrySession = mutation({
 			throw new Error("Cannot retry a session with no stored input");
 		}
 
+		const lastTurn = await ctx.db
+			.query("session_turns")
+			.withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
+			.order("desc")
+			.first();
+		if (lastTurn && !lastTurn.revisedMirrorText) {
+			// Their "Say more" was never answered: the entry alone would lose what they added.
+			await backToProcessing(ctx, args.sessionId);
+			await ctx.scheduler.runAfter(0, internal.ai.clarify.handleClarification, {
+				sessionId: args.sessionId,
+				turnNumber: lastTurn.turnNumber,
+			});
+			return null;
+		}
+
 		await reprocess(ctx, args.sessionId, session.rawInput);
 
 		return null;
@@ -603,18 +618,21 @@ export const retrySession = mutation({
 	returns: v.null(),
 });
 
-async function reprocess(
-	ctx: MutationCtx,
-	sessionId: Id<"sessions">,
-	rawText: string
-) {
-	await ctx.db.patch("sessions", sessionId, {
+const backToProcessing = (ctx: MutationCtx, sessionId: Id<"sessions">) =>
+	ctx.db.patch("sessions", sessionId, {
 		errorCode: undefined,
 		errorMessage: undefined,
 		processingStage: undefined,
 		state: "processing",
 		updatedAt: Date.now(),
 	});
+
+async function reprocess(
+	ctx: MutationCtx,
+	sessionId: Id<"sessions">,
+	rawText: string
+) {
+	await backToProcessing(ctx, sessionId);
 	await ctx.scheduler.runAfter(0, internal.ai.process.generateMirror, {
 		rawText,
 		sessionId,

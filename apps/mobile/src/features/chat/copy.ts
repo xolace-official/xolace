@@ -38,6 +38,7 @@ export const COPY = {
 		},
 		rate: "Rate this chat",
 		read: "Mark as read",
+		report: (name: string) => `Report ${name}`,
 		rest: "Rest this chat",
 		unarchive: "Unarchive",
 		unmark: "Mark as read",
@@ -57,6 +58,8 @@ export const COPY = {
 		arrived: (what: string) => `New from Xolace. ${what}`,
 		/** Where the composer would be, beside a lock. */
 		closed: "Only Xolace can write here.",
+		/** The same, for someone who can react. */
+		closedReacts: "Only Xolace can write here. Drop a reaction instead.",
 		link: {
 			cant: "Couldn't open that link",
 			/** What a link does, to a screen reader. */
@@ -64,9 +67,21 @@ export const COPY = {
 			outside: "Opens outside Xolace",
 		},
 		name: "Xolace",
-		/** A card, to a screen reader. */
-		spoken: (title: string | undefined, text: string, time: string) =>
-			["Announcement", title, text, time].filter(Boolean).join(". "),
+		/** In its thread, once the only one is deleted. */
+		none: "No announcements right now",
+		/** To a screen reader, after the counts of the emoji used most. */
+		others: (count: number) =>
+			count === 1 ? "1 other" : `${count.toLocaleString()} others`,
+		/** To a screen reader: each emoji with its count. */
+		reactions: (counts: string) => `Reactions: ${counts}`,
+		/** A card, to a screen reader. `more`: that it was edited, and its reactions. */
+		spoken: (
+			title: string | undefined,
+			text: string,
+			time: string,
+			more: string[] = []
+		) =>
+			["Announcement", title, text, time, ...more].filter(Boolean).join(". "),
 		unread: (count: string) => `${count} unread`,
 		/** The name with its seal, to a screen reader. */
 		verified: "Xolace, verified",
@@ -93,13 +108,12 @@ export const COPY = {
 					? `You can still read ${it}, but ${name} can't.`
 					: `You can both still read ${it}.`,
 				`${name} isn't told you blocked them.`,
-				...(role === "xolacer" && !ended
-					? ['If you only want to finish, choose "End this chat".']
-					: []),
 			].join(" ");
 		},
 		cancel: "Cancel",
 		confirm: "Block",
+		/** For a Xolacer in an open chat, who has both. */
+		orEnd: 'If you only want to finish, choose "End this chat".',
 		title: (name: string) => `Block ${name}?`,
 	},
 	blocked: {
@@ -309,6 +323,7 @@ export const COPY = {
 		/** What opens the menu for a screen reader, which can't hold and slide. */
 		react: "React",
 		reactWith: (emoji: string) => `React with ${emoji}`,
+		report: "Report message",
 		takeOff: (emoji: string) => `Remove your ${emoji}`,
 	},
 	muted: "Muted",

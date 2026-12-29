@@ -23,7 +23,7 @@ import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-mo
 import { COPY } from "../../copy";
 import { useThreadScreen } from "../thread-data";
 import { Bubble } from "../timeline/bubble";
-import type { MessageRow } from "../timeline/rows";
+import { type MessageRow, myReaction } from "../timeline/rows";
 import {
 	aroundBubble,
 	BUBBLE_TOP,
@@ -104,7 +104,7 @@ export function MessageMenu({
 	// biome-ignore lint/plugin/no-unreasoned-effect: the finger has no menu to slide over once this has gone.
 	useEffect(() => () => shown.set(null), [shown]);
 
-	const mine = row.reactions?.find((one) => one.mine)?.emoji;
+	const mine = myReaction(row);
 	const six = sixWith(mine);
 	const pick = (emoji: string) => {
 		onClose();

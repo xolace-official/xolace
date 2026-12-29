@@ -14,7 +14,7 @@ import {
 import {
 	actionTakenValidator,
 	escalationSourceValidator,
-	triggerTypeValidator,
+	escalationTriggerValidator,
 } from "../lib/validators";
 import {
 	formatTime,
@@ -38,7 +38,7 @@ const factsValidator = v.object({
 	createdAt: v.number(),
 	source: escalationSourceValidator,
 	triggerConfidence: v.number(),
-	triggerType: triggerTypeValidator,
+	triggerType: escalationTriggerValidator,
 });
 
 type Facts = typeof factsValidator.type;
@@ -82,7 +82,9 @@ export const send = internalAction({
 	returns: v.null(),
 });
 
-const NOT_SHOWN: StaffAlert["rows"][number] = [
+type Row = StaffAlert["rows"][number];
+
+const NOT_SHOWN: Row = [
 	"To do",
 	"This person was not shown the help card. Please follow up with them.",
 ];
@@ -100,7 +102,10 @@ function renderAlert(
 			...(event.actionTaken === "help_card_not_shown" ? [NOT_SHOWN] : []),
 			["From", source],
 			["Trigger", trigger],
-			["Confidence", event.triggerConfidence.toFixed(2)],
+			// Nothing measured a person's word.
+			...(event.triggerType === "reported_concern"
+				? []
+				: [["Confidence", event.triggerConfidence.toFixed(2)] satisfies Row]),
 			["App did", ESCALATION_ACTION_LABELS[event.actionTaken]],
 			["Raised", formatTime(event.createdAt)],
 		],

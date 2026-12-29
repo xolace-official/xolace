@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalMutation } from "../_generated/server";
 import { rankReplace } from "../lib/aggregates";
+import { isUnread } from "../lib/understandingVocab";
 import { gateUnderstandings, memoryAccess } from "../memory/gate";
 import { attributeSession } from "../outreach/attribution";
 
@@ -53,8 +54,10 @@ export const updateAfterSession = internalMutation({
 		const emotionCounts: Record<string, number> = {};
 		const wordCounts = new Map<string, number>();
 		for (const m of gated) {
-			emotionCounts[m.primaryEmotion] =
-				(emotionCounts[m.primaryEmotion] ?? 0) + 1;
+			if (!isUnread(m)) {
+				emotionCounts[m.primaryEmotion] =
+					(emotionCounts[m.primaryEmotion] ?? 0) + 1;
+			}
 			for (const raw of m.userLanguageTags) {
 				const key = raw.toLowerCase().trim();
 				if (!key) {

@@ -407,7 +407,8 @@ _Avoid_: like, tapback
 
 **delete** (a message):
 Its author removing it for everyone; a "This message was deleted" mark stays in its
-place, unless nobody else ever had it. Not a hide.
+place, unless nobody else ever had it. Any staff member deletes an announcement, and
+nothing stays in its place. Not a hide.
 _Avoid_: unsend, retract
 
 **hide** (a message):
@@ -416,8 +417,8 @@ a delete.
 _Avoid_: delete (for a moderator's action), censor
 
 **evidence snapshot**:
-The frozen copy Xolace keeps when a message is reported: the message, its edits and the
-messages around it. It is the only way staff read a chat.
+The frozen copy Xolace keeps when a message or a person is reported: the message (for a person,
+the chat's latest), the messages around it, and what each said before an edit. It is the only way staff read a chat.
 _Avoid_: transcript, chat log
 
 **report** (in chat):

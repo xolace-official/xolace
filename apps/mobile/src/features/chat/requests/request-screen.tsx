@@ -8,6 +8,7 @@ import { Loading } from "@/components/shared/loading";
 import { cn } from "@/lib/cn";
 import { useHeaderOptions } from "@/lib/header-options";
 import { useTokenColor } from "@/lib/use-token-color";
+import { Against } from "../against";
 import { COPY, type Tip } from "../copy";
 import { PersonAvatar } from "../person-avatar";
 import { type RequestScreenData, useRequestScreen } from "./request-data";
@@ -57,6 +58,7 @@ export function RequestScreen() {
 type ReadyState = Extract<RequestScreenData["state"], { phase: "ready" }>;
 
 function Ready({ answering, needs, request }: ReadyState) {
+	const { actions } = useRequestScreen();
 	const { again, avatarUrl, from, left, name } = request;
 	return (
 		<>
@@ -86,6 +88,14 @@ function Ready({ answering, needs, request }: ReadyState) {
 			</View>
 			<Tips />
 			<Answers answering={answering} needs={needs} />
+			<Against
+				blocking={answering === "block"}
+				busy={answering !== undefined}
+				name={name}
+				needs={needs}
+				onBlock={actions.block}
+				onReport={actions.report}
+			/>
 		</>
 	);
 }

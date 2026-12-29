@@ -12,6 +12,7 @@ import { itemText, type TimelineItem } from "../../item-text";
 import type { Editable } from "../../outbox/drafts";
 import { type Receipt, receiptsIn } from "../../receipts";
 import { clockTime, daysAgo } from "../../times";
+import type { Counts } from "../counts";
 import type { Outgoing } from "../outgoing";
 import { type Quote, quoteShown } from "../quote";
 import { asOfNow, canSendAgain, reasonText } from "../refusal";
@@ -19,6 +20,8 @@ import { type CardRow, cardRow } from "./card-row";
 
 /** What the card of an announcement shows. */
 export interface Announcement {
+	/** Who reacted is never told, nor known here. */
+	counts?: Counts;
 	/** Its text, cut where its links are. */
 	runs: AnnouncementRun[];
 	title?: string;
@@ -35,6 +38,8 @@ export interface MessageRow {
 	blocked?: { itemId: TimelineItem["itemId"]; reason: string };
 	/** The other person has it, or wrote it, so a reply can quote it. */
 	canReply: boolean;
+	/** It is the other person's, and no announcement. */
+	canReport?: boolean;
 	/** Yours, and by the server's clock (`server-clock.ts`) it can be edited until then. */
 	editableUntil?: number;
 	/** It says something else than when it was sent. */
@@ -71,6 +76,10 @@ export interface MessageRow {
 	/** A change to it that wasn't sent, and why. `text` is still what the other person has. */
 	unsentEdit?: { reason: string; text: string };
 }
+
+/** My reaction to it. */
+export const myReaction = ({ announcement, reactions }: MessageRow) =>
+	(announcement?.counts?.shown ?? reactions)?.find((one) => one.mine)?.emoji;
 
 /** What a tap on Edit puts in the field. Nothing for one that only this phone has. */
 export const editOf = ({
@@ -221,15 +230,19 @@ function opensDay(down: Entry[], index: number): boolean {
 	return !(last && sameDay(last, item));
 }
 
+/** One that Xolace has removed is dealt with already. */
+const theirsToReport = ({ mine, removed }: TimelineItem) =>
+	!mine && removed !== "hidden";
+
 /** One that was taken back is drawn as any message is. */
-function announcementOf({ parts, removed, title }: TimelineItem) {
+function announcementOf({ counts, parts, removed, title }: TimelineItem) {
 	const text = parts.map((part) => part.text).join("\n");
 	// Whoever publishes one puts it all in one part, which its links go by.
 	const facets = parts.length === 1 ? parts[0]?.facets : undefined;
 	return removed
 		? undefined
 		: {
-				card: { runs: announcementRuns(text, facets ?? []), title },
+				card: { counts, runs: announcementRuns(text, facets ?? []), title },
 				text: title ? `${title}\n\n${text}` : text,
 			};
 }
@@ -301,6 +314,7 @@ export function timelineRows({
 							reason: item.blocked.text,
 						},
 						canReply: theyHaveIt,
+						canReport: !announcements && theirsToReport(item),
 						// A little early for one the check held, whose time starts as it is let go.
 						editableUntil:
 							item.mine && theyHaveIt

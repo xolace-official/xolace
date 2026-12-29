@@ -21,6 +21,7 @@ import { notifyConversation } from "./notify";
 import {
 	countOpen,
 	getXolacerProfileByProfileId,
+	isPaused,
 	type loadPairRows,
 	xolacerAvailable,
 } from "./read";
@@ -67,7 +68,7 @@ export function standingBetween(
 	},
 	now: number
 ): Exclude<AskStanding, { max: number }> {
-	if (!xolacerAvailable(xolacer, openCount)) {
+	if (!xolacerAvailable(xolacer, openCount) || isPaused(xolacer)) {
 		return { state: "not_taking" };
 	}
 	const live = openOrWaiting(chat, now);

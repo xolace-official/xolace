@@ -141,6 +141,16 @@ export async function requireResting(
 	return false;
 }
 
+/**
+ * Whether they may react to what Xolace tells everyone. Nobody can send there, so it goes by what
+ * stops them everywhere: a lock or a block is about the one chat it is on.
+ */
+export const canReactToAnnouncements = async (
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	now: number
+): Promise<boolean> => (await sanctioned(ctx, profileId, now)) === null;
+
 /** Refuses someone Xolace stopped from sending in any chat. */
 export async function requireNoSanction(
 	ctx: QueryCtx,

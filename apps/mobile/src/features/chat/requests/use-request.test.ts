@@ -3,7 +3,7 @@ import { ConvexError } from "convex/values";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { REQUESTS } from "../dev/fixtures";
-import { launch, ME, phone, server, settle } from "../dev/phone";
+import { launch, ME, phone, SOMEONE_ELSE, server, settle } from "../dev/phone";
 
 const [SOON, LATER] = REQUESTS;
 
@@ -13,7 +13,7 @@ type Card = Awaited<
 
 const openCard = async (id: string = SOON.requestId) =>
 	(await launch(ME)).openRequest(id);
-const tap = async (card: Card, answer: "accept" | "decline") => {
+const tap = async (card: Card, answer: "accept" | "block" | "decline") => {
 	await act(() => card.result().actions[answer]());
 	await settle();
 	card.rerender(null);
@@ -21,7 +21,9 @@ const tap = async (card: Card, answer: "accept" | "decline") => {
 /** They choose Decline when they are asked whether they mean it. */
 const confirm = async (card: Card) => {
 	const [, , buttons] = phone.alert.mock.calls.at(-1) ?? [];
-	await act(() => buttons.at(-1).onPress());
+	act(() => {
+		buttons.at(-1).onPress();
+	});
 	await settle();
 	card.rerender(null);
 };
@@ -155,6 +157,86 @@ describe("declining", () => {
 		await tap(card, "decline");
 		await confirm(card);
 		expect(phone.went).toEqual(["/connect"]);
+	});
+});
+
+describe("blocking whoever asks", () => {
+	const blocks = () => phone.acted.filter(({ name }) => name === "blockAsker");
+
+	it("asks first, says what it does, then leaves", async () => {
+		const card = await openCard();
+		await tap(card, "block");
+		expect(phone.alert).toHaveBeenCalledWith(
+			"Block Camper 7KQ2?",
+			"Their request is declined, and they can't ask you again. Camper 7KQ2 isn't told you blocked them.",
+			expect.anything()
+		);
+		expect(blocks()).toEqual([]);
+		await confirm(card);
+		expect(blocks()).toEqual([
+			{ args: { clerkUserId: ME, requestId: "first" }, name: "blockAsker" },
+		]);
+		expect(await toasts()).toEqual([["You blocked Camper 7KQ2"]]);
+		expect(phone.went).toEqual(["back"]);
+	});
+
+	it("isn't handed to Convex when the connection dropped as they were asked", async () => {
+		const card = await openCard();
+		await tap(card, "block");
+		server.online = false;
+		card.rerender(null);
+		await confirm(card);
+		expect(blocks()).toEqual([]);
+	});
+
+	it("says so when it didn't happen, and stays", async () => {
+		server.refuseBlock = () => {
+			throw new Error("Connection lost");
+		};
+		const card = await openCard();
+		await tap(card, "block");
+		await confirm(card);
+		expect(await toasts()).toEqual([
+			[
+				"Couldn't save that",
+				{
+					description: "Check your connection and try again.",
+					variant: "danger",
+				},
+			],
+		]);
+		expect(phone.went).toEqual([]);
+		expect(card.result().state).toMatchObject({ phase: "ready" });
+	});
+
+	it.each([true, false])(
+		"tells the next account on the phone nothing (they were blocked: %s)",
+		async (through) => {
+			const { promise, reject, resolve } = Promise.withResolvers<void>();
+			server.refuseBlock = () => promise;
+			const app = await launch(ME);
+			const card = await app.openRequest(SOON.requestId);
+			await tap(card, "block");
+			await confirm(card);
+			await app.signedInAs(SOMEONE_ELSE);
+			if (through) {
+				resolve();
+			} else {
+				reject(new Error("Connection lost"));
+			}
+			await settle();
+			expect(await toasts()).toEqual([]);
+			expect(phone.went).toEqual([]);
+		}
+	);
+
+	it("opens the report sheet on the request, once", async () => {
+		const card = await openCard();
+		await act(() => card.result().actions.report());
+		phone.covered = true;
+		await act(() => card.result().actions.report());
+		expect(phone.went).toEqual(["/chat/report"]);
+		expect(phone.params).toEqual({ requestId: "first" });
 	});
 });
 

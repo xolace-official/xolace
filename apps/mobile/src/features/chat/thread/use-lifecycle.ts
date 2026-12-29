@@ -128,13 +128,16 @@ export function useLifecycle(
 	const question = (chat: Thread) => {
 		const { composer, role } = chat;
 		const name = nameOf(chat);
+		const ended = closedOf(composer)?.ended === true;
+		const isXolacer = role === "xolacer";
+		const does = COPY.block.body(name, {
+			ended,
+			role: isXolacer ? "xolacer" : "seeker",
+		});
 		return {
 			block: {
 				...COPY.block,
-				body: COPY.block.body(name, {
-					ended: closedOf(composer)?.ended === true,
-					role: role === "xolacer" ? role : "seeker",
-				}),
+				body: isXolacer && !ended ? `${does} ${COPY.block.orEnd}` : does,
 				title: COPY.block.title(name),
 			},
 			end: { ...COPY.end, body: COPY.end.body(name) },

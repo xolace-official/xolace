@@ -140,6 +140,11 @@ export const xolacersTables = {
 
 		displayName: v.optional(v.string()),
 		emotionalProfileId: v.id("emotional_profiles"),
+		/**
+		 * Two seekers reported them, and staff have yet to look (`xolacers/pause.ts`). They are told
+		 * nothing of it.
+		 */
+		moderationPausedAt: v.optional(v.number()),
 		photoUrl: v.optional(v.string()),
 		ratingCount: v.optional(v.number()),
 

@@ -26,3 +26,21 @@ export const requestsHref = () =>
 		params: { requests: String(Date.now()) },
 		pathname: "/connect",
 	}) as const;
+
+/** What the report sheet is opened on. The first of the four that is there counts. */
+export interface ReportRoute {
+	conversationId?: string;
+	/** A message in it. */
+	itemId?: string;
+	/** Who asked them for a chat. */
+	requestId?: string;
+	/** With a page, what brought them to it (`Kept`). */
+	stepId?: string;
+	writing?: string;
+	/** A Xolacer, from their page. */
+	xolacerProfileId?: string;
+}
+
+/** The report sheet, over the chat, the request or the page they are on. */
+export const reportHref = (about: ReportRoute) =>
+	({ params: { ...about }, pathname: "/chat/report" }) as const;

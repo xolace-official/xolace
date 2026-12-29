@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalAction, internalQuery } from "../_generated/server";
 import { isPoolable } from "../lib/poolability";
+import { isUnread } from "../lib/understandingVocab";
 import schema from "../schema";
 
 const sessionDoc = v.object({
@@ -53,7 +54,7 @@ export const anonymize = internalAction({
 		if (!isPoolable(session)) {
 			return;
 		}
-		if (!metadata) {
+		if (!metadata || isUnread(metadata)) {
 			return;
 		}
 

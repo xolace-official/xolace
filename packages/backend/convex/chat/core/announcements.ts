@@ -14,7 +14,8 @@ type Item = Doc<"chat_items">;
 type ProfileId = Id<"emotional_profiles">;
 
 /** Null until something was announced. */
-const currentOf = (ctx: QueryCtx) => ctx.db.query("chat_announcements").first();
+export const currentOf = (ctx: QueryCtx) =>
+	ctx.db.query("chat_announcements").first();
 
 /** The one already announced under this key, if any. */
 export async function announcementSentAs(
@@ -36,6 +37,37 @@ export async function announcementSentAs(
 	);
 }
 
+/**
+ * The announcements there are. Deleting one takes it out of what is released
+ * (`announcementActs.ts`), so whatever everyone reads passes it by.
+ */
+const releasedIn = (ctx: QueryCtx, conversationId: Id<"chat_conversations">) =>
+	ctx.db
+		.query("chat_items")
+		.withIndex("by_conversation_audience_state_and_seq", (q) =>
+			q
+				.eq("conversationId", conversationId)
+				.eq("audience", undefined)
+				.eq("state", "released")
+		)
+		.order("desc");
+
+export const newestIn = (
+	ctx: QueryCtx,
+	conversationId: Id<"chat_conversations">
+): Promise<Item | null> => releasedIn(ctx, conversationId).first();
+
+/** The announcement by this id, one that is deleted too. Null for anything else. */
+export async function announcementBy(
+	ctx: QueryCtx,
+	itemId: string
+): Promise<Item | null> {
+	const id = ctx.db.normalizeId("chat_items", itemId);
+	const item = id && (await ctx.db.get("chat_items", id));
+	const current = await currentOf(ctx);
+	return item && item.conversationId === current?.conversationId ? item : null;
+}
+
 /** Every one, the newest first. For staff: it says who wrote each. */
 export async function announcementsPage(
 	ctx: QueryCtx,
@@ -43,13 +75,7 @@ export async function announcementsPage(
 ) {
 	const current = await currentOf(ctx);
 	return current
-		? await ctx.db
-				.query("chat_items")
-				.withIndex("by_conversation_and_seq", (q) =>
-					q.eq("conversationId", current.conversationId)
-				)
-				.order("desc")
-				.paginate(paginationOpts)
+		? await releasedIn(ctx, current.conversationId).paginate(paginationOpts)
 		: { continueCursor: "", isDone: true, page: [] };
 }
 
@@ -119,12 +145,17 @@ export async function announcementsReadBy(
 
 /**
  * How many this person hasn't read: the whole history for someone who never opened them, also when
- * they joined after. Nobody reading them writes one, so it needn't be stored for each person.
+ * they joined after. Nobody reading them writes one, so it needn't be stored for each person. Who
+ * read one that was the last until it was deleted has read past the end.
  */
-const unreadOf = (
-	{ lastOrdinal }: Doc<"chat_announcements">,
+function unreadOf(
+	{ deleted = [], lastOrdinal }: Doc<"chat_announcements">,
 	state: Doc<"chat_states"> | null
-) => lastOrdinal - (state?.readOrdinal ?? 0);
+): number {
+	const read = state?.readOrdinal ?? 0;
+	const gone = deleted.filter((one) => one > read && one < lastOrdinal);
+	return Math.max(0, lastOrdinal - read) - gone.length;
+}
 
 /** For the badge. `except`: the conversation they are reading. */
 export async function unreadAnnouncements(
@@ -138,7 +169,7 @@ export async function unreadAnnouncements(
 		: 0;
 }
 
-/** For Connect: the last one, and how many this person hasn't read. Null before the first. */
+/** For Connect: the last one, and how many this person hasn't read. Null while there is none. */
 export async function latestAnnouncement(
 	ctx: QueryCtx,
 	profileId: ProfileId
@@ -149,7 +180,8 @@ export async function latestAnnouncement(
 	unread: number;
 } | null> {
 	const current = await currentOf(ctx);
-	const item = current && (await ctx.db.get("chat_items", current.lastItemId));
+	const item =
+		current?.lastItemId && (await ctx.db.get("chat_items", current.lastItemId));
 	if (!item) {
 		return null;
 	}

@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
-import { PRIMARY_EMOTIONS } from "./understandingVocab";
+import { isUnread, PRIMARY_EMOTIONS } from "./understandingVocab";
 
 export const COHORT_EMOTIONS = PRIMARY_EMOTIONS;
 
@@ -18,7 +18,7 @@ const COHORT_FLOOR = 3;
 
 type CohortMatchInputs = Pick<
 	Doc<"emotional_metadata">,
-	"primaryEmotion" | "secondaryEmotion"
+	"classifierVersion" | "primaryEmotion" | "secondaryEmotion"
 >;
 
 export function isCohortMatch(
@@ -26,7 +26,8 @@ export function isCohortMatch(
 	targetEmotion: CohortEmotion
 ): boolean {
 	return (
-		s.primaryEmotion === targetEmotion || s.secondaryEmotion === targetEmotion
+		!isUnread(s) &&
+		(s.primaryEmotion === targetEmotion || s.secondaryEmotion === targetEmotion)
 	);
 }
 

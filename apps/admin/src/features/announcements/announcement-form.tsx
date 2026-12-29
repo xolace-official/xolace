@@ -9,7 +9,7 @@ import {
 	FieldLabel,
 } from "@xolace/ui/components/field";
 import { Input } from "@xolace/ui/components/input";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, type ReactNode, useId, useState } from "react";
 import {
 	type Announcement,
 	announcementOf,
@@ -18,22 +18,49 @@ import {
 	problemIn,
 	tooLong,
 } from "./announcement-draft";
+import { AskDialog, type Question } from "./ask-dialog";
 import { LeaveGuard } from "./leave-guard";
 import { PhonePreview } from "./phone-preview";
-import { PublishDialog } from "./publish-dialog";
 import { TextBox } from "./text-box";
 
-/** What to announce, beside how it will look. The draft stays until it is published. */
+/** What the form says where a new announcement and an edit differ. */
+export interface FormWords {
+	/** Asked before it is sent. */
+	ask: Question;
+	/** Asked before what was typed is lost. */
+	leave: Question;
+	/** On the button that sends it. */
+	send: string;
+}
+
+/** What to announce, beside how it will look. The draft stays until it is sent. */
 export function AnnouncementForm({
-	onPublish,
+	canSend = true,
+	children,
+	draft,
+	isChanged,
+	onChange,
+	onSend,
+	words,
 }: {
-	onPublish: (announcement: Announcement) => Promise<void>;
+	canSend?: boolean;
+	/** What to know before going on writing. */
+	children?: ReactNode;
+	draft: Draft;
+	/** Something was typed that leaving would lose. */
+	isChanged: boolean;
+	onChange: (change: Partial<Draft>) => void;
+	onSend: (announcement: Announcement) => Promise<void>;
+	words: FormWords;
 }) {
 	const id = useId();
-	const [draft, setDraft] = useState<Draft>({ text: "", title: "" });
 	const [tried, setTried] = useState(false);
 	const [asking, setAsking] = useState(false);
-	const [publishing, setPublishing] = useState(false);
+	const [sending, setSending] = useState(false);
+	if (asking && !canSend) {
+		// What it asked about can't be sent any more, and it must not ask again by itself later.
+		setAsking(false);
+	}
 
 	const announcement = announcementOf(draft);
 	const titleProblem = tooLong("title", announcement.title);
@@ -49,17 +76,18 @@ export function AnnouncementForm({
 		}
 	}
 
-	async function publish() {
+	async function send() {
 		setAsking(false);
-		setPublishing(true);
-		await onPublish(announcement);
-		setPublishing(false);
+		setSending(true);
+		await onSend(announcement);
+		setSending(false);
 	}
 
 	return (
 		<div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,22.5rem)]">
 			<form className="flex flex-col gap-6" noValidate onSubmit={submit}>
-				<fieldset disabled={publishing}>
+				{children}
+				<fieldset disabled={sending}>
 					<FieldGroup>
 						<Field data-invalid={titleProblem ? true : undefined}>
 							<FieldLabel htmlFor={id}>Title (optional)</FieldLabel>
@@ -67,9 +95,7 @@ export function AnnouncementForm({
 								aria-describedby={`${id}-count ${id}-problem`}
 								aria-invalid={titleProblem ? true : undefined}
 								id={id}
-								onChange={({ target }) =>
-									setDraft((now) => ({ ...now, title: target.value }))
-								}
+								onChange={({ target }) => onChange({ title: target.value })}
 								value={draft.title}
 							/>
 							<FieldDescription id={`${id}-count`}>
@@ -79,23 +105,28 @@ export function AnnouncementForm({
 						</Field>
 						<TextBox
 							counter={counterOf("text", announcement.text)}
-							onChange={(text) => setDraft((now) => ({ ...now, text }))}
+							onChange={(text) => onChange({ text })}
 							problem={textProblem}
 							value={draft.text}
 						/>
 					</FieldGroup>
 				</fieldset>
-				<Button className="self-start" disabled={publishing} type="submit">
-					Publish
+				<Button
+					className="self-start"
+					disabled={sending || !canSend}
+					type="submit"
+				>
+					{words.send}
 				</Button>
 			</form>
 			<PhonePreview {...announcement} />
-			<PublishDialog
+			<AskDialog
+				onAct={send}
 				onOpenChange={setAsking}
-				onPublish={publish}
 				open={asking}
+				question={words.ask}
 			/>
-			<LeaveGuard active={draft.text !== "" || draft.title !== ""} />
+			<LeaveGuard active={isChanged} question={words.leave} />
 		</div>
 	);
 }

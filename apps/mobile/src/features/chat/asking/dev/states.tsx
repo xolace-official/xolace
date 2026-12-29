@@ -118,10 +118,12 @@ const Xolacer = ({ state }: Pick<XolacerScreenData, "state">) => (
 		value={{
 			actions: {
 				ask: noop,
+				block: noop,
 				close: noop,
 				edit: noop,
 				openChat: noop,
 				openHelp: noop,
+				report: noop,
 				take: noop,
 			},
 			state,

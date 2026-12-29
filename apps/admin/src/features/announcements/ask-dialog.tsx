@@ -9,30 +9,45 @@ import {
 	AlertDialogTitle,
 } from "@xolace/ui/components/alert-dialog";
 
-/** Asked before everyone is told: nothing takes it back yet (#1321). */
-export function PublishDialog({
+/** What is asked once more before it is done. */
+export interface Question {
+	/** On the button that does it. */
+	act: string;
+	description: string;
+	title: string;
+}
+
+export function AskDialog({
+	cancel = "Keep editing",
+	destructive = false,
+	onAct,
 	onOpenChange,
-	onPublish,
 	open,
+	question,
 }: {
+	cancel?: string;
+	destructive?: boolean;
+	onAct: () => void;
 	onOpenChange: (open: boolean) => void;
-	onPublish: () => void;
 	open: boolean;
+	question: Question;
 }) {
 	return (
 		<AlertDialog onOpenChange={onOpenChange} open={open}>
 			<AlertDialogContent>
 				<AlertDialogHeader>
-					<AlertDialogTitle>Publish this to everyone?</AlertDialogTitle>
+					<AlertDialogTitle>{question.title}</AlertDialogTitle>
 					<AlertDialogDescription>
-						Everyone on Xolace will see it in Connect. You can't change or
-						delete it yet. This is logged with your name.
+						{question.description}
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<AlertDialogFooter>
-					<AlertDialogCancel>Keep editing</AlertDialogCancel>
-					<AlertDialogAction onClick={onPublish}>
-						Publish to everyone
+					<AlertDialogCancel>{cancel}</AlertDialogCancel>
+					<AlertDialogAction
+						onClick={onAct}
+						variant={destructive ? "destructive" : undefined}
+					>
+						{question.act}
 					</AlertDialogAction>
 				</AlertDialogFooter>
 			</AlertDialogContent>

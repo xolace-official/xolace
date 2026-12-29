@@ -26,6 +26,13 @@ crons.interval(
 );
 
 crons.interval(
+	"count reactions to announcements that were missed",
+	isProd ? { hours: 1 } : { hours: 12 },
+	internal.chat.reactionTotals.sweep,
+	{}
+);
+
+crons.interval(
 	"check abandoned sessions",
 	isProd ? { hours: 6 } : { hours: 12 },
 	internal.sessions.checkAbandoned,

@@ -129,6 +129,89 @@ describe("rising by itself", () => {
 		expect(phone.went).toEqual([SHEET]);
 	});
 
+	it("doesn't come after a report whose sheet they closed before the answer", async () => {
+		const { promise, resolve } = Promise.withResolvers<object>();
+		phone.tell.mockReturnValue(promise);
+		const app = await launch(ME);
+		phone.covered = true;
+		const thread = await app.open("river");
+		const sheet = await app.openReport({ conversationId: "river" });
+		act(() => sheet.result().actions.choose("harassment"));
+		act(() => {
+			sheet.result().actions.send();
+		});
+		sheet.unmount();
+		phone.covered = false;
+		await aMoment(thread);
+		expect(phone.went).toEqual([]);
+		thread.unmount();
+		resolve({ blocked: false });
+		await settle();
+		await aMoment(await app.open("river"));
+		expect(phone.went).toEqual([SHEET]);
+	});
+
+	it.each([true, false])(
+		"never covers the toast that says what became of a report (it got through: %s)",
+		async (through) => {
+			const { promise, reject, resolve } = Promise.withResolvers<object>();
+			phone.tell.mockReturnValue(promise);
+			const app = await launch(ME);
+			phone.covered = true;
+			const thread = await app.open("river");
+			const sheet = await app.openReport({ conversationId: "river" });
+			act(() => sheet.result().actions.choose("harassment"));
+			act(() => {
+				sheet.result().actions.send();
+			});
+			sheet.unmount();
+			phone.covered = false;
+			thread.rerender(null);
+			await pass(500);
+			if (through) {
+				resolve({ blocked: false });
+			} else {
+				reject(new Error("Connection lost"));
+			}
+			await settle();
+			expect(phone.toast).toHaveBeenCalledOnce();
+			await aMoment(thread);
+			expect(phone.went).toEqual([]);
+			thread.unmount();
+			await aMoment(await app.open("river"));
+			expect(phone.went).toEqual([SHEET]);
+		}
+	);
+
+	it("comes once they have read the thanks in the report sheet itself", async () => {
+		const app = await launch(ME);
+		phone.covered = true;
+		const thread = await app.open("river");
+		const sheet = await app.openReport({ conversationId: "river" });
+		act(() => sheet.result().actions.choose("harassment"));
+		await act(() => sheet.result().actions.send());
+		await settle();
+		sheet.unmount();
+		phone.covered = false;
+		await aMoment(thread);
+		expect(phone.went).toEqual([SHEET]);
+	});
+
+	it("still waits for a report on its way when they leave the chat and come back", async () => {
+		phone.tell.mockReturnValue(new Promise(() => undefined));
+		const app = await launch(ME);
+		const thread = await app.open("river");
+		const sheet = await app.openReport({ conversationId: "river" });
+		act(() => sheet.result().actions.choose("harassment"));
+		act(() => {
+			sheet.result().actions.send();
+		});
+		sheet.unmount();
+		thread.unmount();
+		await aMoment(await app.open("river"));
+		expect(phone.went).toEqual([]);
+	});
+
 	it("never comes under the launch cover, nor for an account that signed out", async () => {
 		const app = await launch(ME);
 		const under = await app.open("river", true);

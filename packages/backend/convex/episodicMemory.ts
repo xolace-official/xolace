@@ -1,7 +1,7 @@
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import {
 	type ActionCtx,
 	internalAction,
@@ -15,6 +15,7 @@ import {
 	type MemoryFeedback,
 	REPLY_IMPORTANCE,
 } from "./episodicImportance";
+import { isUnread } from "./lib/understandingVocab";
 import { recordEmbedding } from "./memory/costLedger";
 import type { MemoryCostFeature } from "./memory/costPrices";
 import { doNotRecordOf } from "./memory/doNotRecord";
@@ -54,6 +55,27 @@ function buildComposite(source: EpisodicSource): string {
 		source.metadataLine,
 	].filter((p): p is string => !!p && p.trim().length > 0);
 	return parts.join("\n\n");
+}
+
+function metadataLineOf(
+	metadata: Doc<"emotional_metadata">,
+	theirWords: string[]
+): string {
+	if (isUnread(metadata)) {
+		return "emotion: not read";
+	}
+	return [
+		`emotion: ${metadata.primaryEmotion}`,
+		metadata.granularLabel ? `granular: ${metadata.granularLabel}` : null,
+		`intensity: ${metadata.intensity}/10`,
+		metadata.thematicTags.length > 0
+			? `themes: ${metadata.thematicTags.join(", ")}`
+			: null,
+		theirWords.length > 0 ? `their words: ${theirWords.join(", ")}` : null,
+		metadata.temporalContext ? `temporal: ${metadata.temporalContext}` : null,
+	]
+		.filter((p): p is string => !!p)
+		.join(" | ");
 }
 
 export const getSessionForEpisodic = internalQuery({
@@ -103,21 +125,6 @@ export const getSessionForEpisodic = internalQuery({
 			return keptWords.includes(word) || !said.includes(word);
 		});
 
-		const metadataLine = [
-			`emotion: ${metadata.primaryEmotion}`,
-			metadata.granularLabel ? `granular: ${metadata.granularLabel}` : null,
-			`intensity: ${metadata.intensity}/10`,
-			metadata.thematicTags.length > 0
-				? `themes: ${metadata.thematicTags.join(", ")}`
-				: null,
-			!metadataOnly && languageTags.length > 0
-				? `their words: ${languageTags.join(", ")}`
-				: null,
-			metadata.temporalContext ? `temporal: ${metadata.temporalContext}` : null,
-		]
-			.filter((p): p is string => !!p)
-			.join(" | ");
-
 		return {
 			distilledText: without(session.distilledText),
 			emotionalProfileId: session.emotionalProfileId,
@@ -125,10 +132,12 @@ export const getSessionForEpisodic = internalQuery({
 			hadWords: !!(session.rawInput || session.mirrorText),
 			importance: metadata.episodicImportance ?? DEFAULT_IMPORTANCE,
 			memoryGeneration: preferences?.personalMemoryGeneration ?? 0,
-			metadataLine,
+			metadataLine: metadataLineOf(metadata, metadataOnly ? [] : languageTags),
 			metadataOnly,
 			mirrorText: without(session.mirrorText),
-			primaryEmotion: metadata.primaryEmotion,
+			primaryEmotion: isUnread(metadata)
+				? NO_PRIMARY_EMOTION
+				: metadata.primaryEmotion,
 			rawInput,
 		};
 	},

@@ -2,7 +2,7 @@ import type { Id } from "@xolace/backend/dataModel";
 import { describe, expect, it } from "vitest";
 import { shownOpening } from "@/lib/shown-opening";
 import { COPY } from "./copy";
-import { LIMIT_MESSAGE, RESOURCES } from "./dev/fixtures";
+import { BUSY_MESSAGE, LIMIT_MESSAGE, RESOURCES } from "./dev/fixtures";
 import { openingFor, resourceRows, stageOf, waitError } from "./reflect-model";
 
 describe("stageOf", () => {
@@ -88,6 +88,13 @@ describe("waitError", () => {
 		expect(waitError("content_policy_violation", "plus")).toEqual({
 			body: COPY.wait.rejected,
 			kind: "rejected",
+		});
+	});
+
+	it("offers help beside the retry when an outage left the words unread", () => {
+		expect(waitError(BUSY_MESSAGE, "free", "entry_unread")).toEqual({
+			body: `${BUSY_MESSAGE} ${COPY.wait.unreadHelp}`,
+			kind: "unread",
 		});
 	});
 

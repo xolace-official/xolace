@@ -203,12 +203,20 @@ describe("an announcement", () => {
 	});
 
 	it("leaves the back button's number to the other chats while they read them", async () => {
-		const camper = await asNewUser(1);
-		await publish(camper.root, "One");
-		const { conversationId } = await rowOf(camper);
+		const chat = await openChat();
+		const { root, seeker, xolacer } = chat;
+		await publish(root, "One");
+		const { itemId } = await xolacer.t.mutation(api.chat.messages.send, {
+			clientId: "m1",
+			conversationId: chat.conversationId,
+			text: "Hi",
+		});
+		await root.run((ctx) => releaseMessage(ctx, itemId, Date.now()));
+		const { conversationId } = await rowOf(seeker);
 		expect(
-			await camper.t.query(api.chat.reads.badge, { except: conversationId })
-		).toEqual({ unread: 0 });
+			await seeker.t.query(api.chat.reads.badge, { except: conversationId })
+		).toEqual({ unread: 1 });
+		expect(await badgeOf(seeker)).toBe(2);
 	});
 });
 
@@ -220,6 +228,7 @@ describe("the announcements' thread", () => {
 		expect(
 			await camper.t.query(api.chat.reads.thread, { conversationId })
 		).toEqual({
+			canReact: true,
 			composer: {
 				state: "read_only",
 				text: "You can read here, but not write.",
@@ -266,7 +275,7 @@ describe("the announcements' thread", () => {
 		}
 	);
 
-	it("lets no camper write in it, or do anything else that only a member can", async () => {
+	it("lets no camper write in it, or do anything but react that only a member can", async () => {
 		const camper = await asNewUser(1);
 		const { root, t } = camper;
 		await publish(root, "One");
@@ -280,7 +289,6 @@ describe("the announcements' thread", () => {
 			() => t.mutation(messages.send, { ...on, clientId: "c", text: "Hi" }),
 			() => t.mutation(messages.edit, { ...on, itemId, text: "Hi" }),
 			() => t.mutation(messages.remove, { ...on, itemId }),
-			() => t.mutation(messages.react, { ...on, emoji: "❤️", itemId }),
 			() => t.mutation(typing.set, { ...on, typedAt: Date.now() }),
 			() => t.mutation(reads.markUnread, on),
 			() => t.mutation(states.mute, { ...on, duration: "always" }),
@@ -325,5 +333,145 @@ describe("the announcements' thread", () => {
 				}),
 			"chat_not_found"
 		);
+	});
+});
+
+describe("an announcement that is deleted", () => {
+	const remove = (root: Root, itemId: Id<"chat_items"> | undefined) =>
+		asAdmin(9, root).mutation(api.admin.announcements.remove, {
+			itemId: itemId as Id<"chat_items">,
+		});
+	const textsOf = async (who: SeededUser) =>
+		(await itemsOf(who)).map(({ parts }) => parts[0]?.text);
+
+	/** Three announced, read through the second by one camper and not at all by another. */
+	async function threeOf() {
+		const camper = await asNewUser(1);
+		const newcomer = await asNewUser(2, camper.root);
+		for (const text of ["One", "Two", "Three"]) {
+			await publish(camper.root, text);
+		}
+		const [three, two, one] = await itemsOf(camper);
+		await readThrough(camper, two?.itemId);
+		return { camper, newcomer, one, root: camper.root, three, two };
+	}
+
+	it.each([
+		{ deleted: ["three"], left: ["Two", "One"], unread: [0, 2] },
+		{ deleted: ["two"], left: ["Three", "One"], unread: [1, 2] },
+		{ deleted: ["one"], left: ["Three", "Two"], unread: [1, 2] },
+		{ deleted: ["three", "two"], left: ["One"], unread: [0, 1] },
+		{ deleted: ["one", "three"], left: ["Two"], unread: [0, 1] },
+	] as const)(
+		"$deleted leaves nothing in its place, and takes off the badge what they hadn't read",
+		async ({ deleted, left, unread }) => {
+			const all = await threeOf();
+			const { camper, newcomer, root } = all;
+			for (const which of deleted) {
+				await remove(root, all[which]?.itemId);
+			}
+			for (const [index, who] of [camper, newcomer].entries()) {
+				expect(await textsOf(who)).toEqual(left);
+				expect(await badgeOf(who)).toBe(unread[index]);
+				expect(await rowOf(who)).toMatchObject({
+					lastItem: { parts: [{ text: left[0] }] },
+					unread: unread[index],
+				});
+			}
+			await publish(root, "Four");
+			expect(await badgeOf(camper)).toBe((unread[0] ?? 0) + 1);
+			expect(await badgeOf(newcomer)).toBe((unread[1] ?? 0) + 1);
+		}
+	);
+
+	it("was the only one: Connect has no row, until the next", async () => {
+		const { camper, newcomer, one, root, three, two } = await threeOf();
+		const { conversationId } = await rowOf(camper);
+		for (const item of [two, three, one]) {
+			await remove(root, item?.itemId);
+		}
+		for (const who of [camper, newcomer]) {
+			expect(await badgeOf(who)).toBe(0);
+			expect(await inboxOf(who)).toEqual([]);
+			const thread = await who.t.query(api.chat.reads.thread, {
+				conversationId,
+			});
+			expect(thread?.kind).toBe("announcements");
+		}
+		await publish(root, "Four");
+		expect((await rowOf(camper)).conversationId).toBe(conversationId);
+		expect(await badgeOf(camper)).toBe(1);
+		expect(await badgeOf(newcomer)).toBe(1);
+	});
+
+	it("can be the one they are reading, which still counts as read", async () => {
+		const { camper, root, three } = await threeOf();
+		await remove(root, three?.itemId);
+		await readThrough(camper, three?.itemId);
+		await publish(root, "Four");
+		expect(await badgeOf(camper)).toBe(1);
+		const around = await camper.t.query(api.chat.reads.around, {
+			conversationId: (await rowOf(camper)).conversationId,
+			itemId: three?.itemId as Id<"chat_items">,
+		});
+		expect(around).toBeNull();
+	});
+
+	it("tells a saved copy, whichever it was", async () => {
+		const { camper, one, root } = await threeOf();
+		const { conversationId, revision } = await rowOf(camper);
+		await remove(root, one?.itemId);
+		const row = await rowOf(camper);
+		expect(row.revision).toBeGreaterThan(revision);
+		const thread = await camper.t.query(api.chat.reads.thread, {
+			conversationId,
+		});
+		expect(thread?.revision).toBe(row.revision);
+	});
+});
+
+describe("an announcement that is edited", () => {
+	it("is the same one with new words: nothing is unread again, and nobody is told", async () => {
+		const camper = await asNewUser(1);
+		const { root } = camper;
+		await publish(root, "One", "Tonight");
+		await publish(root, "Two");
+		await readAll(camper);
+		const pushed = () =>
+			root.run(async (ctx) =>
+				(await ctx.db.system.query("_scheduled_functions").collect()).map(
+					({ name }) => name
+				)
+			);
+		const scheduled = await pushed();
+		const [, before] = await itemsOf(camper);
+		const { revision } = await rowOf(camper);
+		const [, listed] = (
+			await asAdmin(9, root).query(api.admin.announcements.list, {
+				paginationOpts: { cursor: null, numItems: 5 },
+			})
+		).page;
+		vi.setSystemTime(Date.now() + 60_000);
+		await asAdmin(9, root).mutation(api.admin.announcements.edit, {
+			expectedVersion: listed?.version as number,
+			itemId: listed?.itemId as Id<"chat_items">,
+			text: "One, at seven",
+		});
+		const [, after] = await itemsOf(camper);
+		expect(after).toEqual({
+			...before,
+			edited: true,
+			fallbackText: "One, at seven",
+			parts: [{ text: "One, at seven", type: "text" }],
+			title: undefined,
+		});
+		expect(await badgeOf(camper)).toBe(0);
+		expect(await pushed()).toEqual(scheduled);
+		const row = await rowOf(camper);
+		expect(row).toMatchObject({
+			lastItem: { parts: [{ text: "Two" }] },
+			unread: 0,
+		});
+		expect(row.revision).toBeGreaterThan(revision);
 	});
 });

@@ -25,7 +25,7 @@ export const LAYOUT = {
 		tileGap: 12,
 		tilesTop: 336,
 	},
-	slow: { side: 24, top: 590 },
+	slow: { bottom: 24, side: 24, top: 590 },
 	stageLine: { side: 30, top: 528 },
 	texture: {
 		aboveBar: 22,

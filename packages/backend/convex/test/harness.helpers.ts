@@ -21,8 +21,11 @@ export const makeIdentity = (n = 1) => ({
 	subject: `user_test_${n}`,
 });
 
-export function asUnauthed(): TestConvex<typeof schema> {
-	const t = convexTest(schema, modules);
+/** With `documentsRead`, a function that reads more than that fails, as at Convex's own limit. */
+export function asUnauthed(limits?: {
+	documentsRead: number;
+}): TestConvex<typeof schema> {
+	const t = convexTest({ modules, schema, transactionLimits: limits });
 	registerCredits(t);
 	return t;
 }

@@ -1,7 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import type { NotOwn } from "./reflectionAuthor";
-import { emotionFamily } from "./understandingVocab";
+import { emotionFamily, isUnread } from "./understandingVocab";
 
 type Reflection = Doc<"reflections">;
 
@@ -61,7 +61,7 @@ export async function matchByTags(
 		.withIndex("by_session", (q) => q.eq("sessionId", sessionId))
 		.unique();
 
-	if (!metadata) {
+	if (!metadata || isUnread(metadata)) {
 		return [];
 	}
 

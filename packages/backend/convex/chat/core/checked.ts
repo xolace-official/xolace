@@ -19,8 +19,8 @@ export interface Checked {
 	key: CheckedKey;
 	state: Doc<"chat_edits">["state"];
 	/**
-	 * Null once their author has taken them away. Not once an edit has replaced them: the others read
-	 * them, so a crisis in them is still looked for.
+	 * Null once their author has taken them away. Not once an edit has replaced them, or Xolace has:
+	 * the others read them, so a crisis in them is still looked for.
 	 */
 	text: string | null;
 }
@@ -37,7 +37,9 @@ export async function checkedBy(
 	}
 	const waits = edit?.state === "pending" || edit?.state === "blocked";
 	const said =
-		item.editId === editId ? item : await replacedText(ctx, itemId, editId);
+		item.editId === editId && !item.hidden
+			? item
+			: await replacedText(ctx, itemId, editId);
 	const has = waits ? edit : said;
 	return {
 		createdAt: (edit ?? item).createdAt,
