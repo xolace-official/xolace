@@ -19,6 +19,7 @@ import {
 	ListChecksIcon,
 	type LucideIcon,
 	MegaphoneIcon,
+	MessageCircleQuestionMarkIcon,
 	MessageSquareWarningIcon,
 	MessagesSquareIcon,
 	MusicIcon,
@@ -80,6 +81,11 @@ export const NAV: NavGroup[] = [
 		items: [
 			{ href: "/events", icon: CalendarHeartIcon, label: "Events" },
 			{ href: "/announcements", icon: MegaphoneIcon, label: "Announcements" },
+			{
+				href: "/opening-questions",
+				icon: MessageCircleQuestionMarkIcon,
+				label: "Opening questions",
+			},
 			{
 				href: "/feedback",
 				icon: MessageSquareWarningIcon,
