@@ -1,5 +1,11 @@
 import { httpRouter } from "convex/server";
 import { chatCompletions } from "./ai/talk/chatCompletions";
+import {
+	PUSH_PREVIEW_PATH,
+	PUSH_REPLY_PATH,
+	pushPreview,
+	pushReply,
+} from "./chat/pushRoutes";
 import { PACKS_WEBHOOK_PATH, packWebhook } from "./credits/packs";
 import { GIFT_LOOKUP_PATH, giftLookup } from "./gifts/lookup";
 import { KIT_PAGE_PATH, kitWebPage } from "./kits/webPage";
@@ -30,6 +36,19 @@ http.route({
 	handler: chatCompletions,
 	method: "POST",
 	path: "/v1/chat/completions",
+});
+
+// A phone's push code, which can't sign in: a notification's words, and a reply to it.
+http.route({
+	handler: pushPreview,
+	method: "POST",
+	path: PUSH_PREVIEW_PATH,
+});
+
+http.route({
+	handler: pushReply,
+	method: "POST",
+	path: PUSH_REPLY_PATH,
 });
 
 http.route({

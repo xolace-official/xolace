@@ -1,9 +1,9 @@
-import { ConvexError, v } from "convex/values";
+import { ConvexError, type ObjectType, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
-import { mutation } from "../_generated/server";
+import { type MutationCtx, mutation } from "../_generated/server";
 import { ERROR_CODES } from "../lib/shared";
 import { announcementsReadBy } from "./core/announcements";
-import { membershipOf } from "./core/conversations";
+import { type Membership, membershipOf } from "./core/conversations";
 import { blockedBy } from "./core/delivery";
 import { dropEditOf, writeEdit } from "./core/edits";
 import { quotedIn } from "./core/quotes";
@@ -36,66 +36,78 @@ const receiptOf = ({ _id, createdAt, state }: Doc<"chat_items">) => ({
 	state,
 });
 
+/** What someone sends, and what goes with it. */
+const sendFields = {
+	clientId: v.string(),
+	/** What it is a reply to. An edit is a reply to what the blocked message was, without it. */
+	quoteOf: v.optional(v.id("chat_items")),
+	/** The sender's blocked message this one is an edit of: it goes away. */
+	replaces: v.optional(v.id("chat_items")),
+	text: v.string(),
+};
+
 /**
  * Sends a message, checked in plan §3.1's order: a retry, who may send, how fast, then what
  * it says. A retry comes first so a phone that lost the answer never calls a message it sent
  * "not sent". A refusal is a `ConvexError` with a code from `ERROR_CODES`. The message is its
  * author's only until the check before delivery lets it through (ADR 0017).
  */
+export async function sendAs(
+	ctx: MutationCtx,
+	membership: Membership,
+	{ clientId, quoteOf, replaces, text }: ObjectType<typeof sendFields>
+) {
+	requireShortKey(clientId);
+	const { conversationId, profileId } = membership.member;
+	const key = { authorProfileId: profileId, clientId, conversationId };
+	const sent = await messageSentAs(ctx, key);
+	if (sent) {
+		// Edited or removed since, it no longer says what this phone sent.
+		const isAsSent = !(sent.editedAt || sent.deletedAt || sent.hidden);
+		if (isAsSent && textOf(sent) !== text) {
+			throw new ConvexError({
+				code: ERROR_CODES.chatIdempotencyConflict,
+				message: "Another message was already sent with this key",
+			});
+		}
+		return receiptOf(sent);
+	}
+	const now = Date.now();
+	await requireCanSend(ctx, membership, now);
+	await countSend(ctx, key);
+	await requireShape(ctx, membership, { quoteOf, text });
+	const replaced =
+		replaces && (await blockedBy(ctx, { ...key, itemId: replaces }));
+	// One whose original has gone since they wrote it goes without it.
+	const kept = replaced && (await quotedIn(ctx, membership, replaced));
+	const item = await writeMessage(ctx, {
+		...key,
+		now,
+		quoteOf: quoteOf ?? kept?._id,
+		text,
+	});
+	if (replaced) {
+		await deleteMessage(ctx, replaced, now);
+	}
+	await startCheck(ctx, { itemId: item._id });
+	return receiptOf(item);
+}
+
+/** `sendAs`, for whoever is signed in. */
 export const send = mutation({
 	args: {
+		...sendFields,
 		/** Who wrote it, by the phone (`requireMembership`). */
 		clerkUserId: v.optional(v.string()),
-		clientId: v.string(),
 		conversationId: v.id("chat_conversations"),
-		/** What it is a reply to. An edit is a reply to what the blocked message was, without it. */
-		quoteOf: v.optional(v.id("chat_items")),
-		/** The sender's blocked message this one is an edit of: it goes away. */
-		replaces: v.optional(v.id("chat_items")),
-		text: v.string(),
 	},
-	handler: async (
-		ctx,
-		{ clerkUserId, clientId, conversationId, quoteOf, replaces, text }
-	) => {
-		requireShortKey(clientId);
-		const { membership, profile } = await requireMembership(
+	handler: async (ctx, { clerkUserId, conversationId, ...message }) => {
+		const { membership } = await requireMembership(
 			ctx,
 			conversationId,
 			clerkUserId
 		);
-		const key = { authorProfileId: profile._id, clientId, conversationId };
-		const sent = await messageSentAs(ctx, key);
-		if (sent) {
-			// Edited or removed since, it no longer says what this phone sent.
-			const isAsSent = !(sent.editedAt || sent.deletedAt || sent.hidden);
-			if (isAsSent && textOf(sent) !== text) {
-				throw new ConvexError({
-					code: ERROR_CODES.chatIdempotencyConflict,
-					message: "Another message was already sent with this key",
-				});
-			}
-			return receiptOf(sent);
-		}
-		const now = Date.now();
-		await requireCanSend(ctx, membership, now);
-		await countSend(ctx, key);
-		await requireShape(ctx, membership, { quoteOf, text });
-		const replaced =
-			replaces && (await blockedBy(ctx, { ...key, itemId: replaces }));
-		// One whose original has gone since they wrote it goes without it.
-		const kept = replaced && (await quotedIn(ctx, membership, replaced));
-		const item = await writeMessage(ctx, {
-			...key,
-			now,
-			quoteOf: quoteOf ?? kept?._id,
-			text,
-		});
-		if (replaced) {
-			await deleteMessage(ctx, replaced, now);
-		}
-		await startCheck(ctx, { itemId: item._id });
-		return receiptOf(item);
+		return await sendAs(ctx, membership, message);
 	},
 	returns: v.object({
 		createdAt: v.number(),

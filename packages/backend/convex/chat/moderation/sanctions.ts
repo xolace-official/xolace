@@ -2,6 +2,7 @@ import type { Infer } from "convex/values";
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { forgetPreviewCredentials } from "../../lib/pushNotifications";
 import { CHAT_RESTRICTION_DAYS as DAYS } from "../../lib/shared";
 import { sanctionOn } from "./restrictions";
 import type { restrictionLengthValidator } from "./validators";
@@ -96,6 +97,7 @@ export async function ban(
 		profileId,
 		reportId,
 	});
+	await forgetPreviewCredentials(ctx, profileId);
 	await ctx.scheduler.runAfter(0, internal.xolacers.ban.endForBan, {
 		profileId,
 	});

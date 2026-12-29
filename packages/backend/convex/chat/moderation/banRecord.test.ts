@@ -24,6 +24,12 @@ import {
 	revenuecatMock,
 } from "../../test/mocks.helpers";
 import { must } from "../../test/must.helpers";
+import {
+	credentialOf,
+	post,
+	preview,
+	tokenOf,
+} from "../../test/pushRoutes.helpers";
 import { heldFor } from "./hold";
 
 /** Someone banned from chat who deletes their account and comes back (#1416). */
@@ -201,6 +207,60 @@ describe("someone banned who deletes their account and signs up again", () => {
 			clerk.calls.filter((call) => call === "GET user_test_2")
 		).toHaveLength(2);
 		expect(await bansIn(root)).toHaveLength(2);
+	});
+
+	it("loses what their phone opens chat with, for good", async () => {
+		const { root } = await goneWith(GOOGLE);
+		vi.stubEnv("CONVEX_SITE_URL", "https://xolace-test.convex.site");
+		const back = await comesBack(2, root, { emails: ["new@x.com"] });
+		await root.run((ctx) =>
+			ctx.db.insert("push_devices", {
+				appVersion: "2.0.0",
+				emotionalProfileId: back.profileId,
+				expoPushToken: tokenOf("new"),
+				lastRegisteredAt: Date.now(),
+			})
+		);
+		const credential = await credentialOf(back, "new");
+		const opens = async () => (await preview(root, credential, "any")).status;
+		expect(await opens()).toBe(200);
+		// They add the sign-in they were banned with.
+		clerk.has(2, GOOGLE);
+		later(HOUR);
+		await back.t.mutation(api.users.getOrCreate, { authProvider: "google" });
+		await settle(root);
+		expect(await statusOf(back)).toEqual(BANNED);
+		expect(await opens()).toBe(401);
+		vi.setSystemTime(NOW - 10 * DAY + YEAR);
+		expect(await statusOf(back)).toEqual(OPEN);
+		expect(await opens()).toBe(401);
+	});
+
+	it("is asked about when they reply from a notification, as when they write in the app", async () => {
+		const { root } = await goneWith(GOOGLE);
+		vi.stubEnv("CONVEX_SITE_URL", "https://xolace-test.convex.site");
+		const back = await comesBack(2, root, { emails: ["new@x.com"] });
+		const xolacer = await comesBack(3, root, { emails: ["x@x.com"] });
+		await becomeXolacer(xolacer);
+		const { conversationId } = await openChat({ seeker: back, xolacer });
+		await root.run((ctx) =>
+			ctx.db.insert("push_devices", {
+				appVersion: "2.0.0",
+				emotionalProfileId: back.profileId,
+				expoPushToken: tokenOf("new"),
+				lastRegisteredAt: Date.now(),
+			})
+		);
+		const credential = await credentialOf(back, "new");
+		clerk.has(2, GOOGLE);
+		later(2 * HOUR);
+		await post(root, "reply", credential, {
+			clientId: "r1",
+			conversationId,
+			text: "Hi",
+		});
+		await settle(root);
+		expect(await statusOf(back)).toEqual(BANNED);
 	});
 
 	it("adds nothing to a record whose year is over when they delete that one too", async () => {

@@ -91,6 +91,8 @@ export const notificationsTables = {
 		),
 		lastRegisteredAt: v.number(),
 		platform: v.optional(pushPlatformValidator),
+		// The hash of what this phone's push code shows for itself (`chat/previewCredential.ts`).
+		previewCredentialHash: v.optional(v.string()),
 		retiringSince: v.optional(v.number()),
 	})
 		.index("by_profile_live", [
@@ -98,5 +100,6 @@ export const notificationsTables = {
 			"retiringSince",
 			"lastRegisteredAt",
 		])
+		.index("by_previewCredentialHash", ["previewCredentialHash"])
 		.index("by_token", ["expoPushToken"]),
 };

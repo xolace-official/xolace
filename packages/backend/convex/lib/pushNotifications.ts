@@ -63,7 +63,10 @@ export async function deletePushDevice(
 		return;
 	}
 	await pushNotifications.pauseNotificationsForUser(ctx, { userId: deviceId });
-	await ctx.db.patch("push_devices", deviceId, { retiringSince: Date.now() });
+	await ctx.db.patch("push_devices", deviceId, {
+		previewCredentialHash: undefined,
+		retiringSince: Date.now(),
+	});
 	await scheduleRetire(ctx, deviceId);
 }
 
@@ -201,7 +204,7 @@ async function reapDeadDevices(
 }
 
 /** Has Chat v1 in it: only those say their version as they register (ADR 0019). */
-const hasChatV1 = ({ appVersion }: Doc<"push_devices">) =>
+export const hasChatV1 = ({ appVersion }: Doc<"push_devices">) =>
 	appVersion !== undefined;
 
 /** This person's phones with Chat v1 in them. */
@@ -210,6 +213,18 @@ export const chatV1DevicesOf = async (
 	emotionalProfileId: Id<"emotional_profiles">
 ): Promise<Doc<"push_devices">[]> =>
 	(await profilePushDevices(ctx, emotionalProfileId)).filter(hasChatV1);
+
+/** What their phones' push code opens chat with (`chat/previewCredential.ts`) opens it no more. */
+export async function forgetPreviewCredentials(
+	ctx: MutationCtx,
+	emotionalProfileId: Id<"emotional_profiles">
+): Promise<void> {
+	for (const { _id } of await chatV1DevicesOf(ctx, emotionalProfileId)) {
+		await ctx.db.patch("push_devices", _id, {
+			previewCredentialHash: undefined,
+		});
+	}
+}
 
 /** Gives those it went to. A device that is gone isn't one, nor one that is paused. */
 export async function sendPushToDevices(

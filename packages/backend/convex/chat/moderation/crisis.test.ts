@@ -10,6 +10,8 @@ import {
 	posthogMock,
 	rateLimiterMock,
 } from "../../test/mocks.helpers";
+import { phoneOf, registerPushes } from "../../test/push.helpers";
+import { credentialOf, post } from "../../test/pushRoutes.helpers";
 import { writeMessage } from "../core/timeline";
 // The fake clock doesn't wait for a job's module to load, so it is loaded already.
 import "../../followUps/chatCrisis";
@@ -169,6 +171,28 @@ describe("the cards", () => {
 			]);
 		}
 	);
+
+	it("come from a reply written on a notification too", async () => {
+		inCrisis();
+		vi.stubEnv("CONVEX_SITE_URL", "https://xolace-test.convex.site");
+		const chat = await openChat();
+		registerPushes(chat.root);
+		await phoneOf(chat.seeker, "seeker", "2.0.0");
+		const heard = vi.fn();
+		post(chat.root, "reply", await credentialOf(chat.seeker, "seeker"), {
+			clientId: "r1",
+			conversationId: chat.conversationId,
+			text: "It's bad tonight",
+		}).then(({ answer }) => heard(answer));
+		// The credential is hashed off the fake clock.
+		await vi.waitFor(() => expect(heard).toHaveBeenCalled(), 5000);
+		expect(heard).toHaveBeenCalledWith({ result: "sent" });
+		await pass(NEVER);
+		expect(await readBy(chat.seeker, chat)).toEqual([
+			"It's bad tonight",
+			"crisis_resources",
+		]);
+	});
 
 	it("name the lines of the author's own country, and none when it isn't known", async () => {
 		inCrisis();

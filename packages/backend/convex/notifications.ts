@@ -2,11 +2,14 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import {
+	action,
+	env,
 	internalMutation,
 	internalQuery,
 	mutation,
 	query,
 } from "./_generated/server";
+import { hashOf, mint } from "./chat/previewCredential";
 import { noteQuoteOpened } from "./dailyQuotes/opened";
 import { eventToAskAbout } from "./jobs/gentleReturnEvent";
 import { requireAuth } from "./lib/auth";
@@ -217,6 +220,10 @@ export const registerToken = mutation({
 				canShowKitItem: args.canShowKitItem,
 				lastRegisteredAt: now,
 				platform: args.platform,
+				// A build from before Chat v1 would leave it behind on the phone.
+				...(args.appVersion === undefined && {
+					previewCredentialHash: undefined,
+				}),
 				retiringSince: undefined,
 			});
 		} else {
@@ -271,6 +278,34 @@ export const registerToken = mutation({
 		return null;
 	},
 	returns: v.null(),
+});
+
+/**
+ * What this phone's push code shows for itself, since it can't sign in: a new one each time, which
+ * takes the last one's place and is never told again (`chat/previewCredential.ts`). Null when the
+ * phone isn't registered to the caller, or has no Chat v1 in it. An action, as `mint` says.
+ */
+export const issuePreviewCredential = action({
+	args: { pushToken: v.string() },
+	handler: async (
+		ctx,
+		{ pushToken }
+	): Promise<{ credential: string; url: string } | null> => {
+		const credential = mint();
+		const isKept: boolean = await ctx.runMutation(
+			internal.chat.previewCredential.keep,
+			{ hash: await hashOf(credential), pushToken }
+		);
+		return isKept ? { credential, url: env.CONVEX_SITE_URL } : null;
+	},
+	returns: v.union(
+		v.null(),
+		v.object({
+			credential: v.string(),
+			/** Where its routes are (`chat/pushRoutes.ts`): it is only good there. */
+			url: v.string(),
+		})
+	),
 });
 
 /**
