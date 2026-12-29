@@ -16,7 +16,8 @@
  *      are copied into a deployment this worktree created (values are never
  *      printed): from `--convex-env-from <deployment>`, else from the main
  *      worktree's dev deployment when the target has none yet;
- *      `--convex-env-from none` copies nothing. Then app env files that set a
+ *      `--convex-env-from none` copies nothing. The ElevenLabs keys (paid
+ *      audio) are left out unless `--with-voice`. Then app env files that set a
  *      `*CONVEX_URL` / `*CONVEX_SITE_URL` become copies pointing at it.
  *   5. `--base <branch>` saves the branch this work stacks on to
  *      `.xolace/base`; check:changed diffs against it. `--base none` clears it.
@@ -25,6 +26,7 @@
  *
  * Usage: bun run setup:worktree [--skip-install] [--convex new|<ref>]
  *          [--convex-env-from <deployment>|none] [--convex-expiration <when>]
+ *          [--with-voice]
  *          [--base <branch>|none]
  */
 import { spawnSync } from "node:child_process";
@@ -195,6 +197,7 @@ export const parseSetupArgs = (argv: readonly string[]): SetupArgs => {
 			envFrom: values.get("--convex-env-from"),
 			expiration: values.get("--convex-expiration") ?? DEFAULT_EXPIRATION,
 			request: convexRequest(convex),
+			withVoice: argv.includes("--with-voice"),
 		},
 		skipInstall: argv.includes("--skip-install"),
 	};

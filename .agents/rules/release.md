@@ -26,5 +26,5 @@ workflow's header comment says what it does; one-time setup is in
   gone: retire a `packages/backend/DEPRECATIONS.md` entry only on that entry's own
   condition.
 - **Evals:** changes under `convex/ai/**` and the paths each gate lists run the live
-  eval gates (`intensity-gate.yml`, `letters-gate.yml`); the talk and memory gates
+  eval gates (`intensity-gate.yml`, `mirror-gate.yml`, `letters-gate.yml`); the talk and memory gates
   (`talk-gate.yml`, `memory-gate.yml`) run only on their PR label or by hand.
