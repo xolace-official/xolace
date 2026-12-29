@@ -35,6 +35,7 @@ import {
 	NO_PRIMARY_EMOTION,
 	rag,
 } from "../rag";
+import { type Opening, openingValidator } from "../sessions/opening";
 import {
 	deleteCheckIns,
 	planCheckIn,
@@ -304,21 +305,56 @@ export const extractionDone = internalMutation({
 	returns: v.null(),
 });
 
+/**
+ * Whether extraction may read the opening. A line is words from another session,
+ * so only when that session is one extraction reads in full: not a crisis, a
+ * discarded one, one from before memory was resumed or one kept private. `ref`
+ * is the app's word, so a source that is missing, someone else's, or not a
+ * session at all (a quote reply) counts as no.
+ */
+async function openingToRead(
+	ctx: QueryCtx,
+	{ emotionalProfileId, opening }: Doc<"sessions">,
+	since: number
+): Promise<boolean> {
+	if (opening?.kind !== "line") {
+		return opening !== undefined;
+	}
+	const id =
+		opening.source === "past_moment" && opening.ref
+			? ctx.db.normalizeId("sessions", opening.ref)
+			: null;
+	const source = id && (await ctx.db.get("sessions", id));
+	return Boolean(
+		source &&
+			source.emotionalProfileId === emotionalProfileId &&
+			teaches(source) &&
+			source.createdAt >= since &&
+			!UNSCREENED_STATES.has(source.state) &&
+			!keepsWordsPrivate(source.entryType, source.safeguardLevel)
+	);
+}
+
 async function sessionWords(
 	ctx: QueryCtx,
 	session: Doc<"sessions">,
 	from: number | undefined,
-	timezone: string | undefined
+	timezone: string | undefined,
+	since: number
 ): Promise<{
 	text: string;
 	throughSeq?: number;
 	more: boolean;
 	day: string;
+	opening?: Opening;
 }> {
 	if (session.entryType !== "talk") {
 		return {
 			day: calendarDay(session.createdAt, timezone),
 			more: false,
+			...((await openingToRead(ctx, session, since))
+				? { opening: session.opening }
+				: {}),
 			text: (session.rawInput ?? "").slice(0, MAX_SESSION_CHARS),
 		};
 	}
@@ -381,6 +417,7 @@ const extractionSessionValidator = v.object({
 	day: v.optional(v.string()),
 	markedAt: v.optional(v.number()),
 	more: v.boolean(),
+	opening: v.optional(openingValidator),
 	peopleOnly: v.boolean(),
 	sessionId: v.id("sessions"),
 	talk: v.optional(v.boolean()),
@@ -438,7 +475,8 @@ export const extractionInput = internalQuery({
 				ctx,
 				session,
 				done?.throughSeq,
-				timezone
+				timezone,
+				setting.since
 			);
 			sessions.push({
 				...words,

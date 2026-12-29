@@ -19,8 +19,8 @@ import {
 	clearReflectDraft,
 	onReflectDraftWiped,
 	readReflectDraft,
-	usePersistReflectDraft,
 } from "@/features/reflect/reflect-draft";
+import type { Opening } from "@/features/reflect/reflect-model";
 import {
 	extractErrorMessage,
 	isMaxRefinementError,
@@ -49,7 +49,7 @@ export function useReflectionMachine() {
 	const { userId } = useAuth();
 	const [state, dispatchAt] = useReducer(timedReducer, initialState, (s) => ({
 		...s,
-		entryText: readReflectDraft(userId),
+		entryText: readReflectDraft(userId)?.text ?? "",
 	}));
 	// Stable like a reducer's dispatch: this hook bails out of the compiler (try/finally),
 	// so the callbacks below list their deps by hand.
@@ -60,7 +60,10 @@ export function useReflectionMachine() {
 	const [draftOwner, setDraftOwner] = useState(userId);
 	if (draftOwner !== userId) {
 		setDraftOwner(userId);
-		dispatch({ entryText: readReflectDraft(userId), type: "ACCOUNT_SWITCHED" });
+		dispatch({
+			entryText: readReflectDraft(userId)?.text ?? "",
+			type: "ACCOUNT_SWITCHED",
+		});
 	}
 	const posthog = usePostHog();
 	const voicePrefixRef = useRef<string>("");
@@ -79,7 +82,6 @@ export function useReflectionMachine() {
 			dispatch({ text, type: "VOICE_TRANSCRIPT" });
 		}
 	);
-	usePersistReflectDraft(userId, state.entryText, state.screen);
 	// biome-ignore lint/plugin/no-unreasoned-effect: listens for the draft being wiped (the draft store).
 	useEffect(
 		() => onReflectDraftWiped(() => dispatch({ type: "DISCARD_DRAFT" })),
@@ -209,85 +211,93 @@ export function useReflectionMachine() {
 		resetIfGone();
 	}, [sessionId, isLoading]);
 
-	const submitReflection = useCallback(async () => {
-		if (busyRef.current) {
-			return;
-		}
-		busyRef.current = true;
-		abortRecording();
-		dispatch({ type: "SUBMIT" });
-		// biome-ignore lint/style/useDestructuring: `const { typing } = state` reads as a capture of all of `state`, so useExhaustiveDependencies would want `state` as the dependency instead of `state.typing`.
-		const typing = state.typing;
-		const duration =
-			typing.startedAt === null ? undefined : Date.now() - typing.startedAt;
-		try {
-			await initiateAndSubmit(
-				state.entryText,
-				state.entryType,
-				duration,
-				typing.froze,
-				typing.frozeMs,
-				state.selectedTextures
-			);
-			clearReflectDraft();
-			posthog.capture("reflection_submitted", {
-				entry_type: state.entryType,
-				freeze_occurred: typing.froze,
-				input_length: state.entryText.length,
-			});
-			trackFirstReflection(posthog);
-			submitTimestampRef.current = Date.now();
-		} catch (error) {
-			dispatchError(extractErrorMessage(error));
-		} finally {
-			busyRef.current = false;
-		}
-	}, [
-		state.entryText,
-		state.entryType,
-		state.typing,
-		state.selectedTextures,
-		initiateAndSubmit,
-		posthog,
-		dispatch,
-		dispatchError,
-		abortRecording,
-	]);
+	const submitReflection = useCallback(
+		async (opening: Opening) => {
+			if (busyRef.current) {
+				return;
+			}
+			busyRef.current = true;
+			abortRecording();
+			dispatch({ type: "SUBMIT" });
+			// biome-ignore lint/style/useDestructuring: `const { typing } = state` reads as a capture of all of `state`, so useExhaustiveDependencies would want `state` as the dependency instead of `state.typing`.
+			const typing = state.typing;
+			const duration =
+				typing.startedAt === null ? undefined : Date.now() - typing.startedAt;
+			try {
+				await initiateAndSubmit(
+					state.entryText,
+					state.entryType,
+					opening,
+					duration,
+					typing.froze,
+					typing.frozeMs,
+					state.selectedTextures
+				);
+				clearReflectDraft();
+				posthog.capture("reflection_submitted", {
+					entry_type: state.entryType,
+					freeze_occurred: typing.froze,
+					input_length: state.entryText.length,
+				});
+				trackFirstReflection(posthog);
+				submitTimestampRef.current = Date.now();
+			} catch (error) {
+				dispatchError(extractErrorMessage(error));
+			} finally {
+				busyRef.current = false;
+			}
+		},
+		[
+			state.entryText,
+			state.entryType,
+			state.typing,
+			state.selectedTextures,
+			initiateAndSubmit,
+			posthog,
+			dispatch,
+			dispatchError,
+			abortRecording,
+		]
+	);
 
-	const submitScaffold = useCallback(async () => {
-		if (busyRef.current) {
-			return;
-		}
-		busyRef.current = true;
-		dispatch({ type: "SCAFFOLD_SUBMIT" });
-		try {
-			await initiateAndSubmit(
-				state.selectedTextures.join(", "),
-				"scaffold",
-				undefined,
-				false,
-				undefined,
-				state.selectedTextures
-			);
-			posthog.capture("reflection_submitted", {
-				entry_type: "scaffold",
-				freeze_occurred: false,
-				input_length: state.selectedTextures.length,
-			});
-			trackFirstReflection(posthog);
-			submitTimestampRef.current = Date.now();
-		} catch (error) {
-			dispatchError(extractErrorMessage(error));
-		} finally {
-			busyRef.current = false;
-		}
-	}, [
-		state.selectedTextures,
-		initiateAndSubmit,
-		posthog,
-		dispatch,
-		dispatchError,
-	]);
+	const submitScaffold = useCallback(
+		async (opening: Opening) => {
+			if (busyRef.current) {
+				return;
+			}
+			busyRef.current = true;
+			dispatch({ type: "SCAFFOLD_SUBMIT" });
+			try {
+				await initiateAndSubmit(
+					state.selectedTextures.join(", "),
+					"scaffold",
+					opening,
+					undefined,
+					false,
+					undefined,
+					state.selectedTextures
+				);
+				posthog.capture("reflection_submitted", {
+					entry_type: "scaffold",
+					freeze_occurred: false,
+					input_length: state.selectedTextures.length,
+				});
+				trackFirstReflection(posthog);
+				submitTimestampRef.current = Date.now();
+			} catch (error) {
+				dispatchError(extractErrorMessage(error));
+			} finally {
+				busyRef.current = false;
+			}
+		},
+		[
+			state.selectedTextures,
+			initiateAndSubmit,
+			posthog,
+			dispatch,
+			dispatchError,
+		]
+	);
 
 	const submitClarification = useCallback(async () => {
 		if (busyRef.current) {

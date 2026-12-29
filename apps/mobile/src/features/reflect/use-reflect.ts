@@ -13,6 +13,7 @@ import { usePaywall } from "@/features/purchases/use-paywall";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { useReach } from "@/lib/connection/use-connection";
 import { playSoftPress } from "@/lib/haptics";
+import { shownOpening } from "@/lib/shown-opening";
 import { useAppStore } from "@/store/store";
 import { COPY } from "./copy";
 import { useMirrorAudio } from "./mirror/use-mirror-audio";
@@ -22,14 +23,15 @@ import type { ReflectUi, Reflect as ReflectValue } from "./reflect-data";
 import {
 	holdsArrivals,
 	mirrorSentences,
+	openingFor,
 	pairPhrases,
-	promptFor,
 	resourceRows,
 	stageOf,
 	waitError,
 	waitStageOf,
 } from "./reflect-model";
 import { reportFailure } from "./session/report-failure";
+import { useHeldOpening } from "./session/use-held-opening";
 import { useLanding } from "./session/use-landing";
 import { useMirrorVersions } from "./session/use-mirror-versions";
 import { useReflectBridge } from "./session/use-reflect-bridge";
@@ -118,8 +120,14 @@ export function useReflectData(): ReflectValue {
 		: null;
 	const shownLines = versions.mv === 2 && revised ? revised : first;
 	const paired = pairPhrases(scaffold ? "" : sent, shownLines);
-	const eventPrompt =
-		pending && pending.expiresAt > Date.now() ? pending.text : undefined;
+	const chosen = pending && pending.expiresAt > Date.now() ? pending : null;
+	const opening = useHeldOpening({
+		asked: openingFor({ chosen, late, line: null }),
+		current: openingFor({ chosen, late, line: replySeed }),
+		pickedAt: chosen?.pickedAt,
+		screen: s.screen,
+		text: s.entryText,
+	});
 	const nq = s.screen === "clarify" && s.lastFeedbackType === "not_quite";
 	const sayMore = s.screen === "clarify" && s.lastFeedbackType === "say_more";
 
@@ -219,9 +227,9 @@ export function useReflectData(): ReflectValue {
 				typingPause.clearTimer();
 				setLiftN((n) => n + 1);
 				if (words) {
-					m.submitReflection();
+					m.submitReflection(opening);
 				} else {
-					m.submitScaffold();
+					m.submitScaffold(opening);
 				}
 				return true;
 			},
@@ -303,7 +311,7 @@ export function useReflectData(): ReflectValue {
 			outOfTalkTime: talk?.out ?? false,
 			pickMode: ui.pickMode,
 			picks: s.selectedTextures,
-			prompt: promptFor({ eventPrompt, late, replySeed }),
+			prompt: shownOpening(opening),
 			reach,
 			ready: !m.isLoading,
 			resources: resourceRows(m.escalationResources),

@@ -9,10 +9,13 @@ import type {
 	MemoryItemType,
 } from "../../memory/itemValidators";
 import { momentOf } from "../../memory/momentPolicy";
+import type { Opening } from "../../sessions/opening";
+import { openingForMemory } from "./opening";
 
 export interface ExtractionSession {
 	asked?: string;
 	day?: string;
+	opening?: Opening;
 	peopleOnly: boolean;
 	text: string;
 }
@@ -105,7 +108,7 @@ export function buildExtractionPrompt(
 	const sessions = input.sessions
 		.map(
 			(s, i) =>
-				`Session ${i + 1}${s.day ? `, ${dateInWords(s.day)}` : ""}${s.peopleOnly ? " (people and upcoming events only)" : ""}${s.asked ? `, their answer when Xolace checked in and asked "${s.asked}"` : ""}:\n${s.text}`
+				`Session ${i + 1}${s.day ? `, ${dateInWords(s.day)}` : ""}${s.peopleOnly ? " (people and upcoming events only)" : ""}${s.asked ? `, their answer when Xolace checked in and asked "${s.asked}"` : ""}${s.opening ? ` ${openingForMemory(s.opening)}` : ""}:\n${s.text}`
 		)
 		.join("\n\n");
 	return {

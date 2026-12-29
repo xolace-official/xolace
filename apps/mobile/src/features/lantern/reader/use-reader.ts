@@ -95,6 +95,7 @@ export function useReader(
 					expiresAt: Date.now() + DAY_MS,
 					fromEntryId: entry._id,
 					label: entry.title,
+					pickedAt: Date.now(),
 					text: prompt,
 				});
 				trackLibrary(posthog, "library_reflect_started", {

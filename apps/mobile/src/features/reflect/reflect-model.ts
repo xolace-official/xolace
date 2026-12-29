@@ -1,7 +1,9 @@
 import type { Resource } from "@xolace/backend/convex/lib/crisisResources";
+import type { Doc } from "@xolace/backend/dataModel";
 import { ERROR_CODES, type SessionErrorCode } from "@xolace/backend/shared";
 import type { PlusStatus } from "@/features/purchases/plus-status";
 import type { Reach } from "@/lib/connection/connection-model";
+import type { OpeningLine, PendingEventPrompt } from "@/store/store";
 import { COPY } from "./copy";
 import { isRateLimitMessage } from "./session/session-service";
 import type { ReflectionStateName } from "./session/types";
@@ -349,24 +351,42 @@ function clip(text: string): string {
 		: text;
 }
 
-export function promptFor({
+/** What Reflect opened with, sent and kept exactly as it was shown. */
+export type Opening = NonNullable<Doc<"sessions">["opening"]>;
+
+const optionalRef = (ref: string | undefined) => (ref ? { ref } : {});
+
+/** Their own line first, then a question they chose, late night, the default. */
+export function openingFor({
+	chosen,
 	late,
-	replySeed,
-	eventPrompt,
+	line,
 }: {
+	chosen: Pick<PendingEventPrompt, "eventId" | "fromEntryId" | "text"> | null;
 	late: boolean;
-	replySeed?: string | null;
-	eventPrompt?: string | null;
-}): string {
-	const seed = replySeed?.trim().split("\n")[0]?.trim();
-	if (seed) {
-		return COPY.write.replySeed(clip(seed));
+	line: OpeningLine | null;
+}): Opening {
+	const own = line?.text.trim().split("\n")[0]?.trim();
+	if (line && own) {
+		return {
+			kind: "line",
+			source: line.source,
+			text: clip(own),
+			...optionalRef(line.ref),
+		};
 	}
-	if (late) {
-		return COPY.write.prompt.late;
+	const question = chosen?.text.trim();
+	if (chosen && question) {
+		return {
+			kind: "question",
+			source: chosen.fromEntryId ? "library" : "monthly",
+			text: question,
+			...optionalRef(chosen.fromEntryId ?? chosen.eventId),
+		};
 	}
-	const event = eventPrompt?.trim();
-	return event || COPY.write.prompt.evening;
+	return late
+		? { kind: "question", source: "late", text: COPY.write.prompt.late }
+		: { kind: "question", source: "default", text: COPY.write.prompt.evening };
 }
 
 export interface ResourceRow {

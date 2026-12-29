@@ -44,10 +44,13 @@ interface OnboardingSlice {
 	setSeatHeld: (v: boolean) => void;
 }
 
-interface PendingEventPrompt {
+export interface PendingEventPrompt {
+	eventId?: Id<"monthlyEvents">;
 	expiresAt: number;
 	fromEntryId?: Id<"library_entries">;
 	label?: string;
+	/** When they chose to answer it; unset if they only read it. A new one replaces a draft's opening. */
+	pickedAt?: number;
 	text: string;
 }
 
@@ -112,10 +115,17 @@ interface LastNotificationSlice {
 	) => void;
 }
 
+/** The user's own line Reflect opens from, and where they wrote it. */
+export interface OpeningLine {
+	ref?: string;
+	source: "quote_reply" | "past_moment";
+	text: string;
+}
+
 interface ReplySeedSlice {
 	clearReplySeed: () => void;
-	replySeed: string | null;
-	setReplySeed: (reply: string) => void;
+	replySeed: OpeningLine | null;
+	setReplySeed: (seed: OpeningLine) => void;
 }
 
 export type AppState = ThemeSlice &
@@ -213,7 +223,7 @@ export const useAppStore = create<AppState>()(
 				setReadByFire: (on) => set({ readByFire: on }),
 				setReaderTextSize: (n) => set({ readerTextSize: n }),
 				setReadingMode: (m) => set({ readingMode: m }),
-				setReplySeed: (reply) => set({ replySeed: reply }),
+				setReplySeed: (seed) => set({ replySeed: seed }),
 				setTextureSetId: (id) => set({ textureSetId: id }),
 
 				textureSetId: "flat",

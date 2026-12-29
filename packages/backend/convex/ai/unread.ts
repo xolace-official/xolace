@@ -7,6 +7,8 @@ import {
 import type { ModerationResult } from "./providers/moderation";
 import {
 	evaluateSafeguard,
+	levelAbove,
+	type SafeguardLevel,
 	type SafeguardResult,
 	type TalkPeak,
 	UNCLASSIFIED,
@@ -29,7 +31,7 @@ export const classifierDeclined = () =>
 		message: "The classifier answered without a reading.",
 	});
 
-const isDeclined = (error: unknown) =>
+export const isDeclined = (error: unknown) =>
 	error instanceof ConvexError &&
 	(error.data as { code?: unknown } | undefined)?.code === DECLINED;
 
@@ -98,15 +100,21 @@ const flagsSelfHarm = ({ categories }: ModerationResult) =>
 export const mayAnswerUnread = (moderation: ModerationResult) =>
 	answered(moderation) && !moderation.categories.sexual;
 
-/** Null when nothing points to risk, so the caller can ask the person to try again. */
-export function safeguardUnread(input: {
+/** What is known of an unread entry besides moderation. */
+export interface Evidence {
 	country?: string | null;
-	error: unknown;
-	moderation: ModerationResult;
 	recentMetadata: Parameters<typeof evaluateSafeguard>[2];
+	/** The level their session already has, on a "Say more". */
+	storedLevel?: SafeguardLevel;
 	talkPeak?: TalkPeak;
+	/** Their own, never an opening's. */
 	words: string;
-}): SafeguardResult | null {
+}
+
+/** Null when nothing points to risk, so the caller can ask the person to try again. */
+export function safeguardUnread(
+	input: Evidence & { error: unknown; moderation: ModerationResult }
+): SafeguardResult | null {
 	const { country, moderation } = input;
 	const declined = isDeclined(input.error);
 	const base = evaluateSafeguard(
@@ -154,3 +162,15 @@ export function safeguardUnread(input: {
 	verdict = withTalkPeak(verdict, input.talkPeak, country);
 	return verdict.shouldReject || verdict.isEscalation ? verdict : null;
 }
+
+/**
+ * Whether the refusal is the only sign of risk: moderation read the words, as calm as the rest,
+ * and the session (on a "Say more") wasn't already at a level a calm reading would take away.
+ */
+export const onlyRefused = (
+	{ storedLevel = "none", ...evidence }: Evidence,
+	moderation: ModerationResult
+) =>
+	!levelAbove(storedLevel, "gentle") &&
+	mayAnswerUnread(moderation) &&
+	safeguardUnread({ ...evidence, error: null, moderation }) === null;

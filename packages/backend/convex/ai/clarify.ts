@@ -7,8 +7,9 @@ import { keepCorrections, startCorrectionRead } from "../memory/corrections";
 import type { EpisodicSearch } from "../memory/episodes";
 import { recall } from "../memory/gate";
 import { posthog } from "../posthog";
+import type { Opening } from "../sessions/opening";
 import { MAX_TURNS } from "../sessionTurns";
-import { classifierCache, moderationCache } from "./cached";
+import { moderationCache } from "./cached";
 import { searchExercises } from "./exercises/embed";
 import { embedSessionText } from "./helpers/embedSessionText";
 import {
@@ -30,6 +31,7 @@ import {
 } from "./prompts/articulator";
 import { buildClassifierPrompt } from "./prompts/classifier";
 import { applyAudioFence } from "./prompts/mirrorAudioTags";
+import { withoutOpeningWords } from "./prompts/opening";
 import {
 	ARTICULATOR_MODEL,
 	ARTICULATOR_VERSION,
@@ -39,6 +41,7 @@ import {
 	thinkingOff,
 } from "./providers/anthropic";
 import { MODERATION_UNAVAILABLE } from "./providers/moderation";
+import { readEntry } from "./readEntry";
 import { memoryConnected, routeClaimStrength } from "./routing";
 import {
 	evaluateSafeguard,
@@ -66,6 +69,7 @@ export const handleClarification = internalAction({
 					entryType?: string;
 					inputDuration?: number;
 					freezeOccurred?: boolean;
+					opening?: Opening;
 					textures?: string[];
 					escalationTriggered?: boolean;
 					gapNamed?: boolean;
@@ -84,6 +88,7 @@ export const handleClarification = internalAction({
 				entryType?: string;
 				inputDuration?: number;
 				freezeOccurred?: boolean;
+				opening?: Opening;
 				textures?: string[];
 				[key: string]: unknown;
 			};
@@ -151,37 +156,52 @@ export const handleClarification = internalAction({
 				context.isPremium
 			);
 
-			const classifierPrompt =
+			const { entryType, opening, textures } = session;
+			const timeOfDay = session.timeOfDay as string | undefined;
+			const classifierPrompt = (shown?: Opening) =>
+				buildClassifierPrompt(
+					accumulatedInput,
+					buildPatternSummary({
+						isFirstSession: context.isFirstSession,
+						mirrorTone,
+						profile: context.profile,
+						recentMetadata: context.recentMetadata,
+						recentSessions: context.recentSessions,
+					}),
+					context.isFirstSession,
+					entryType ?? "open_prompt",
+					timeOfDay,
+					textures,
+					shown
+				);
+
+			const storedLevel = metadata.safeguardLevel ?? "none";
+			const evidence = {
+				country: context.country,
+				recentMetadata: context.recentMetadata,
+				storedLevel,
+				words: accumulatedInput,
+			};
+			const moderation =
 				addedText.length > 0
-					? buildClassifierPrompt(
-							accumulatedInput,
-							buildPatternSummary({
-								isFirstSession: context.isFirstSession,
-								mirrorTone,
-								profile: context.profile,
-								recentMetadata: context.recentMetadata,
-								recentSessions: context.recentSessions,
-							}),
-							context.isFirstSession,
-							session.entryType ?? "open_prompt",
-							session.timeOfDay as string | undefined,
-							session.textures
-						)
+					? moderationCache
+							.fetch(ctx, { text: accumulatedInput })
+							.catch(() => MODERATION_UNAVAILABLE)
 					: null;
 
 			let unreadError: unknown;
-			const [reclassified, [episodic, exerciseSimilarity], moderationResult] =
+			const [read, [episodic, exerciseSimilarity], moderationResult] =
 				await Promise.all([
-					classifierPrompt
-						? classifierCache
-								.fetch(ctx, {
-									systemPrompt: classifierPrompt.system,
-									userPrompt: classifierPrompt.user,
-								})
-								.catch((error: unknown) => {
-									unreadError = error;
-									return null;
-								})
+					moderation
+						? readEntry(ctx, {
+								evidence,
+								moderation,
+								opening,
+								promptUnder: classifierPrompt,
+							}).catch((error: unknown) => {
+								unreadError = error;
+								return null;
+							})
 						: Promise.resolve(null),
 					context.isFirstSession
 						? Promise.resolve<[EpisodicSearch, ExerciseSimilarity | undefined]>(
@@ -204,13 +224,11 @@ export const handleClarification = internalAction({
 										: Promise.resolve(undefined),
 								])
 							),
-					addedText.length > 0
-						? moderationCache
-								.fetch(ctx, { text: accumulatedInput })
-								.catch(() => MODERATION_UNAVAILABLE)
-						: Promise.resolve(null),
+					moderation,
 				]);
 
+			const reclassified =
+				read && withoutOpeningWords(read, session.opening, accumulatedInput);
 			const classification = reclassified ?? {
 				followUpReason: undefined,
 				granularLabel: metadata.granularLabel,
@@ -226,7 +244,6 @@ export const handleClarification = internalAction({
 				userLanguageTags: metadata.userLanguageTags,
 			};
 
-			const storedLevel = metadata.safeguardLevel ?? "none";
 			let safeguard: SafeguardResult | null = null;
 			if (moderationResult && reclassified) {
 				safeguard = evaluateSafeguard(
@@ -237,11 +254,9 @@ export const handleClarification = internalAction({
 				);
 			} else if (moderationResult) {
 				const unread = safeguardUnread({
-					country: context.country,
+					...evidence,
 					error: unreadError,
 					moderation: moderationResult,
-					recentMetadata: context.recentMetadata,
-					words: accumulatedInput,
 				});
 				if (!(unread || mayAnswerUnread(moderationResult))) {
 					throw new EntryUnread(unreadError);
@@ -347,6 +362,7 @@ export const handleClarification = internalAction({
 				intakeSignals: context.intakeSignals,
 				isFirstSession: context.isFirstSession,
 				mirrorTone,
+				opening: session.opening,
 				patternSummary,
 				rawInput: accumulatedInput,
 				recentMirrors,

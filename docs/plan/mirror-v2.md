@@ -65,8 +65,8 @@ The kept question is switched on by itself, so its effect isn't mixed with the r
 - **Opening lines are different.** An opening line ("You wrote: …") is the person's own words
   from another time. It is labelled as that, not as tonight's words.
 - **Which one shows:** their opening line, then a question they chose (kept, library, monthly),
-  then the late-night question, then one picked for them, then the default. Today late night
-  hides a question they chose (`promptFor`, `apps/mobile/src/features/reflect/reflect-model.ts`).
+  then the late-night question, then one picked for them, then the default (`openingFor`,
+  `apps/mobile/src/features/reflect/reflect-model.ts`).
 - **Kept with the session, exactly as shown,** displayed above their words when they look back,
   and deleted with the session.
 
@@ -131,7 +131,7 @@ Slice 2 is what should raise that, so it ships before this one.
 
 ### 4. Recognise it, and be honest (Q14, Q15)
 
-**The eval comes first.** About 40 written cases, approved by the owner. A judge model looks for
+**The eval comes first.** About 50 written cases, approved by the owner. A judge model looks for
 invented facts, taking sides, advice, treating the question as the person's words, and using a
 feeling name where it doesn't fit. It runs on PRs that change the mirror prompt, and each run
 spends model credits.
@@ -174,7 +174,7 @@ Mobile only (Q17). Each slice is its own PR or more, off `dev`.
 
 | # | What ships | Evidence it needs |
 |---|---|---|
-| 1 | The mirror knows the question; it is saved and shown in the past moment | Backend tests: old app without `opening`, ordering, deletion. Intensity gate (the classifier prompt changes). iOS and Android screenshots |
+| 1 | The mirror knows the question; it is saved and shown in the past moment | Backend tests: old app without `opening`, ordering, deletion. Intensity gate (the classifier prompt changes). iOS screenshots (the owner dropped Android for this slice) |
 | 2 | The question set and its admin page, the onboarding-based first question, the swap, the better reaching question | Tests for each picking rule and the three gentle topics. Offline and slow loading checked |
 | 3a | Naming prototype | The owner's judgement, then 5 to 10 people. **Go or no-go** |
 | 3b | The kept question and its reminder, plain at first; doesn't wait for 3a | Tests: follow-up comes first, crisis, lapsing, deletion |

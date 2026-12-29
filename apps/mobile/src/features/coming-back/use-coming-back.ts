@@ -228,8 +228,10 @@ export function useWelcomeBack(): WelcomeBack {
 		posthog.capture("monthly_prompt_chosen", { choice, slug: event.slug });
 		if (event.sessionPrompt) {
 			setPending({
+				eventId: event._id,
 				expiresAt: Date.now() + EVENT_PROMPT_CARRY_MS,
 				label: event.title,
+				...(choice === "written" ? { pickedAt: Date.now() } : {}),
 				text: event.sessionPrompt,
 			});
 		}

@@ -72,6 +72,14 @@ export function MomentScreen() {
 				contentContainerStyle={{ paddingHorizontal: pageX }}
 				showsVerticalScrollIndicator={false}
 			>
+				{moment.opening ? (
+					<View className="gap-2">
+						<Label>{moment.opening.label}</Label>
+						<AppText selectable variant="body">
+							{moment.opening.text}
+						</AppText>
+					</View>
+				) : null}
 				{moment.said ? (
 					<View className="gap-2">
 						<Label>{M.youSaid}</Label>
