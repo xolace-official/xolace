@@ -547,6 +547,10 @@ describe("a send on its way as the connection drops", () => {
 			await arrive("new");
 			expect(submitted()).toEqual([]);
 			expect(app.called).toContainEqual([
+				"sessions:initiate",
+				expect.objectContaining({ clerkUserId: "user_1" }),
+			]);
+			expect(app.called).toContainEqual([
 				"sessions:abandon",
 				{ sessionId: "new" },
 			]);

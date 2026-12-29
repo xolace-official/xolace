@@ -88,6 +88,7 @@ export function useSession(userId: string | null | undefined) {
 					? (opening.ref as Id<"library_entries"> | undefined)
 					: undefined;
 			const newSessionId = await initiateMutation({
+				clerkUserId: userId ?? undefined,
 				entryType: serverEntryType,
 				fromEntryId,
 				opening,

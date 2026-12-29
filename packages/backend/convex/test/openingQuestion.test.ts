@@ -14,7 +14,7 @@ import {
 	scheduledCalls,
 	seedSession,
 } from "./fixtures.helpers";
-import { asNewUser, type SeededUser } from "./harness.helpers";
+import { asNewUser, makeIdentity, type SeededUser } from "./harness.helpers";
 import {
 	aggregatesMock,
 	noopJob,
@@ -186,6 +186,25 @@ describe("initiate: the opening", () => {
 		expect(await start({ ...QUESTION, text: "  " })).not.toHaveProperty(
 			"opening"
 		);
+	});
+
+	it("stores nothing of a send another account left waiting on the phone", async () => {
+		const next = await asNewUser(2, user.root);
+		const send = {
+			clerkUserId: makeIdentity(1).subject,
+			entryType: "open_prompt",
+			opening: LINE,
+		} as const;
+		await expect(next.t.mutation(api.sessions.initiate, send)).rejects.toThrow(
+			"Someone else is signed in"
+		);
+		const kept = () =>
+			user.root.run((ctx) => ctx.db.query("sessions").collect());
+		expect(await kept()).toEqual([]);
+		await user.t.mutation(api.sessions.initiate, send);
+		expect(await kept()).toMatchObject([
+			{ emotionalProfileId: user.profileId, opening: LINE },
+		]);
 	});
 
 	it("caps a long one rather than refusing the reflection", async () => {
