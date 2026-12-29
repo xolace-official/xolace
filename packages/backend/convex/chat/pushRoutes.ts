@@ -42,9 +42,9 @@ import { startOf } from "./view";
  * ignored. Every answer is JSON with a `result`, and is never cached. To both:
  * - 401 `{ result: "refused", code: "unauthorized" }`: the credential is missing, malformed or dead.
  *   The phone deletes the one it used, if it still has that one, and the app asks for another;
- * - 429 `{ result: "refused", code: "rate_limited", retryAfter }`, in milliseconds.
+ * - 429 `{ result: "refused", code: "rate_limited", retryAfter }`, in whole milliseconds.
  *
- * **`/chat/push/preview`** `{ itemId }`, both from the push's `data`:
+ * **`/chat/push/preview`** `{ itemId }`, from the push's `data`:
  * - 200 `{ result: "preview", conversationId, canReply, senderName?, avatarUrl?, text? }`: what
  *   their Message previews let it show. `canReply`: whether to offer Reply;
  * - 200 `{ result: "fallback" }`: there is nothing to show them, and never why.
@@ -89,7 +89,6 @@ type Code =
 	| "unauthorized";
 interface Refusal {
 	code: Code;
-	/** In milliseconds. */
 	retryAfter?: number;
 }
 
@@ -101,7 +100,15 @@ const STATUS: Partial<Record<Code, number>> = {
 const OK = 200;
 
 const refuse = ({ code, retryAfter }: Refusal) =>
-	json({ code, result: "refused", retryAfter }, STATUS[code] ?? OK);
+	json(
+		{
+			code,
+			result: "refused",
+			// The limiter counts in fractions, and native code may read a whole number.
+			retryAfter: retryAfter && Math.ceil(retryAfter),
+		},
+		STATUS[code] ?? OK
+	);
 
 /** `send`'s codes that say what was sent is no message. The composer's own are `cant_send`. */
 const INVALID: ReadonlySet<unknown> = new Set([
@@ -318,20 +325,15 @@ export const stateOf = internalQuery({
 
 /** They had read what they replied to. How long ago the phone doesn't say, so it is a `queued` read. */
 export const replied = internalMutation({
-	args: { hash: v.string(), itemId: v.string() },
-	handler: async (ctx, { hash, itemId: asked }) => {
-		const phone = await phoneWith(ctx, hash);
-		const itemId = itemIdIn(ctx, asked);
-		const item = itemId && (await messageById(ctx, itemId));
+	args: { itemId: v.string(), replyId: v.id("chat_items") },
+	handler: async (ctx, { itemId, replyId }) => {
+		const throughItemId = itemIdIn(ctx, itemId);
+		const sent = await messageById(ctx, replyId);
 		const membership =
-			phone &&
-			item &&
-			(await membershipOf(ctx, item.conversationId, phone.profile._id));
-		if (membership) {
-			await readThrough(ctx, membership, {
-				queued: true,
-				throughItemId: item._id,
-			});
+			sent?.authorProfileId &&
+			(await membershipOf(ctx, sent.conversationId, sent.authorProfileId));
+		if (membership && throughItemId) {
+			await readThrough(ctx, membership, { queued: true, throughItemId });
 		}
 		return null;
 	},
@@ -339,7 +341,6 @@ export const replied = internalMutation({
 });
 
 interface Replied {
-	hash: string;
 	/** What it was a reply to, by the phone. */
 	itemId?: string;
 	replyId: Id<"chat_items">;
@@ -360,7 +361,7 @@ async function decisionOn(ctx: ActionCtx, itemId: Id<"chat_items">) {
 /** How the reply we have got on, and the chat read once it is with the other person. */
 async function outcomeOf(
 	ctx: ActionCtx,
-	{ hash, itemId, replyId }: Replied
+	{ itemId, replyId }: Replied
 ): Promise<Response> {
 	let outcome = json({ result: "checking" }, OK);
 	try {
@@ -369,8 +370,8 @@ async function outcomeOf(
 			outcome = json({ result: "sent" }, OK);
 			if (itemId !== undefined) {
 				await ctx.runMutation(internal.chat.pushRoutes.replied, {
-					hash,
 					itemId,
+					replyId,
 				});
 			}
 		} else if (state !== "pending") {
@@ -396,17 +397,16 @@ export const pushReply = httpAction(async (ctx, request) => {
 		) {
 			return refuse({ code: "invalid" });
 		}
-		const { hash } = phone;
 		const replyId = await ctx.runMutation(internal.chat.pushRoutes.reply, {
 			clientId,
 			conversationId,
-			hash,
+			hash: phone.hash,
 			text,
 		});
 		if (!replyId) {
 			return refuse({ code: "unauthorized" });
 		}
-		sent = { hash, itemId, replyId };
+		sent = { itemId, replyId };
 	} catch (error) {
 		return refuse(refusalIn(error));
 	}

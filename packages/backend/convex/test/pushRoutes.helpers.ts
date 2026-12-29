@@ -30,6 +30,11 @@ export async function credentialOf(who: SeededUser, phone: string) {
 export async function openChat() {
 	const chat = await openPlainChat();
 	registerPushes(chat.root);
+	// What told them that it opened, or it would run once a test lets time go by.
+	await chat.root.run(async (ctx) => {
+		const jobs = await ctx.db.system.query("_scheduled_functions").collect();
+		await Promise.all(jobs.map(({ _id }) => ctx.scheduler.cancel(_id)));
+	});
 	await phoneOf(chat.seeker, "seeker", "2.0.0");
 	await phoneOf(chat.xolacer, "xolacer", "2.0.0");
 	return {
@@ -90,9 +95,12 @@ export const preview = (
 	itemId: string
 ) => post(root, "preview", credential, { itemId });
 
-/** Another chat beside theirs, between two others. */
-export async function openOther({ root }: Pick<Chat, "root">) {
-	const seeker = await asNewUser(11, root);
+/** Another chat beside theirs, with someone else, and between two others unless given a seeker. */
+export async function openOther(
+	{ root }: Pick<Chat, "root">,
+	given?: SeededUser
+) {
+	const seeker = given ?? (await asNewUser(11, root));
 	const xolacer = await asNewUser(12, root);
 	await becomeXolacer(xolacer);
 	const chat = await openPlainChat({ seeker, xolacer });

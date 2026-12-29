@@ -500,6 +500,18 @@ describe("a reply marks the chat read", () => {
 		expect(row?.markedUnread).toBe(true);
 	});
 
+	it("and no other chat of theirs", async () => {
+		const chat = await openChat();
+		const other = await openOther(chat, chat.seeker);
+		const itemId = await said(other);
+		h.check = letsThrough;
+		await reply(chat, { itemId });
+		const inbox = await chat.seeker.t.query(api.chat.reads.inbox, {});
+		expect(
+			inbox.find((row) => row.conversationId === other.conversationId)?.unread
+		).toBe(1);
+	});
+
 	it("only once the other person has it", async () => {
 		const chat = await openChat();
 		const itemId = await said(chat);
@@ -674,14 +686,16 @@ describe("both routes", () => {
 			for (let n = 0; n < most; n += 1) {
 				expect((await ask()).status).not.toBe(429);
 			}
-			expect(await ask()).toEqual({
-				answer: {
-					code: "rate_limited",
-					result: "refused",
-					retryAfter: expect.any(Number),
-				},
-				status: 429,
+			// Partway to the next one, where the limiter says a fraction of a millisecond.
+			vi.setSystemTime(Date.now() + 25);
+			const { answer, status } = await ask();
+			expect(status).toBe(429);
+			expect(answer).toEqual({
+				code: "rate_limited",
+				result: "refused",
+				retryAfter: expect.any(Number),
 			});
+			expect(Number.isInteger(answer.retryAfter)).toBe(true);
 			// Nobody else's phone, nor the other route.
 			expect((await ask(chat.xolacerKey)).status).not.toBe(429);
 			const other = route === "preview" ? "reply" : "preview";
