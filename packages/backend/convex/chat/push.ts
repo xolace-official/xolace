@@ -86,6 +86,14 @@ const silent = (unread: number) =>
 		data: { type: BADGE_PUSH },
 	}) as unknown as Notification;
 
+/**
+ * A message for a build that shows it itself (`canShowMessages`): which one, and no more. With a
+ * title, body, channel or tag Android would show the push without running any code of ours. No
+ * `collapseId`: Google keeps only four of those for a phone that is off.
+ */
+const wordless = (data: Record<string, unknown>) =>
+	({ data, priority: "high" }) as unknown as Notification;
+
 /** Sends it with the number for their icon. `isQuiet`: only the number. How many phones it went to. */
 export async function pushTo(
 	ctx: MutationCtx,
@@ -120,7 +128,10 @@ export async function pushTo(
 				priority: "high",
 				tag: once,
 			};
-	const sent = await sendPushToDevices(ctx, devices, () => notification);
+	const showsItself = type === "chat_message" && !isQuiet;
+	const sent = await sendPushToDevices(ctx, devices, ({ canShowMessages }) =>
+		showsItself && canShowMessages ? wordless({ ...data, type }) : notification
+	);
 	for (const { _id } of sent) {
 		await ctx.db.patch("push_devices", _id, { badge: unread });
 	}
