@@ -12,35 +12,39 @@ export const REREAD_MS = 10_000;
 /** Fixed, neutral questions of ours: a refusal under one is never about the question. */
 const FIXED: ReadonlySet<Opening["source"]> = new Set(["default", "late"]);
 
+interface Prompt {
+	system: string;
+	user: string;
+}
+
+interface Entry {
+	evidence: Evidence;
+	moderation: Promise<ModerationResult>;
+	opening: Opening | undefined;
+	promptUnder: (opening?: Opening) => Prompt;
+}
+
+/** The classifier's reading of an entry, or its refusal or outage thrown. */
+export const readEntry = (ctx: ActionCtx, entry: Entry) =>
+	readWith(
+		({ system, user }) =>
+			classifierCache.fetch(ctx, { systemPrompt: system, userPrompt: user }),
+		entry
+	);
+
 /**
- * The classifier's reading of an entry. A refusal is taken as a sign about their words, and an
- * opening isn't their words: so one refused under an opening is read once more without it. Only
- * when nothing else points to risk, since a reading skips the crisis phrases and the self-harm
- * flags. Anything but a reading in time leaves the refusal standing, so they still get help.
+ * `readEntry` with any classifier, so the mirror eval reads as the app does. A refusal is taken
+ * as a sign about their words, and an opening isn't their words: so one refused under an opening
+ * is read once more without it. Only when nothing else points to risk, since a reading skips the
+ * crisis phrases and the self-harm flags. Anything but a reading in time leaves the refusal
+ * standing, so they still get help.
  */
-export async function readEntry(
-	ctx: ActionCtx,
-	{
-		evidence,
-		moderation,
-		opening,
-		promptUnder,
-	}: {
-		evidence: Evidence;
-		moderation: Promise<ModerationResult>;
-		opening: Opening | undefined;
-		promptUnder: (opening?: Opening) => { system: string; user: string };
-	}
+export async function readWith(
+	classify: (prompt: Prompt) => Promise<ClassificationResult>,
+	{ evidence, moderation, opening, promptUnder }: Entry
 ): Promise<ClassificationResult> {
-	const read = (shown?: Opening): Promise<ClassificationResult> => {
-		const { system, user } = promptUnder(shown);
-		return classifierCache.fetch(ctx, {
-			systemPrompt: system,
-			userPrompt: user,
-		});
-	};
 	try {
-		return await read(opening);
+		return await classify(promptUnder(opening));
 	} catch (error) {
 		const mayBeTheOpening =
 			opening !== undefined &&
@@ -49,7 +53,7 @@ export async function readEntry(
 			onlyRefused(evidence, await moderation);
 		const reread = mayBeTheOpening
 			? await within<ClassificationResult | null>(
-					read().catch(() => null),
+					classify(promptUnder()).catch(() => null),
 					REREAD_MS,
 					() => null
 				)
