@@ -470,7 +470,9 @@ doesn't decide: the last of the three to come in does. A check that failed, or l
 question unanswered, can still block but never clears a message. If nothing decides within about 1.5s, the fallback releases (fail open), and its verdict row says so. A stuck
 `pending` item older than a minute (filled in) is released by a cron backstop. **One thing
 fails closed:** a message that may share contact details, which nothing has cleared, is
-blocked by both instead.
+blocked by both instead. When that is only because the check gave no answer, its author reads
+that we couldn't check it (`contact_unchecked`), not that it shares contact details. Sent
+again, by Edit and in the same words too, it is checked anew.
 
 **Checked again.** When the time is up and a check has failed, was lost or left a question
 open, the missing checks run again 15 seconds, 2 minutes and 15 minutes on, until each has
@@ -665,8 +667,30 @@ card mark their own reader's row, with the dot of `markUnread`: no count, no bad
 one, and none can be quoted. A page of the timeline reads them apart from what everyone
 shares, so nobody else's page changes.
 
-The cards' wording, and the `safety_tips` card's, is written in slice B6 and reviewed by
-the owner before the flip.
+**The cards' words**, approved by the owner on 29 December 2026 ([#1318](https://github.com/xolace-official/xolace/issues/1318)),
+those of §5.2 and §5.4 with them. `{name}` is the other person's, as the chat shows it.
+
+| Card | Title | Words |
+|---|---|---|
+| `safety_tips` | Before you start | {name} is a trained peer, not a therapist. / Keep your full name, number, socials and address to yourself. / Need help now? Tap the red lifebuoy at the top, any time. |
+| `crisis_resources` | Help is here if you need it | If you're in danger, call your local emergency number. If it all feels like too much, there are people you can talk to. If you're okay, you can leave this here. |
+| `xolacer_crisis_guide` | They may need extra care right now | Listen first. You don't have to fix it. / Ask plainly: "Are you safe right now?" It's okay to ask. / Try not to judge or argue, and don't promise to keep it secret. / If they're in danger, ask them to call their local emergency number. For other help, they can tap the red lifebuoy at the top of the chat. / You don't have to carry this alone. The lifebuoy is there for you too. |
+| `warning` | A warning from Xolace | Something you sent in this chat broke our chat rules. / While they can still write there: You can keep talking here. If it happens again, we may stop you sending messages for a while. |
+| `report_outcome`, `acted` | We took action | Thank you for telling us. A person at Xolace read your report and acted on it. We can't share what we did. |
+| `report_outcome`, `reviewed` | We looked into your report | Thank you for telling us. A person at Xolace read it. We can't share what we decided. |
+| `report_outcome`, `worry` | We read what you told us | Thank you for looking out for them. We can't share what happens next. If they're in danger now, ask them to call their local emergency number. |
+
+- After `acted` and `reviewed`, while they can still do either: "If it goes on, you can report it
+  again or block them." Under every card: "From Xolace. {name} can't see this." Not "only you":
+  at `crisis`, staff are told which help lines a card showed.
+- A screen reader hears "the Get help now button" for the lifebuoy, which is that button's name.
+- **What no card says:** that a message was read, flagged or judged, since the help card also reaches people
+  who are fine; that the other person got a card; that Xolace was told, which is so only at `crisis`; nor
+  a promise of secrecy, of a reply or of someone watching.
+- **Where the words are:** on the phone (`copy.ts`), so a change needs an app update, and then
+  reaches old cards too. What a build shows for a card it doesn't know (`fallbackText`) and the help
+  lines are kept with each card, so a change reaches new ones only. Why a message was blocked is
+  worked out on the server at each read (`chat/view.ts`), so a change reaches everyone at once.
 
 ### 5.4 Reports
 
@@ -1393,6 +1417,7 @@ Small gaps the tickets left. Change them in review if they're wrong.
   Stream until it goes.
 - **`blockReason` values** (`contact_details`, `sexual_content`, `threat`, `violence`,
   `minors`, `other`) map the check's categories to what the author is told.
+  `contact_unchecked` is for a possible contact detail that the check gave no answer on.
 - **Timings:** typing lasts 5s and writes at most every 3s; the backstop releases a pending
   item after a minute.
 - **Core rows for chats accepted before the flip:** the sources say existing rows carry
@@ -1403,8 +1428,8 @@ Small gaps the tickets left. Change them in review if they're wrong.
   style ranges and links are checked on save, not where a link is stored.
 - **The rehearsal's extra checks** (a blocked message, a fail-open release, a preview and a
   Reply on physical phones) are added to the switch-over plan's checklist.
-- **Card copy** (safety tips, the Xolacer's crisis guide, warnings, report outcomes) is
-  written in B6 and approved by the owner before the flip.
+- **Card copy** (safety tips, the Xolacer's crisis guide, warnings, report outcomes) was
+  written in B6 and approved by the owner (§5.3).
 - **`directory` and `profile` say whether a seeker can ask** (`askAnyone`, `ask`). Today
   the refusals come back only when `request` throws; the seeker's side says them before
   the tap, which needs them in the reads.

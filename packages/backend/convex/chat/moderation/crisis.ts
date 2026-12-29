@@ -37,12 +37,12 @@ type HelpCard = Extract<
 	{ kind: "crisis_resources" | "xolacer_crisis_guide" }
 >;
 
-/** What a build that doesn't know the card shows. Placeholders until #1318. */
+/** What a build that doesn't know the card shows, and reads out: so the button by both its names. */
 const FALLBACK: Record<HelpCard["kind"], string> = {
 	crisis_resources:
-		"You don't have to carry this alone. Get help now shows people you can reach.",
+		"Help is here if you need it. If you're in danger, call your local emergency number. For other ways to reach someone, tap Get help now, the red lifebuoy at the top.",
 	xolacer_crisis_guide:
-		"They may be in crisis. Stay calm, listen, and ask if they're safe right now.",
+		"They may need extra care right now. Listen, and ask if they're safe. If they're in danger, ask them to call their local emergency number. You don't have to carry this alone.",
 };
 
 /**

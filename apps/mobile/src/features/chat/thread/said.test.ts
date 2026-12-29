@@ -19,7 +19,7 @@ type Screen = Awaited<ReturnType<App["open"]>>;
 const WHY = { reason: "threat" as const, text: "It reads as a threat." };
 const BLOCKED = "This message wasn't sent. It reads as a threat.";
 const EDIT_BLOCKED = "Edit not sent. It reads as a threat.";
-const CARD = "Xolace added a card to this chat. Only you can see it.";
+const CARD = "Xolace added a card to this chat. River can't see it.";
 const RESTING = "This chat is resting";
 const GONE = "This chat is no longer available";
 const queued = (text: string) => [text, { queue: true }];
