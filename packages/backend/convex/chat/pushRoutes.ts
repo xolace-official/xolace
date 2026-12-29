@@ -27,6 +27,7 @@ import { messageSentAs, textOf } from "./core/timeline";
 import { CLIENT_ID_MAX_CHARS } from "./limits";
 import { chatNotFound, isOpenTo, requireChatFor } from "./live";
 import { sendAs, wasSentAs } from "./messages";
+import { wasGivenHelp } from "./moderation/crisis";
 import { composerOf, STOPPED } from "./policy";
 import { CREDENTIAL, hashOf, phoneWith } from "./previewCredential";
 import { openTo } from "./push";
@@ -63,9 +64,18 @@ import { startOf } from "./view";
  *   `not_now`, when chat isn't open to them or something broke;
  * - 400 `{ result: "refused", code: "invalid" }`: no such message could be sent.
  *
- * **What the phone says.** `sent`: nothing. `blocked` always means not sent, and so does `refused`
- * with any other code, also one that build doesn't know, **as the answer to its first ask**: it says
- * so, and hands `clientId` and `text` to the app, whose own send says why.
+ * `sent` and `blocked` may carry `openChat: true`: because of this reply, something is in the chat
+ * for whoever wrote it, and them alone. Asked again it is there again. An answer takes up to about 4
+ * seconds, and what comes to the chat later is told only to whoever asks again: after `sent` or
+ * `blocked` a phone doesn't, so it may never hear of it.
+ *
+ * **What the phone says.** `sent`: nothing, but with `openChat` a quiet notification on this phone,
+ * "Xolace", "There's something for you in your chat.", which opens the chat. With `blocked` only the
+ * one that says it wasn't sent, since that leads there too.
+ *
+ * `blocked` always means not sent, and so does `refused` with any other code, also one that build
+ * doesn't know, **as the answer to its first ask**: it says so, and hands `clientId` and `text` to
+ * the app, whose own send says why.
  *
  * Once we may have it, after `checking` or an answer that never came or made no sense, only `sent`
  * and `blocked` say how it went. Anything else is **unknown**, as a 401, a 429 or `not_now` is: the
@@ -85,6 +95,8 @@ const LONE_SURROGATE = /\p{Surrogate}/u;
 /** The check mostly decides within 1.5 s, and a phone gives us only a few. */
 const WAIT_MS = 3000;
 const LOOK_EVERY_MS = 250;
+/** Longer, once it is decided, for what follows from it. */
+const WAIT_MORE_MS = 1000;
 
 const SOMETHING_NEW = "Sent you something new";
 const FALLBACK = { result: "fallback" } as const;
@@ -98,6 +110,7 @@ type Code =
 	| "unauthorized";
 interface Refusal {
 	code: Code;
+	openChat?: true;
 	retryAfter?: number;
 }
 
@@ -108,10 +121,11 @@ const STATUS: Partial<Record<Code, number>> = {
 };
 const OK = 200;
 
-const refuse = ({ code, retryAfter }: Refusal) =>
+const refuse = ({ code, openChat, retryAfter }: Refusal) =>
 	json(
 		{
 			code,
+			openChat,
 			result: "refused",
 			// The limiter counts in fractions, and native code may read a whole number.
 			retryAfter: retryAfter && Math.ceil(retryAfter),
@@ -373,11 +387,19 @@ export const reply = internalMutation({
 	returns: v.union(v.null(), v.id("chat_items")),
 });
 
-export const stateOf = internalQuery({
-	args: { itemId: v.id("chat_items") },
-	handler: async (ctx, { itemId }) =>
-		(await messageById(ctx, itemId))?.state ?? null,
-	returns: v.union(v.null(), itemStateValidator),
+/** Where the reply stands, and `openChat`, once it is known (`undefined` until then). */
+export const outcomeAt = internalQuery({
+	args: { itemId: v.id("chat_items"), now: v.number() },
+	handler: async (ctx, { itemId, now }) => {
+		const item = await messageById(ctx, itemId);
+		return item
+			? { openChat: await wasGivenHelp(ctx, item, now), state: item.state }
+			: { openChat: false, state: null };
+	},
+	returns: v.object({
+		openChat: v.optional(v.boolean()),
+		state: v.union(v.null(), itemStateValidator),
+	}),
 });
 
 /** They had read what they replied to. How long ago the phone doesn't say, so it is a `queued` read. */
@@ -405,14 +427,22 @@ interface Replied {
 
 /** What the check decided, once it has, or `pending`. */
 async function decisionOn(ctx: ActionCtx, itemId: Id<"chat_items">) {
-	const look = () => ctx.runQuery(internal.chat.pushRoutes.stateOf, { itemId });
+	const look = () =>
+		ctx.runQuery(internal.chat.pushRoutes.outcomeAt, {
+			itemId,
+			now: Date.now(),
+		});
 	const until = Date.now() + WAIT_MS;
-	let state = await look();
-	while (state === "pending" && Date.now() < until) {
+	let at = await look();
+	while (
+		at.state === "pending"
+			? Date.now() < until
+			: at.openChat === undefined && Date.now() < until + WAIT_MORE_MS
+	) {
 		await new Promise((resolve) => setTimeout(resolve, LOOK_EVERY_MS));
-		state = await look();
+		at = await look();
 	}
-	return state;
+	return at;
 }
 
 /** How the reply we have got on, and the chat read once it is with the other person. */
@@ -422,9 +452,10 @@ async function outcomeOf(
 ): Promise<Response> {
 	let outcome = json({ result: "checking" }, OK);
 	try {
-		const state = await decisionOn(ctx, replyId);
+		const { openChat: given, state } = await decisionOn(ctx, replyId);
+		const openChat = given || undefined;
 		if (state === "released") {
-			outcome = json({ result: "sent" }, OK);
+			outcome = json({ openChat, result: "sent" }, OK);
 			if (itemId !== undefined) {
 				await ctx.runMutation(internal.chat.pushRoutes.replied, {
 					itemId,
@@ -432,7 +463,7 @@ async function outcomeOf(
 				});
 			}
 		} else if (state !== "pending") {
-			outcome = refuse({ code: "blocked" });
+			outcome = refuse({ code: "blocked", openChat });
 		}
 	} catch {
 		noteFailure();

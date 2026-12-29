@@ -19,12 +19,13 @@ import {
 	stopSeeker,
 	write,
 } from "../test/pushRoutes.helpers";
-import type { CheckedKey } from "./core/checked";
+import { type CheckedKey, checkedBy } from "./core/checked";
 import { blockMessage, messageById, releaseMessage } from "./core/delivery";
 import { blockEdit, releaseEdit, writeEdit } from "./core/edits";
 import { lock } from "./core/lock";
 import { hideMessage } from "./core/removal";
 import { givePrivateCard } from "./core/timeline";
+import { CHECKS, recordVerdict } from "./moderation/verdicts";
 import { hashOf } from "./previewCredential";
 
 const h = vi.hoisted(() => ({
@@ -356,8 +357,21 @@ describe("the preview route says the same", () => {
 
 const letsThrough: typeof h.check = (ctx, { itemId }) =>
 	releaseMessage(ctx, itemId, Date.now());
-const blocks: typeof h.check = (ctx, { itemId }) =>
-	blockMessage(ctx, itemId, "threat");
+/** What each of the three checks found, and the block that came of it. */
+async function blocks(ctx: MutationCtx, { itemId }: CheckedKey) {
+	await blockMessage(ctx, itemId, "threat");
+	const checked = await checkedBy(ctx, { itemId });
+	for (const source of CHECKS) {
+		if (checked) {
+			await recordVerdict(ctx, checked, {
+				categories: [],
+				decision: "block",
+				scores: {},
+				source,
+			});
+		}
+	}
+}
 
 const REPLY = { clientId: "r1", text: "On my way" };
 const SENT = { answer: { result: "sent" }, status: 200 };
@@ -423,10 +437,35 @@ describe("the reply route", () => {
 		});
 		await chat.root.run(async (ctx) => {
 			const held = await ctx.db.query("chat_items").order("desc").first();
-			return held && (await blockMessage(ctx, held._id, "threat"));
+			return held && (await blocks(ctx, { itemId: held._id }));
 		});
 		expect(await reply(chat)).toEqual(refusal("blocked"));
 		expect(await written(chat)).toHaveLength(1);
+	});
+
+	it("says nothing of a help card while the check is still at it", async () => {
+		const chat = await openChat();
+		h.check = async (ctx, { itemId }) => {
+			const checked = await checkedBy(ctx, { itemId });
+			if (checked) {
+				await recordVerdict(ctx, checked, {
+					categories: ["self_harm"],
+					decision: "none",
+					scores: {},
+					source: "moderation",
+				});
+				await givePrivateCard(ctx, {
+					beside: checked.item,
+					card: { kind: "crisis_resources", resources: [] },
+					fallbackText: "Help is here",
+					now: Date.now(),
+					to: chat.seeker.profileId,
+				});
+			}
+		};
+		const held = reply(chat);
+		await vi.advanceTimersByTimeAsync(5000);
+		expect((await held).answer).toEqual({ result: "checking" });
 	});
 
 	it("sends it once however often it is asked, even after they can send no more", async () => {

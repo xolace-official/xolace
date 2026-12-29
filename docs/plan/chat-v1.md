@@ -407,8 +407,8 @@ never update call them: `convex/chat/pushRoutes.ts`.
 
 - **Preview** says no more than the chat would show that person at that moment, trimmed to their
   preview setting. Whatever it can't show gets the same `fallback`, without why.
-- **Reply** goes through the same send as `api.chat.send`. It waits up to about 3 seconds for the
-  check before delivery, so that `sent` means it was delivered.
+- **Reply** goes through the same send as `api.chat.send`. It waits up to about 4 seconds for the
+  check before delivery and what follows from it, so that `sent` means it was delivered.
 
 ### 2.6 Push registration
 
@@ -911,6 +911,12 @@ and [Chat push previews and reply on Expo 58](https://github.com/xolace-official
   outbox through a small shared store at next launch, where the bubble shows **Not sent**
   or **Blocked**. Replying marks the chat read up to the notification's message, once the reply
   is sent.
+- **A reply that is itself a crisis message** (the owner, 29 December 2026): its writer, and only
+  they, get a quiet notification on that phone, titled "Xolace": "There's something for you in
+  your chat." A tap opens the chat, where their help card waits. The reply route's answer says when
+  (`openChat`), and only where a card was given because of that reply. One that was blocked too
+  gets only "Your message wasn't sent. Open the chat to see why.", which leads to the same card.
+  Known: a card that comes after the route has answered brings no notification.
 - **The credential** is stored by JS after `issuePreviewCredential` into the App Group
   keychain (iOS) or encrypted shared preferences (Android), and removed by
   `resetChatLocalData` (§8.4).
