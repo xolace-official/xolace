@@ -75,6 +75,7 @@ export function DecideSection({ report }: { report: Report }) {
 				<DecideDialog
 					action={asked.action}
 					isOpen={isAsking}
+					isSending={isSending}
 					key={asked.time}
 					onAct={(terms) => send({ action: asked.action, reportId, ...terms })}
 					onOpenChange={setIsAsking}
