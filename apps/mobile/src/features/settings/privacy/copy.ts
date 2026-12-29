@@ -145,7 +145,9 @@ export const DELETE_COPY = {
 	chat: {
 		account:
 			"Your chats, for the people you talked to, without your name or your messages. We hold what you sent for 30 days in case someone reports it, or longer if a report is open. Then it’s deleted.",
-		data: "Your chats, because each one belongs to two people. You can delete any message you sent, or delete your account.",
+		data: "Your chats, because each one belongs to two people.",
+		/** After `data`, unless they are banned from chat and can't open one. */
+		dataOwn: "You can delete any message you sent, or delete your account.",
 		lead: "Everything you’ve written outside chat goes, now and for good. Your account stays, so you can start again.",
 	},
 	confirmHint: "Can't be undone.",

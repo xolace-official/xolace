@@ -96,6 +96,12 @@ describe("deleteSheet", () => {
 		expect(data.lead).toBe(
 			"Everything you’ve written outside chat goes, now and for good. Your account stays, so you can start again."
 		);
+		// Someone banned from chat can't open one to delete a message there.
+		const banned = { ...on, banned: true };
+		expect(deleteSheet("data", "free", "ios", banned).stays).toContain(
+			"Your chats, because each one belongs to two people."
+		);
+		expect(deleteSheet("account", "free", "ios", banned)).toEqual(account);
 	});
 });
 

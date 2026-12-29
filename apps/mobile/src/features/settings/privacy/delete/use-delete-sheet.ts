@@ -105,6 +105,7 @@ export function useDeleteSheet(
 			},
 		},
 		state: {
+			banned: chat?.banned === true,
 			busy: flight.busy,
 			chat: chat?.live === true,
 			deleted,

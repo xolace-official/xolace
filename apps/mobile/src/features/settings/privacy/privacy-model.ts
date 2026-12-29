@@ -118,14 +118,24 @@ export const kitWaiting = (
 export const kitRecord = (made: readonly unknown[] | null | undefined) =>
 	Array.isArray(made);
 
+const chatStays = (kind: SheetKind, banned: boolean | undefined) => {
+	const { account, data, dataOwn } = DELETE_COPY.chat;
+	if (kind === "account") {
+		return account;
+	}
+	return banned ? data : `${data} ${dataOwn}`;
+};
+
 export function deleteSheet(
 	kind: SheetKind,
 	plus: PlusStatus,
 	os: "ios" | "android",
 	{
+		banned,
 		chat,
 		kits,
 	}: {
+		banned?: boolean;
 		chat: boolean;
 		kits: { record: boolean; waiting: KitWaiting | null };
 	} = { chat: false, kits: { record: false, waiting: null } }
@@ -136,7 +146,7 @@ export function deleteSheet(
 			? [DELETE_COPY.kitWaiting[kits.waiting]]
 			: [];
 	const stays = [
-		...(chat ? [DELETE_COPY.chat[kind]] : []),
+		...(chat ? [chatStays(kind, banned)] : []),
 		...(kits.record ? [DELETE_COPY.kitRecord] : []),
 		...(kind === "account" && plus !== "free"
 			? [DELETE_COPY.plusBilling[os]]

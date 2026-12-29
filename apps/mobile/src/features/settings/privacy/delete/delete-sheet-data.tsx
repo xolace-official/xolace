@@ -10,6 +10,8 @@ export interface DeleteSheet {
 		keep: () => void;
 	};
 	state: {
+		/** Xolace took chat off their account, so they can't open one. */
+		banned?: boolean;
 		kind: SheetKind;
 		plus: PlusStatus;
 		busy: boolean;
