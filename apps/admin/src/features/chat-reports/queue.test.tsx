@@ -97,7 +97,7 @@ describe("the queue", () => {
 	it("waits for all three before it says that there is nothing", () => {
 		server.queues.normal = { results: [], status: "LoadingFirstPage" };
 		const { unmount } = open();
-		expect(screen.queryByText("Nothing to look at")).toBeNull();
+		expect(screen.getByText("Reading the chat reports…")).toBeTruthy();
 		unmount();
 		server.queues.normal = NONE;
 		open();

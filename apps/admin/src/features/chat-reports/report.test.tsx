@@ -12,6 +12,7 @@ import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import ChatReportPage from "@/app/(console)/chat-reports/[reportId]/page";
 import { ReportScreen } from "./report-screen";
 import { ANSWERS_WITHIN_MS } from "./use-send";
 
@@ -174,6 +175,18 @@ describe("opening a report", () => {
 		expect(new Set(ids).size).toBe(1);
 	});
 
+	it("is another visit when one report leads to another", async () => {
+		const at = (reportId: string) =>
+			ChatReportPage({ params: Promise.resolve({ reportId }) });
+		const { rerender } = render(await at("r1"));
+		await act(async () => undefined);
+		rerender(await at("r2"));
+		await act(async () => undefined);
+		const [first, second] = server.openReport.mock.calls.map(([args]) => args);
+		expect(second.reportId).toBe("r2");
+		expect(second.openId).not.toBe(first.openId);
+	});
+
 	it("opens nothing at an address that is no report's", async () => {
 		await open(null);
 		expect(screen.getByText("This report isn't here")).toBeTruthy();
@@ -232,6 +245,12 @@ describe("what was said", () => {
 		const words = says("https://pay.example");
 		expect(words.getAttribute("dir")).toBe("auto");
 		expect(section("What was said").queryByRole("link")).toBeNull();
+		// A name written right to left doesn't turn what stands beside it.
+		expect(
+			screen
+				.getAllByText("River", { selector: "bdi" })
+				.map((name) => name.parentElement?.textContent)
+		).toEqual(["River · Xolacer", "River · Xolacer"]);
 	});
 
 	it("tells several copies apart", async () => {
@@ -365,6 +384,15 @@ describe("deciding", () => {
 		);
 		expect(server.decide).not.toHaveBeenCalled();
 		expect(button("Dismiss").disabled).toBe(false);
+
+		// One that was refused is sent anew, not answered with the old refusal.
+		server.connected = true;
+		server.decide.mockRejectedValueOnce(new Error("refused"));
+		await confirm("Dismiss");
+		await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2));
+		await confirm("Dismiss");
+		await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+		expect(server.decide).toHaveBeenCalledTimes(2);
 	});
 
 	it("stops waiting for an answer that doesn't come, and never sends it twice", async () => {
@@ -465,6 +493,7 @@ describe("staff notes", () => {
 		expect(says("Asked Ash").parentElement?.textContent).toBe(
 			"Asked AshBy user_fern, 20 Dec 2026, 15:00 UTC"
 		);
+		expect(says("Asked Ash").getAttribute("dir")).toBe("auto");
 		expect(button("Add note").disabled).toBe(true);
 		type("  Second time ");
 		await press("Add note");
