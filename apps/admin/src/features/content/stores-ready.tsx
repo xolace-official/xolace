@@ -9,9 +9,10 @@ import { useLibrary } from "@/features/library/library-provider";
 
 /**
  * Pages that read neither list. The lists also go away while a sign-in can't be refreshed, and
- * holding one of these back then would lose what is being written in it.
+ * holding one of these back then would lose what is being written in it, and log a second visit to
+ * a chat report.
  */
-const READS_NEITHER = /^\/announcements(\/|$)/;
+const READS_NEITHER = /^\/(announcements|chat-reports)(\/|$)/;
 
 /**
  * Holds a screen back until the Library and Audio lists have arrived, so an editor

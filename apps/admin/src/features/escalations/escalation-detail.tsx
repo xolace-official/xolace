@@ -91,6 +91,16 @@ export function EscalationDetail({
 						RESPONSE_LABEL[event.userResponse]
 					)}
 				</Fact>
+				{event.reportId === undefined ? null : (
+					<Fact label="Report">
+						<Link
+							className="text-ink underline underline-offset-4"
+							href={`/chat-reports/${event.reportId}`}
+						>
+							Open the chat report
+						</Link>
+					</Fact>
+				)}
 				{event.reviewedAt === undefined ? null : (
 					<Fact label="Reviewed">
 						{formatDateTime(event.reviewedAt)}

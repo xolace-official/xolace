@@ -48,6 +48,8 @@ const eventValidator = v.object({
 	...rowValidator.fields,
 	clerkUserId: v.optional(v.string()),
 	profileId: v.optional(v.id("emotional_profiles")),
+	/** With `reported_concern`: the chat report, which has what was said. */
+	reportId: v.optional(v.id("moderation_reports")),
 	resourcesPresented: v.array(v.string()),
 	reviewedAt: v.optional(v.number()),
 	reviewedBy: v.optional(v.string()),
@@ -66,6 +68,7 @@ const eventOf = (
 	...(row.emotionalProfileId !== undefined && {
 		profileId: row.emotionalProfileId,
 	}),
+	...(row.reportId !== undefined && { reportId: row.reportId }),
 	resourcesPresented: row.resourcesPresented.map((r) =>
 		typeof r === "string" ? r : r.label
 	),

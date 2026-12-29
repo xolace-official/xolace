@@ -423,7 +423,7 @@ _Avoid_: transcript, chat log
 
 **report** (in chat):
 A message or a person put in front of Xolace's moderators, either by a member or by the
-safety classifier. Every report carries an evidence snapshot.
+safety classifier. It carries an evidence snapshot, and staff uphold it or dismiss it, once.
 _Avoid_: flag, concern (that is product feedback)
 
 **warning**:
