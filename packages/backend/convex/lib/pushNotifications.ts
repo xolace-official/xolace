@@ -14,7 +14,7 @@ export const pushNotifications = new PushNotifications<string>(
 	components.pushNotifications
 );
 
-type Notification = Parameters<
+export type Notification = Parameters<
 	typeof pushNotifications.sendPushNotification
 >[1]["notification"];
 
@@ -200,6 +200,37 @@ async function reapDeadDevices(
 	return live;
 }
 
+/** Has Chat v1 in it: only those say their version as they register (ADR 0019). */
+const hasChatV1 = ({ appVersion }: Doc<"push_devices">) =>
+	appVersion !== undefined;
+
+/** This person's phones with Chat v1 in them. */
+export const chatV1DevicesOf = async (
+	ctx: QueryCtx,
+	emotionalProfileId: Id<"emotional_profiles">
+): Promise<Doc<"push_devices">[]> =>
+	(await profilePushDevices(ctx, emotionalProfileId)).filter(hasChatV1);
+
+/** Gives those it went to. A device that is gone isn't one, nor one that is paused. */
+export async function sendPushToDevices(
+	ctx: MutationCtx,
+	devices: Doc<"push_devices">[],
+	notificationFor: (device: Doc<"push_devices">) => Notification
+): Promise<Doc<"push_devices">[]> {
+	const live = await reapDeadDevices(ctx, devices);
+	if (live.length === 0) {
+		return [];
+	}
+	const ids = await pushNotifications.sendPushNotificationBatch(ctx, {
+		allowUnregisteredTokens: true,
+		notifications: live.map((device) => ({
+			notification: notificationFor(device),
+			userId: device._id,
+		})),
+	});
+	return live.filter((_, index) => ids[index] !== null);
+}
+
 /**
  * Expo's own send runs later in the component, so a transient Expo failure
  * never shows up here.
@@ -208,6 +239,8 @@ export async function sendPushToProfile(
 	ctx: MutationCtx,
 	args: {
 		emotionalProfileId: Id<"emotional_profiles">;
+		/** Leaves out phones with Chat v1 in them, which have pushes of their own. */
+		exceptChatV1?: boolean;
 		/** The body for a device whose build can draw a kit item (#1252). */
 		kitItemBody?: string;
 		notification: Notification;
@@ -229,21 +262,13 @@ export async function sendPushToProfile(
 		return id === null ? 0 : 1;
 	}
 
-	const live = await reapDeadDevices(ctx, devices);
-
-	if (live.length === 0) {
-		return 0;
-	}
-
-	const ids = await pushNotifications.sendPushNotificationBatch(ctx, {
-		allowUnregisteredTokens: true,
-		notifications: live.map((device) => ({
-			notification:
-				args.kitItemBody && device.canShowKitItem
-					? { ...args.notification, body: args.kitItemBody }
-					: args.notification,
-			userId: device._id,
-		})),
-	});
-	return ids.filter((id) => id !== null).length;
+	const sent = await sendPushToDevices(
+		ctx,
+		args.exceptChatV1 ? devices.filter((one) => !hasChatV1(one)) : devices,
+		(device) =>
+			args.kitItemBody && device.canShowKitItem
+				? { ...args.notification, body: args.kitItemBody }
+				: args.notification
+	);
+	return sent.length;
 }

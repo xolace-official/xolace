@@ -153,7 +153,14 @@ async function release(ctx: MutationCtx, checked: Checked): Promise<boolean> {
 		);
 		return false;
 	}
-	return await releaseChecked(ctx, checked, now);
+	const isReleased = await releaseChecked(ctx, checked, now);
+	// An edit tells nobody.
+	if (isReleased && !checked.key.editId) {
+		await ctx.scheduler.runAfter(0, internal.chat.push.message, {
+			itemId: checked.item._id,
+		});
+	}
+	return isReleased;
 }
 
 /**

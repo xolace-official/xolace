@@ -9,6 +9,7 @@ import {
 import { chatNotificationSound } from "./lib/notificationSounds";
 import { sendPushToProfile } from "./lib/pushNotifications";
 
+/** For builds from before Chat v1. The others have `chat/push.ts`. */
 export const send = internalMutation({
 	args: {
 		badge: v.optional(v.number()),
@@ -49,6 +50,7 @@ export const send = internalMutation({
 		const data = { conversationId: args.conversationId, type: args.type };
 		await sendPushToProfile(ctx, {
 			emotionalProfileId: args.emotionalProfileId,
+			exceptChatV1: true,
 			notification: args.silent
 				? // The component's wire validator has title/body optional; only
 					// its TS type insists.

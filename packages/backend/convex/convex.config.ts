@@ -38,6 +38,7 @@ app.use(credits);
 app.use(workpool, { name: "outreachPush" });
 app.use(workpool, { name: "outreachTelegram" });
 app.use(workpool, { name: "outreachEmail" });
+app.use(workpool, { name: "announcementPush" });
 app.use(resend);
 app.use(workpool, { name: "telegramInbound" });
 app.use(batchWorker);

@@ -15,6 +15,7 @@ import { updateNotificationPrefs } from "./lib/notificationPrefs";
 import { hasPremium, requirePremium } from "./lib/premium";
 import { validateSpaceName } from "./lib/spaceName";
 import {
+	chatPreviewsValidator,
 	dataRetentionPreferenceValidator,
 	mirrorToneValidator,
 	motionPreferenceValidator,
@@ -156,6 +157,7 @@ const updateArgs = {
 			achievement: v.optional(v.boolean()),
 			channelOrder: v.optional(v.array(outreachChannelValidator)),
 			chat: v.optional(v.boolean()),
+			chatPreviews: v.optional(chatPreviewsValidator),
 			dailyQuote: v.optional(dailyQuoteSettingValidator),
 			enabled: v.boolean(),
 			gentleReturn: v.boolean(),

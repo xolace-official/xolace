@@ -88,6 +88,14 @@ export const standingOf = async (
 ): Promise<Membership["conversation"]["status"]> =>
 	status !== "closed" && (await blockedOnStream(ctx, _id)) ? "closed" : status;
 
+/** Whether it ended, or a block did that. To the two in it both read the same. */
+export const isOver = async (
+	ctx: QueryCtx,
+	membership: Membership
+): Promise<boolean> =>
+	(await standingOf(ctx, membership.conversation)) === "closed" ||
+	(await blockedWithin(ctx, membership));
+
 export async function composerOf(
 	ctx: QueryCtx,
 	membership: Membership,

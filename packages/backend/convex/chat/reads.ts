@@ -11,11 +11,11 @@ import {
 	memberAvatar,
 	talkedBeforeFlip,
 } from "../xolacers/read";
+import { badgeOf } from "./badge";
 import {
 	announcementsReadBy,
 	latestAnnouncement,
 	markAnnouncementsRead,
-	unreadAnnouncements,
 } from "./core/announcements";
 import { archivedIdsOf, archivedPageFor, countArchived } from "./core/archive";
 import { blockedByThem } from "./core/blocks";
@@ -42,7 +42,6 @@ import {
 	markReadThrough,
 	markUnreadFor,
 	ownStateOf,
-	unreadInAll,
 } from "./core/unread";
 import {
 	chatLive,
@@ -61,6 +60,7 @@ import {
 	readOnly,
 	standingOf,
 } from "./policy";
+import { tellOtherPhones } from "./push";
 import { receiptsFor, receiptsSince } from "./receipts";
 import {
 	conversationKindValidator,
@@ -318,9 +318,7 @@ export const badge = query({
 		}
 		const { profile } = caller;
 		return {
-			unread:
-				(await unreadAnnouncements(ctx, profile._id, except)) +
-				(await unreadInAll(ctx, profile._id, except)),
+			unread: await badgeOf(ctx, profile._id, except),
 		};
 	},
 	returns: v.object({ unread: v.number() }),
@@ -513,14 +511,19 @@ export const markRead = mutation({
 			if (!announcements) {
 				throw chatNotFound();
 			}
-			await markAnnouncementsRead(ctx, announcements, throughItemId);
+			if (await markAnnouncementsRead(ctx, announcements, throughItemId)) {
+				await tellOtherPhones(ctx, profile._id);
+			}
 			return null;
 		}
-		await markReadThrough(ctx, membership, {
+		const isFurther = await markReadThrough(ctx, membership, {
 			queued,
 			receiptsSince: await receiptsSince(ctx, membership, queued),
 			throughItemId,
 		});
+		if (isFurther) {
+			await tellOtherPhones(ctx, profile._id);
+		}
 		return null;
 	},
 	returns: v.null(),

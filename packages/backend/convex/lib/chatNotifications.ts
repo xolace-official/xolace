@@ -11,6 +11,12 @@ export type ChatNotificationType =
 	| "chat_message"
 	| "xolace_message";
 
+/** What a build with Chat v1 in it is sent (`chat/push.ts`). No other gets the last two. */
+export type ChatPushType =
+	| Exclude<ChatNotificationType, "xolace_message">
+	| "chat_announcement"
+	| "chat_picked_back_up";
+
 const TYPES: ChatNotificationType[] = [
 	"chat_request",
 	"chat_accepted",

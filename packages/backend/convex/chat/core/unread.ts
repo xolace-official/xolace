@@ -293,7 +293,7 @@ export const receiptOf = async (
  * Neither position moves back. "Marked unread" goes too, unless someone else's message came after
  * the item: an ended chat has only that mark to say so. A read that was `queued` on a phone, and
  * takes them no further, leaves it: they may have marked the chat since. An item with no ordinal (still pending, blocked, or a private card)
- * or from another conversation changes nothing.
+ * or from another conversation changes nothing. True when it took them further.
  */
 export async function markReadThrough(
 	ctx: MutationCtx,
@@ -307,7 +307,7 @@ export async function markReadThrough(
 		receiptsSince: number | null;
 		throughItemId: Id<"chat_items">;
 	}
-): Promise<void> {
+): Promise<boolean> {
 	const item = await ctx.db.get("chat_items", throughItemId);
 	const state = await stateFor(ctx, conversation._id, member.profileId);
 	if (
@@ -315,7 +315,7 @@ export async function markReadThrough(
 		item?.conversationId !== conversation._id ||
 		item.ordinal === undefined
 	) {
-		return;
+		return false;
 	}
 	const isLast = item.ordinal === conversation.lastOrdinal;
 	const isFurther = item.ordinal > state.readOrdinal;
@@ -342,6 +342,7 @@ export async function markReadThrough(
 			receiptOrdinal: item.ordinal,
 		});
 	}
+	return isFurther;
 }
 
 /** Shows the conversation as unread in the person's own list. Their count doesn't change. */
@@ -354,6 +355,21 @@ export async function markUnreadFor(
 		await ctx.db.patch("chat_states", state._id, { markedUnread: true });
 	}
 }
+
+/** Whether pushes about it only change the number on their icon, for now or for good. */
+export const isMuted = (
+	state: Doc<"chat_states"> | null,
+	now: number
+): boolean =>
+	state?.mute !== undefined &&
+	(state.mute.until ?? Number.POSITIVE_INFINITY) > now;
+
+/** They were just told of something here with a push that sounds. */
+export const markPushed = (
+	ctx: MutationCtx,
+	{ _id }: Doc<"chat_states">,
+	now: number
+): Promise<void> => ctx.db.patch("chat_states", _id, { lastPushedAt: now });
 
 /** Mutes it, or with no `mute` turns it back on. It is counted as unread all the same. */
 export async function muteFor(

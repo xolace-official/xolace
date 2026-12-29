@@ -62,6 +62,7 @@ Ledger for the Store-Gap Rule in `CLAUDE.md` (Deferred Deprecations). Add a line
   - `xolacerChat.archiveConversation` — replaced by `chat/states.archive`.
   - `xolacerChat.unarchiveConversation` — replaced by `chat/states.unarchive`.
   - `xolacerChat.deleteConversation` — nothing takes its place: in Chat v1 a declined or expired request leaves by itself, or once opened (`xolacers/requests.answerSeen`).
+  - `chatNotifications.send`, `chatNotifications.sendMessagePush` and `xolaceChannelNotifications.*` — replaced by `chat/push`, `chat/announcementPush` and `xolacers/push` (#1322). Internal, but every build that registers its phone without `appVersion` lives on them: the six types, words and sounds stay as they are.
   - `xolacerChat.touchConversation` — nothing takes its place: the core keeps when a chat last spoke.
   - `xolacerChat.rateConversation` — replaced by `xolacers/ratings.rateNow` (#1314). Both write through `keepRating`: once a rating is kept aside (`countedRating`), neither brings it back into the public score.
   - `xolacerChat.getStreamToken` — nothing takes its place. Refuses once `STREAM_GONE` is on, not at the flip: announcements stay on Stream until it is deleted.
