@@ -426,7 +426,8 @@ export const unreachableLine = (reach: Exclude<Reach, "reachable">): string =>
 
 export interface WaitError {
 	body: string;
-	kind: "rejected" | "limit" | "failed";
+	/** `unread`: nothing checked the words for risk, so the card offers help beside the retry. */
+	kind: "rejected" | "limit" | "unread" | "failed";
 }
 
 export function waitError(
@@ -441,6 +442,9 @@ export function waitError(
 		return { body: COPY.wait.rejected, kind: "rejected" };
 	}
 	const body = message || COPY.wait.failed;
+	if (code === ERROR_CODES.entryUnread) {
+		return { body: `${body} ${COPY.wait.unreadHelp}`, kind: "unread" };
+	}
 	const limited =
 		code === ERROR_CODES.reflectionRateLimited || isRateLimitMessage(message);
 	if (plus === "free" && limited) {

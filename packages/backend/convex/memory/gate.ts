@@ -17,6 +17,7 @@ import { kitsEnabled } from "../kits/switch";
 import { secondNudgeAfterMs } from "../lib/followUpCadence";
 import { hasPremium } from "../lib/premium";
 import { clientNow, queryNowArg } from "../lib/queryClock";
+import { isUnread } from "../lib/understandingVocab";
 import { renderSemanticProfile } from "../semanticProfiles";
 import { isCorrectable } from "./correctionPolicy";
 import { recordEmbedding } from "./costLedger";
@@ -1061,7 +1062,10 @@ const writesMemoryProfile = (access: Pick<MemoryAccess, "reader">) =>
 export const forReader = (
 	access: Pick<MemoryAccess, "reader">,
 	rows: GatedUnderstanding[]
-) => (writesMemoryProfile(access) ? rows.filter((r) => !r.crisis) : rows);
+) =>
+	writesMemoryProfile(access)
+		? rows.filter((r) => !(r.crisis || isUnread(r)))
+		: rows;
 
 export async function readUnderstandings(
 	ctx: QueryCtx,
@@ -1103,7 +1107,7 @@ export async function recentMoments(
 			rows.filter((r) => r.sessionId !== args.exclude)
 		)
 	)
-		.filter((u) => !u.crisis)
+		.filter((u) => !(u.crisis || isUnread(u)))
 		.slice(0, args.limit);
 }
 
@@ -2311,7 +2315,10 @@ async function screenEpisodes(
 			...(corrected.length ? { corrected } : {}),
 			createdAt: session.createdAt,
 			key,
-			primaryEmotion: understood?.primaryEmotion,
+			primaryEmotion:
+				understood && !isUnread(understood)
+					? understood.primaryEmotion
+					: undefined,
 			...textOf(key),
 			words: [
 				...contentTerms(rawInput),

@@ -63,6 +63,8 @@ export const ERROR_CODES = {
 	/** The Xolacer left this chat, so it can't be asked for again. */
 	chatXolacerLeft: "xolacer_left",
 	/** A gift someone already claimed. */
+	/** An outage left a reflection unread, so nothing checked it for risk: offer help with the retry. */
+	entryUnread: "entry_unread",
 	giftAlreadyClaimed: "gift_already_claimed",
 	/** A gift staff cancelled or its giver was refunded for. */
 	giftCancelled: "gift_cancelled",
@@ -119,8 +121,9 @@ export const ERROR_CODES = {
 } as const;
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
 export type SessionErrorCode =
-	| typeof ERROR_CODES.safeguardRejected
-	| typeof ERROR_CODES.reflectionRateLimited;
+	| typeof ERROR_CODES.entryUnread
+	| typeof ERROR_CODES.reflectionRateLimited
+	| typeof ERROR_CODES.safeguardRejected;
 
 export const STREAK_MILESTONES = [7, 30, 100] as const;
 export const STREAK_MILESTONE_EVERY = 100;

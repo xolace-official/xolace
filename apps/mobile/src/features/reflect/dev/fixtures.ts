@@ -72,5 +72,8 @@ export const TIMES: Record<
 	usual: { land: 4.2, s1: 1.2, s2: 2.6 },
 };
 
+export const BUSY_MESSAGE =
+	"The space is a little full right now. Take a breath and try again in a moment.";
+
 export const LIMIT_MESSAGE =
 	"You've reached the limit for reflections. Try again in about 40 minutes.";

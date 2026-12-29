@@ -10,6 +10,7 @@ import {
 	weekStartUtc,
 } from "./lib/cohortCard";
 import { clientNow, queryNowArg } from "./lib/queryClock";
+import { isUnread } from "./lib/understandingVocab";
 
 const HIDDEN = { status: "hidden" as const };
 
@@ -40,7 +41,7 @@ export const getWeeklyCohortCard = query({
 			.order("desc")
 			.first();
 
-		if (!latest) {
+		if (!latest || isUnread(latest)) {
 			return HIDDEN;
 		}
 

@@ -40,8 +40,14 @@ import {
 } from "./providers/anthropic";
 import { MODERATION_UNAVAILABLE } from "./providers/moderation";
 import { memoryConnected, routeClaimStrength } from "./routing";
-import { evaluateSafeguard, resolveSupportNeed } from "./safeguard";
+import {
+	evaluateSafeguard,
+	levelAbove,
+	resolveSupportNeed,
+	type SafeguardResult,
+} from "./safeguard";
 import { scheduleMirrorAudio } from "./tts";
+import { EntryUnread, mayAnswerUnread, safeguardUnread } from "./unread";
 
 const FALLBACK_MIRROR =
 	"I hear you more clearly now. What you're feeling deserves to be seen.";
@@ -163,6 +169,7 @@ export const handleClarification = internalAction({
 						)
 					: null;
 
+			let unreadError: unknown;
 			const [reclassified, [episodic, exerciseSimilarity], moderationResult] =
 				await Promise.all([
 					classifierPrompt
@@ -171,7 +178,10 @@ export const handleClarification = internalAction({
 									systemPrompt: classifierPrompt.system,
 									userPrompt: classifierPrompt.user,
 								})
-								.catch(() => null)
+								.catch((error: unknown) => {
+									unreadError = error;
+									return null;
+								})
 						: Promise.resolve(null),
 					context.isFirstSession
 						? Promise.resolve<[EpisodicSearch, ExerciseSimilarity | undefined]>(
@@ -216,16 +226,34 @@ export const handleClarification = internalAction({
 				userLanguageTags: metadata.userLanguageTags,
 			};
 
-			const safeguard = moderationResult
-				? evaluateSafeguard(
-						classification,
-						moderationResult,
-						context.recentMetadata,
-						context.country
-					)
-				: null;
-			const safeguardLevel =
-				safeguard?.level ?? metadata.safeguardLevel ?? "none";
+			const storedLevel = metadata.safeguardLevel ?? "none";
+			let safeguard: SafeguardResult | null = null;
+			if (moderationResult && reclassified) {
+				safeguard = evaluateSafeguard(
+					classification,
+					moderationResult,
+					context.recentMetadata,
+					context.country
+				);
+			} else if (moderationResult) {
+				const unread = safeguardUnread({
+					country: context.country,
+					error: unreadError,
+					moderation: moderationResult,
+					recentMetadata: context.recentMetadata,
+					words: accumulatedInput,
+				});
+				if (!(unread || mayAnswerUnread(moderationResult))) {
+					throw new EntryUnread(unreadError);
+				}
+				// Words nobody could read are no reason to lower the level the session has.
+				const lowers =
+					unread !== null &&
+					!unread.shouldReject &&
+					levelAbove(storedLevel, unread.level);
+				safeguard = lowers ? null : unread;
+			}
+			const safeguardLevel = safeguard?.level ?? storedLevel;
 
 			if (safeguard?.shouldReject) {
 				await ctx.runMutation(internal.sessions.failSession, {
@@ -524,7 +552,9 @@ export const handleClarification = internalAction({
 					? error.message
 					: "Unknown error during clarification";
 
+			const unread = error instanceof EntryUnread;
 			await ctx.runMutation(internal.sessions.failSession, {
+				errorCode: unread ? ERROR_CODES.entryUnread : undefined,
 				errorMessage,
 				sessionId: args.sessionId,
 			});

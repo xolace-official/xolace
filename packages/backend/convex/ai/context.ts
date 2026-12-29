@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internalQuery } from "../_generated/server";
 import { hasPremium } from "../lib/premium";
 import { clientNow, queryNowArg } from "../lib/queryClock";
+import { isUnread } from "../lib/understandingVocab";
 import {
 	type MemoryAccess,
 	openMemory,
@@ -40,6 +41,7 @@ export interface SessionContext {
 		userLanguageTags: string[];
 		temporalContext?: string;
 		riskFlag: boolean;
+		unread: boolean;
 		createdAt: number;
 	}[];
 	recentSessions: {
@@ -172,6 +174,7 @@ export const buildSessionContext = internalQuery({
 				riskFlag: m.riskFlag,
 				temporalContext: m.temporalContext,
 				thematicTags: m.thematicTags,
+				unread: isUnread(m),
 				userLanguageTags: m.userLanguageTags,
 			})),
 			recentSessions: recentSessions

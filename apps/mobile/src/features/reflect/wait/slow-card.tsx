@@ -32,13 +32,12 @@ function Pill({ action, primary }: { action: CardAction; primary: boolean }) {
 }
 
 export function SlowCard({
+	actions,
 	body,
-	primary,
-	secondary,
 }: {
+	/** The first is the filled one. */
+	actions: readonly CardAction[];
 	body: string;
-	primary: CardAction;
-	secondary?: CardAction;
 }) {
 	return (
 		<View
@@ -52,9 +51,10 @@ export function SlowCard({
 			>
 				{body}
 			</AppText>
-			<View className="flex-row gap-2">
-				<Pill action={primary} primary />
-				{secondary ? <Pill action={secondary} primary={false} /> : null}
+			<View className="flex-row flex-wrap gap-2">
+				{actions.map((action, i) => (
+					<Pill action={action} key={action.label} primary={i === 0} />
+				))}
 			</View>
 		</View>
 	);

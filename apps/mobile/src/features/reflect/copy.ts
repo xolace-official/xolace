@@ -169,6 +169,7 @@ export const COPY = {
 		tryAgain: "Try again",
 		unreachableCard:
 			"Nothing is lost. You can close Reflect; your words wait on the Today card.",
+		unreadHelp: "If it’s weighing on you, talking to someone can help.",
 		yourWords: "YOUR WORDS",
 	},
 	write: {

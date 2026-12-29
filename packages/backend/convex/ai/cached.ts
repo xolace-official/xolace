@@ -24,7 +24,8 @@ export const classifierCache: ActionCache<
 	>
 > = new ActionCache(components.actionCache, {
 	action: internal.ai.cachedActions.classifierAction,
-	name: "classifier-v2",
+	// v3: v2 may hold refusals that were read as a calm entry.
+	name: "classifier-v3",
 	ttl: 7 * DAY,
 });
 
