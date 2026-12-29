@@ -1,0 +1,693 @@
+// @vitest-environment edge-runtime
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { api, internal } from "../_generated/api";
+import type { Doc, Id } from "../_generated/dataModel";
+import { seedWith, strangers } from "../test/asking.helpers";
+import {
+	beginDeleting,
+	deleteAccounts,
+	settle,
+} from "../test/deletion.helpers";
+import {
+	becomeXolacer,
+	blockOnStream,
+	expectCode,
+	manyOf,
+	openChat,
+	pairWithLimits,
+	READS,
+	requestedPair,
+} from "../test/fixtures.helpers";
+import { asNewUser, type SeededUser } from "../test/harness.helpers";
+import {
+	aggregatesMock,
+	posthogMock,
+	pushNotificationsMock,
+	rateLimiterMock,
+	revenuecatMock,
+} from "../test/mocks.helpers";
+import { carryOver } from "./backfill";
+import { releaseMessage } from "./core/delivery";
+import { givePrivateCard } from "./core/timeline";
+
+/**
+ * What the other person keeps once someone's account is deleted with Chat v1 on (ADR 0016,
+ * `docs/plan/chat-v1.md` §5.6). `erasure.test.ts` has what goes for both.
+ */
+
+const h = vi.hoisted(() => ({ failsIn: "" }));
+vi.mock("./core/departure", async (original) => {
+	const real = await original<typeof import("./core/departure")>();
+	return {
+		...real,
+		eraseSome: (...args: Parameters<typeof real.eraseSome>) => {
+			if (args[1].conversationId === h.failsIn) {
+				throw new Error("This chat fails");
+			}
+			return real.eraseSome(...args);
+		},
+	};
+});
+vi.mock("../lib/aggregates", () => aggregatesMock());
+vi.mock("../lib/rateLimits", () => rateLimiterMock());
+vi.mock("../posthog", () => posthogMock());
+vi.mock("../presence", () => ({ presentProfileIds: async () => new Set() }));
+vi.mock("../revenuecat", () => revenuecatMock());
+vi.mock("../lib/pushNotifications", (original) =>
+	pushNotificationsMock(original)
+);
+
+type Chat = Awaited<ReturnType<typeof openChat>>;
+type Side = "seeker" | "xolacer";
+
+const DAY = 86_400_000;
+const HOUR = 3_600_000;
+
+let keys = 0;
+const key = () => {
+	keys += 1;
+	return `key-${keys}`;
+};
+/** Sends a message, and lets it through unless told not to. */
+async function say(
+	who: SeededUser,
+	{ conversationId, root }: Pick<Chat, "conversationId" | "root">,
+	text: string,
+	{ held = false, quoteOf }: { held?: boolean; quoteOf?: Id<"chat_items"> } = {}
+) {
+	const { itemId } = await who.t.mutation(api.chat.messages.send, {
+		clientId: key(),
+		conversationId,
+		quoteOf,
+		text,
+	});
+	if (!held) {
+		await release(root, itemId);
+	}
+	return itemId;
+}
+const release = (root: Chat["root"], itemId: Id<"chat_items">) =>
+	root.run((ctx) => releaseMessage(ctx, itemId, Date.now()));
+
+const threadOf = (
+	{ t }: SeededUser,
+	{ conversationId }: Pick<Chat, "conversationId">
+) => t.query(api.chat.reads.thread, { conversationId });
+async function itemsOf({ t }: SeededUser, { conversationId }: Chat) {
+	const { page } = await t.query(api.chat.reads.items, {
+		conversationId,
+		paginationOpts: { cursor: null, numItems: 50 },
+	});
+	return page.reverse();
+}
+/** The timeline without its cards, the oldest first, as each line reads. */
+const linesOf = async (who: SeededUser, chat: Chat) =>
+	(await itemsOf(who, chat))
+		.filter(({ card }) => !card)
+		.map(
+			({ event, parts, removed }) =>
+				event?.kind ??
+				removed ??
+				parts.map((part) => ("text" in part ? part.text : part.type)).join("")
+		);
+const rowIn = ({ requestId, root }: Pick<Chat, "requestId" | "root">) =>
+	root.run((ctx) => ctx.db.get("xolacer_conversations", requestId));
+const heldIn = (root: Chat["root"]) =>
+	root.run((ctx) => ctx.db.query("chat_removed_text").collect());
+/** All of a table that is too long to be read at once here. */
+async function allOf<Table extends "chat_items" | "chat_removed_text">(
+	root: Chat["root"],
+	table: Table
+) {
+	const rows: Doc<Table>[] = [];
+	let cursor: string | null = null;
+	while (cursor !== "done") {
+		const page: { cursor: string; rows: Doc<Table>[] } = await root.run(
+			async (ctx) => {
+				const some = await ctx.db
+					.query(table)
+					.paginate({ cursor, numItems: 100 });
+				return {
+					cursor: some.isDone ? "done" : some.continueCursor,
+					rows: some.page,
+				};
+			}
+		);
+		rows.push(...page.rows);
+		({ cursor } = page);
+	}
+	return rows;
+}
+/** Another chat of this seeker's, with a new Xolacer. */
+async function anotherChat({ root, seeker }: Chat, n: number) {
+	const xolacer = await asNewUser(n, root);
+	await becomeXolacer(xolacer);
+	return await openChat({ seeker, xolacer });
+}
+
+beforeEach(() => {
+	vi.useFakeTimers({ now: Date.UTC(2026, 11, 25, 12) });
+	vi.stubEnv("CHAT_V1_LIVE", "true");
+	vi.stubEnv("XOLACER_CHAT_ENABLED", "true");
+	h.failsIn = "";
+	return () => {
+		vi.useRealTimers();
+		vi.unstubAllEnvs();
+	};
+});
+
+describe.each<[Side, Side]>([
+	["seeker", "xolacer"],
+	["xolacer", "seeker"],
+])("once the %s's account is deleted, the %s", (gone, stays) => {
+	it("keeps the chat and their own messages, with nothing of the other but that they were there", async () => {
+		const chat = await openChat();
+		await say(chat[gone], chat, "Hello");
+		await say(chat[stays], chat, "Hi there");
+		const before = await threadOf(chat[stays], chat);
+
+		await deleteAccounts(chat[gone]);
+
+		expect(await linesOf(chat[stays], chat)).toEqual([
+			"accepted",
+			"deleted",
+			"Hi there",
+			"ended",
+		]);
+		const thread = await threadOf(chat[stays], chat);
+		expect(thread).toMatchObject({
+			composer: { state: "ended" },
+			status: "closed",
+		});
+		expect(thread?.counterpart).toEqual({
+			deleted: true,
+			nameShown: "Deleted account",
+		});
+		expect(await chat[stays].t.query(api.chat.reads.inbox, {})).toMatchObject([
+			{
+				counterpart: { deleted: true, nameShown: "Deleted account" },
+				lastItem: { event: { kind: "ended" } },
+				status: "closed",
+			},
+		]);
+		// Not what the chat called them, nor what the Xolacer's list did.
+		const name = before?.counterpart?.nameShown ?? "none";
+		const left = await chat.root.run(async (ctx) => [
+			await ctx.db.query("chat_items").collect(),
+			await ctx.db.query("chat_members").collect(),
+			await ctx.db.query("chat_states").collect(),
+			await ctx.db.query("chat_typing").collect(),
+			await ctx.db.query("xolacer_conversations").collect(),
+			await ctx.db.query("xolacer_profiles").collect(),
+		]);
+		expect(JSON.stringify(left)).not.toContain(name);
+		expect((await rowIn(chat))?.camperTag === undefined).toBe(
+			gone === "seeker"
+		);
+	});
+
+	it("is told nothing of what was held, which is never let through", async () => {
+		const told = async (withHeld: boolean) => {
+			const chat = await openChat();
+			const first = await say(chat[gone], chat, "Hello");
+			const held: Id<"chat_items">[] = [];
+			if (withHeld) {
+				held.push(await say(chat[gone], chat, "Held", { held: true }));
+				await chat[gone].t.mutation(api.chat.messages.edit, {
+					conversationId: chat.conversationId,
+					itemId: first,
+					text: "Changed",
+				});
+			}
+			await deleteAccounts(chat[gone]);
+			for (const itemId of held) {
+				await release(chat.root, itemId);
+			}
+			// Past when a check that never answers lets a message through.
+			await vi.advanceTimersByTimeAsync(10_000);
+			const items = await itemsOf(chat[stays], chat);
+			const [row] = await chat[stays].t.query(api.chat.reads.inbox, {});
+			return [
+				items.map(({ event, ordinal, parts, removed, state }) => ({
+					event,
+					ordinal,
+					parts,
+					removed,
+					state,
+				})),
+				[row?.revision, row?.unread, row?.markedUnread],
+				(await threadOf(chat[stays], chat))?.composer,
+			];
+		};
+		expect(await told(true)).toEqual(await told(false));
+	});
+
+	it("finds no quote, reaction, dot or read receipt of theirs", async () => {
+		const chat = await openChat();
+		const { conversationId } = chat;
+		const theirs = await say(chat[gone], chat, "Quote me");
+		const own = await say(chat[stays], chat, "As you said", {
+			quoteOf: theirs,
+		});
+		for (const [who, itemId] of [
+			[chat[gone], own],
+			[chat[stays], theirs],
+		] as const) {
+			await who.t.mutation(api.chat.messages.react, {
+				conversationId,
+				emoji: "❤️",
+				itemId,
+			});
+		}
+		await chat[gone].t.mutation(api.chat.reads.markRead, {
+			conversationId,
+			throughItemId: own,
+		});
+		const { t } = chat[stays];
+		expect(await threadOf(chat[stays], chat)).toHaveProperty(
+			"theirReadOrdinal"
+		);
+		expect((await t.query(api.chat.reads.badge, {})).unread).toBe(1);
+
+		await deleteAccounts(chat[gone]);
+
+		const items = await itemsOf(chat[stays], chat);
+		expect(items.find(({ itemId }) => itemId === own)?.quote).toBeNull();
+		expect(items.flatMap(({ reactions = [] }) => reactions)).toEqual([]);
+		const [row] = await t.query(api.chat.reads.inbox, {});
+		expect(row).toMatchObject({ markedUnread: false, unread: 0 });
+		expect((await t.query(api.chat.reads.badge, {})).unread).toBe(0);
+		expect(
+			(await threadOf(chat[stays], chat))?.theirReadOrdinal
+		).toBeUndefined();
+	});
+
+	it("isn't told twice that a chat ended", async () => {
+		const chat = await openChat();
+		await chat.xolacer.t.mutation(api.xolacers.lifecycle.end, {
+			conversationId: chat.conversationId,
+		});
+		await deleteAccounts(chat[gone]);
+		expect(await linesOf(chat[stays], chat)).toEqual(["accepted", "ended"]);
+	});
+
+	it("can go through all that a chat offers, and nothing breaks", async () => {
+		const chat = await openChat();
+		const { conversationId, root } = chat;
+		const theirs = await say(chat[gone], chat, "Hello");
+		await deleteAccounts(chat[gone]);
+		const { t } = chat[stays];
+		await t.mutation(api.chat.states.archive, { conversationId });
+		expect(await t.query(api.chat.reads.archivedCount, {})).toEqual({
+			count: 1,
+		});
+		await t.mutation(api.chat.states.unarchive, { conversationId });
+		await t.mutation(api.chat.states.mute, {
+			conversationId,
+			duration: "hour",
+		});
+		await t.mutation(api.chat.reads.markUnread, { conversationId });
+		expect(
+			await t.query(api.chat.reads.around, { conversationId, itemId: theirs })
+		).not.toBeNull();
+		expect(await t.query(api.chat.typing.get, { conversationId })).toBeNull();
+		await expectCode(
+			() =>
+				t.mutation(api.chat.messages.send, {
+					clientId: key(),
+					conversationId,
+					text: "Are you there?",
+				}),
+			"ended"
+		);
+		// A phone that hasn't heard yet still has the button.
+		await t.mutation(api.xolacers.lifecycle.block, { conversationId });
+		expect(
+			await root.run((ctx) => ctx.db.query("chat_blocks").collect())
+		).toEqual([]);
+		expect(await rowIn(chat)).toMatchObject({
+			closedReason: "account_deleted",
+		});
+	});
+
+	it("can report what they sent while that is held, and them for as long", async () => {
+		const chat = await openChat();
+		const { conversationId, root } = chat;
+		const itemId = await say(chat[gone], chat, "Something cruel");
+		await deleteAccounts(chat[gone]);
+		const report = { alsoBlock: true, conversationId, reason: "harassment" };
+		const { t } = chat[stays];
+		const reportThem = () =>
+			t.action(api.chat.reports.reportPerson, {
+				...report,
+				clientId: key(),
+				reason: "harassment",
+			});
+		expect(
+			await t.action(api.chat.reports.reportItem, {
+				...report,
+				clientId: key(),
+				itemId,
+				reason: "harassment",
+			})
+		).toEqual({ blocked: false });
+		const [snapshot] = await root.run((ctx) =>
+			ctx.db.query("moderation_snapshots").collect()
+		);
+		expect(snapshot?.items).toMatchObject([
+			{ by: { name: "Deleted account" }, text: "Something cruel" },
+		]);
+		vi.setSystemTime(Date.now() + 30 * DAY - 2000);
+		await reportThem();
+		vi.setSystemTime(Date.now() + 2000);
+		await expectCode(reportThem, "not_reportable");
+	});
+});
+
+describe("what the deleted one wrote", () => {
+	it("is held for staff, as any deleted message", async () => {
+		const chat = await openChat();
+		await say(chat.seeker, chat, "Hello");
+		await say(chat.seeker, chat, "Held", { held: true });
+		await say(chat.xolacer, chat, "Hi there");
+		await deleteAccounts(chat.seeker);
+		const held = await heldIn(chat.root);
+		expect(
+			held
+				.map(({ parts: [part], purgeAfter, reason, removedAt }) => [
+					part && "text" in part && part.text,
+					reason,
+					(purgeAfter - removedAt) / DAY,
+				])
+				.sort()
+		).toEqual([
+			["Held", "account_deleted", 30],
+			["Hello", "account_deleted", 30],
+		]);
+	});
+
+	it("leaves the cards that only they had", async () => {
+		const chat = await openChat();
+		const { root, seeker, xolacer } = chat;
+		const beside = await say(seeker, chat, "Hello");
+		await root.run(async (ctx) => {
+			const item = await ctx.db.get("chat_items", beside);
+			for (const { profileId } of item ? [seeker, xolacer] : []) {
+				await givePrivateCard(ctx, {
+					beside: item as Doc<"chat_items">,
+					card: { kind: "crisis_resources", resources: [] },
+					fallbackText: "A card",
+					now: Date.now(),
+					to: profileId,
+				});
+			}
+		});
+		await deleteAccounts(seeker);
+		const cards = await root.run((ctx) =>
+			ctx.db
+				.query("chat_items")
+				.filter((q) => q.neq(q.field("audience"), undefined))
+				.collect()
+		);
+		expect(cards.map(({ audience }) => audience)).toEqual([xolacer.profileId]);
+	});
+});
+
+describe("a request, once an account is deleted", () => {
+	const answersTo = async ({ t }: SeededUser) =>
+		await t.query(api.xolacers.requests.requests, {});
+
+	it.each([
+		["declined", 0],
+		["expired", 48 * HOUR],
+	])("to a Xolacer reads as %s, with nobody to open", async (answer, after) => {
+		const { requestId, root, seeker, xolacer } = await requestedPair();
+		vi.setSystemTime(Date.now() + after);
+		await deleteAccounts(xolacer);
+		expect(await answersTo(seeker)).toEqual({
+			answered: [
+				{
+					answer,
+					canOpen: false,
+					deleted: true,
+					name: "Deleted account",
+					requestId,
+					shown: false,
+					xolacerProfileId: xolacer.profileId,
+				},
+			],
+			incoming: [],
+			outgoing: [],
+		});
+		await seeker.t.mutation(api.xolacers.requests.answerSeen, { requestId });
+		expect((await answersTo(seeker)).answered).toEqual([]);
+		// And goes with the seeker's account.
+		await deleteAccounts(seeker);
+		expect(await rowIn({ requestId, root })).toBeNull();
+	});
+
+	it("that was answered before still reads that way", async () => {
+		const { requestId, seeker, xolacer } = await requestedPair();
+		await xolacer.t.mutation(api.xolacers.requests.decline, { requestId });
+		await deleteAccounts(xolacer);
+		expect((await answersTo(seeker)).answered).toMatchObject([
+			{ answer: "declined", deleted: true },
+		]);
+	});
+
+	it("from a seeker is gone, and can't be answered", async () => {
+		const { requestId, root, seeker, xolacer } = await requestedPair();
+		await deleteAccounts(seeker);
+		expect((await answersTo(xolacer)).incoming).toEqual([]);
+		await expectCode(
+			() => xolacer.t.mutation(api.xolacers.requests.accept, { requestId }),
+			"chat_request_gone"
+		);
+		expect(await rowIn({ requestId, root })).toBeNull();
+	});
+});
+
+describe("the deletion", () => {
+	it("goes through a chat with more in it than one transaction reads", async () => {
+		const pair = await pairWithLimits();
+		const chat = await openChat(pair);
+		const { conversationId, root, seeker, xolacer } = chat;
+		await manyOf(root, "chat_items", (n) => ({
+			author: { kind: "member", profileId: seeker.profileId },
+			authorProfileId: seeker.profileId,
+			clientId: `many-${n}`,
+			conversationId,
+			createdAt: Date.now(),
+			ordinal: n + 1,
+			parts: [{ text: `Message ${n}`, type: "text" }],
+			releasedAt: Date.now(),
+			schemaVersion: 1,
+			seq: n + 100,
+			state: "released",
+			type: "message",
+		}));
+		await deleteAccounts(seeker);
+		const items = await allOf(root, "chat_items");
+		expect(items.filter(({ parts }) => parts.length > 0)).toEqual([]);
+		expect(await allOf(root, "chat_removed_text")).toHaveLength(
+			READS.documentsRead + 1
+		);
+		expect((await rowIn(chat))?.erasingSince).toBeUndefined();
+		expect((await threadOf(xolacer, chat))?.status).toBe("closed");
+	});
+
+	it("goes through more chats than one step takes", async () => {
+		const chat = await openChat();
+		const { root, xolacer } = chat;
+		await seedWith(xolacer, "xolacerProfileId", 150, { status: "requested" });
+		await deleteAccounts(xolacer);
+		const rows = await root.run((ctx) =>
+			ctx.db.query("xolacer_conversations").collect()
+		);
+		expect(rows).toHaveLength(151);
+		expect(rows.every(({ status }) => status === "closed")).toBe(true);
+	});
+
+	it("finishes with the account and the other chats when one chat fails, and with that one later", async () => {
+		const chat = await openChat();
+		const { root, seeker, xolacer } = chat;
+		const other = await anotherChat(chat, 3);
+		await say(seeker, chat, "Hello");
+		await say(seeker, other, "Hello too");
+		h.failsIn = chat.conversationId;
+		await deleteAccounts(seeker);
+		expect(
+			await root.run((ctx) => ctx.db.get("users", seeker.userId))
+		).toBeNull();
+		expect(await linesOf(other.xolacer, other)).toEqual([
+			"accepted",
+			"deleted",
+			"ended",
+		]);
+		// Ended all the same, so nothing can come of it in between.
+		expect((await threadOf(xolacer, chat))?.status).toBe("closed");
+		expect(await linesOf(xolacer, chat)).toContain("Hello");
+
+		h.failsIn = "";
+		const resume = async () => {
+			await root.mutation(internal.xolacers.accountDeletion.resume, {});
+			await settle();
+		};
+		await resume();
+		// It could still be at work.
+		expect(await linesOf(xolacer, chat)).toContain("Hello");
+		vi.setSystemTime(Date.now() + 3 * HOUR);
+		await resume();
+		expect(await linesOf(xolacer, chat)).toEqual([
+			"accepted",
+			"deleted",
+			"ended",
+		]);
+		expect((await rowIn(chat))?.erasingSince).toBeUndefined();
+	});
+
+	it("takes all of a chat where the other's account goes while it fails half way", async () => {
+		const chat = await openChat();
+		await say(chat.seeker, chat, "Hello");
+		h.failsIn = chat.conversationId;
+		await deleteAccounts(chat.seeker);
+		await deleteAccounts(chat.xolacer);
+		expect(await rowIn(chat)).toBeNull();
+		expect(
+			await chat.root.run((ctx) => ctx.db.query("chat_items").collect())
+		).toEqual([]);
+	});
+
+	it("changes nothing when it is done again", async () => {
+		const chat = await openChat();
+		const { requestId: chatId, root, seeker } = chat;
+		await say(seeker, chat, "Hello");
+		await deleteAccounts(seeker);
+		const all = () =>
+			root.run(async (ctx) => [
+				await ctx.db.query("chat_conversations").collect(),
+				await ctx.db.query("chat_items").collect(),
+				await ctx.db.query("chat_members").collect(),
+				await ctx.db.query("chat_removed_text").collect(),
+				await ctx.db.query("xolacer_conversations").collect(),
+			]);
+		const before = await all();
+		vi.setSystemTime(Date.now() + HOUR);
+		await root.mutation(internal.xolacers.accountDeletion.leave, {
+			chatId,
+			profileId: seeker.profileId,
+		});
+		await settle();
+		expect(await all()).toEqual(before);
+	});
+
+	it("says nothing new in a chat that a block on Stream had ended", async () => {
+		const chat = await openChat();
+		await blockOnStream(chat);
+		await deleteAccounts(chat.seeker);
+		expect(await linesOf(chat.xolacer, chat)).toEqual(["accepted"]);
+	});
+
+	it("leaves a chat ended for someone who signs in again before it is done", async () => {
+		const { seeker, xolacer } = await strangers();
+		const chat = await openChat({ seeker, xolacer });
+		await beginDeleting(xolacer);
+		await chat.root.mutation(internal.xolacers.accountDeletion.leave, {
+			chatId: chat.requestId,
+			profileId: xolacer.profileId,
+		});
+		await xolacer.t.mutation(api.users.getOrCreate, { authProvider: "google" });
+		await settle();
+		expect(await xolacer.t.query(api.chat.reads.inbox, {})).toEqual([]);
+		expect((await threadOf(seeker, chat))?.status).toBe("closed");
+		await expectCode(
+			() =>
+				seeker.t.action(api.xolacers.requests.requestNow, {
+					xolacerProfileId: xolacer.profileId,
+				}),
+			"xolacer_left"
+		);
+	});
+});
+
+describe("with Chat v1 switched", () => {
+	const old = async ({ t }: SeededUser, { requestId }: Chat) => ({
+		list: (await t.query(api.xolacerChat.myConversations, {})).filter(
+			({ kind }) => kind === "pair"
+		),
+		one: await t.query(api.xolacerChat.getConversation, {
+			conversationId: requestId,
+		}),
+	});
+
+	it.each<[Side, Side]>([
+		["seeker", "xolacer"],
+		["xolacer", "seeker"],
+	])(
+		"off after the %s's deletion, builds on Stream show the %s no such chat, and it is back once on",
+		async (gone, stays) => {
+			const chat = await openChat();
+			await say(chat[stays], chat, "Mine");
+			await deleteAccounts(chat[gone]);
+			vi.stubEnv("CHAT_V1_LIVE", "false");
+			expect(await old(chat[stays], chat)).toEqual({ list: [], one: null });
+			await expect(
+				chat[stays].t.mutation(api.xolacerChat.archiveConversation, {
+					conversationId: chat.requestId,
+				})
+			).rejects.toThrow("Conversation not found");
+			// Nor does bringing old chats over touch it.
+			const before = await rowIn(chat);
+			await chat.root.run(async (ctx) => {
+				await carryOver(ctx, before as Doc<"xolacer_conversations">);
+			});
+			vi.stubEnv("CHAT_V1_LIVE", "true");
+			expect(await linesOf(chat[stays], chat)).toEqual([
+				"accepted",
+				"Mine",
+				"ended",
+			]);
+		}
+	);
+
+	it("off half way, each chat ends the way it began", async () => {
+		const chat = await openChat();
+		await say(chat.seeker, chat, "Hello");
+		await beginDeleting(chat.seeker);
+		await chat.root.mutation(internal.jobs.accountDeletion.purgeUser, {
+			userId: chat.seeker.userId,
+		});
+		vi.stubEnv("CHAT_V1_LIVE", "false");
+		await settle();
+		vi.stubEnv("CHAT_V1_LIVE", "true");
+		expect(await linesOf(chat.xolacer, chat)).toEqual([
+			"accepted",
+			"deleted",
+			"ended",
+		]);
+	});
+});
+
+it("a Xolacer who is gone can't be rated", async () => {
+	const chat = await openChat();
+	const { conversationId, seeker, xolacer } = chat;
+	vi.setSystemTime(Date.now() + HOUR);
+	for (let n = 0; n < 8; n += 1) {
+		await say(seeker, chat, "Hi");
+		await say(xolacer, chat, "Hi");
+	}
+	await chat.xolacer.t.mutation(api.xolacers.lifecycle.end, { conversationId });
+	const mine = () =>
+		seeker.t.query(api.xolacers.ratings.mine, { conversationId });
+	expect(await mine()).not.toBeNull();
+	await deleteAccounts(xolacer);
+	expect(await mine()).toBeNull();
+	await expectCode(
+		() =>
+			seeker.t.action(api.xolacers.ratings.rateNow, {
+				conversationId,
+				rating: 5,
+			}),
+		"not_rateable"
+	);
+});

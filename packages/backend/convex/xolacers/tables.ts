@@ -71,7 +71,8 @@ export const xolacersTables = {
 				v.literal("declined"),
 				v.literal("expired"),
 				v.literal("blocked"),
-				v.literal("xolacer_left")
+				v.literal("xolacer_left"),
+				v.literal("account_deleted")
 			)
 		),
 		/** The chat's conversation in the core, from its first accept (ADR 0015). */
@@ -80,6 +81,8 @@ export const xolacersTables = {
 
 		deletedByUser: v.optional(v.boolean()),
 		deletedByXolacer: v.optional(v.boolean()),
+		/** While what a deleted account left here is being erased (`accountDeletion.ts`). */
+		erasingSince: v.optional(v.number()),
 		lastMessageAt: v.optional(v.number()),
 		// DEPRECATED(remove-after: no live rows carry it): the row-wide stamp the
 		// two fields above replaced. Nothing reads or writes it; kept only so rows
@@ -112,10 +115,15 @@ export const xolacersTables = {
 		unseenAnswer: v.optional(
 			v.union(v.literal("declined"), v.literal("expired"))
 		),
+		/** When the deletion of the seeker's account came to this chat, which the Xolacer keeps. */
+		userDeletedAt: v.optional(v.number()),
 		userProfileId: v.id("emotional_profiles"),
+		/** The same of the Xolacer's. */
+		xolacerDeletedAt: v.optional(v.number()),
 		xolacerProfileId: v.id("emotional_profiles"),
 	})
 		.index("by_conversation", ["conversationId"])
+		.index("by_erasingSince", ["erasingSince"])
 		.index("by_user_and_closedReason", ["userProfileId", "closedReason"])
 		.index("by_user_and_status", ["userProfileId", "status"])
 		.index("by_xolacer_and_closedReason", ["xolacerProfileId", "closedReason"])
@@ -126,6 +134,11 @@ export const xolacersTables = {
 			"requestExpiresAt",
 		])
 		.index("by_user_and_unseenAnswer", ["userProfileId", "unseenAnswer"])
+		.index("by_user_and_userDeletedAt", ["userProfileId", "userDeletedAt"])
+		.index("by_xolacer_and_xolacerDeletedAt", [
+			"xolacerProfileId",
+			"xolacerDeletedAt",
+		])
 		.index("by_user_and_xolacer", ["userProfileId", "xolacerProfileId"])
 		.index("by_status_and_lastMessageAt", ["status", "lastMessageAt"])
 		.index("by_status_and_requestExpiresAt", ["status", "requestExpiresAt"]),

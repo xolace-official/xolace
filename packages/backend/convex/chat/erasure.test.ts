@@ -2,18 +2,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
+import { deleteAccounts } from "../test/deletion.helpers";
 import { becomeXolacer, openChat } from "../test/fixtures.helpers";
 import { asAdmin, asNewUser, type SeededUser } from "../test/harness.helpers";
-import { aggregatesMock, rateLimiterMock } from "../test/mocks.helpers";
+import {
+	aggregatesMock,
+	pushNotificationsMock,
+	rateLimiterMock,
+} from "../test/mocks.helpers";
 import { FAIL_OPEN_AFTER_MS } from "./moderation/ask";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../lib/rateLimits", () => rateLimiterMock());
-vi.mock("../lib/pushNotifications", async (orig) => ({
-	...(await orig<typeof import("../lib/pushNotifications")>()),
-	profilePushDevices: async () => [],
-	pushNotifications: { removeToken: async () => null },
-}));
+vi.mock("../lib/pushNotifications", (original) =>
+	pushNotificationsMock(original)
+);
+
+type Chat = Awaited<ReturnType<typeof openChat>>;
 
 const TABLES = [
 	"chat_conversations",
@@ -28,17 +33,6 @@ const TABLES = [
 ] as const;
 /** More messages than one purge batch takes. */
 const LONG_CHAT = 101;
-
-async function deleteAccount(user: SeededUser) {
-	await user.root.run((ctx) =>
-		ctx.db.patch("users", user.userId, { accountStatus: "purging" })
-	);
-	await user.root.mutation(internal.jobs.accountDeletion.purgeUser, {
-		userId: user.userId,
-	});
-	// The job reschedules itself while there is more to purge.
-	await vi.advanceTimersByTimeAsync(1000);
-}
 
 const inboxOf = async (who: SeededUser) =>
 	(await who.t.query(api.chat.reads.inbox, {})).map(
@@ -55,8 +49,36 @@ beforeEach(() => {
 });
 
 describe("deleting an account", () => {
-	it("takes its chats with it, for both people, and leaves others alone", async () => {
-		const { conversationId, root, seeker, xolacer } = await openChat();
+	it.each<[string, (chat: Chat) => Promise<unknown>]>([
+		[
+			"takes its chats with it while Chat v1 is off, for both people",
+			async ({ seeker }) => {
+				vi.stubEnv("CHAT_V1_LIVE", "false");
+				await deleteAccounts(seeker);
+				vi.stubEnv("CHAT_V1_LIVE", "true");
+			},
+		],
+		[
+			"takes the chats with it once the other person's is deleted too",
+			async ({ seeker, xolacer }) => {
+				await deleteAccounts(seeker);
+				await deleteAccounts(xolacer);
+			},
+		],
+		[
+			"does so the other way round",
+			async ({ seeker, xolacer }) => {
+				await deleteAccounts(xolacer);
+				await deleteAccounts(seeker);
+			},
+		],
+		[
+			"does so where both go at once",
+			({ seeker, xolacer }) => deleteAccounts(seeker, xolacer),
+		],
+	])("%s, and leaves others alone", async (_, erase) => {
+		const chat = await openChat();
+		const { conversationId, root, seeker, xolacer } = chat;
 		const wren = await asNewUser(3, root);
 		await becomeXolacer(wren);
 		const other = await openChat({
@@ -147,9 +169,11 @@ describe("deleting an account", () => {
 		});
 		expect(empty).toEqual([]);
 
-		await deleteAccount(seeker);
+		await erase(chat);
 
-		expect(await inboxOf(xolacer)).toEqual([]);
+		if (await root.run((ctx) => ctx.db.get("users", xolacer.userId))) {
+			expect(await inboxOf(xolacer)).toEqual([]);
+		}
 		expect(await inboxOf(wren)).toEqual([other.conversationId]);
 		const left = await root.run(
 			async (ctx) =>
@@ -159,48 +183,64 @@ describe("deleting an account", () => {
 			.flat()
 			.map((row) => ("conversationId" in row ? row.conversationId : row._id));
 		expect(new Set(chatsLeft)).toEqual(new Set([other.conversationId]));
-	});
-
-	it("takes the blocks either way and the restrictions on it, and leaves others' alone", async () => {
-		const { root, seeker, xolacer } = await openChat();
-		const wren = await asNewUser(3, root);
-		const pairs = [
-			[seeker, xolacer],
-			[xolacer, seeker],
-			[xolacer, wren],
-		] as const;
-		await root.run(async (ctx) => {
-			for (const [blocker, blocked] of pairs) {
-				await ctx.db.insert("chat_blocks", {
-					blockedProfileId: blocked.profileId,
-					blockerProfileId: blocker.profileId,
-					createdAt: 0,
-				});
-			}
-			for (const { profileId } of [seeker, wren]) {
-				await ctx.db.insert("moderation_restrictions", {
-					by: "staff",
-					createdAt: 0,
-					kind: "ban",
-					profileId,
-				});
-			}
-		});
-
-		await deleteAccount(seeker);
-
-		const left = await root.run(async (ctx) => ({
-			banned: await ctx.db.query("moderation_restrictions").collect(),
-			blocks: await ctx.db.query("chat_blocks").collect(),
-		}));
-		expect(left.blocks.map((row) => row.blockedProfileId)).toEqual([
-			wren.profileId,
-		]);
-		expect(left.banned.map((row) => row.profileId)).toEqual([wren.profileId]);
+		const rows = await root.run((ctx) =>
+			ctx.db.query("xolacer_conversations").collect()
+		);
+		expect(rows.map(({ _id }) => _id)).toEqual([other.requestId]);
 	});
 
 	it.each([
-		["an account", deleteAccount],
+		["the restrictions on it while Chat v1 is off", "false"],
+		["marks those for the sweep while it is on", "true"],
+	])(
+		"takes the blocks either way and %s, and leaves others' alone",
+		async (_, live) => {
+			const { root, seeker, xolacer } = await openChat();
+			const wren = await asNewUser(3, root);
+			const pairs = [
+				[seeker, xolacer],
+				[xolacer, seeker],
+				[xolacer, wren],
+			] as const;
+			await root.run(async (ctx) => {
+				for (const [blocker, blocked] of pairs) {
+					await ctx.db.insert("chat_blocks", {
+						blockedProfileId: blocked.profileId,
+						blockerProfileId: blocker.profileId,
+						createdAt: 0,
+					});
+				}
+				for (const { profileId } of [seeker, wren]) {
+					await ctx.db.insert("moderation_restrictions", {
+						by: "staff",
+						createdAt: 0,
+						kind: "ban",
+						profileId,
+					});
+				}
+			});
+
+			vi.stubEnv("CHAT_V1_LIVE", live);
+			await deleteAccounts(seeker);
+
+			const left = await root.run(async (ctx) => ({
+				banned: await ctx.db.query("moderation_restrictions").collect(),
+				blocks: await ctx.db.query("chat_blocks").collect(),
+			}));
+			expect(left.blocks.map((row) => row.blockedProfileId)).toEqual([
+				wren.profileId,
+			]);
+			expect(
+				left.banned.map((row) => [row.profileId, row.accountDeletedAt])
+			).toEqual([
+				...(live === "true" ? [[seeker.profileId, expect.any(Number)]] : []),
+				[wren.profileId, undefined],
+			]);
+		}
+	);
+
+	it.each([
+		["an account", (who: SeededUser) => deleteAccounts(who)],
 		[
 			"one's data",
 			async ({ profileId, root }: SeededUser) => {
@@ -248,7 +288,7 @@ describe("deleting an account", () => {
 				throughItemId: row?.readThrough?.itemId as Id<"chat_items">,
 			});
 		}
-		await deleteAccount(leaver);
+		await deleteAccounts(leaver);
 		const states = await root.run((ctx) =>
 			ctx.db.query("chat_states").collect()
 		);

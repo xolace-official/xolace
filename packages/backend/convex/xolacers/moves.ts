@@ -170,6 +170,10 @@ export async function blockPair(
 		now,
 	}: Record<"blocked" | "blocker", Id<"emotional_profiles">> & { now: number }
 ) {
+	if (!(await ctx.db.get("emotional_profiles", blocked))) {
+		// Their account is deleted, and the chats with it ended. A block would outlive them.
+		return;
+	}
 	const isNew = await addBlock(ctx, { blocked, blocker, now });
 	const { forward, reverse } = await loadPairRows(ctx, blocker, blocked);
 	// By a block on Stream: to both, what stands here ended already.

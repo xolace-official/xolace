@@ -13,7 +13,7 @@ import { requireAdult } from "../age/gate";
 import { hasBlocked } from "../chat/core/blocks";
 import { readerOf, requireChat } from "../chat/live";
 import { requireNoSanction, requireUnlocked } from "../chat/policy";
-import { camperName, camperTagOf } from "../lib/camperTag";
+import { camperName, camperTagOf, DELETED_NAME } from "../lib/camperTag";
 import { requestExpiresAt, requestLapsed } from "../lib/conversationGating";
 import { queryNowArg, serverNow } from "../lib/queryClock";
 import { ERROR_CODES } from "../lib/shared";
@@ -121,6 +121,8 @@ const incomingValidator = v.object({
 });
 const outgoingValidator = v.object({
 	...waitingFields,
+	/** As on an answered one, for the moment until it is. */
+	deleted: v.optional(v.boolean()),
 	xolacerProfileId: v.id("emotional_profiles"),
 });
 
@@ -162,6 +164,8 @@ const answeredValidator = v.object({
 	avatarUrl: v.optional(v.string()),
 	/** Whether the Xolacer's page is there to open. It isn't after a block, and never says so. */
 	canOpen: v.boolean(),
+	/** The Xolacer's account is deleted: `name` says that, and is no one's to say in a sentence. */
+	deleted: v.optional(v.boolean()),
 	name: v.string(),
 	requestId: v.id("xolacer_conversations"),
 	/** A phone has said it was shown (`answersShown`). */
@@ -169,7 +173,18 @@ const answeredValidator = v.object({
 	xolacerProfileId: v.id("emotional_profiles"),
 });
 
-async function xolacerIn(ctx: QueryCtx, { _id, xolacerProfileId }: Chat) {
+async function xolacerIn(
+	ctx: QueryCtx,
+	{ _id, xolacerDeletedAt, xolacerProfileId }: Chat
+) {
+	if (xolacerDeletedAt !== undefined) {
+		return {
+			deleted: true,
+			name: DELETED_NAME,
+			requestId: _id,
+			xolacerProfileId,
+		};
+	}
 	const xolacer = await getXolacerProfileByProfileId(ctx, xolacerProfileId);
 	return {
 		avatarUrl: xolacer?.photoUrl,
@@ -206,6 +221,7 @@ async function outgoingFrom(
 			answer,
 			canOpen:
 				page !== null &&
+				row.xolacerDeletedAt === undefined &&
 				!isPaused(page) &&
 				(await isXolacerNow(ctx, xolacerProfileId)) &&
 				!(await hasBlocked(ctx, xolacerProfileId, userProfileId)),

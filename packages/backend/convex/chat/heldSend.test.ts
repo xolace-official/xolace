@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { deleteAccounts } from "../test/deletion.helpers";
 import { openChat as openPlainChat } from "../test/fixtures.helpers";
 import type { SeededUser } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
@@ -13,6 +14,9 @@ import { blockMessage, messageById, releaseMessage } from "./core/delivery";
 import { blockEdit } from "./core/edits";
 import { givePrivateCard } from "./core/timeline";
 
+vi.mock("../lib/pushNotifications", async (original) =>
+	(await import("../test/mocks.helpers")).pushNotificationsMock(original)
+);
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../presence", async (original) => ({
 	...(await original<typeof import("../presence")>()),
@@ -388,6 +392,28 @@ describe("what the other person's phone is told", () => {
 				]);
 			};
 			expect(await goesOn(KEPT_FROM_OTHERS[kept])).toEqual(await goesOn());
+		}
+	);
+
+	it.each(["a held edit", "a held message", "a blocked message"])(
+		"is the same after the seeker's account is deleted as in a chat without %s",
+		async (kept) => {
+			const afterDeletion = async (
+				between?: (chat: Chat) => Promise<unknown>
+			) => {
+				vi.setSystemTime(Date.UTC(2026, 11, 25, 12));
+				const chat = await openChat();
+				await release(chat, await write(chat.xolacer, chat));
+				await release(chat, await write(chat.seeker, chat));
+				await between?.(chat);
+				await deleteAccounts(chat.seeker);
+				const told = await toldTo(chat.xolacer, chat);
+				expect(told["reads.thread"]).toMatchObject({ status: "closed" });
+				return withoutIdsAndTimes(told);
+			};
+			expect(await afterDeletion(KEPT_FROM_OTHERS[kept])).toEqual(
+				await afterDeletion()
+			);
 		}
 	);
 

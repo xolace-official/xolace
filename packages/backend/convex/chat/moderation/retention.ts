@@ -22,12 +22,13 @@ import {
 import { chatLive } from "../live";
 import { KEPT_MS } from "./closing";
 import { heldFor } from "./hold";
+import { dropLeftBehind } from "./restrictions";
 
 /**
  * The daily sweep (ADR 0016, `docs/plan/chat-v1.md` §5.6). It deletes removed words 30 days on,
  * unless their author has a report open or a restriction (`hold.ts`), what a report keeps of the
- * chat 30 days after it was closed, staff's notes a year after, and the rows of who read the
- * evidence after a year. It also ends what a ban should have. Each part runs by itself, a page at a
+ * chat 30 days after it was closed, staff's notes a year after, the rows of who read the evidence
+ * after a year, and what stopped someone once their account is deleted and nothing they said is held. It also ends what a ban should have. Each part runs by itself, a page at a
  * time, and what fails is passed over until the next day. It never logs what it deletes.
  */
 
@@ -46,6 +47,7 @@ const PAGE = 20;
 const COPIES = 6;
 const NOTES = 100;
 const VIEWS = 100;
+const RESTRICTIONS = 100;
 /** Before an action goes on in another, well inside the 10 minutes it has. */
 const PAGES = 50;
 
@@ -67,6 +69,7 @@ export const run = internalMutation({
 		await ctx.scheduler.runAfter(0, retention.reports, {});
 		await ctx.scheduler.runAfter(0, retention.copies, {});
 		await ctx.scheduler.runAfter(0, retention.views, {});
+		await ctx.scheduler.runAfter(0, retention.restrictions, {});
 		if (chatLive()) {
 			await ctx.scheduler.runAfter(0, retention.bans, {});
 		}
@@ -332,6 +335,29 @@ export const views = internalMutation({
 				0,
 				internal.chat.moderation.retention.views,
 				{}
+			);
+		}
+		return null;
+	},
+	returns: v.null(),
+});
+
+/** What stopped people whose accounts have been deleted since. */
+export const restrictions = internalMutation({
+	args: placeArgs,
+	handler: async (ctx, { cursor = null, now = Date.now() }) => {
+		const due = await ctx.db
+			.query("moderation_restrictions")
+			.withIndex("by_accountDeletedAt", (q) =>
+				q.gt("accountDeletedAt", 0).lte("accountDeletedAt", now - KEPT_MS)
+			)
+			.paginate({ cursor, numItems: RESTRICTIONS });
+		await dropLeftBehind(ctx, due.page);
+		if (!due.isDone) {
+			await ctx.scheduler.runAfter(
+				0,
+				internal.chat.moderation.retention.restrictions,
+				{ cursor: due.continueCursor, now }
 			);
 		}
 		return null;

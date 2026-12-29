@@ -27,6 +27,7 @@ import {
 	countOpen,
 	findRating,
 	getXolacerProfileByProfileId,
+	hasBoth,
 	loadPairRows,
 	MAX_OPEN_CONVERSATIONS,
 	publicRating,
@@ -229,7 +230,7 @@ export async function profileCore(
 	}
 
 	const openCount = await countOpen(ctx, args.xolacerProfileId);
-	const conversation = await ctx.db
+	const chat = await ctx.db
 		.query("xolacer_conversations")
 		.withIndex("by_user_and_xolacer", (q) =>
 			q
@@ -237,6 +238,7 @@ export async function profileCore(
 				.eq("xolacerProfileId", args.xolacerProfileId)
 		)
 		.unique();
+	const conversation = chat && hasBoth(chat) ? chat : null;
 	const isSelf = profile._id === args.xolacerProfileId;
 	const present =
 		xolacer.active && !isSelf

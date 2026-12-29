@@ -93,7 +93,7 @@ const ERASED: Record<string, string> = {
 	talk_demos: "jobs/accountDeletionSteps.ts",
 	user_achievements: "jobs/accountDeletionSteps.ts",
 	users: "jobs/accountDeletionFinalize.ts",
-	xolacer_conversations: "jobs/accountDeletionFinalize.ts",
+	xolacer_conversations: "xolacers/accountDeletion.ts",
 	xolacer_profiles: "jobs/accountDeletionFinalize.ts",
 };
 

@@ -3,7 +3,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
-import { drainConversations } from "../jobs/accountDeletionFinalize";
 import {
 	allScheduledCalls,
 	becomeXolacer,
@@ -12,6 +11,7 @@ import {
 	requestedPair,
 } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
+import { drainChats } from "../xolacers/accountDeletion";
 
 const h = vi.hoisted(() => ({ capture: vi.fn() }));
 // The deletion job loads some of these before this file's own imports are ready.
@@ -747,9 +747,7 @@ describe("a chat blocked before the switch", () => {
 it("goes with either person's account, as it does today", async () => {
 	const pair = await streamChat();
 	await migrate(pair.root);
-	while (
-		await pair.root.run((ctx) => drainConversations(ctx, pair.seeker.profileId))
-	) {
+	while (await pair.root.run((ctx) => drainChats(ctx, pair.seeker.profileId))) {
 		// Until there is no more to delete.
 	}
 	expect(await tables(pair.root)).toEqual({

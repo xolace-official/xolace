@@ -134,6 +134,21 @@ export async function stopCounting(
 }
 
 /**
+ * Takes that mark off for everyone, once nothing of what they hadn't read is left: the person who
+ * wrote it is gone. A mark they made themselves stays.
+ */
+export async function clearEndMarks(
+	ctx: MutationCtx,
+	conversationId: Id<"chat_conversations">
+): Promise<void> {
+	for await (const state of statesIn(ctx, conversationId)) {
+		if (state.unreadAtEnd) {
+			await ctx.db.patch("chat_states", state._id, UNMARKED);
+		}
+	}
+}
+
+/**
  * Counts afresh for everyone in the conversation, from where each had read to. Call it in the
  * mutation that reopens a chat or lets a member back in, once the rows say so. In a
  * chat that is still ended it does nothing. The mark that ending it left goes: the count says it.

@@ -1,5 +1,7 @@
-import type { Id } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { isHoldingTextOf } from "../core/removedText";
+import { chatLive } from "../live";
 
 /** What Xolace has in force against this person: a ban, or the restriction that ends last. */
 export async function sanctionOn(
@@ -35,17 +37,46 @@ export const isBanned = async (
 
 const BATCH = 100;
 
-/** Account deletion: every restriction and ban on this person. True while more remain. */
+/**
+ * Account deletion: every restriction and ban on this person. With Chat v1 on, the chats keep what
+ * they said for staff a while, and how long goes by these too (`hold.ts`): each is marked, and the
+ * daily sweep deletes it (`dropLeftBehind`). True while more remain.
+ */
 export async function drainRestrictions(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">
 ): Promise<boolean> {
 	const rows = await ctx.db
 		.query("moderation_restrictions")
-		.withIndex("by_profile_and_createdAt", (q) => q.eq("profileId", profileId))
+		.withIndex("by_profile_and_accountDeletedAt", (q) =>
+			q.eq("profileId", profileId).eq("accountDeletedAt", undefined)
+		)
 		.take(BATCH);
-	for (const row of rows) {
-		await ctx.db.delete("moderation_restrictions", row._id);
+	const accountDeletedAt = Date.now();
+	for (const { _id } of rows) {
+		await (chatLive()
+			? ctx.db.patch("moderation_restrictions", _id, { accountDeletedAt })
+			: ctx.db.delete("moderation_restrictions", _id));
 	}
 	return rows.length === BATCH;
+}
+
+/**
+ * Deletes these restrictions of deleted accounts, where nothing the person said is held any more.
+ * One whose account was signed in to again, before it was all gone, goes on.
+ */
+export async function dropLeftBehind(
+	ctx: MutationCtx,
+	rows: Doc<"moderation_restrictions">[]
+): Promise<void> {
+	for (const { _id, profileId } of rows) {
+		if (
+			!(
+				(await ctx.db.get("emotional_profiles", profileId)) ||
+				(await isHoldingTextOf(ctx, profileId))
+			)
+		) {
+			await ctx.db.delete("moderation_restrictions", _id);
+		}
+	}
 }

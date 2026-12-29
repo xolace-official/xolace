@@ -261,7 +261,9 @@ Named `moderation_*`, not `chat_*`, so they sit outside the core's wall.
 - **`xolacer_conversations`** (`xolacers/tables.ts`): `conversationId?:
   v.id("chat_conversations")` (the core row, replacing `streamChannelId`, which is
   deprecated, not removed); `requestExpiresAt?` with index `by_status_and_requestExpiresAt`;
-  `blockedByProfileId?`; `closedReason` gains `account_deleted`.
+  `blockedByProfileId?`; `closedReason` gains `account_deleted`; `userDeletedAt?` and
+  `xolacerDeletedAt?` (that side's account is deleted), and `erasingSince?` while what they
+  left is being erased.
 - **`xolacer_profiles`**: `moderationPausedAt?` (two reports from different seekers, §5.4),
   `pauseLiftedAt?` (staff lifted it: reports from before don't count to the next),
   `chatBannedAt?`.
@@ -774,7 +776,9 @@ those of §5.2 and §5.4 with them. This is the record of that approval; the sou
   `account_deleted` and show as tombstones; an `ended` timeline event is written;
   `closedReason: "account_deleted"`. This replaces today's purge of the whole
   `xolacer_conversations` row for both people (`lib/conversationErasure.ts`), which stays
-  in force while the switch is off.
+  in force while the switch is off. It is decided chat by chat, as the deletion comes to each,
+  and builds on Stream aren't shown one that was kept (`xolacers/accountDeletion.ts`). What
+  stopped the person (`moderation_restrictions`) stays as long as it holds their words.
 - **No AI but the check** (ADR 0016): chat never reaches Understanding, Memory, Xolacer
   suggestions, embeddings or model training. The boundary test enforces it: only
   `chat/core/` reads `chat_*`, and nothing under `ai/`, `memory/` or `understanding/`

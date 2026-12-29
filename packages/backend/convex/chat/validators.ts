@@ -42,6 +42,7 @@ export const editStateValidator = v.union(
 
 /** Why words were removed. `edited`: an edit took their place. `hidden`: Xolace took them down. */
 export const removedReasonValidator = v.union(
+	v.literal("account_deleted"),
 	v.literal("deleted"),
 	v.literal("edited"),
 	v.literal("hidden")

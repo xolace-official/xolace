@@ -4,7 +4,7 @@ import { flagStreamUser } from "./integrations/stream";
 import { requireAuth } from "./lib/auth";
 import { streamGone } from "./lib/oldChat";
 import { contextValidator } from "./productFeedback";
-import { otherIn, sideOf } from "./xolacers/read";
+import { hasBoth, otherIn, sideOf } from "./xolacers/read";
 
 /**
  * Flag one message from a conversation the caller is in. Lighter than a
@@ -24,7 +24,7 @@ export const flagMessage = mutation({
 			"xolacer_conversations",
 			args.conversationId
 		);
-		if (!conversation) {
+		if (!(conversation && hasBoth(conversation))) {
 			throw new Error("Conversation not found");
 		}
 		if (!(await sideOf(ctx, conversation, profile._id))) {

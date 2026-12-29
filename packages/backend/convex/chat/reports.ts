@@ -5,6 +5,7 @@ import {
 	action,
 	internalMutation,
 	type MutationCtx,
+	type QueryCtx,
 } from "../_generated/server";
 import { captureXolacerChat } from "../xolacers/analytics";
 import { blockPair } from "../xolacers/moves";
@@ -13,6 +14,7 @@ import {
 	pauseIfReported,
 	seekerCounted,
 } from "../xolacers/pause";
+import { rowOf } from "../xolacers/read";
 import { hasBlocked } from "./core/blocks";
 import {
 	counterpartOf,
@@ -20,6 +22,7 @@ import {
 	membershipOf,
 } from "./core/conversations";
 import { latestMessage, othersMessage } from "./core/evidence";
+import { HELD_FOR_MS } from "./core/removedText";
 import { countReport, countWorry, reportText, requireShortKey } from "./limits";
 import {
 	chatNotFound,
@@ -180,6 +183,21 @@ async function reportedMessage(
 	return item;
 }
 
+/** Their account was deleted, and nothing they said there is held for staff any more. */
+async function isLongGone(
+	ctx: QueryCtx,
+	conversationId: Id<"chat_conversations">,
+	{ profileId }: Doc<"chat_members">,
+	now: number
+): Promise<boolean> {
+	const row = await rowOf(ctx, conversationId);
+	const deletedAt =
+		row?.userProfileId === profileId
+			? row.userDeletedAt
+			: row?.xolacerDeletedAt;
+	return deletedAt !== undefined && deletedAt + HELD_FOR_MS <= now;
+}
+
 /** In any chat the caller can read, whatever stops them writing there. */
 export const file = internalMutation({
 	args: { ...personArgs, itemId: v.optional(v.id("chat_items")) },
@@ -189,6 +207,9 @@ export const file = internalMutation({
 			const other = membership && (await counterpartOf(ctx, membership));
 			if (!other) {
 				throw chatNotFound();
+			}
+			if (!itemId && (await isLongGone(ctx, conversationId, other, now))) {
+				throw messageNotHeld();
 			}
 			const anchor = itemId
 				? await reportedMessage(ctx, membership, itemId, now)

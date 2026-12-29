@@ -28,6 +28,16 @@ export const statusValidator = v.union(
 	v.literal("closed")
 );
 
+type Row = Doc<"xolacer_conversations">;
+/** A chat that builds on Stream can be shown: they know nothing of the other kind. */
+type RowOfTwo = Row & {
+	closedReason?: Exclude<Row["closedReason"], "account_deleted">;
+};
+
+/** Neither of them deleted their account, as far as this chat has heard (`accountDeletion.ts`). */
+export const hasBoth = (row: Row): row is RowOfTwo =>
+	row.userDeletedAt === undefined && row.xolacerDeletedAt === undefined;
+
 export const MAX_OPEN_CONVERSATIONS = 8;
 
 const MIN_RATINGS_TO_DISPLAY = 3;

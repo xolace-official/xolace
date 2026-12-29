@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { drainReportsMade } from "../chat/moderation/reports";
+import { deleteAccounts } from "../test/deletion.helpers";
 import {
 	allScheduledCalls,
 	expectCode,
@@ -557,15 +558,8 @@ describe("what staff see beside it", () => {
 		const { reportId, root, seeker, xolacer } = await withReport();
 		await root.run((ctx) => drainReportsMade(ctx, seeker.profileId));
 		expect((await get(root, reportId)).reporter).toEqual({ isDeleted: true });
-		for (const { userId } of [seeker, xolacer]) {
-			await root.run((ctx) =>
-				ctx.db.patch("users", userId, { accountStatus: "deleted" })
-			);
-			for (let run = 0; run < 3; run += 1) {
-				await root.mutation(internal.jobs.accountDeletion.purgeUser, {
-					userId,
-				});
-			}
+		for (const who of [seeker, xolacer]) {
+			await deleteAccounts(who);
 		}
 		expect(await get(root, reportId)).toMatchObject({
 			about: { isDeleted: true },

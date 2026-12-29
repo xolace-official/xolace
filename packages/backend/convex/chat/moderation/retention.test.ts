@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
+import { deleteAccounts } from "../../test/deletion.helpers";
 import { openChat, pairWithLimits } from "../../test/fixtures.helpers";
 import {
 	asAdmin,
@@ -12,6 +13,7 @@ import {
 	aggregatesMock,
 	chatCheckMock,
 	posthogMock,
+	pushNotificationsMock,
 	rateLimiterMock,
 	revenuecatMock,
 } from "../../test/mocks.helpers";
@@ -24,6 +26,9 @@ vi.mock("./check", (original) =>
 );
 vi.mock("../../lib/aggregates", () => aggregatesMock());
 vi.mock("../../lib/rateLimits", () => rateLimiterMock());
+vi.mock("../../lib/pushNotifications", (original) =>
+	pushNotificationsMock(original)
+);
 vi.mock("../../posthog", () => posthogMock());
 vi.mock("../../presence", () => ({ presentProfileIds: async () => new Set() }));
 vi.mock("../../revenuecat", () => revenuecatMock());
@@ -445,6 +450,55 @@ it("deletes who read a report's evidence after a year, and no decision", async (
 		"chat_report_ban",
 		"letter_viewed",
 	]);
+});
+
+describe("what stopped someone whose account is deleted", () => {
+	const restrictionsIn = (root: Root) =>
+		root.run((ctx) => ctx.db.query("moderation_restrictions").collect());
+
+	it("holds their words as long as it would have, and then goes with them", async () => {
+		const chat = await openChat();
+		const { root, seeker, xolacer } = chat;
+		await say(xolacer, chat, "Something cruel");
+		await root.run((ctx) =>
+			ctx.db.insert("moderation_restrictions", {
+				by: "staff",
+				createdAt: NOW,
+				endsAt: NOW + 7 * DAY,
+				kind: "restrict",
+				profileId: xolacer.profileId,
+				until: NOW + 7 * DAY,
+			})
+		);
+		await deleteAccounts(xolacer);
+		await daysOn(root, 36);
+		expect(await heldIn(root)).toEqual(["Something cruel"]);
+		expect(await restrictionsIn(root)).toHaveLength(1);
+		await daysOn(root, 3);
+		expect(await heldIn(root)).toEqual([]);
+		expect(await restrictionsIn(root)).toEqual([]);
+		expect(
+			await seeker.t.query(api.chat.reads.thread, {
+				conversationId: chat.conversationId,
+			})
+		).not.toBeNull();
+	});
+
+	it("stays on someone who signed in again before their account was gone", async () => {
+		const { root, xolacer } = await openChat();
+		await root.run((ctx) =>
+			ctx.db.insert("moderation_restrictions", {
+				accountDeletedAt: NOW,
+				by: "staff",
+				createdAt: NOW,
+				endsAt: Number.POSITIVE_INFINITY,
+				kind: "ban",
+				profileId: xolacer.profileId,
+			})
+		);
+		await daysOn(root, 31);
+		expect(await restrictionsIn(root)).toHaveLength(1);
+	});
 });
 
 describe("a ban in force", () => {
