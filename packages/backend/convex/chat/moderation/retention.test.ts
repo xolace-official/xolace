@@ -198,6 +198,23 @@ describe("words that were removed", () => {
 		expect(await heldIn(root)).toEqual([]);
 	});
 
+	it("stay held between two runs, one that is late and one that never came too", async () => {
+		const chat = await openChat();
+		const { root, seeker, xolacer } = chat;
+		await remove(seeker, await say(seeker, chat, "Held"));
+		await reports(xolacer, await say(seeker, chat, "Reported"));
+		for (let run = 1; run <= 45; run += 1) {
+			later(DAY + 10_000);
+			const [held] = await root.run((ctx) =>
+				ctx.db.query("chat_removed_text").collect()
+			);
+			expect(held?.purgeAfter).toBeGreaterThan(Date.now());
+			if (run % 7 !== 0) {
+				await sweep(root);
+			}
+		}
+	});
+
 	it("never leave an older version behind to pass for the last words", async () => {
 		const chat = await openChat();
 		const { conversationId, root, seeker } = chat;
@@ -451,6 +468,20 @@ describe("a ban in force", () => {
 		await banOf(chat.xolacer, {});
 		await sweep(chat.root);
 		expect(await statusOf(chat)).toBe("closed");
+	});
+
+	it("ends the others past one that can't be ended", async () => {
+		const broken = await openChat();
+		const { root, xolacer } = broken;
+		const good = await openChat({ seeker: await asNewUser(3, root), xolacer });
+		await root.run((ctx) =>
+			ctx.db.delete("chat_conversations", broken.conversationId)
+		);
+		await banOf(xolacer, {});
+		const said = vi.spyOn(console, "error").mockReturnValue();
+		await sweep(root);
+		expect(await statusOf(good)).toBe("closed");
+		expect(said).toHaveBeenCalledWith("Chat retention: 1 left of bans");
 	});
 
 	it("ends none once it was lifted, for someone only restricted, or with the switch off", async () => {

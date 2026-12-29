@@ -2,7 +2,7 @@ import {
 	type PaginationResult,
 	paginationResultValidator,
 } from "convex/server";
-import { v } from "convex/values";
+import { type Infer, v } from "convex/values";
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import {
@@ -12,6 +12,7 @@ import {
 	internalQuery,
 	type MutationCtx,
 } from "../../_generated/server";
+import { liveChatsOf } from "../../xolacers/ban";
 import {
 	dropText,
 	holdTextUntil,
@@ -32,10 +33,13 @@ import { heldFor } from "./hold";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const YEAR_MS = 365 * DAY_MS;
-/** Held words are looked at this long before they are due, so that a hold never lapses in between. */
-const AHEAD_MS = DAY_MS;
+/**
+ * Held words are looked at this long before they are due, so that a hold never lapses in between:
+ * not with a run that is late, nor with one that never came.
+ */
+const AHEAD_MS = 3 * DAY_MS;
 /** While nobody knows how long a hold is, it goes on this far, and is looked at again before. */
-const AGAIN_MS = 2 * DAY_MS;
+const AGAIN_MS = 5 * DAY_MS;
 /** Held words, at up to 100,000 bytes each, twice that with what goes with them. */
 const PAGE = 20;
 /** Snapshots, each up to a megabyte. A transaction reads 16. */
@@ -291,14 +295,13 @@ export const clearReport = internalMutation({
 	args: { now: v.number(), reportId: v.id("moderation_reports") },
 	handler: async (ctx, { now, reportId }) => {
 		const report = await ctx.db.get("moderation_reports", reportId);
-		const closedAt = report?.resolvedAt;
-		if (closedAt === undefined || closedAt + KEPT_MS > now) {
+		if (report?.resolvedAt === undefined || report.resolvedAt + KEPT_MS > now) {
 			return false;
 		}
-		if (await dropCopies(ctx, report as Doc<"moderation_reports">)) {
+		if (await dropCopies(ctx, report)) {
 			return true;
 		}
-		const notesGo = closedAt + YEAR_MS;
+		const notesGo = report.resolvedAt + YEAR_MS;
 		if (notesGo <= now && (await dropNotes(ctx, reportId))) {
 			return true;
 		}
@@ -336,22 +339,27 @@ export const views = internalMutation({
 	returns: v.null(),
 });
 
-type ProfileId = Id<"emotional_profiles">;
+const leftOpen = v.object({
+	chatId: v.id("xolacer_conversations"),
+	profileId: v.id("emotional_profiles"),
+});
+type LeftOpen = Infer<typeof leftOpen>;
 
-/** Ends what each ban in force left open: the run that should have can have failed for good. */
+/**
+ * Ends what each ban in force left open, each chat by itself: the run that should have can have
+ * failed for good, over one of them.
+ */
 export const bans = internalAction({
 	args: placeArgs,
 	handler: async (ctx, place) => {
 		const { retention } = internal.chat.moderation;
-		const next = await walk<ProfileId>(place, "bans", {
-			clear: async (profileIds) => {
-				for (const profileId of profileIds) {
-					await ctx.runMutation(internal.xolacers.ban.endForBan, {
-						profileId,
-					});
+		const next = await walk<LeftOpen>(place, "bans", {
+			clear: async (chats) => {
+				for (const chat of chats) {
+					await ctx.runMutation(internal.xolacers.ban.endOneForBan, chat);
 				}
 			},
-			page: (at) => ctx.runQuery(retention.bansInForce, at),
+			page: (at) => ctx.runQuery(retention.leftOpenByBans, at),
 		});
 		if (next) {
 			await ctx.scheduler.runAfter(0, retention.bans, next);
@@ -361,7 +369,11 @@ export const bans = internalAction({
 	returns: v.null(),
 });
 
-export const bansInForce = internalQuery({
+/** Chats of one person at a time. Any more go the next day. */
+const CHATS = 200;
+
+/** The chats that aren't over of some of those banned. Almost always none. */
+export const leftOpenByBans = internalQuery({
 	args: dueArgs,
 	handler: async (ctx, { cursor }) => {
 		const rows = await ctx.db
@@ -370,7 +382,13 @@ export const bansInForce = internalQuery({
 				q.eq("liftedAt", undefined).eq("endsAt", Number.POSITIVE_INFINITY)
 			)
 			.paginate({ cursor, numItems: PAGE });
-		return { ...rows, page: rows.page.map(({ profileId }) => profileId) };
+		const page: LeftOpen[] = [];
+		for (const { profileId } of rows.page) {
+			for (const { _id } of await liveChatsOf(ctx, profileId, CHATS)) {
+				page.push({ chatId: _id, profileId });
+			}
+		}
+		return { ...rows, page };
 	},
-	returns: paginationResultValidator(v.id("emotional_profiles")),
+	returns: paginationResultValidator(leftOpen),
 });
