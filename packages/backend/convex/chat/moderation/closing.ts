@@ -2,13 +2,14 @@ import { type Infer, v } from "convex/values";
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../../_generated/server";
+import { CHAT_REPORT_COPY_DAYS } from "../../lib/shared";
 import { messageById } from "../core/delivery";
 import { hideMessage } from "../core/removal";
 import type { reportActionValidator } from "./validators";
 
 /** What closing a report does (`docs/plan/chat-v1.md` §5.5). Nothing opens one again. */
 
-const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
+const KEPT_MS = CHAT_REPORT_COPY_DAYS * 24 * 60 * 60 * 1000;
 /** Each may be most of a megabyte, and a transaction reads and writes 16. */
 const BATCH = 6;
 

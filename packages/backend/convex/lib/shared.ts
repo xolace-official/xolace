@@ -178,6 +178,8 @@ export const CHAT_REPORT_DUE_HOURS = {
 	severe: 24,
 	xolacer: 24,
 } as const;
+/** How long what a report keeps of the chat stays, once it is closed. */
+export const CHAT_REPORT_COPY_DAYS = 30;
 /** The longest staff note on a chat report, as JavaScript counts it. */
 export const CHAT_REPORT_NOTE_MAX_CHARS = 2000;
 /** An announcement's title, counted the same way. Its text may be as long as a message. */

@@ -112,6 +112,7 @@ describe("lib/shared, the values every client bundles", () => {
 			  },
 			  "CHAT_EDIT_WINDOW_MS": 900000,
 			  "CHAT_MESSAGE_MAX_CHARS": 4000,
+			  "CHAT_REPORT_COPY_DAYS": 30,
 			  "CHAT_REPORT_DUE_HOURS": {
 			    "normal": 72,
 			    "severe": 24,

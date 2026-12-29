@@ -1,6 +1,7 @@
 import type { api } from "@xolace/backend/api";
 import {
 	CHAT_CHECK_REASON_LABELS,
+	CHAT_REPORT_COPY_DAYS,
 	CHAT_REPORT_REASON_LABELS,
 } from "@xolace/backend/shared";
 import type { FunctionReturnType } from "convex/server";
@@ -43,9 +44,7 @@ export const OUTCOME_LABEL = {
 	hide: "Upheld",
 } as const satisfies Record<NonNullable<ReportRow["action"]>, string>;
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-/** As the server keeps a copy after its report is closed (`chat/moderation/closing.ts`). */
-const COPY_KEPT_MS = 30 * DAY_MS;
+const COPY_KEPT_MS = CHAT_REPORT_COPY_DAYS * 24 * 60 * 60 * 1000;
 
 /** Why a report has no copy: they go 30 days after closing, and some never had one. */
 export const wasCopyDeleted = (

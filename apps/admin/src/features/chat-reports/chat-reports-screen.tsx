@@ -1,5 +1,6 @@
 "use client";
 
+import { CHAT_REPORT_DUE_HOURS as DUE } from "@xolace/backend/shared";
 import {
 	Tabs,
 	TabsContent,
@@ -65,9 +66,13 @@ const isLoading = ({ status }: Queue) => status === "LoadingFirstPage";
 function OpenReports() {
 	const now = useMinuteNow();
 	const lists = [
-		{ hours: 24, queue: useQueue("severe"), title: "Severe" },
-		{ hours: 24, queue: useQueue("xolacer"), title: "About a Xolacer" },
-		{ hours: 72, queue: useQueue("normal"), title: "Everything else" },
+		{ hours: DUE.severe, queue: useQueue("severe"), title: "Severe" },
+		{
+			hours: DUE.xolacer,
+			queue: useQueue("xolacer"),
+			title: "About a Xolacer",
+		},
+		{ hours: DUE.normal, queue: useQueue("normal"), title: "Everything else" },
 	];
 	if (lists.some(({ queue }) => isLoading(queue))) {
 		return <Reading>Reading the chat reports…</Reading>;
