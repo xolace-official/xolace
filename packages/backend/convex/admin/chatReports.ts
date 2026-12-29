@@ -15,6 +15,7 @@ import {
 	ERROR_CODES,
 	hasVisibleText,
 } from "../lib/shared";
+import { specialtyLabel } from "../lib/specialties";
 import { unpause } from "../xolacers/pause";
 import {
 	detailOf,
@@ -104,8 +105,17 @@ const MOST_COPIES = 8;
 /** As long as an answer that was lost may take to be asked for again. */
 const SAME_OPEN_MS = 10 * 60 * 1000;
 
-const { frozenAt, items, page } =
+const { frozenAt, items } =
 	chatModerationTables.moderation_snapshots.validator.fields;
+/** A Xolacer's page as it was, its specialties in the words that the page has for them. */
+const page = v.optional(
+	v.object({
+		bio: v.string(),
+		name: v.string(),
+		photoUrl: v.optional(v.string()),
+		specialties: v.array(v.string()),
+	})
+);
 
 /**
  * A report's evidence, and what the reporter wrote: the only way to either. A mutation, so that
@@ -150,7 +160,10 @@ export const openReport = adminMutation({
 				.map((copy) => ({
 					frozenAt: copy.frozenAt,
 					items: copy.items,
-					page: copy.page,
+					page: copy.page && {
+						...copy.page,
+						specialties: copy.page.specialties.map(specialtyLabel),
+					},
 				})),
 			hasOlder: newest.length > MOST_COPIES,
 			otherText,

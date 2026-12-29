@@ -384,6 +384,14 @@ describe("opening a report", () => {
 
 	it("gives a Xolacer's page as it was, on a report made from it", async () => {
 		const { root, seeker, xolacer } = await requestedPair();
+		const change = (to: { bio?: string; specialties?: ["sleep"] }) =>
+			root.run(async (ctx) => {
+				const page = await ctx.db.query("xolacer_profiles").first();
+				if (page) {
+					await ctx.db.patch("xolacer_profiles", page._id, to);
+				}
+			});
+		await change({ specialties: ["sleep"] });
 		const reportId = await made(root, () =>
 			seeker.t.action(api.xolacers.beforeChat.reportXolacer, {
 				alsoBlock: false,
@@ -392,14 +400,9 @@ describe("opening a report", () => {
 				xolacerProfileId: xolacer.profileId,
 			})
 		);
-		await root.run(async (ctx) => {
-			const page = await ctx.db.query("xolacer_profiles").first();
-			if (page) {
-				await ctx.db.patch("xolacer_profiles", page._id, { bio: "New" });
-			}
-		});
+		await change({ bio: "New" });
 		expect((await open(root, reportId)).copies).toMatchObject([
-			{ items: [], page: { bio: "", name: "River" } },
+			{ items: [], page: { bio: "", name: "River", specialties: ["Sleep"] } },
 		]);
 		expect(await get(root, reportId)).toMatchObject({
 			about: { name: "River", role: "xolacer" },

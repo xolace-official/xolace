@@ -166,7 +166,7 @@ export const CHAT_REPORT_REASON_LABELS = {
 /** And for what the safety check found. The two share some names. */
 export const CHAT_CHECK_REASON_LABELS = {
 	contact_details: "Contact details",
-	minors: "Someone under 18",
+	minors: "Harm to someone under 18",
 	other: "Other harm",
 	sexual_content: "Sexual content",
 	threat: "Threat",

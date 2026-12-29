@@ -20,6 +20,7 @@ import {
 	type LucideIcon,
 	MegaphoneIcon,
 	MessageSquareWarningIcon,
+	MessagesSquareIcon,
 	MusicIcon,
 	PackageIcon,
 	PaletteIcon,
@@ -91,6 +92,11 @@ export const NAV: NavGroup[] = [
 	{
 		items: [
 			{ href: "/escalations", icon: ShieldAlertIcon, label: "Escalations" },
+			{
+				href: "/chat-reports",
+				icon: MessagesSquareIcon,
+				label: "Chat reports",
+			},
 		],
 		title: "Safety",
 	},

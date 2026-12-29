@@ -43,6 +43,24 @@ describe("EscalationDetail", () => {
 		expect(screen.getByText("user_2abc")).toBeTruthy();
 	});
 
+	it("links the chat report it came from, when it came from one", () => {
+		const { rerender } = render(
+			<EscalationDetail
+				event={event({ reportId: "r1" as Id<"moderation_reports"> })}
+				onMarkReviewed={vi.fn()}
+			/>
+		);
+		expect(
+			screen
+				.getByRole("link", { name: "Open the chat report" })
+				.getAttribute("href")
+		).toBe("/chat-reports/r1");
+		rerender(<EscalationDetail event={event()} onMarkReviewed={vi.fn()} />);
+		expect(
+			screen.queryByRole("link", { name: "Open the chat report" })
+		).toBeNull();
+	});
+
 	it("sends the notes typed when marked reviewed", async () => {
 		const onMarkReviewed = vi.fn(async () => true);
 		render(

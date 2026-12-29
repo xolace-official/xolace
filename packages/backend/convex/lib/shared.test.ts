@@ -104,7 +104,7 @@ describe("lib/shared, the values every client bundles", () => {
 			  "BRIDGE_NAME_MAX_CHARS": 60,
 			  "CHAT_CHECK_REASON_LABELS": {
 			    "contact_details": "Contact details",
-			    "minors": "Someone under 18",
+			    "minors": "Harm to someone under 18",
 			    "other": "Other harm",
 			    "sexual_content": "Sexual content",
 			    "threat": "Threat",
