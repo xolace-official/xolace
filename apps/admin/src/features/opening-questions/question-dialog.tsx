@@ -99,6 +99,8 @@ function QuestionForm({
 						: "It starts switched off. Switch it on in the list once its words are approved."}
 				</DialogDescription>
 			</DialogHeader>
+			{/* It matters more here than for other openings: an entry refused under one of
+			    these gets no second read without the question (`ai/readEntry.ts`, backend). */}
 			<Alert variant="coral">
 				<ShieldAlertIcon />
 				<AlertTitle>Never ask about suicide or self-harm</AlertTitle>

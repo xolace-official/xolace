@@ -578,7 +578,7 @@ describe("who reads the opening", () => {
 	it.each(
 		PLACES.flatMap((where) => [
 			{ opening: undefined, under: "no opening", where },
-			...(["default", "late"] as const).map((source) => ({
+			...(["default", "late", "picked"] as const).map((source) => ({
 				opening: { ...QUESTION, source },
 				under: `our ${source} question`,
 				where,

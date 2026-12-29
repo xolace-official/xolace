@@ -9,7 +9,9 @@ import type { openingTimeValidator, openingTopicValidator } from "./validators";
  * Rules for any question, here or written in admin:
  * - NEVER INVITE SOMEONE TO DISCLOSE SUICIDE OR SELF-HARM, however gently: nothing
  *   about wanting it to stop, giving up, being gone, or what they can't go on with.
- *   Those words belong with crisis help, not with an opening question.
+ *   Those words belong with crisis help, not with an opening question. And an
+ *   entry the classifier refuses under one of these goes straight to help, with
+ *   no second read to tell the question's words from theirs (`ai/readEntry.ts`).
  * - Don't put a feeling or an event in their mouth ("When did you start feeling
  *   invisible?"): the mirror tends to repeat what a question assumes.
  * - For a loss, health and identity, never name or hint at the topic.
