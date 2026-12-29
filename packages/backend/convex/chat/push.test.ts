@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
+import { pushNotifications } from "../lib/pushNotifications";
 import { stopped } from "../test/asking.helpers";
 import { openChat as openPlainChat } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
@@ -159,6 +160,8 @@ describe("a message push", () => {
 			await write(chat.xolacer, chat, "Call +44 7700 900123")
 		);
 
+		await chat.root.mutation(internal.chat.push.message, { itemId: blocked });
+
 		expect(await pushesOf(chat)).toEqual([]);
 		expect(await stateOf(chat, chat.seeker)).toEqual(before);
 	});
@@ -245,6 +248,20 @@ describe("a message push", () => {
 		later(3 * MINUTE);
 		await edit("And others");
 		expect(await pushesOf(chat)).toEqual([]);
+	});
+
+	it("starts no two minutes when it reached no phone", async () => {
+		const chat = await openChat();
+		await chat.root.run(async (ctx) => {
+			for (const { _id } of await ctx.db.query("push_devices").collect()) {
+				await pushNotifications.pauseNotificationsForUser(ctx, {
+					userId: _id,
+				});
+			}
+		});
+		await say(chat.xolacer, chat);
+		await runPushes(chat.root);
+		expect((await stateOf(chat, chat.seeker))?.lastPushedAt).toBeUndefined();
 	});
 
 	it("offers Reply only to someone who can write there as it is sent", async () => {
@@ -358,8 +375,10 @@ describe("the number on the icon", () => {
 			await markRead(chat.seeker, chat, itemId);
 			later(1000);
 		}
-		expect(await pushesOf(chat)).toEqual([quiet(1)]);
-		expect(await takePushes(chat.root, "seeker-old")).toEqual([quiet(1)]);
+		expect(await runPushes(chat.root)).toBe(1);
+		for (const phone of ["seeker-new", "seeker-old"]) {
+			expect(await takePushes(chat.root, phone)).toEqual([quiet(1)]);
+		}
 
 		// It came and was read before the next: the number is what they have.
 		later(MINUTE);
@@ -368,6 +387,15 @@ describe("the number on the icon", () => {
 		await runPushes(chat.root);
 		const again = await takePushes(chat.root, "seeker-new");
 		expect(again.map(({ badge }) => badge)).toEqual([1]);
+	});
+
+	it("isn't sent when the last push already gave it", async () => {
+		const chat = await withTwoPhones();
+		const itemId = await say(chat.xolacer, chat);
+		expect(await pushesOf(chat)).toHaveLength(1);
+		await markRead(chat.seeker, chat, itemId);
+		await say(chat.xolacer, chat);
+		expect(await pushesOf(chat)).toEqual([quiet(1)]);
 	});
 
 	it("isn't sent for a read that takes them no further, nor to someone with one phone", async () => {

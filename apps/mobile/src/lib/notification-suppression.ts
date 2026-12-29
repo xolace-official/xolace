@@ -1,4 +1,7 @@
-import { isChatNotificationType } from "@xolace/backend/convex/lib/chatNotifications";
+import {
+	BADGE_PUSH,
+	isChatNotificationType,
+} from "@xolace/backend/convex/lib/chatNotifications";
 import { PIECE_NOTICE_TYPES } from "@xolace/backend/shared";
 
 type NotificationData = Record<string, unknown> | undefined | null;
@@ -28,14 +31,11 @@ export const isPieceNotice = (data: NotificationData): boolean =>
 /** A kit timer's end (#1235): set on this phone; in the app, the timer screen says it. */
 export const KIT_TIMER_NOTICE = "kit_timer";
 
-/** Only a number for the icon (#1322), which the open app counts itself. */
-const BADGE_ONLY = "badge";
-
 export function suppressedInForeground(data: NotificationData): boolean {
 	if (
 		isPieceNotice(data) ||
 		data?.type === KIT_TIMER_NOTICE ||
-		data?.type === BADGE_ONLY
+		data?.type === BADGE_PUSH
 	) {
 		return true;
 	}

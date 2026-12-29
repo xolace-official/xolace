@@ -3,6 +3,7 @@ import { internal } from "./_generated/api";
 import { internalAction, internalMutation } from "./_generated/server";
 import { getStreamUnreadCount } from "./integrations/stream";
 
+// DEPRECATED(remove-after: app >= first store version with Chat v1): chat/announcementPush.ts.
 export const sendXolaceChannelPush = internalAction({
 	args: {
 		emotionalProfileId: v.id("emotional_profiles"),
@@ -32,6 +33,7 @@ export const sendXolaceChannelPush = internalAction({
 	returns: v.null(),
 });
 
+// DEPRECATED(remove-after: app >= first store version with Chat v1): chat/announcementPush.ts.
 export const broadcastXolaceChannelPush = internalMutation({
 	args: {
 		cursor: v.optional(v.union(v.string(), v.null())),

@@ -11,6 +11,9 @@ export type ChatNotificationType =
 	| "chat_message"
 	| "xolace_message";
 
+/** Only a number for the icon, to builds with Chat v1 in them. The open app counts it itself. */
+export const BADGE_PUSH = "badge";
+
 /** What a build with Chat v1 in it is sent (`chat/push.ts`). No other gets the last two. */
 export type ChatPushType =
 	| Exclude<ChatNotificationType, "xolace_message">

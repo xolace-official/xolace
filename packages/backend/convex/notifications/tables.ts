@@ -1,7 +1,7 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
-export const platformValidator = v.union(
+export const pushPlatformValidator = v.union(
 	v.literal("ios"),
 	v.literal("android")
 );
@@ -94,7 +94,7 @@ export const notificationsTables = {
 			v.object({ fingerprint: v.string(), since: v.number() })
 		),
 		lastRegisteredAt: v.number(),
-		platform: v.optional(platformValidator),
+		platform: v.optional(pushPlatformValidator),
 		retiringSince: v.optional(v.number()),
 	})
 		.index("by_profile_live", [

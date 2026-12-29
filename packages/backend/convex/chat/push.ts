@@ -7,6 +7,7 @@ import {
 	type QueryCtx,
 } from "../_generated/server";
 import {
+	BADGE_PUSH,
 	type ChatPushType,
 	messageNotificationSuppressed,
 } from "../lib/chatNotifications";
@@ -76,7 +77,7 @@ const silent = (unread: number) =>
 	// The component takes one without a title; only its type asks for it.
 	({
 		badge: unread,
-		data: { type: "badge" },
+		data: { type: BADGE_PUSH },
 	}) as unknown as Notification;
 
 /** Sends it with the number for their icon. `isQuiet`: only the number. How many phones it went to. */

@@ -64,14 +64,20 @@ export const fanOut = internalMutation({
 				.filter(({ appVersion }) => appVersion !== undefined)
 				.map(({ emotionalProfileId }) => emotionalProfileId)
 		);
+		// More of the last one's phones may come after these, and the next call begins past them.
+		const last =
+			phones.length === PHONES ? phones.at(-1)?.emotionalProfileId : undefined;
+		if (last) {
+			people.add(last);
+		}
 		await announcementPool.enqueueMutationBatch(
 			ctx,
 			internal.chat.announcementPush.toPerson,
 			[...people].map((profileId) => ({ itemId, profileId }))
 		);
-		if (phones.length === PHONES) {
+		if (last) {
 			await ctx.scheduler.runAfter(0, internal.chat.announcementPush.fanOut, {
-				after: phones.at(-1)?.emotionalProfileId,
+				after: last,
 				itemId,
 			});
 		}

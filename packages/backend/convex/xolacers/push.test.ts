@@ -1,6 +1,8 @@
 // @vitest-environment edge-runtime
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
+import { lock } from "../chat/core/lock";
 import { REQUEST_EXPIRY_MS } from "../lib/conversationGating";
 import { stopped, strangers } from "../test/asking.helpers";
 import type { SeededUser } from "../test/harness.helpers";
@@ -138,13 +140,28 @@ describe("the push of a request", () => {
 		]);
 	});
 
-	it("doesn't go out once it was answered, or to someone banned", async () => {
+	it("doesn't go out once it was answered, ran out or its camper left, or to someone banned", async () => {
 		const both = await pair();
 		await ask(both);
 		await both.xolacer.t.mutation(api.xolacers.requests.decline, {
 			requestId: await requestId(both),
 		});
 		expect(await pushesTo(both, "xolacer-new")).toEqual([]);
+
+		const late = await pair();
+		await ask(late);
+		vi.setSystemTime(Date.now() + REQUEST_EXPIRY_MS);
+		expect(await pushesTo(late, "xolacer-new")).toEqual([]);
+
+		const left = await pair();
+		await ask(left);
+		const leftId = await requestId(left);
+		await left.root.run((ctx) =>
+			ctx.db.patch("xolacer_conversations", leftId, {
+				userDeletedAt: Date.now(),
+			})
+		);
+		expect(await pushesTo(left, "xolacer-new")).toEqual([]);
 
 		const others = await pair();
 		await ask(others);
@@ -182,17 +199,44 @@ describe("the push of an answer", () => {
 		]);
 	});
 
-	it("to a yes doesn't go out once the chat has ended", async () => {
+	const SINCE: Record<
+		string,
+		(both: Pair, conversationId: Id<"chat_conversations">) => Promise<unknown>
+	> = {
+		"been laid to rest": ({ xolacer }, conversationId) =>
+			xolacer.t.mutation(api.xolacers.lifecycle.rest, { conversationId }),
+		"been locked": ({ root }, conversationId) =>
+			root.run((ctx) => lock(ctx, conversationId, { at: Date.now() })),
+		ended: ({ xolacer }, conversationId) =>
+			xolacer.t.mutation(api.xolacers.lifecycle.end, { conversationId }),
+	};
+	it.each(Object.entries(SINCE))(
+		"to a yes doesn't go out once the chat has %s",
+		async (_, happens) => {
+			const both = await pair();
+			await ask(both);
+			const conversationId = await both.xolacer.t.mutation(
+				api.xolacers.requests.accept,
+				{ requestId: await requestId(both) }
+			);
+			await happens(both, conversationId);
+			expect(await pushesTo(both, "seeker-new")).toEqual([]);
+		}
+	);
+
+	it("never says another answer than theirs", async () => {
 		const both = await pair();
 		await ask(both);
-		const conversationId = await both.xolacer.t.mutation(
-			api.xolacers.requests.accept,
-			{ requestId: await requestId(both) }
-		);
-		await both.xolacer.t.mutation(api.xolacers.lifecycle.end, {
-			conversationId,
+		const id = await requestId(both);
+		await both.xolacer.t.mutation(api.xolacers.requests.decline, {
+			requestId: id,
 		});
-		expect(await pushesTo(both, "seeker-new")).toEqual([]);
+		await pushesTo(both, "seeker-new");
+		await both.root.mutation(internal.xolacers.push.answer, {
+			requestId: id,
+			type: "chat_expired",
+		});
+		expect(await takePushes(both.root, "seeker-new")).toEqual([]);
 	});
 
 	it.each([

@@ -208,7 +208,8 @@ describe("the push of an announcement", () => {
 		expect(await runPushes(root)).toBe(0);
 
 		await remove(root, await publish(root));
-		expect(await pushesTo(root, "1")).toEqual([]);
+		// It looks for nobody.
+		expect(await runPushes(root)).toBe(1);
 	});
 
 	it("leaves out who read it, was banned or turned chat off, and who joined after it", async () => {
@@ -261,5 +262,7 @@ describe("the push of an announcement", () => {
 		await phoneOf(last, "2", "2.0.0");
 		await publish(root);
 		expect(await pushesTo(root, "2")).toHaveLength(1);
+		// Nor is someone left out whose new phone comes after all their old ones.
+		expect(await takePushes(root, "1")).toHaveLength(1);
 	});
 });

@@ -10,6 +10,7 @@ import { chatNotificationSound } from "./lib/notificationSounds";
 import { sendPushToProfile } from "./lib/pushNotifications";
 
 /** For builds from before Chat v1. The others have `chat/push.ts`. */
+// DEPRECATED(remove-after: app >= first store version with Chat v1): chat/push.ts and xolacers/push.ts.
 export const send = internalMutation({
 	args: {
 		badge: v.optional(v.number()),
@@ -66,6 +67,7 @@ export const send = internalMutation({
 	returns: v.null(),
 });
 
+// DEPRECATED(remove-after: app >= first store version with Chat v1): chat/push.ts.
 export const sendMessagePush = internalAction({
 	args: {
 		conversationId: v.id("xolacer_conversations"),
