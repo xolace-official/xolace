@@ -1,5 +1,8 @@
 import type { api } from "@xolace/backend/api";
-import { OPENING_QUESTION_MAX_CHARS } from "@xolace/backend/shared";
+import {
+	OPENING_QUESTION_MAX_CHARS,
+	openingQuestionLine,
+} from "@xolace/backend/shared";
 import type { FunctionReturnType } from "convex/server";
 
 export type OpeningQuestion = FunctionReturnType<
@@ -39,8 +42,7 @@ export const TOPIC_LABEL: Record<
 
 /** The text as it will be saved, how long that is, and why it can't be. */
 export function checkText(text: string) {
-	const line = text.trim().replace(/\s+/g, " ");
-	const { length } = Array.from(line);
+	const { length, line } = openingQuestionLine(text);
 	let problem: string | null = null;
 	if (length === 0) {
 		problem = "Write the question.";

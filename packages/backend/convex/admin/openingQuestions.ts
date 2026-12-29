@@ -1,7 +1,7 @@
 import { ConvexError, type Infer, v } from "convex/values";
 import type { MutationCtx } from "../_generated/server";
 import { adminMutation, adminQuery } from "../lib/adminAuth";
-import { OPENING_QUESTION_MAX_CHARS } from "../lib/shared";
+import { OPENING_QUESTION_MAX_CHARS, openingQuestionLine } from "../lib/shared";
 import { FIRST_SET } from "../openingQuestions/firstSet";
 import {
 	openingTimeValidator,
@@ -29,11 +29,11 @@ function checked({
 }: Infer<typeof questionFieldsValidator>): Infer<
 	typeof questionFieldsValidator
 > {
-	const line = text.trim().replace(/\s+/g, " ");
-	if (line === "") {
+	const { length, line } = openingQuestionLine(text);
+	if (length === 0) {
 		throw new ConvexError("A question needs its words");
 	}
-	if (Array.from(line).length > OPENING_QUESTION_MAX_CHARS) {
+	if (length > OPENING_QUESTION_MAX_CHARS) {
 		throw new ConvexError(
 			`A question is at most ${OPENING_QUESTION_MAX_CHARS} characters`
 		);

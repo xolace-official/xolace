@@ -604,6 +604,11 @@ const DAY_MS = 24 * 60 * MINUTE_MS;
 export const WEEKS_BACK_MAX = 52;
 /** An opening question staff write, as a person counts its characters. */
 export const OPENING_QUESTION_MAX_CHARS = 120;
+/** A question as it is saved, on one line, and its length. */
+export function openingQuestionLine(text: string) {
+	const line = text.trim().replace(/\s+/g, " ");
+	return { length: Array.from(line).length, line };
+}
 
 const AFTERNOON_FROM = 12;
 const EVENING_FROM = 17;
