@@ -148,14 +148,19 @@ export async function signInsOf(clerkUserId: string): Promise<SignIns> {
 	}
 	return {
 		accounts: verifiedIn(user.body.external_accounts).flatMap(
-			({ provider, provider_user_id: id }) =>
-				isProvider(provider) && typeof id === "string" && id !== ""
-					? [{ id, provider: PROVIDERS[provider] }]
-					: []
+			({ provider, provider_user_id: id }) => {
+				if (isProvider(provider) && typeof id === "string" && id !== "") {
+					return [{ id, provider: PROVIDERS[provider] }];
+				}
+				console.error(
+					`[clerk] user sign-ins: can't use one from ${typeof provider === "string" ? provider : "a provider with no name"}`
+				);
+				return [];
+			}
 		),
 		emails: verifiedIn(user.body.email_addresses).flatMap(
 			({ email_address: address }) =>
-				typeof address === "string" ? [address] : []
+				typeof address === "string" && address.trim() !== "" ? [address] : []
 		),
 		kind: "found",
 	};

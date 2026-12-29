@@ -13,6 +13,8 @@ import { hmacHex } from "../../lib/hmac";
  * the records made with the old one match nobody. It must never change.
  */
 const KEY_ENV = "CHAT_BAN_RECORD_KEY";
+/** A shorter one could be guessed, and every address with it. */
+const KEY_MIN_CHARS = 32;
 
 export type Codes =
 	/** Clerk didn't answer: ask again. */
@@ -39,6 +41,9 @@ export async function codesOf({
 	if (!key) {
 		return never(`${KEY_ENV} is not set`);
 	}
+	if (key.length < KEY_MIN_CHARS) {
+		return never(`${KEY_ENV} has fewer than ${KEY_MIN_CHARS} characters`);
+	}
 	const clerkUserId = clerkUserIdOf(tokenIdentifier);
 	if (!clerkUserId) {
 		return never("they don't sign in with Clerk");
@@ -51,6 +56,11 @@ export async function codesOf({
 		...signIns.emails.map((one) => `email:${one.trim().toLowerCase()}`),
 		...signIns.accounts.map(({ id, provider }) => `${provider}:${id}`),
 	];
+	if (said.length === 0) {
+		console.error(
+			`[ban record] no way that ${userId} signs in is one we can tell them by`
+		);
+	}
 	const codes = await Promise.all(
 		[...new Set(said)].map((one) => hmacHex(key, one))
 	);

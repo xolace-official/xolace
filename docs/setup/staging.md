@@ -170,7 +170,7 @@ the agent's **Voice settings** in ElevenLabs. Every agent needs it, prod's inclu
 | `RANK_MIN_POPULATION` | Minimum population before percentiles show (default 50) | A small number like `3`, so ranks show with few testers |
 | `XOLACER_CHAT_ENABLED` | Xolacer chat kill switch | Match dev |
 | `CHAT_V1_LIVE` | Chat v1's switch (ADR 0019): `true` opens `api.chat.*`; unset means off | `true`, set by a person. Until then preview builds show the "Chat is moving in" screen. New chats can't be started in the app until #1310 and #1313 land |
-| `CHAT_BAN_RECORD_KEY` | Keys the codes by which a chat ban outlives a deleted account (`convex/chat/moderation/signIns.ts`), with `CLERK_SECRET_KEY` to read the sign-ins. **Set it before `CHAT_V1_LIVE`, and never change it**: a ban recorded with the old key no longer matches anybody. Unset, deletion and sign-up still work, no ban outlives its account, and errors are logged | New random value (32+ bytes), never prod's |
+| `CHAT_BAN_RECORD_KEY` | Keys the codes by which a chat ban outlives a deleted account (`convex/chat/moderation/signIns.ts`), with `CLERK_SECRET_KEY` to read the sign-ins. **Set it before `CHAT_V1_LIVE`, and never change it**: a ban recorded with the old key no longer matches anybody. Unset, or shorter than 32 characters, deletion and sign-up still work, no ban outlives its account, and errors are logged | New random value (32 characters or more), never prod's |
 | `STREAM_GONE` | `true` once the Stream app has been deleted (ADR 0019): nothing calls Stream any more | Leave unset while old builds are tested here |
 | `KITS_ENABLED` | Support kits switch; unset means on, `false` hides kits | Leave unset |
 
