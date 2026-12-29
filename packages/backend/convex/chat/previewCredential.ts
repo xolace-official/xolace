@@ -11,7 +11,7 @@ import { isBanned } from "./moderation/restrictions";
  * is kept, and it never goes in a log or an answer again.
  *
  * It dies with its phone's row, as that retires (`deletePushDevice`), as a build from before Chat
- * v1 registers the phone (`registerToken`), and with a ban. `phoneOf` asks again each time whether
+ * v1 registers the phone (`registerToken`), and with a ban. `phoneWith` asks again each time whether
  * the account and the person may still use it.
  */
 

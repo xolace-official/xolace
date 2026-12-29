@@ -215,6 +215,16 @@ describe("a preview credential dies", () => {
 		}
 	);
 
+	it("as they delete their account, and stays dead where they come back to it", async () => {
+		const chat = await openChat();
+		await chat.seeker.t.mutation(api.users.requestDeletion, {});
+		await isDead(chat);
+		await chat.seeker.t.mutation(api.users.getOrCreate, {
+			authProvider: "email",
+		});
+		await isDead(chat);
+	});
+
 	it("with a ban, and stays dead once that is lifted", async () => {
 		const chat = await openChat();
 		await stopSeeker(chat, "ban");

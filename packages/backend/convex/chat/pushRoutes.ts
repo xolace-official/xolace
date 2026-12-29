@@ -7,7 +7,6 @@ import {
 	internalMutation,
 	internalQuery,
 } from "../_generated/server";
-import { serverNow } from "../lib/queryClock";
 import { rateLimiter } from "../lib/rateLimits";
 import { ERROR_CODES } from "../lib/shared";
 import { json } from "../lib/webCaller";
@@ -217,10 +216,10 @@ const previewValidator = v.object({
 
 /** A query, so that it can't change anything the sender could see. */
 export const previewOf = internalQuery({
-	args: { hash: v.string(), itemId: v.string() },
+	args: { hash: v.string(), itemId: v.string(), now: v.number() },
 	handler: async (
 		ctx,
-		{ hash, itemId: asked }
+		{ hash, itemId: asked, now }
 	): Promise<Infer<typeof previewValidator> | typeof FALLBACK> => {
 		const phone = await phoneWith(ctx, hash);
 		const itemId = itemIdIn(ctx, asked);
@@ -247,7 +246,7 @@ export const previewOf = internalQuery({
 		const previews =
 			(await preferencesRow(ctx, viewerId))?.notifications.chatPreviews ??
 			"name_and_message";
-		const composer = await composerOf(ctx, membership, serverNow());
+		const composer = await composerOf(ctx, membership, now);
 		return {
 			canReply: composer.state === "can_send",
 			conversationId,
@@ -280,6 +279,7 @@ export const pushPreview = httpAction(async (ctx, request) => {
 				await ctx.runQuery(internal.chat.pushRoutes.previewOf, {
 					hash,
 					itemId,
+					now: Date.now(),
 				}),
 				OK
 			);

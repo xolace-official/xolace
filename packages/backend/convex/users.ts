@@ -7,6 +7,7 @@ import { clerkDeletionInFlight } from "./jobs/clerkUserDeletion";
 import { rankInsert } from "./lib/aggregates";
 import { requireAuth } from "./lib/auth";
 import { generateDisplayName } from "./lib/displayName";
+import { forgetPreviewCredentials } from "./lib/pushNotifications";
 import { clientNow, queryNowArg } from "./lib/queryClock";
 import { rateLimiter } from "./lib/rateLimits";
 import { preferencesDocValidator } from "./lib/validators";
@@ -308,13 +309,15 @@ export const getFullContext = query({
 export const requestDeletion = mutation({
 	args: {},
 	handler: async (ctx) => {
-		const { user } = await requireAuth(ctx);
+		const { profile, user } = await requireAuth(ctx);
 
 		await ctx.db.patch("users", user._id, {
 			accountStatus: "deleted",
 			deletionRequestedAt: Date.now(),
 			updatedAt: Date.now(),
 		});
+		// Signing in again before the purge brings the account back, but not these.
+		await forgetPreviewCredentials(ctx, profile._id);
 
 		return null;
 	},
