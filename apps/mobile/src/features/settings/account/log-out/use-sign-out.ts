@@ -5,6 +5,7 @@ import { usePostHog } from "posthog-react-native";
 import { toast } from "@/components/shared/toast";
 import { ACCOUNT_COPY as C } from "@/features/settings/account/copy";
 import { isClerkRefusal } from "@/lib/clerk-refusal";
+import { unregisterPhone } from "@/lib/push-registration";
 import { getGrantedPushToken } from "@/lib/push-token";
 import { clearingWidget } from "@/lib/widgets/widget-store";
 
@@ -22,7 +23,9 @@ export function useSignOut() {
 		// the mutation died unauthenticated. Bounded: sign-out must never hang on it.
 		await Promise.race([
 			getGrantedPushToken()
-				.then((token) => token && removeToken({ pushToken: token }))
+				.then((token) =>
+					token ? unregisterPhone(removeToken, token) : undefined
+				)
 				.catch(() => undefined),
 			new Promise((resolve) => setTimeout(resolve, PUSH_DETACH_TIMEOUT_MS)),
 		]);

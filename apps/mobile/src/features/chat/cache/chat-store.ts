@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { create, type StoreApi, type UseBoundStore } from "zustand";
 import { clearChatFromTray } from "@/lib/notification-tray";
+import { forgetCredential, forgetCredentialOfOthers } from "../push/credential";
 import {
 	type ChatDb,
 	deleteChatDb,
@@ -141,6 +142,8 @@ function resetChatLocalData(stays: boolean): Promise<void> {
 	for (const part of parts) {
 		part.reset(stays);
 	}
+	const credentialGone = forgetCredential();
+	credentialGone.catch(() => undefined);
 	// The last step deletes it again, and says so if it can't.
 	const forgotten = forgetChatKey().catch(() => undefined);
 	return after(async () => {
@@ -154,6 +157,8 @@ function resetChatLocalData(stays: boolean): Promise<void> {
 			// Deleting it says whether it is still open.
 		}
 		await deleteChatDb();
+		// Not deleted again, or it could be the next person's.
+		await credentialGone;
 	});
 }
 
@@ -212,6 +217,8 @@ function load(userId: string, mine: number): Promise<void> {
 		}
 	});
 	save();
+	// While the key store gives nothing out, nor does it to the push code.
+	forgetCredentialOfOthers(userId).catch(() => undefined);
 	return loaded;
 }
 

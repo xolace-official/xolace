@@ -42,6 +42,8 @@ const phone = vi.hoisted(() => ({
 	/** Something has opened over the screen they are on. */
 	covered: false,
 	decline: vi.fn(),
+	/** Runs before its key store deletes one: it can fail it. */
+	deletes: null as ((name: string) => Promise<void> | void) | null,
 	/** What was opened over the screen they were on, and whether it brought the screen it goes back to. */
 	/** What `dismissTo` was asked. */
 	dismissed: [] as { href: unknown; withAnchor?: boolean }[],
@@ -52,6 +54,8 @@ const phone = vi.hoisted(() => ({
 	/** The app is the one in front of them, and what hears of it. */
 	hearsFront: new Set<(status: string) => void>(),
 	inFront: true,
+	/** Asks for what its push code shows Xolace. */
+	issue: vi.fn(),
 	/** The file stays, though nothing has it open. */
 	keepsFiles: false,
 	/** The keyboard is up. */
@@ -141,6 +145,8 @@ const server = vi.hoisted(() => ({
 	chats: {} as Record<string, Chat>,
 	/** How far its clock is ahead of the phone's. */
 	clockAhead: 0,
+	/** What it last gave a phone's push code to show it, by push token: only that one is good. */
+	credentials: {} as Record<string, string | undefined>,
 	/** The requests they sent. One of them lapses by its clock, as those to them do. */
 	fromMe: { answered: [], outgoing: [] } as FromMe,
 	/** Each message `send` was given, however it answered. */
@@ -516,6 +522,16 @@ function told(report: Told): { blocked: boolean } {
 	return { blocked: server.blockedThem };
 }
 
+/** A new one each time, to a phone it knows. */
+function issued({ pushToken }: { pushToken: string }) {
+	if (server.credentials[pushToken] === undefined) {
+		return null;
+	}
+	const credential = globalThis.crypto.randomUUID();
+	server.credentials[pushToken] = credential;
+	return { credential, url: "https://xolace.test" };
+}
+
 /** An action as Convex's client makes it: lost with the connection, never sent later. */
 const inOneGo = <A>(does: (args: A) => unknown) =>
 	vi.fn((args: A) => {
@@ -523,7 +539,7 @@ const inOneGo = <A>(does: (args: A) => unknown) =>
 			return Promise.reject(new Error("Connection lost"));
 		}
 		try {
-			const said = does(args) ?? "row";
+			const said = does(args) ?? null;
 			return server.losesAnswers
 				? Promise.reject(new Error("Connection lost"))
 				: Promise.resolve(said);
@@ -618,6 +634,9 @@ vi.mock("convex/react", async () => {
 			const [, name = ""] = getFunctionName(action).split(":");
 			if (name.startsWith("report")) {
 				return (args: Told["args"]) => phone.tell({ args, name });
+			}
+			if (name === "issuePreviewCredential") {
+				return phone.issue;
 			}
 			return name === "rateNow" ? phone.rate : phone.ask;
 		},
@@ -794,17 +813,27 @@ vi.mock("expo-sqlite", () => ({
 		};
 	},
 }));
+interface Where {
+	accessGroup?: string;
+	keychainService?: string;
+}
+/** What is kept in one place isn't found in another. */
+const placeOf = (name: string, { accessGroup, keychainService }: Where = {}) =>
+	[accessGroup, keychainService, name].filter(Boolean).join(" ");
+
+vi.mock("expo-application", () => ({ applicationId: "com.xolace.test" }));
+vi.mock("@/lib/push-token", () => ({ PUSH_BUILD: {} }));
 vi.mock("expo-secure-store", () => ({
 	AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: "once unlocked, on this phone only",
-	deleteItemAsync: (name: string) => {
-		phone.secure.delete(name);
-		return Promise.resolve();
+	deleteItemAsync: async (name: string, options?: Where) => {
+		await phone.deletes?.(name);
+		phone.secure.delete(placeOf(name, options));
 	},
-	getItemAsync: (name: string) =>
+	getItemAsync: (name: string, options?: Where) =>
 		phone.secureLocked
 			? Promise.reject(new Error("Interaction is not allowed"))
 			: new Promise((resolve) => {
-					const saved = phone.secure.get(name) ?? null;
+					const saved = phone.secure.get(placeOf(name, options)) ?? null;
 					const give = () => resolve(saved);
 					if (phone.keyWaits) {
 						phone.keyWaits.push(give);
@@ -815,9 +844,9 @@ vi.mock("expo-secure-store", () => ({
 	setItemAsync: (
 		name: string,
 		value: string,
-		options?: { keychainAccessible?: string }
+		options?: Where & { keychainAccessible?: string }
 	) => {
-		phone.secure.set(name, value);
+		phone.secure.set(placeOf(name, options), value);
 		phone.accessible = options?.keychainAccessible;
 		return Promise.resolve();
 	},
@@ -930,6 +959,7 @@ vi.mock("@/lib/keyboard/use-keyboard-shown", () => ({
 }));
 vi.mock("@/lib/day-clock", () => ({ useLocalNow: () => NOW }));
 vi.unmock("@/features/chat/cache/chat-db");
+vi.unmock("@/features/chat/push/credential");
 vi.mock("expo-crypto", () => ({
 	getRandomBytes: (size: number) =>
 		globalThis.crypto.getRandomValues(new Uint8Array(size)),
@@ -989,6 +1019,12 @@ export async function launch(userId: string | null | undefined) {
 		"../saved/use-saved-chats"
 	);
 	const { useReopen, useSavedPlace } = await import("../saved/place");
+	const { usePreviewCredential } = await import(
+		"../push/use-preview-credential"
+	);
+	const { registerPhone, unregisterPhone } = await import(
+		"@/lib/push-registration"
+	);
 
 	const root = renderHook(useChatLocalData, userId);
 	onTestFinished(root.unmount);
@@ -998,6 +1034,7 @@ export async function launch(userId: string | null | undefined) {
 			useOutbox();
 			useReadPoints();
 			useReopen();
+			usePreviewCredential();
 		}, null);
 	let host = userId ? mountHost() : null;
 	onTestFinished(() => host?.unmount());
@@ -1089,6 +1126,19 @@ export async function launch(userId: string | null | undefined) {
 			});
 			await settle();
 		},
+		/** The phone registers for pushes, as it does at each start. */
+		registers: async (pushToken = "token") => {
+			await act(() =>
+				registerPhone(
+					vi.fn(() => {
+						server.credentials[pushToken] ??= "";
+						return Promise.resolve(null);
+					}) as unknown as Parameters<typeof registerPhone>[0],
+					{ pushToken }
+				)
+			);
+			await settle();
+		},
 		/** The server has taken a new session's token: the root gate mounts everything anew. */
 		reopened: async (first = "/today") => {
 			host?.unmount();
@@ -1121,6 +1171,19 @@ export async function launch(userId: string | null | undefined) {
 			);
 			await settle();
 			root.rerender(undefined);
+			await settle();
+		},
+		/** They turn notifications off, or log out. */
+		unregisters: async (pushToken = "token") => {
+			await act(() =>
+				unregisterPhone(
+					vi.fn(() => {
+						server.credentials[pushToken] = undefined;
+						return Promise.resolve(null);
+					}) as unknown as Parameters<typeof unregisterPhone>[0],
+					pushToken
+				)
+			);
 			await settle();
 		},
 		/** The server's news reaches what is mounted. */
@@ -1204,6 +1267,7 @@ beforeEach(() => {
 	phone.keepsFiles = false;
 	phone.keyWaits = null;
 	phone.notices = "all";
+	phone.deletes = null;
 	phone.opening = null;
 	phone.secureLocked = false;
 	phone.flags = { [ME]: ["askPrimerSeen"] };
@@ -1229,6 +1293,7 @@ beforeEach(() => {
 		})
 	);
 	phone.ask.mockImplementation(inOneGo(askedFor));
+	phone.issue.mockImplementation(inOneGo(issued));
 	phone.rate.mockImplementation(inOneGo(rated));
 	phone.tell.mockImplementation(inOneGo(told));
 	phone.decline.mockImplementation(
@@ -1240,6 +1305,7 @@ beforeEach(() => {
 	phone.edit.mockImplementation(mutate(change));
 	phone.markRead.mockImplementation(mutate(() => null));
 	phone.send.mockImplementation(mutate(take));
+	server.credentials = {};
 	server.age = "adult";
 	server.archived = [];
 	server.banned = false;
