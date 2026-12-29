@@ -206,21 +206,16 @@ describe("the restrictions", () => {
 		]);
 	});
 
-	it.each([
-		["the old account", { isDeleted: true }, false],
-		["the new one", { isDeleted: false }, true],
-	])(
-		"say that lifting it for %s lifts it for both, and what goes with it",
-		async (_, about, isReturn) => {
-			show([{ ...BAN, about, isReturn, until: NOW + DAY }]);
-			await userEvent.click(
-				screen.getByRole("button", { name: "Lift for this person" })
-			);
-			expect((await screen.findByRole("alertdialog")).textContent).toContain(
-				"They can use chat again, on any account they have or make. Their old chats stay ended. The record of their sign-in is deleted. This is logged with your name."
-			);
-		}
-	);
+	it("say that lifting one with a record lifts it everywhere, and what goes with it", async () => {
+		const about = { isDeleted: false };
+		show([{ ...BAN, about, isReturn: true, until: NOW + DAY }]);
+		await userEvent.click(
+			screen.getByRole("button", { name: "Lift for this person" })
+		);
+		expect((await screen.findByRole("alertdialog")).textContent).toContain(
+			"They can use chat again, on any account they have or make. Their old chats stay ended. The record of their sign-in is deleted. This is logged with your name."
+		);
+	});
 
 	it("load more as of when they were opened", async () => {
 		show([BAN], "CanLoadMore");

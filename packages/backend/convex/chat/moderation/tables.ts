@@ -151,7 +151,7 @@ export const chatModerationTables = {
 		/** The Clerk id of the staff member. None on an automatic one. */
 		byClerkUserId: v.optional(v.string()),
 		createdAt: v.number(),
-		/** `until`, or infinity on a ban: those in force are all the ones past now. */
+		/** `until`, or infinity on a ban without one: those in force are all the ones past now. */
 		endsAt: v.optional(v.number()),
 		kind: v.union(v.literal("restrict"), v.literal("ban")),
 		liftedAt: v.optional(v.number()),

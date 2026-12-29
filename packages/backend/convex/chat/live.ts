@@ -73,6 +73,7 @@ export async function requireChat(
 			message: "Chat is no longer available on your account.",
 		});
 	}
+	// Anything they do in chat, though not what they read: they may have added a sign-in since.
 	if ("scheduler" in ctx) {
 		await askInChat(ctx, caller.user);
 	}

@@ -39,7 +39,7 @@ export const isBanned = async (
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">
 ): Promise<boolean> =>
-	// No restriction outlasts this, so only a ban is left, and no clock is read.
+	// No restriction outlasts this, so only a ban is left: the clock is read for one with an end.
 	(await sanctionOn(ctx, profileId, Number.POSITIVE_INFINITY)) !== null;
 
 const BATCH = 100;

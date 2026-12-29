@@ -123,6 +123,7 @@ async function goneWith(signIns: FakeSignIns) {
 	const banId = await banned(old, NOW - 10 * DAY);
 	await deleteAccount(old);
 	expect(await isGone(old)).toBe(true);
+	expect(await codesIn(old.root)).not.toEqual([]);
 	return { banId, old, root: old.root };
 }
 async function comesBack(n: number, root: Root, signIns: FakeSignIns) {
