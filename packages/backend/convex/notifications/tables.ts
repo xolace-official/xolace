@@ -1,10 +1,6 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
-
-export const pushPlatformValidator = v.union(
-	v.literal("ios"),
-	v.literal("android")
-);
+import { pushPlatformValidator } from "../lib/validators";
 
 export const notificationsTables = {
 	notification_log: defineTable({

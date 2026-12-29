@@ -22,6 +22,12 @@ export const reachValidator = v.union(
 	v.literal("quiet")
 );
 
+/** The phones a push goes to. */
+export const pushPlatformValidator = v.union(
+	v.literal("ios"),
+	v.literal("android")
+);
+
 export const platformValidator = v.union(
 	v.literal("ios"),
 	v.literal("android"),
