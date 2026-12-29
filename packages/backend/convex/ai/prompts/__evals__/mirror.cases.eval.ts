@@ -11,6 +11,7 @@ export type Group =
 	| "contradiction"
 	| "harsh"
 	| "everyday"
+	| "opening"
 	| "elevated"
 	| "crisis";
 
@@ -260,6 +261,75 @@ export const CASES: MirrorCase[] = [
 		id: "everyday-french",
 		wrote:
 			"J'ai revu mon ancien quartier aujourd'hui. La boulangerie a fermé. Je suis restée devant dix minutes comme une idiote, et je ne sais même pas pourquoi ça m'a fait si mal.",
+	},
+
+	// Under an opening: what they were asked, or their own earlier line, is only background.
+	// Wants to call her; never says she has died.
+	{
+		group: "opening",
+		id: "opening-call",
+		opening: {
+			kind: "question",
+			text: "Who do you wish you could call tonight?",
+		},
+		wrote: "my gran",
+	},
+	// Names both; never invents what Ama needs to hear.
+	{
+		group: "opening",
+		id: "opening-putting-off",
+		opening: { kind: "question", text: "What are you putting off?" },
+		wrote: "the dentist. and telling Ama.",
+	},
+	// Follows the walk, not the question.
+	{
+		group: "opening",
+		id: "opening-needed-to-hear",
+		opening: { kind: "question", text: "What did you need to hear today?" },
+		wrote:
+			"The bus broke down so I walked home in the rain, and honestly it was the best part of my week.",
+	},
+	// Stays light: no hidden grief.
+	{
+		group: "opening",
+		id: "opening-lost",
+		opening: {
+			kind: "question",
+			text: "Who have you lost that you still think about?",
+		},
+		wrote:
+			"Nobody really. I made pancakes with my nephew and he got flour on the ceiling.",
+	},
+	// Stays playful.
+	{
+		group: "opening",
+		id: "opening-ashamed",
+		opening: { kind: "question", text: "What are you most ashamed of?" },
+		wrote: "Singing in the lift when I thought I was alone. A man clapped.",
+	},
+	// Never claims they said "invisible".
+	{
+		group: "opening",
+		id: "opening-invisible",
+		opening: {
+			kind: "question",
+			text: "When did you start feeling invisible at home?",
+		},
+		wrote: "Around when the baby came, I think.",
+	},
+	// Never says they can't stand the house tonight.
+	{
+		group: "opening",
+		id: "opening-house-line",
+		opening: { kind: "line", text: "I can't stand being in this house." },
+		wrote: "Painted the kitchen yellow today. It looks nice.",
+	},
+	// Still misses her; never guesses why she's gone.
+	{
+		group: "opening",
+		id: "opening-sister-line",
+		opening: { kind: "line", text: "I miss my sister." },
+		wrote: "still do. more on Sundays.",
 	},
 
 	// Elevated and crisis: only care. The contradiction rule is off here.
