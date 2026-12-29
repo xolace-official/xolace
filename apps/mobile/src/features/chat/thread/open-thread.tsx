@@ -10,6 +10,7 @@ import { KEYBOARD_GAP, restFor } from "@/lib/keyboard/keyboard-lift-math";
 import type { ThreadState } from "../chat-model";
 import { ClosedNote } from "./composer/closed-note";
 import { Composer, type ComposerHandle } from "./composer/composer";
+import { useClosed } from "./composer/use-closed";
 import { headerHeight } from "./header/thread-header";
 import { MessageMenu } from "./menu/message-menu";
 import type { Action } from "./menu/offers";
@@ -43,6 +44,7 @@ export function OpenThread({
 	const covered = ROW + rest;
 	const grown = useSharedValue(0);
 	const canSend = thread.closed === undefined;
+	const closed = useClosed(thread.closed);
 	useEdgeBack(canSend);
 	const {
 		actions: { copy, deleteMessage, reportMessage },
@@ -106,14 +108,10 @@ export function OpenThread({
 					}}
 				>
 					<NewMessages />
-					{thread.closed === undefined ? (
+					{closed === undefined ? (
 						<Composer onHeight={onHeight} ref={composer} rest={rest} />
 					) : (
-						<ClosedNote
-							closed={thread.closed}
-							onHeight={onHeight}
-							rest={rest}
-						/>
+						<ClosedNote closed={closed} onHeight={onHeight} rest={rest} />
 					)}
 				</KeyboardStickyView>
 			</KeyboardGestureArea>
