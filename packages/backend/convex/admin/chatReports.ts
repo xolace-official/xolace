@@ -208,14 +208,33 @@ const LOGGED = {
 	warn: "chat_report_warn",
 } as const satisfies Record<ReportAction, Doc<"admin_audit_log">["action"]>;
 
-/** Refuses what the page doesn't offer (`actsOf`), which a second member of staff can have changed. */
+/**
+ * Refuses what the page doesn't offer (`actsOf`), which a second member of staff can have changed,
+ * and what would restrict them as well, or no longer would, when the page said otherwise.
+ */
 async function requireOffered(
 	ctx: QueryCtx,
 	report: Doc<"moderation_reports">,
-	{ action, alsoHide, length, now }: Decision & { now: number }
+	{
+		action,
+		alsoHide,
+		length,
+		now,
+		restrictsToo,
+	}: Decision & { now: number; restrictsToo?: boolean }
 ) {
 	if (action === "hide" && !report.itemId) {
 		throw refuse("nothing_to_hide", "This report is of no message.");
+	}
+	if (
+		restrictsToo !== undefined &&
+		restrictsToo !== (await actsOf(ctx, report)).restrictsToo &&
+		(action === "hide" || action === "uphold" || action === "warn")
+	) {
+		throw refuse(
+			"changed",
+			"This report changed while you had it open. Look again, then decide."
+		);
 	}
 	if (!(action === "warn" || action === "restrict" || action === "ban")) {
 		if (alsoHide) {
@@ -252,14 +271,16 @@ export const decide = adminMutation({
 		/** With `restrict`, which needs it. */
 		length: v.optional(restrictionLengthValidator),
 		reportId: v.string(),
+		/** Whether the page said that this restricts them too (`acts.restrictsToo`). */
+		restrictsToo: v.optional(v.boolean()),
 	},
-	handler: async (ctx, { reportId, ...decision }) => {
+	handler: async (ctx, { reportId, restrictsToo, ...decision }) => {
 		const report = await requireReport(ctx, reportId);
 		if (report.action && report.resolvedAt !== undefined) {
 			return { action: report.action, at: report.resolvedAt, changed: false };
 		}
 		const now = Date.now();
-		await requireOffered(ctx, report, { ...decision, now });
+		await requireOffered(ctx, report, { ...decision, now, restrictsToo });
 		const { action } = decision;
 		const done = await closeReport(ctx, report, {
 			...decision,

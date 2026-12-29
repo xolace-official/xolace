@@ -356,7 +356,7 @@ describe("deciding", () => {
 		expect(server.decide).not.toHaveBeenCalled();
 		await confirm("Hide message");
 		expect(server.decide.mock.calls).toEqual([
-			[{ action: "hide", reportId: "r1" }],
+			[{ action: "hide", reportId: "r1", restrictsToo: false }],
 		]);
 		await waitFor(() =>
 			expect(toast.success).toHaveBeenCalledWith("Report upheld")
@@ -387,7 +387,15 @@ describe("deciding", () => {
 		expect(screen.queryByRole("button", { name: "Hide message" })).toBeNull();
 		await confirm("Uphold");
 		expect(server.decide.mock.calls).toEqual([
-			[{ action: "uphold", reportId: "r1" }],
+			[{ action: "uphold", reportId: "r1", restrictsToo: false }],
+		]);
+	});
+
+	it("sends what it said would come with it, for the server to go by", async () => {
+		await open({ ...REPORT, acts: { ...ACTS, restrictsToo: true } });
+		await confirm("Hide message");
+		expect(server.decide.mock.calls).toEqual([
+			[{ action: "hide", reportId: "r1", restrictsToo: true }],
 		]);
 	});
 
@@ -595,9 +603,9 @@ describe("doing something about the person", () => {
 		expect((await asked("Warn")).queryByRole("checkbox")).toBeNull();
 		await answer("Warn");
 		expect(server.decide.mock.calls).toEqual([
-			[{ action: "warn", alsoHide: true, reportId: "r1" }],
-			[{ action: "warn", reportId: "r1" }],
-			[{ action: "warn", reportId: "r1" }],
+			[{ action: "warn", alsoHide: true, reportId: "r1", restrictsToo: false }],
+			[{ action: "warn", reportId: "r1", restrictsToo: false }],
+			[{ action: "warn", reportId: "r1", restrictsToo: false }],
 		]);
 	});
 
