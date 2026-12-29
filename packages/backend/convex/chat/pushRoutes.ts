@@ -88,7 +88,7 @@ export const PUSH_PREVIEW_PATH = "/chat/push/preview";
 export const PUSH_REPLY_PATH = "/chat/push/reply";
 
 const DEVICE = "Device ";
-/** Several times what the longest message takes. */
+/** In bytes: several times what the longest message takes. */
 const MOST_BODY = 256 * 1024;
 const LONE_SURROGATE = /\p{Surrogate}/u;
 
@@ -235,12 +235,35 @@ async function hashIn(request: Request): Promise<string | null> {
 		: null;
 }
 
+/**
+ * Its body, or null where that is too big. It reads no further than that: Convex sets no limit of
+ * its own, and the reply route reads it before it knows who asks.
+ */
+async function bodyOf({ body }: Request): Promise<string | null> {
+	const reader = body?.getReader();
+	const decoder = new TextDecoder();
+	let bytes = 0;
+	let text = "";
+	for (;;) {
+		const piece = await reader?.read();
+		if (!piece || piece.done) {
+			return text + decoder.decode();
+		}
+		bytes += piece.value.byteLength;
+		if (bytes > MOST_BODY) {
+			await reader?.cancel();
+			return null;
+		}
+		text += decoder.decode(piece.value, { stream: true });
+	}
+}
+
 /** The texts in its body by name, and nothing of what isn't one. */
 async function textsIn(
 	request: Request
 ): Promise<Partial<Record<string, string>>> {
-	const body = await request.text();
-	if (body.length > MOST_BODY) {
+	const body = await bodyOf(request);
+	if (body === null) {
 		return {};
 	}
 	try {

@@ -814,6 +814,63 @@ describe("both routes", () => {
 		}
 	);
 
+	it("reads a body that comes in pieces, though a letter is split over two", async () => {
+		const chat = await openChat();
+		h.check = letsThrough;
+		const { conversationId, root, seekerKey } = chat;
+		const bytes = new TextEncoder().encode(
+			JSON.stringify({ ...REPLY, conversationId, text: "🌱" })
+		);
+		const init = {
+			body: new ReadableStream({
+				start(controller) {
+					for (const byte of bytes) {
+						controller.enqueue(Uint8Array.of(byte));
+					}
+					controller.close();
+				},
+			}),
+			duplex: "half",
+			headers: { Authorization: `Device ${seekerKey}` },
+			method: "POST",
+		};
+		const response = await root.fetch("/chat/push/reply", init);
+		expect(response.status).toBe(200);
+		expect(await written(chat)).toEqual([["🌱", "released"]]);
+	});
+
+	it.each<["preview" | "reply", boolean, number]>([
+		["preview", true, 200],
+		["reply", true, 400],
+		["reply", false, 401],
+	])(
+		"%s reads no more of a huge body than it needs (one it knows: %s)",
+		async (route, known, status) => {
+			const { root, seekerKey } = await openChat();
+			let given = 0;
+			const body = new ReadableStream({
+				pull(controller) {
+					given += 1;
+					controller.enqueue(new Uint8Array(64 * 1024).fill(32));
+					if (given === 200) {
+						controller.close();
+					}
+				},
+			});
+			const init = {
+				body,
+				duplex: "half",
+				headers: {
+					Authorization: `Device ${known ? seekerKey : "x".repeat(43)}`,
+				},
+				method: "POST",
+			};
+			const response = await root.fetch(`/chat/push/${route}`, init);
+			expect(response.status).toBe(status);
+			expect(given).toBeLessThan(10);
+		}
+	);
+
 	it.each([
 		["preview", 120],
 		["reply", 20],
