@@ -126,18 +126,23 @@ export function ThreadProvider({
 export function ThreadData({
 	conversationId,
 	covered,
+	reopened,
 	saved,
 	children,
 }: {
 	conversationId: string;
 	/** The launch cover is up, so nobody can read this yet. */
 	covered: boolean;
+	/** They had it open in their saved chats, until they were signed in. */
+	reopened?: boolean;
 	/** Only what this phone has, from an offline cold start. */
 	saved?: boolean;
 	children: ReactNode;
 }) {
 	return (
-		<ThreadProvider value={useThread(conversationId, { covered, saved })}>
+		<ThreadProvider
+			value={useThread(conversationId, { covered, reopened, saved })}
+		>
 			{children}
 		</ThreadProvider>
 	);

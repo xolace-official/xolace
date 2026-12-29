@@ -47,7 +47,10 @@ export function useBlock<Held extends { page: Page }>() {
 		const { displayName, xolacerProfileId } = held.page;
 		try {
 			await send({ clerkUserId, xolacerProfileId });
-			if (ownerOf(mine) !== null) {
+			if (ownerOf(mine) === null) {
+				// A ban came before the answer. Once it is lifted the page is there again, to use.
+				setBlocked(undefined);
+			} else {
 				toast(COPY.composer.blocked(displayName));
 				onceInFront(navigation, leave);
 			}

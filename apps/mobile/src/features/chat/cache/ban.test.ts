@@ -2,7 +2,7 @@
 import { ConvexError } from "convex/values";
 import { act } from "react";
 import { describe, expect, it } from "vitest";
-import { message } from "../dev/fixtures";
+import { message, REQUESTS } from "../dev/fixtures";
 import {
 	type App,
 	launch,
@@ -155,6 +155,41 @@ describe("a ban", () => {
 		expect(thread.result().state).toMatchObject({ left: "I was going to" });
 	});
 
+	it.each(["before", "after"])(
+		"gives back the words of a saved chat, for one found as they come back (%s it opens again)",
+		async (when) => {
+			await openedRiver();
+			const offline = await offlineAs();
+			const saved = await (await offline.cantReach()).open("river");
+			await isWriting(saved, "I was going to");
+			server.banned = true;
+			await offline.comesBack(saved);
+			await offline.signedInAs(ME);
+			if (when === "before") {
+				await offline.reopened("/");
+				await offline.update();
+				expect(leftBehind()).toEqual([]);
+				await offline.goes("/today");
+			} else {
+				await offline.reopened();
+				await offline.update();
+			}
+			expect(phone.routes).toEqual([
+				{
+					params: { conversationId: "river", reopened: "1" },
+					pathname: "/chat/[conversationId]",
+				},
+			]);
+			saved.unmount();
+			const thread = await offline.open("river", { reopened: true });
+			expect(thread.result().state).toMatchObject({
+				left: "I was going to",
+				phase: "banned",
+			});
+			expect(phone.announce).not.toHaveBeenCalled();
+		}
+	);
+
 	it("opens nothing here again while the server hasn't said it is lifted", async () => {
 		const app = await openedRiver();
 		await bans(app);
@@ -238,6 +273,25 @@ describe("a ban that is lifted", () => {
 		expect(leftBehind()).not.toEqual([]);
 		const later = await offlineAs(ME);
 		expect(await namesIn(later)).toEqual(expect.arrayContaining(["River"]));
+	});
+
+	it("shows no request from before it, on a screen that stayed or one that opens", async () => {
+		phone.minute = REQUESTS[0].requestExpiresAt - 60_000;
+		server.requests = [...REQUESTS];
+		const app = await openedRiver();
+		const card = await app.openRequest(REQUESTS[0].requestId);
+		expect(card.result().state.phase).toBe("ready");
+		await bans(app, card);
+		server.requests = [];
+		// Chat is back, and the server is still to say what waits.
+		server.requestsLate = true;
+		await lifts(app, card);
+		expect(card.result().state.phase).toBe("loading");
+		const next = await app.openRequest(REQUESTS[0].requestId);
+		expect(next.result().state.phase).toBe("loading");
+		server.requestsLate = false;
+		card.rerender(null);
+		expect(card.result().state.phase).toBe("gone");
 	});
 
 	it("isn't confused by one that comes again", async () => {

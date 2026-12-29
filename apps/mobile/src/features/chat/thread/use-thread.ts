@@ -92,11 +92,12 @@ function earlierIn(
 /**
  * `linkId` is whatever the link carried: the server says whether it is a conversation. `saved`:
  * only what this phone has, from an offline cold start (`saved/`). Nothing is asked of the server
- * then, even as it comes back, since nobody is signed in yet.
+ * then, even as it comes back, since nobody is signed in yet. `reopened`: they had it open there,
+ * and it opens again by itself now that they are.
  */
 export function useThread(
 	linkId: string,
-	{ covered = false, saved = false } = {}
+	{ covered = false, reopened = false, saved = false } = {}
 ): ThreadScreenData {
 	const router = useRouter();
 	const mine = useChatGeneration();
@@ -147,7 +148,7 @@ export function useThread(
 	}
 	const sentEdits = useSentEditsIn(writingIn);
 	const checking = items && stillChecked(items, outgoing, sentEdits);
-	const left = useGone(linkId, thread, checking);
+	const left = useGone(linkId, thread, checking, reopened);
 	const [said] = useState(saidTracker);
 	const official = thread ? isAnnouncements(thread) : false;
 	const { card, through, unseen } = useArrivals(

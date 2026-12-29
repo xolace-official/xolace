@@ -214,7 +214,7 @@ describe("rising by itself", () => {
 
 	it("never comes under the launch cover, nor for an account that signed out", async () => {
 		const app = await launch(ME);
-		const under = await app.open("river", true);
+		const under = await app.open("river", { covered: true });
 		await aMoment(under);
 		expect(phone.went).toEqual([]);
 		under.unmount();
@@ -585,6 +585,31 @@ describe("the sheet", () => {
 		expect(await toasts()).toEqual([]);
 		await send(sheet);
 		expect(phone.rate).toHaveBeenCalledOnce();
+	});
+
+	it("can be sent again after a ban that came first is lifted", async () => {
+		const app = await launch(ME);
+		const sheet = await app.openRating("river");
+		choose(sheet, 3);
+		const { promise, resolve } = Promise.withResolvers<void>();
+		phone.rate.mockReturnValueOnce(promise);
+		await send(sheet);
+		server.banned = true;
+		await app.update();
+		sheet.rerender(null);
+		expect(sheet.result().state.phase).toBe("gone");
+		resolve();
+		await settle();
+		expect(await toasts()).toEqual([]);
+		server.banned = false;
+		await app.update();
+		sheet.rerender(null);
+		expect(sheet.result().state).toMatchObject({
+			phase: "ready",
+			sending: false,
+		});
+		await send(sheet);
+		expect(phone.rate).toHaveBeenCalledTimes(2);
 	});
 
 	it("closes on Not now without a word to the server, once for two taps", async () => {

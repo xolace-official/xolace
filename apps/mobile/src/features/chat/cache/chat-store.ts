@@ -68,6 +68,10 @@ export const ownerOf = (mine: number): string | null =>
 const ownerIn = ({ closed, is }: ReturnType<typeof useOwner.getState>) =>
 	closed ? null : (is ?? null);
 
+/** Whether that person is still the one here, though their chats may be closed (`closeChats`). */
+export const isStillHere = (mine: number): boolean =>
+	mine >= useGenerations.getState().first;
+
 /** Whose chats these are, where the app must ask it is them (the app lock). */
 export const useChatOwner = () => useOwner(ownerIn);
 

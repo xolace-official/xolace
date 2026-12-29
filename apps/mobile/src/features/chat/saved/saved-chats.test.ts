@@ -214,7 +214,10 @@ it("goes back to the chat they were in once they are signed in", async () => {
 	await app.signedInAs(ME);
 	await app.reopened();
 	expect(phone.routes).toEqual([
-		{ params: { conversationId: "river" }, pathname: "/chat/[conversationId]" },
+		{
+			params: { conversationId: "river", reopened: "1" },
+			pathname: "/chat/[conversationId]",
+		},
 	]);
 	// Only the once.
 	await app.reopened();

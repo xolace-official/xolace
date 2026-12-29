@@ -181,6 +181,8 @@ const server = vi.hoisted(() => ({
 	reports: [] as Told[],
 	/** To them as a Xolacer. */
 	requests: [] as Incoming[],
+	/** It is still to say what waits. */
+	requestsLate: false,
 	/** What it last said of them: like Convex, it looks again only at other rows or arguments. */
 	requestsSaid: undefined as
 		| { answer: Requests; asked: string; from: FromMe; rows: Incoming[] }
@@ -388,7 +390,7 @@ function answerLive(name: string | undefined, args: unknown) {
 		case "profile":
 			return server.xolacers[xolacerProfileId] ?? null;
 		case "requests":
-			return requestsNow(args);
+			return server.requestsLate ? undefined : requestsNow(args);
 		case "thread":
 			return threadNow(chat, now);
 		default:
@@ -1012,6 +1014,12 @@ export async function launch(userId: string | null | undefined) {
 			await settle();
 		},
 		connect: async () => (await mounted(() => useChatList())).result().state,
+		/** The app moves on by itself to this path. */
+		goes: async (pathname: string) => {
+			phone.pathname = pathname;
+			host?.rerender(null);
+			await settle();
+		},
 		/** The archived chats, for as long as they stay there. */
 		inArchived: () => mounted(useArchived),
 		/** Connect, for as long as they stay there. */
@@ -1024,8 +1032,8 @@ export async function launch(userId: string | null | undefined) {
 		linksOpen: async () => (await mounted(useSavedChatsOpen)).result(),
 		/** What the question before a sign-out goes by. */
 		onlyHere: async () => (await mounted(useOnlyHere)).result(),
-		open: (id: string, covered = false) =>
-			mounted(() => useThread(id, { covered })),
+		open: (id: string, how: { covered?: boolean; reopened?: boolean } = {}) =>
+			mounted(() => useThread(id, how)),
 		/** What they read before their first ask, over a Xolacer's page. */
 		openPrimer: (profileId: string, stepId?: string) =>
 			mounted(() => usePrimer({ profileId, stepId })),
@@ -1206,6 +1214,7 @@ beforeEach(() => {
 	phone.keyboard = false;
 	server.xolacers = { ash: ASH };
 	server.requests = [];
+	server.requestsLate = false;
 	server.requestsSaid = undefined;
 	server.fromMe = { answered: [], outgoing: [] };
 	server.refuseEdit = undefined;

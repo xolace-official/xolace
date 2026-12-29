@@ -58,7 +58,9 @@ export function useXolacer({
 	const read = useReadPage(id);
 	const { askToBlock, blocked } =
 		useBlock<Extract<ReadPage, { phase: "ready" }>>();
-	const ready = blocked ?? (read.phase === "ready" ? read : undefined);
+	const page = blocked ?? (read.phase === "ready" ? read : undefined);
+	// A ban takes the place of all of chat, whatever was on its way.
+	const ready = read.phase === "banned" ? undefined : page;
 	useSaid(ready?.footer, ready?.needs !== undefined);
 	const { ask, sending, sheet } = useAsk({
 		name: ready?.page.displayName,
