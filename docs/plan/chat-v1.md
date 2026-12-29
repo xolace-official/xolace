@@ -278,8 +278,8 @@ Named `moderation_*`, not `chat_*`, so they sit outside the core's wall.
   `pauseLiftedAt?` (staff lifted it: reports from before don't count to the next),
   `chatBannedAt?`.
 - **`push_devices`** (`notifications/tables.ts`): `appVersion?`, `platform?`
-  (`ios | android`), `previewCredentialHash?`, `previewCredentialIssuedAt?`. Only rows
-  with `appVersion` get v1 chat pushes; only rows with `platform` get previews.
+  (`ios | android`), `previewCredentialHash?`. Only rows with `appVersion` get v1 chat
+  pushes and may have a preview credential.
 - **`preferences`**: `notifications.chatPreviews?` (`name_and_message | name_only | none`,
   absent = `name_and_message`), written through `updateNotificationPrefs`;
   `chat?: { readReceipts?: boolean, introSeenAt?: number }`.
@@ -400,27 +400,23 @@ client treats an unknown `state` as `closed` and the conversation as readable. B
 ### 2.5 HTTP routes (`convex/http.ts`)
 
 For the native push code, which can't hold a Clerk session (ADR 0020,
-[Chat push previews and reply on Expo 58](https://github.com/xolace-official/xolace/issues/1288)).
-Both take `Authorization: Device <credential>`, are rate-limited per device, and refuse a
-credential whose `push_devices` row is retiring, removed, or re-registered by another
-user.
+[Chat push previews and reply on Expo 58](https://github.com/xolace-official/xolace/issues/1288)):
+`POST /chat/push/preview` and `POST /chat/push/reply`, with `Authorization: Device
+<credential>`. What each takes and answers is written beside the code, since store builds that
+never update call them: `convex/chat/pushRoutes.ts`.
 
-- `POST /chat/push/preview` `{ itemId }` → `{ senderName?, text?, avatarUrl?,
-  conversationId, canReply }`, trimmed to the person's preview setting. It re-checks that
-  the item is released, not deleted or hidden, and that the device's person can still see
-  it; otherwise it answers `fallback`. The text is the new text only, never a quoted
-  message; a card, or a part the build can't show, reads "Sent you something new" (ADR
-  0020).
-- `POST /chat/push/reply` `{ conversationId, clientId, text }` → calls the same internal
-  send as `api.chat.send`, so the reply is checked before delivery and deduped on
-  `clientId`. Answers `sent` or a refusal code.
+- **Preview** says no more than the chat would show that person at that moment, trimmed to their
+  preview setting. Whatever it can't show gets the same `fallback`, without why.
+- **Reply** goes through the same send as `api.chat.send`. It waits up to about 4 seconds for the
+  check before delivery and what follows from it, so that `sent` means it was delivered.
 
 ### 2.6 Push registration
 
 - `notifications.registerToken` gains optional `appVersion` and `platform` (ADR 0019).
 - New `notifications.issuePreviewCredential({ pushToken })` returns a fresh credential
-  once and stores only its hash. It rotates on every call. `removeToken`, retiring a
-  token, and a token re-registered by another user clear it.
+  once, with the address it is for, and stores only its hash. It rotates on every call.
+  `removeToken`, retiring a token, a token re-registered by another user or by a build from
+  before Chat v1, and a ban clear it (`convex/chat/previewCredential.ts`).
 
 ## 3. The send path
 
@@ -910,9 +906,18 @@ and [Chat push previews and reply on Expo 58](https://github.com/xolace-official
   WorkManager job posts the reply.
 - **Reply** needs the phone unlocked (`authenticationRequired` on iOS; the Android
   equivalent). A refused or blocked reply posts a local notification: "Your message
-  wasn't sent. Open the chat to see why." It hands its `clientId` and text to the JS
-  outbox through a small shared store at next launch, where the bubble shows **Not sent**
-  or **Blocked**. Replying marks the chat read.
+  wasn't sent. Open the chat to see why." One the server may have taken without the phone
+  hearing how it went is never called unsent (`convex/chat/pushRoutes.ts`). Either hands its
+  `clientId` and text to the JS outbox through a small shared store at next launch. The outbox
+  sends it again under that `clientId`, and the bubble shows **Not sent** or **Blocked** only once
+  that says so. A reply carries the notification's `itemId`, and marks the chat read up to that
+  message once it is sent. Without one it marks nothing read.
+- **A reply that is itself a crisis message** (the owner, 29 December 2026): its writer, and only
+  they, get a quiet notification on that phone, titled "Xolace": "There's something for you in
+  your chat." A tap opens the chat, where their help card waits. The reply route's answer says when
+  (`openChat`), and only where a card was given because of that reply. One that was blocked too
+  gets only "Your message wasn't sent. Open the chat to see why.", which leads to the same card.
+  Known: a card that comes after the route has answered brings no notification.
 - **The credential** is stored by JS after `issuePreviewCredential` into the App Group
   keychain (iOS) or encrypted shared preferences (Android), and removed by
   `resetChatLocalData` (§8.4).
@@ -1420,7 +1425,8 @@ Small gaps the tickets left. Change them in review if they're wrong.
 - **The text limit is 4,000 graphemes**, the same as an announcement's.
 - **Rate limits** (tune from logs): send, 60 a minute per author with a burst of 20, and
   20 a minute per author in one conversation; react, 60 a minute; report, 10 an hour; preview fetch, 120
-  a minute per device; reply, 20 a minute per device.
+  a minute per device; reply, 20 a minute per device, and 60
+  for asking again how one got on.
 - **Old builds get no session-end offer** after the flip, the same reasoning as `directory`
   returning `[]`.
 - **Chats blocked before the switch** carry over as pair blocks, hidden from both, since there
@@ -1433,8 +1439,8 @@ Small gaps the tickets left. Change them in review if they're wrong.
   trays remotely.
 - **The new code is mounted behind `EXPO_PUBLIC_CHAT_V1`** until M6, so `dev` stays
   releasable while v1 is built.
-- **The preview credential** comes from a new `issuePreviewCredential` mutation. This
-  overrides [Chat push previews and reply on Expo 58](https://github.com/xolace-official/xolace/issues/1288),
+- **The preview credential** comes from a new `issuePreviewCredential` action (a mutation's
+  random numbers come from a seed). This overrides [Chat push previews and reply on Expo 58](https://github.com/xolace-official/xolace/issues/1288),
   which said `registerToken` mints it: shipped builds already read `registerToken`'s
   return value, so changing it isn't additive.
 - **A deleted announcement** keeps its text in `chat_removed_text` for 30 days, like any

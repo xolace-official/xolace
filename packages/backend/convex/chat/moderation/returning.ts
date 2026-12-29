@@ -7,6 +7,7 @@ import {
 	type MutationCtx,
 	type QueryCtx,
 } from "../../_generated/server";
+import { forgetPreviewCredentials } from "../../lib/pushNotifications";
 import { serverNow } from "../../lib/queryClock";
 import { chatLive } from "../live";
 import { codesOf } from "./signIns";
@@ -213,6 +214,7 @@ async function banAgain(
 		returnOf: banId,
 		until: endsAt,
 	});
+	await forgetPreviewCredentials(ctx, profileId);
 	await ctx.scheduler.runAt(
 		endsAt,
 		internal.chat.moderation.restrictionOver.mark,

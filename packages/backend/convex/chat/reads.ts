@@ -4,7 +4,12 @@ import {
 } from "convex/server";
 import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
-import { mutation, type QueryCtx, query } from "../_generated/server";
+import {
+	type MutationCtx,
+	mutation,
+	type QueryCtx,
+	query,
+} from "../_generated/server";
 import { queryNowArg, serverNow } from "../lib/queryClock";
 import {
 	blockedOnStreamWith,
@@ -483,6 +488,28 @@ export const around = query({
 	),
 });
 
+/** The person has read one of their chats up to this item, and what follows from that. */
+export async function readThrough(
+	ctx: MutationCtx,
+	membership: Membership,
+	{
+		queued,
+		throughItemId,
+	}: { queued: boolean; throughItemId: Id<"chat_items"> }
+): Promise<void> {
+	const { conversationId, profileId } = membership.member;
+	const isFurther = await markReadThrough(ctx, membership, {
+		queued,
+		receiptsSince: await receiptsSince(ctx, membership, queued),
+		throughItemId,
+	});
+	// Also when it took them no further: a chat picked back up has no place of its own.
+	await maySoundAgain(ctx, conversationId, profileId, throughItemId);
+	if (isFurther) {
+		await tellOtherPhones(ctx, profileId);
+	}
+}
+
 /**
  * The caller has seen the timeline up to this item. Read receipts tell the other person.
  * `queued`: it waited on the phone, so what the settings are now says nothing of then, and what
@@ -516,16 +543,7 @@ export const markRead = mutation({
 			}
 			return null;
 		}
-		const isFurther = await markReadThrough(ctx, membership, {
-			queued,
-			receiptsSince: await receiptsSince(ctx, membership, queued),
-			throughItemId,
-		});
-		// Also when it took them no further: a chat picked back up has no place of its own.
-		await maySoundAgain(ctx, conversationId, profile._id, throughItemId);
-		if (isFurther) {
-			await tellOtherPhones(ctx, profile._id);
-		}
+		await readThrough(ctx, membership, { queued, throughItemId });
 		return null;
 	},
 	returns: v.null(),

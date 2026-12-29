@@ -81,6 +81,10 @@ export const hasReader = async (
 export const conversationIdIn = (ctx: QueryCtx, text: string) =>
 	ctx.db.normalizeId("chat_conversations", text);
 
+/** The same for an item's id. */
+export const itemIdIn = (ctx: QueryCtx, text: string) =>
+	ctx.db.normalizeId("chat_items", text);
+
 /** Null for a conversation that isn't there and for one that isn't theirs alike. */
 export async function membershipOf(
 	ctx: QueryCtx,

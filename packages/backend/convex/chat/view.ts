@@ -151,18 +151,18 @@ export const itemViewValidator = v.object({
 	type: itemTypeValidator,
 });
 
-/** More than the few lines a quote shows. */
-const QUOTE_CHARS = 300;
+/** More than the few lines a quote or a notification shows. */
+const START_CHARS = 300;
 const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** Cut between two characters as a person counts them, so never inside an emoji. */
-function startOf(text: string): string {
-	if (text.length <= QUOTE_CHARS) {
+export function startOf(text: string): string {
+	if (text.length <= START_CHARS) {
 		return text;
 	}
 	let start = "";
 	for (const { segment } of characters.segment(text)) {
-		if (start.length + segment.length > QUOTE_CHARS) {
+		if (start.length + segment.length > START_CHARS) {
 			break;
 		}
 		start += segment;

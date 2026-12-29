@@ -19,7 +19,8 @@ import {
 	notificationTapPlan,
 	subscribeToNotificationTaps,
 } from "@/lib/notification-tap";
-import { PUSH_BUILD, requestPushToken } from "@/lib/push-token";
+import { registerPhone } from "@/lib/push-registration";
+import { requestPushToken } from "@/lib/push-token";
 import { useAppStore } from "@/store/store";
 
 setNotificationHandler({
@@ -68,7 +69,7 @@ export function useNotifications() {
 			const token = await requestPushToken();
 			if (token && !cancelled) {
 				setExpoPushToken(token);
-				await registerToken({ ...PUSH_BUILD, pushToken: token });
+				await registerPhone(registerToken, { pushToken: token });
 
 				try {
 					const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;

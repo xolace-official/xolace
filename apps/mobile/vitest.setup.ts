@@ -30,6 +30,12 @@ vi.mock("@/features/chat/cache/chat-db", () => ({
 	openChatDb: () => Promise.reject(new Error("No database in tests")),
 }));
 
+// So is the key store that the push code's credential is in. Its own test unmocks it.
+vi.mock("@/features/chat/push/credential", () => ({
+	forgetCredential: () => Promise.resolve(),
+	takeUpCredential: () => Promise.resolve(),
+}));
+
 // One for every file: they share a worker's modules, so whichever loads a module
 // that uses it first decides which mock that module keeps.
 vi.mock("expo-crypto", () => ({

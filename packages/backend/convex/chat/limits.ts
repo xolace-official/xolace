@@ -21,7 +21,7 @@ import { originalFor } from "./core/quotes";
  */
 const BYTES_A_CHARACTER = 25;
 /** Room for any id an app makes: a UUID is 36. */
-const CLIENT_ID_MAX_CHARS = 100;
+export const CLIENT_ID_MAX_CHARS = 100;
 const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 const refuse = (code: string, message: string, more = {}) =>

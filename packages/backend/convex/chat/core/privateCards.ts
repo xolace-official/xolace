@@ -30,6 +30,25 @@ export async function recentPrivateCard(
 	return null;
 }
 
+/** Whether its author was given a card of this kind right beside their message. */
+export const hasCardBeside = async (
+	ctx: QueryCtx,
+	{ authorProfileId, conversationId, seq }: Item,
+	kind: NonNullable<Item["card"]>["kind"]
+): Promise<boolean> =>
+	authorProfileId !== undefined &&
+	(
+		await ctx.db
+			.query("chat_items")
+			.withIndex("by_conversation_audience_and_seq", (q) =>
+				q
+					.eq("conversationId", conversationId)
+					.eq("audience", authorProfileId)
+					.eq("seq", seq)
+			)
+			.collect()
+	).some(({ card }) => card?.kind === kind);
+
 /** Part of a timeline by `seq`: from `from`, up to but not including `before`. */
 export interface Stretch {
 	before: number;

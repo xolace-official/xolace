@@ -23,6 +23,7 @@ import { drainKitNotices } from "../kits/notices";
 import { drainKitReports } from "../kits/reportCases";
 import { drainMakerStanding } from "../kits/standing";
 import { drainLettersForDeletion } from "../letters/erasure";
+import { brokeAt } from "../lib/brokeAt";
 import { drainMemoryCost } from "../memory/costLedger";
 import { drainMemoryItems } from "../memory/items";
 import { drainMemoryProfile } from "../memory/profileStore";
@@ -108,17 +109,9 @@ export const purge = internalMutation({
 	returns: v.null(),
 });
 
-const STACK_FRAME = /^\s+at .+:\d+:\d+\)?$/;
-
-/** A stack begins with the message, where a line can look like a frame. Nothing if it isn't there. */
-function withoutMessage({ message, stack = "" }: Error): string {
-	const at = stack.indexOf(message);
-	return at === -1 ? "" : stack.slice(at + message.length);
-}
-
 /**
- * Runs a step. Where it fails, says which account stopped at which step, then stops it. An error's own message can quote a row,
- * and so what someone wrote: only its kind and where it came from are logged.
+ * Runs a step. Where it fails, says which account stopped at which step, then stops it, and tells
+ * nobody what the error said (`brokeAt`).
  */
 async function runStep<T>(
 	userId: Id<"users">,
@@ -128,19 +121,10 @@ async function runStep<T>(
 	try {
 		return await run();
 	} catch (error) {
-		const { name, stack } =
-			error instanceof Error
-				? { name: error.name, stack: withoutMessage(error) }
-				: { name: typeof error, stack: "" };
-		const frames = stack.split("\n").filter((line) => STACK_FRAME.test(line));
 		console.error(
-			[
-				`[account deletion] ${userId} stopped at ${step}: ${name}`,
-				...frames,
-			].join("\n")
+			`[account deletion] ${userId} stopped at ${step}: ${brokeAt(error)}`
 		);
 	}
-	// Outside the catch, with no cause: Convex logs what is thrown, and the cause has the message.
 	throw new Error(`Account deletion stopped at ${step}`);
 }
 

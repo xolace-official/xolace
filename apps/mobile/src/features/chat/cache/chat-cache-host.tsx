@@ -1,13 +1,18 @@
 import { useOutbox } from "../outbox/use-outbox";
 import { useReadPoints } from "../outbox/use-read-points";
+import { usePreviewCredential } from "../push/use-preview-credential";
 import { useReopen } from "../saved/place";
 import { useCatchUp } from "./use-catch-up";
 
-/** What goes on whatever screen is open: the copy of the chats catches up, and what waits is sent. */
+/**
+ * What goes on whatever screen is open: the copy of the chats catches up, what waits is sent, and
+ * the push code can ask for a message.
+ */
 export function ChatCacheHost() {
 	useCatchUp();
 	useOutbox();
 	useReadPoints();
 	useReopen();
+	usePreviewCredential();
 	return null;
 }

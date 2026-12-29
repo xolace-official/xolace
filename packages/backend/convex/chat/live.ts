@@ -12,6 +12,8 @@ import { askInChat, isWaiting } from "./moderation/returning";
 export const chatLive = () => process.env.CHAT_V1_LIVE === "true";
 
 type Caller = Awaited<ReturnType<typeof requireAuth>>;
+/** Someone we know, whether they signed in or their phone spoke for them (`previewCredential.ts`). */
+export type Person = Pick<Caller, "profile" | "user">;
 
 const notLive = () =>
 	new ConvexError({
@@ -20,15 +22,21 @@ const notLive = () =>
 	});
 
 /**
- * Who is asking, banned or not. Refuses while the switch is off, and on a new account that may be
- * of someone banned, until we know (`moderation/returning.ts`).
+ * Whether chat is open to them, banned or not: not while the switch is off, nor on a new account
+ * that may be of someone banned, until we know (`moderation/returning.ts`).
  */
+export const isOpenTo = async (
+	ctx: QueryCtx,
+	{ profile }: Person
+): Promise<boolean> => chatLive() && !(await isWaiting(ctx, profile._id));
+
+/** Who is asking, banned or not. Refuses while chat isn't open to them. */
 async function callerOf(ctx: QueryCtx): Promise<Caller> {
 	if (!chatLive()) {
 		throw notLive();
 	}
 	const caller = await requireAuth(ctx);
-	if (await isWaiting(ctx, caller.profile._id)) {
+	if (!(await isOpenTo(ctx, caller))) {
 		throw notLive();
 	}
 	return caller;
@@ -67,7 +75,16 @@ export async function requireChat(
 			message: "Someone else is signed in",
 		});
 	}
-	if (!allowing.banned && (await isBanned(ctx, caller.profile._id))) {
+	await admit(ctx, caller, allowing);
+	return caller;
+}
+
+async function admit(
+	ctx: QueryCtx | MutationCtx,
+	{ profile, user }: Person,
+	allowing: Allowing
+): Promise<void> {
+	if (!allowing.banned && (await isBanned(ctx, profile._id))) {
 		throw new ConvexError({
 			code: ERROR_CODES.chatBanned,
 			message: "Chat is no longer available on your account.",
@@ -75,9 +92,19 @@ export async function requireChat(
 	}
 	// Anything they do in chat, though not what they read: they may have added a sign-in since.
 	if ("scheduler" in ctx) {
-		await askInChat(ctx, caller.user);
+		await askInChat(ctx, user);
 	}
-	return caller;
+}
+
+/** `requireChat`, for someone whose phone spoke for them. */
+export async function requireChatFor(
+	ctx: MutationCtx,
+	person: Person
+): Promise<void> {
+	if (!(await isOpenTo(ctx, person))) {
+		throw notLive();
+	}
+	await admit(ctx, person, {});
 }
 
 /** One that isn't there, or isn't the caller's. */

@@ -1,7 +1,11 @@
 import { v } from "convex/values";
 import { internal } from "../../_generated/api";
-import type { Id } from "../../_generated/dataModel";
-import { internalMutation, type MutationCtx } from "../../_generated/server";
+import type { Doc, Id } from "../../_generated/dataModel";
+import {
+	internalMutation,
+	type MutationCtx,
+	type QueryCtx,
+} from "../../_generated/server";
 import { resourcesFor } from "../../ai/safeguard";
 import { CHANNEL_DEDUPE_MS, raiseEscalation } from "../../escalation/events";
 import { isCountryCode, type Resource } from "../../lib/crisisResources";
@@ -14,14 +18,14 @@ import {
 	type Membership,
 	membershipOf,
 } from "../core/conversations";
-import { recentPrivateCard } from "../core/privateCards";
+import { hasCardBeside, recentPrivateCard } from "../core/privateCards";
 import { givePrivateCard, lastItemFor } from "../core/timeline";
 import type { Card } from "../validators";
 import { FAIL_OPEN_AFTER_MS } from "./ask";
 import { isBanned } from "./restrictions";
 import { hearsSelfHarm, signalIn } from "./rules";
 import { checkedFields } from "./validators";
-import { verdictsOf } from "./verdicts";
+import { CHECKS, verdictsOf } from "./verdicts";
 
 /**
  * What follows when the check hears self-harm or a crisis (`docs/plan/chat-v1.md` §5.3).
@@ -186,6 +190,38 @@ async function giveCards(
 		await giveOnce(ctx, checked, theirs, { kind: "xolacer_crisis_guide" });
 	}
 	return lines;
+}
+
+/**
+ * Whether its author was given their help card because of this message, once it is decided on:
+ * `undefined` while that may still come. Where they had one already there is none for this. A
+ * message is blocked by the first check that says so, which may be before the one that hears a crisis.
+ */
+export async function wasGivenHelp(
+	ctx: QueryCtx,
+	item: Doc<"chat_items">,
+	now: number
+): Promise<boolean | undefined> {
+	const verdicts = await verdictsOf(ctx, { itemId: item._id });
+	if (!hearsSelfHarm(verdicts)) {
+		const found = new Set(verdicts.map(({ source }) => source));
+		return item.state === "blocked" && !CHECKS.every((one) => found.has(one))
+			? undefined
+			: false;
+	}
+	const kind = "crisis_resources";
+	if (await hasCardBeside(ctx, item, kind)) {
+		return true;
+	}
+	const had =
+		item.authorProfileId &&
+		(await recentPrivateCard(ctx, {
+			conversationId: item.conversationId,
+			kind,
+			profileId: item.authorProfileId,
+			since: now - REPEAT_AFTER_MS,
+		}));
+	return had ? false : undefined;
 }
 
 /** The card they have: this one, unless they were given one of its kind already. */

@@ -37,6 +37,12 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
 		rate: BRIDGE_DRAFTS_FREE * BRIDGE_CALLS_PER_DRAFT,
 	},
 
+	/** What one phone's push code asks for (`chat/pushRoutes.ts`). A reply counts as a send too. */
+	chatPushPreview: { kind: "token bucket", period: MINUTE, rate: 120 },
+	chatPushReply: { kind: "token bucket", period: MINUTE, rate: 20 },
+	/** And how one it already sent got on. */
+	chatPushReplyAgain: { kind: "token bucket", period: MINUTE, rate: 60 },
+
 	/** One person's reactions, in all their conversations together. */
 	chatReact: { kind: "token bucket", period: MINUTE, rate: 60 },
 

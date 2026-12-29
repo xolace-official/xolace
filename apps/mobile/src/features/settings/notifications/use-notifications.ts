@@ -26,11 +26,8 @@ import { trackChatPreviews } from "@/features/settings/notifications/previews/pr
 import { saveFailed } from "@/features/settings/use-save-failed";
 import type { ComposedSwitch } from "@/lib/convex/use-push-switch";
 import { deviceTimezone, preparePushDelivery } from "@/lib/push-delivery";
-import {
-	getGrantedPushToken,
-	getPushPermissionState,
-	PUSH_BUILD,
-} from "@/lib/push-token";
+import { registerPhone, unregisterPhone } from "@/lib/push-registration";
+import { getGrantedPushToken, getPushPermissionState } from "@/lib/push-token";
 import { usePreferenceMutation } from "@/lib/use-preference-mutation";
 
 function useOsBlocked() {
@@ -94,8 +91,7 @@ export function useNotifications(
 
 	const readyToDeliver = async (autoEnable = true) => {
 		const readiness = await preparePushDelivery(delivering, (pushToken) =>
-			registerToken({
-				...PUSH_BUILD,
+			registerPhone(registerToken, {
 				...(autoEnable ? {} : { autoEnable }),
 				pushToken,
 			})
@@ -116,7 +112,7 @@ export function useNotifications(
 		try {
 			const token = await getGrantedPushToken();
 			if (token) {
-				await removeToken({ pushToken: token });
+				await unregisterPhone(removeToken, token);
 			}
 		} catch (error) {
 			// A token left on the server keeps sending pushes; worth knowing about.
