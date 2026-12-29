@@ -126,7 +126,8 @@ export function useReflectData(): ReflectValue {
 	const paired = pairPhrases(scaffold ? "" : sent, shownLines);
 	const chosen = pending && pending.expiresAt > Date.now() ? pending : null;
 	const waiting = useOpeningQuestions();
-	const looking = stage === "write" && !m.isLoading;
+	// A session being picked up again passes through "write" before its own screen.
+	const looking = stage === "write" && !m.isLoading && !m.sessionId;
 	const opening = useHeldOpening({
 		asked: openingFor({ chosen, late, line: null }),
 		current: openingFor({

@@ -1,25 +1,39 @@
 import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
 import { openingTimeAt } from "@xolace/backend/shared";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation, useQueries } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { useEffect, useEffectEvent } from "react";
-import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import {
+	HOUR_MS,
+	MINUTE_MS,
+	queryNow,
+	useQueryNow,
+} from "@/lib/convex/use-query-now";
 import type { Opening } from "../reflect-model";
 import { reportFailure } from "./report-failure";
 
 const { markShown, waiting } = api.openingQuestions.pick;
+/** Every time zone's hours start on one of these. */
+const QUARTER_MS = 15 * MINUTE_MS;
 
 /**
  * The questions Xolace may ask now, the next one first. Undefined until they
- * arrive: Reflect then asks its built-in question and never waits for them. Not
- * `useStableQuery`, whose last answer could be the last account's.
+ * arrive, or if they can't: Reflect then asks its built-in question and never
+ * waits for them. `useQueries` hands an error back, where `useQuery` would throw
+ * it over the whole app. Not `useStableQuery`, whose last answer could be the
+ * last account's.
  */
-export function useOpeningQuestions() {
-	const now = useQueryNow(HOUR_MS);
-	return useQuery(waiting, {
-		now,
-		timeOfDay: openingTimeAt(new Date(now).getHours()),
+export function useOpeningQuestions():
+	| FunctionReturnType<typeof waiting>
+	| undefined {
+	const at = useQueryNow(QUARTER_MS);
+	const now = queryNow(HOUR_MS, at);
+	const timeOfDay = openingTimeAt(new Date(at).getHours());
+	const { questions } = useQueries({
+		questions: { args: { now, timeOfDay }, query: waiting },
 	});
+	return questions instanceof Error ? undefined : questions;
 }
 
 /** Keeps the questions on the phone while the app is open, so Reflect has one as it opens. */
