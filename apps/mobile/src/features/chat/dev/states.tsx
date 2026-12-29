@@ -190,6 +190,7 @@ const thread =
 					pickUp: noop,
 					reach: noop,
 					react: noop,
+					reportMessage: noop,
 					send: noop,
 					sendAgain: noop,
 					setList: noop,
@@ -220,7 +221,16 @@ const thread =
 
 const request = (state: RequestScreenData["state"]) => () => (
 	<RequestProvider
-		value={{ actions: { accept: noop, close: noop, decline: noop }, state }}
+		value={{
+			actions: {
+				accept: noop,
+				block: noop,
+				close: noop,
+				decline: noop,
+				report: noop,
+			},
+			state,
+		}}
 	>
 		<RequestScreen />
 	</RequestProvider>

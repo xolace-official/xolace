@@ -27,7 +27,7 @@ export function ActItems({
 }) {
 	const one = (act: IconAct) => (
 		<Button
-			label={labelOf(act)}
+			label={labelOf(act, chat.reports)}
 			modifiers={canDo(act, connected) ? undefined : [disabled(true)]}
 			onPress={() => onAct(act)}
 			role={isDanger(act) ? "destructive" : undefined}
@@ -62,7 +62,12 @@ export function ActItems({
 				{one(archiveAct(chat))}
 				{chat.rates ? one(chat.rates) : null}
 			</Section>
-			{chat.canBlock ? <Section>{one("block")}</Section> : null}
+			{chat.reports === undefined && !chat.canBlock ? null : (
+				<Section>
+					{chat.reports === undefined ? null : one("report")}
+					{chat.canBlock ? one("block") : null}
+				</Section>
+			)}
 			{chat.stops?.length ? (
 				<Section>
 					{chat.stops.includes("rest") ? one("rest") : null}

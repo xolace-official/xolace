@@ -10,7 +10,7 @@ import { COPY } from "../copy";
 import type { TimelineItem } from "../item-text";
 import type { ChatRow } from "../list/list-model";
 import { dropRead, keepRead, readPointsNow } from "../outbox/unsent";
-import { ratingHref } from "../paths";
+import { ratingHref, reportHref } from "../paths";
 import { type Act, canDo } from "./acts";
 import { useStates } from "./use-states";
 
@@ -54,6 +54,8 @@ export function useActs(saved = false) {
 				return router.push(ratingHref(id));
 			case "end":
 				return end(chat);
+			case "report":
+				return router.push(reportHref({ conversationId: id }));
 			case "rest":
 				return rest(chat);
 			case "unarchive":

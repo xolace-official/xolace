@@ -6,6 +6,7 @@ import { Icon, type IconName } from "@/components/shared/icon";
 import { Loading } from "@/components/shared/loading";
 import { useClaimOfflineMessage } from "@/lib/connection/use-offline-claim";
 import { useTokenColor } from "@/lib/use-token-color";
+import { Against } from "../against";
 import { COPY } from "../copy";
 import { Holding } from "../holding";
 import { ASKING } from "./copy";
@@ -52,6 +53,16 @@ export function XolacerScreen({ Kits }: { Kits?: Kits }) {
 								{Kits ? (
 									<Kits gutter={GUTTER} profileId={ready.view.id} />
 								) : null}
+								{ready.footer.kind === "self" ? null : (
+									<Against
+										blocking={ready.blocking}
+										busy={ready.sending}
+										name={ready.view.name}
+										needs={ready.needs}
+										onBlock={actions.block}
+										onReport={actions.report}
+									/>
+								)}
 							</>
 						) : null}
 						{state.phase === "gone" ? (

@@ -5,9 +5,12 @@ import { useRequest } from "./use-request";
 export interface RequestScreenData {
 	actions: {
 		accept: () => void;
+		/** Asks first. */
+		block: () => void;
 		close: () => void;
 		/** Asks first. */
 		decline: () => void;
+		report: () => void;
 	};
 	state:
 		| { phase: "loading" }
@@ -15,7 +18,7 @@ export interface RequestScreenData {
 		| { phase: "gone" }
 		| {
 				/** Their answer is on its way. */
-				answering?: "accept" | "decline";
+				answering?: "accept" | "block" | "decline";
 				/** Why they can't answer now: Xolace can't be reached. */
 				needs?: string;
 				phase: "ready";

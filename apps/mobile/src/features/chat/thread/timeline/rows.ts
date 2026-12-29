@@ -38,6 +38,8 @@ export interface MessageRow {
 	blocked?: { itemId: TimelineItem["itemId"]; reason: string };
 	/** The other person has it, or wrote it, so a reply can quote it. */
 	canReply: boolean;
+	/** It is the other person's, and no announcement. */
+	canReport?: boolean;
 	/** Yours, and by the server's clock (`server-clock.ts`) it can be edited until then. */
 	editableUntil?: number;
 	/** It says something else than when it was sent. */
@@ -228,6 +230,10 @@ function opensDay(down: Entry[], index: number): boolean {
 	return !(last && sameDay(last, item));
 }
 
+/** One that Xolace has removed is dealt with already. */
+const theirsToReport = ({ mine, removed }: TimelineItem) =>
+	!mine && removed !== "hidden";
+
 /** One that was taken back is drawn as any message is. */
 function announcementOf({ counts, parts, removed, title }: TimelineItem) {
 	const text = parts.map((part) => part.text).join("\n");
@@ -308,6 +314,7 @@ export function timelineRows({
 							reason: item.blocked.text,
 						},
 						canReply: theyHaveIt,
+						canReport: !announcements && theirsToReport(item),
 						// A little early for one the check held, whose time starts as it is let go.
 						editableUntil:
 							item.mine && theyHaveIt

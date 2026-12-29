@@ -33,7 +33,7 @@ import {
 	useReplyingIn,
 	useSentEditsIn,
 } from "../outbox/unsent";
-import { pathsIn } from "../paths";
+import { pathsIn, reportHref } from "../paths";
 import { useTyping } from "../use-typing";
 import { askSureWith } from "./ask-sure";
 import { outgoingIn } from "./outgoing";
@@ -239,6 +239,11 @@ export function useThread(
 				}
 			},
 			react,
+			reportMessage: (itemId) => {
+				if (canAsk()) {
+					router.push(reportHref({ conversationId: writingIn, itemId }));
+				}
+			},
 			send,
 			sendAgain: (id) => sendAgain(mine, id),
 			setList,

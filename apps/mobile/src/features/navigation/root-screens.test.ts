@@ -69,6 +69,7 @@ const UNLISTED = ["(tabs)", "dev", "index", "settings"];
 /** The screens whose words are the user's own (spec #1135, story 26). */
 const BLOCKED = [
 	"chat/[conversationId]", // peer chat
+	"chat/report", // what someone in a chat did, in their words
 	"check-in", // check-ins
 	"kits/appeal", // what they tell the team about a kit it turned down
 	"kits/edit-item", // a kit item in their own words: memory
