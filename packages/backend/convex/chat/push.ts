@@ -92,7 +92,7 @@ export async function pushTo(
 		type,
 	}: {
 		about?: string;
-		data: Record<string, string | undefined>;
+		data: Record<string, number | string | undefined>;
 		fields?: Partial<Notification>;
 		isQuiet?: boolean;
 		/** Another push with the same takes this one's place on the phone. */
@@ -163,7 +163,7 @@ async function pushMessage(
 	const { state: composer } = await composerOf(ctx, membership, now);
 	const sent = await pushTo(ctx, listener, {
 		about: name,
-		data: { conversationId, itemId },
+		data: { conversationId, itemId, ordinal },
 		fields: {
 			categoryId: composer === "can_send" ? "chat_reply" : "chat_message",
 			mutableContent: true,

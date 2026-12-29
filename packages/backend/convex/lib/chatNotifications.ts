@@ -17,18 +17,20 @@ export type ChatPushType =
 	| "chat_announcement"
 	| "chat_picked_back_up";
 
-const TYPES: ChatNotificationType[] = [
+const TYPES: (ChatNotificationType | ChatPushType)[] = [
 	"chat_request",
 	"chat_accepted",
 	"chat_declined",
 	"chat_expired",
 	"chat_message",
 	"xolace_message",
+	"chat_announcement",
+	"chat_picked_back_up",
 ];
 
 export function isChatNotificationType(
 	value: unknown
-): value is ChatNotificationType {
+): value is ChatNotificationType | ChatPushType {
 	return TYPES.includes(value as ChatNotificationType);
 }
 
@@ -47,7 +49,7 @@ export const CHAT_REQUEST_SUBTITLE =
  * no navigation at all to a screen that is already mounted.
  */
 export function chatNotificationRoute(
-	type: ChatNotificationType,
+	type: ChatNotificationType | ChatPushType,
 	conversationId: string,
 	tappedAt: number
 ) {
@@ -58,7 +60,9 @@ export function chatNotificationRoute(
 				pathname: "/connect",
 			} as const;
 		case "chat_accepted":
+		case "chat_announcement":
 		case "chat_message":
+		case "chat_picked_back_up":
 			return {
 				params: { conversationId },
 				pathname: "/chat/[conversationId]",

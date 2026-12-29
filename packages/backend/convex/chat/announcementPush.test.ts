@@ -103,7 +103,12 @@ describe("the push of an announcement", () => {
 					body: "The tent opens at six. Bring a mug.",
 					channelId: "chat_message",
 					collapseId: itemId,
-					data: { conversationId, itemId, type: "chat_announcement" },
+					data: {
+						conversationId,
+						itemId,
+						ordinal: 1,
+						type: "chat_announcement",
+					},
 					priority: "high",
 					sound: "message.wav",
 					tag: itemId,

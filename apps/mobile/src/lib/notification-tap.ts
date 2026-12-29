@@ -67,6 +67,11 @@ export type TapNavigation =
 			href:
 				| ReturnType<typeof chatNotificationRoute>
 				| "/connect"
+				| { params: { requests: string }; pathname: "/connect" }
+				| {
+						params: { requestId: string };
+						pathname: "/chat/request/[requestId]";
+				  }
 				| "/(protected)/achievements"
 				| "/(protected)/letters"
 				| "/(protected)/kits"
@@ -122,6 +127,40 @@ const GIFT_CLAIMED = "gift_claimed";
 
 const REFLECT = "/reflect";
 
+type Href = Extract<TapNavigation, { action: "navigate" }>["href"];
+type ChatType = Parameters<typeof chatNotificationRoute>[0];
+
+const OPENS_CHAT: ReadonlySet<ChatType> = new Set([
+	"chat_accepted",
+	"chat_announcement",
+	"chat_message",
+	"chat_picked_back_up",
+]);
+
+/** Only Chat v1's pushes name a `requestId`. The older ones have it as `conversationId`. */
+function chatHref(
+	type: ChatType,
+	data: Record<string, unknown>,
+	tappedAt: number
+): Href | undefined {
+	const idIn = (key: string) =>
+		typeof data[key] === "string" ? data[key] : "";
+	const conversationId = idIn("conversationId");
+	const requestId = idIn("requestId");
+	if (requestId && type === "chat_request") {
+		return { params: { requestId }, pathname: "/chat/request/[requestId]" };
+	}
+	if (requestId && !OPENS_CHAT.has(type)) {
+		// What became of it is over the chats.
+		return { params: { requests: String(tappedAt) }, pathname: "/connect" };
+	}
+	if (conversationId || !OPENS_CHAT.has(type)) {
+		return chatNotificationRoute(type, conversationId, tappedAt);
+	}
+	// It names no chat: the new one is first in the list.
+	return type === "chat_accepted" ? "/connect" : undefined;
+}
+
 export function notificationTapPlan(
 	data: Record<string, unknown> | null | undefined,
 	body: string | null | undefined,
@@ -136,18 +175,10 @@ export function notificationTapPlan(
 	}
 
 	const type = data?.type;
-	if (isChatNotificationType(type)) {
-		const conversationId =
-			typeof data?.conversationId === "string" ? data.conversationId : "";
-		const opensThread = type === "chat_accepted" || type === "chat_message";
-		if (conversationId || !opensThread) {
-			plan.navigation = {
-				action: "navigate",
-				href: chatNotificationRoute(type, conversationId, tappedAt),
-			};
-		} else if (type === "chat_accepted") {
-			// From Chat v1, which has no chat to name in it yet: the chat is first in the list (#1322).
-			plan.navigation = { action: "navigate", href: "/connect" };
+	if (data && isChatNotificationType(type)) {
+		const href = chatHref(type, data, tappedAt);
+		if (href) {
+			plan.navigation = { action: "navigate", href };
 		}
 	} else if (data?.screen === "quotes") {
 		const quote = typeof data.quoteId === "string" ? data.quoteId : "";

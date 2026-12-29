@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { create, type StoreApi, type UseBoundStore } from "zustand";
+import { clearChatFromTray } from "@/lib/notification-tray";
 import {
 	type ChatDb,
 	deleteChatDb,
@@ -136,6 +137,7 @@ function resetChatLocalData(stays: boolean): Promise<void> {
 	useOwner.setState(stays ? { closed: true } : { closed: false, is: null });
 	useGenerations.setState({ first: stays ? first : next, now: next });
 	useOpening.setState(false, true);
+	clearChatFromTray();
 	for (const part of parts) {
 		part.reset(stays);
 	}

@@ -128,6 +128,7 @@ describe("a message push", () => {
 				data: {
 					conversationId: chat.conversationId,
 					itemId,
+					ordinal: 1,
 					type: "chat_message",
 				},
 				mutableContent: true,

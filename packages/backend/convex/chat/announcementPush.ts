@@ -112,7 +112,7 @@ export const toPerson = internalMutation({
 			{ ...listener, devices },
 			{
 				about: announcementLine(item.title, textOf(item)),
-				data: { conversationId, itemId },
+				data: { conversationId, itemId, ordinal },
 				isQuiet: isMuted(state, Date.now()),
 				once: itemId,
 				type: "chat_announcement",

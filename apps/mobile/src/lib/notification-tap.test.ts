@@ -74,10 +74,75 @@ describe("subscribeToNotificationTaps", () => {
 });
 
 describe("notificationTapPlan", () => {
-	it("leads to Connect from an accepted request that names no chat (Chat v1)", () => {
-		expect(
-			notificationTapPlan({ type: "chat_accepted" }, null, 1, "/today")
-		).toMatchObject({ navigation: { action: "navigate", href: "/connect" } });
+	const thread = {
+		params: { conversationId: "c1" },
+		pathname: "/chat/[conversationId]",
+	};
+	const connect = (view: string) => ({
+		params: { t: "7", view },
+		pathname: "/connect",
+	});
+	it.each<[string, Record<string, unknown>, unknown]>([
+		// Chat v1's.
+		["a message", { conversationId: "c1", type: "chat_message" }, thread],
+		[
+			"an announcement",
+			{ conversationId: "c1", type: "chat_announcement" },
+			thread,
+		],
+		[
+			"a chat picked back up",
+			{ conversationId: "c1", type: "chat_picked_back_up" },
+			thread,
+		],
+		[
+			"a yes",
+			{ conversationId: "c1", requestId: "r1", type: "chat_accepted" },
+			thread,
+		],
+		[
+			"a request",
+			{ requestId: "r1", type: "chat_request" },
+			{ params: { requestId: "r1" }, pathname: "/chat/request/[requestId]" },
+		],
+		...["chat_declined", "chat_expired"].map(
+			(type): [string, Record<string, unknown>, unknown] => [
+				type,
+				{ requestId: "r1", type },
+				{ params: { requests: "7" }, pathname: "/connect" },
+			]
+		),
+		// Those of builds from before, which name the request as the conversation.
+		[
+			"an old request",
+			{ conversationId: "c1", type: "chat_request" },
+			connect("chats"),
+		],
+		[
+			"an old no",
+			{ conversationId: "c1", type: "chat_declined" },
+			connect("xolacers"),
+		],
+		["an old yes", { conversationId: "c1", type: "chat_accepted" }, thread],
+		["an old yes that names no chat", { type: "chat_accepted" }, "/connect"],
+		[
+			"the old channel",
+			{ conversationId: "", type: "xolace_message" },
+			{ params: {}, pathname: "/xolace-channel" },
+		],
+	])("leads from %s to where it is", (_, data, href) => {
+		// Also from Help, or the chat with a crisis card in it: they chose to go.
+		for (const pathname of ["/today", "/crisis-resources", "/chat/c2"]) {
+			expect(notificationTapPlan(data, "Hi", 7, pathname)).toEqual({
+				navigation: { action: "navigate", href },
+			});
+		}
+	});
+
+	it("goes nowhere for a message that names no chat, or a number for the icon", () => {
+		for (const type of ["chat_message", "badge"]) {
+			expect(notificationTapPlan({ type }, null, 7, "/today")).toEqual({});
+		}
 	});
 
 	it("leaves a held screen alone: a home tap there goes nowhere and keeps its banner", () => {

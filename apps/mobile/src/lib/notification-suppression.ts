@@ -28,8 +28,15 @@ export const isPieceNotice = (data: NotificationData): boolean =>
 /** A kit timer's end (#1235): set on this phone; in the app, the timer screen says it. */
 export const KIT_TIMER_NOTICE = "kit_timer";
 
+/** Only a number for the icon (#1322), which the open app counts itself. */
+const BADGE_ONLY = "badge";
+
 export function suppressedInForeground(data: NotificationData): boolean {
-	if (isPieceNotice(data) || data?.type === KIT_TIMER_NOTICE) {
+	if (
+		isPieceNotice(data) ||
+		data?.type === KIT_TIMER_NOTICE ||
+		data?.type === BADGE_ONLY
+	) {
 		return true;
 	}
 	return (
@@ -39,17 +46,39 @@ export function suppressedInForeground(data: NotificationData): boolean {
 	);
 }
 
-export function conversationNotificationIds(
+const idsWhere = (
+	presented: PresentedNotification[],
+	goes: (data: NonNullable<NotificationData>) => boolean
+): string[] =>
+	presented
+		.filter(({ request: { content } }) => {
+			const { data } = content;
+			return data && isChatNotificationType(data.type) && goes(data);
+		})
+		.map(({ request }) => request.identifier);
+
+export const conversationNotificationIds = (
 	presented: PresentedNotification[],
 	conversationId: string
-): string[] {
-	return presented
-		.filter((n) => {
-			const { data } = n.request.content;
-			return (
-				isChatNotificationType(data?.type) &&
-				data?.conversationId === conversationId
-			);
-		})
-		.map((n) => n.request.identifier);
-}
+): string[] =>
+	idsWhere(presented, (data) => data.conversationId === conversationId);
+
+export const chatNotificationIds = (
+	presented: PresentedNotification[]
+): string[] => idsWhere(presented, () => true);
+
+/**
+ * Those of a message they have read by now, as on another phone. `readTo`: how far, by chat, as the
+ * last answer has it. One that came after that answer is further on, and stays.
+ */
+export const readNotificationIds = (
+	presented: PresentedNotification[],
+	readTo: ReadonlyMap<string, number>
+): string[] =>
+	idsWhere(
+		presented,
+		({ conversationId, ordinal }) =>
+			typeof conversationId === "string" &&
+			typeof ordinal === "number" &&
+			ordinal <= (readTo.get(conversationId) ?? 0)
+	);

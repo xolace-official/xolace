@@ -95,6 +95,8 @@ const phone = vi.hoisted(() => ({
 	/** Tells Xolace of someone. */
 	tell: vi.fn(),
 	toast: vi.fn(),
+	/** What its lock screen and tray show: the `data` of each notification, by its id. */
+	tray: {} as Record<string, Record<string, unknown>>,
 	/** Where `dismissTo` took them. */
 	went: [] as unknown[],
 	/** Whom Clerk has signed in. */
@@ -830,6 +832,18 @@ vi.mock("react-native", () => ({
 		},
 	},
 }));
+vi.mock("expo-notifications", () => ({
+	dismissNotificationAsync: (id: string) => {
+		delete phone.tray[id];
+		return Promise.resolve();
+	},
+	getPresentedNotificationsAsync: () =>
+		Promise.resolve(
+			Object.entries(phone.tray).map(([identifier, data]) => ({
+				request: { content: { data }, identifier },
+			}))
+		),
+}));
 vi.mock("expo-web-browser", () => ({ openBrowserAsync: vi.fn() }));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn() }));
 vi.mock("expo-router/react-navigation", () => ({
@@ -1169,6 +1183,7 @@ beforeEach(() => {
 	phone.flags = { [ME]: ["askPrimerSeen"] };
 	phone.refocus.clear();
 	phone.startedHere = false;
+	phone.tray = {};
 	phone.went = [];
 	phone.dismissed = [];
 	phone.pushed = [];
