@@ -513,6 +513,78 @@ describe("a send on its way as the connection drops", () => {
 		}
 	);
 
+	it("gives them back when the server refuses the words, not only the session", async () => {
+		await sendOffline();
+		await arrive("new");
+		await answer({ [BY_ID]: { _id: "new", state: "initiated" } });
+		await fail();
+		await answer({ [BY_ID]: { _id: "new", state: "abandoned" } });
+		await arrive(null);
+		await answer({});
+		expect(state().error).not.toBeNull();
+		act(() => hook.result().actions.startOver());
+		await settle();
+		expect(state()).toMatchObject({
+			picks: ["hollow"],
+			stage: "write",
+			text: "long day",
+		});
+	});
+
+	describe("with a session open elsewhere by the time it fails", () => {
+		const CRISIS = { ...MIRROR, escalationTriggered: true };
+
+		it.each([
+			["never closed", CRISIS, { heavy: true }],
+			["opened again", CRISIS, { heavy: true }],
+		])(
+			"leaves that on screen, and keeps the words (Reflect %s)",
+			async (reflect, session, shows) => {
+				await sendOffline();
+				if (reflect === "opened again") {
+					close();
+					await open();
+				}
+				await answer({ [ACTIVE]: session, [BY_ID]: session });
+				await land();
+				expect(state()).toMatchObject(shows);
+				await fail();
+				expect(state()).toMatchObject({ ...shows, error: null });
+				expect(words()).toBe("long week");
+				expect(state().sentPicks).toEqual([]);
+				await answer({ [ACTIVE]: null, [BY_ID]: undefined });
+				expect(state()).toMatchObject({
+					picks: ["hollow"],
+					stage: "write",
+					text: "long day",
+				});
+			}
+		);
+
+		it("goes back to the wait if that one ends first, and then to the words", async () => {
+			await sendAndClose();
+			await open();
+			await answer({ [ACTIVE]: MIRROR, [BY_ID]: MIRROR });
+			await land();
+			await answer({ [ACTIVE]: null, [BY_ID]: undefined });
+			expect(state().stage).toBe("wait");
+			expect(words()).toBe("long day");
+			await fail();
+			act(() => hook.result().actions.startOver());
+			await settle();
+			expect(state()).toMatchObject({ stage: "write", text: "long day" });
+		});
+
+		it("still shows the error over one that has no screen", async () => {
+			await sendAndClose();
+			await open();
+			const begun = { _id: "open", state: "initiated" };
+			await answer({ [ACTIVE]: begun, [BY_ID]: begun });
+			await fail();
+			expect(state().error).not.toBeNull();
+		});
+	});
+
 	describe("when the account changes", () => {
 		const switchTo = (userId: string) => {
 			app.userId = userId;

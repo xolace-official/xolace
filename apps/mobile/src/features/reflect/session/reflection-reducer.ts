@@ -257,7 +257,10 @@ export function reducer(
 					}
 				: initialState;
 
-		case "ACCOUNT_SWITCHED":
+		case "SEND_KEPT":
+			return { ...state, unsent: true };
+
+		case "REOPENED":
 			return openedWith(action.draft, action.sending);
 
 		default:

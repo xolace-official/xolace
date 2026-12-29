@@ -23,6 +23,7 @@ import {
 	isMaxRefinementError,
 	leavesWriting,
 	projectScreen,
+	takesScreen,
 } from "@/features/reflect/session/session-service";
 import type {
 	FeedbackType,
@@ -70,7 +71,7 @@ export function useReflectionMachine() {
 		dispatch({
 			draft: readReflectDraft(userId),
 			sending: sendOnItsWay(userId) !== undefined,
-			type: "ACCOUNT_SWITCHED",
+			type: "REOPENED",
 		});
 	}
 	const posthog = usePostHog();
@@ -136,14 +137,35 @@ export function useReflectionMachine() {
 		[dispatch, posthog]
 	);
 
+	const taken = serverState !== null && takesScreen(serverState);
+	const takenRef = useRef<boolean>(taken);
+	// biome-ignore lint/plugin/no-unreasoned-effect: keeps whether an open session (Convex) has the screen for a send that fails later.
+	useEffect(() => {
+		takenRef.current = taken;
+	}, [taken]);
 	const sendFailed = useCallback(
 		(error: unknown) =>
-			dispatch({
-				message: extractErrorMessage(error),
-				sendFailed: true,
-				type: "SESSION_ERROR",
-			}),
+			// The open session may be a crisis, with help on screen: an error never covers it.
+			dispatch(
+				takenRef.current
+					? { type: "SEND_KEPT" }
+					: {
+							message: extractErrorMessage(error),
+							sendFailed: true,
+							type: "SESSION_ERROR",
+						}
+			),
 		[dispatch]
+	);
+	/** Done with a session: back to writing, or to the wait if a send is still on its way. */
+	const startAgain = useCallback(
+		() =>
+			dispatch(
+				sendOnItsWay(userId)
+					? { draft: readReflectDraft(userId), sending: true, type: "REOPENED" }
+					: { type: "RESET" }
+			),
+		[userId, dispatch]
 	);
 	// biome-ignore lint/plugin/no-unreasoned-effect: hears that a send made before Reflect was opened again has failed (the send store).
 	useEffect(() => {
@@ -178,7 +200,7 @@ export function useReflectionMachine() {
 			abortRecording();
 			resetSession();
 			clearRefs();
-			dispatch({ type: "RESET" });
+			startAgain();
 			return;
 		}
 
@@ -236,7 +258,7 @@ export function useReflectionMachine() {
 	const resetIfGone = useEffectEvent(() => {
 		if (MIRROR_SCREENS.has(state.screen)) {
 			clearRefs();
-			dispatch({ type: "RESET" });
+			startAgain();
 		}
 	});
 	// biome-ignore lint/plugin/no-unreasoned-effect: resets the mirror when its session is gone from the server (Convex).
@@ -645,10 +667,10 @@ export function useReflectionMachine() {
 		} finally {
 			resetSession();
 			clearRefs();
-			dispatch({ type: "RESET" });
+			startAgain();
 			busyRef.current = false;
 		}
-	}, [abandon, resetSession, clearRefs, abortRecording, dispatch]);
+	}, [abandon, resetSession, clearRefs, abortRecording, startAgain]);
 
 	const dispatchAction = (action: ReflectionAction) => {
 		if (action.type === "DISCARD_DRAFT") {

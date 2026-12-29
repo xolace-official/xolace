@@ -72,12 +72,17 @@ export function projectScreen(
 	}
 }
 
+/** An open session this far along has a screen of its own, which covers a new one's. */
+export function takesScreen(serverState: ServerSessionState): boolean {
+	return projectScreen(serverState, "idle", false) !== null;
+}
+
 /** An open session this far along has no screen of its own, so they may write a new one. */
 export function leavesWriting(serverState: ServerSessionState): boolean {
 	return (
 		serverState !== "completed" &&
 		serverState !== "abandoned" &&
-		projectScreen(serverState, "idle", false) === null
+		!takesScreen(serverState)
 	);
 }
 

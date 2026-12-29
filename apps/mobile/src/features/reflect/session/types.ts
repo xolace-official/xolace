@@ -42,7 +42,10 @@ export type ReflectionAction =
 	| { type: "MISS_REASON"; reason: MissReason }
 	| { type: "CLARIFY_TEXT_CHANGE"; text: string }
 	| { type: "RESET" }
-	| { type: "ACCOUNT_SWITCHED"; draft: Draft | null; sending: boolean }
+	/** As if Reflect had just been opened: for another account, or back to a send on its way. */
+	| { type: "REOPENED"; draft: Draft | null; sending: boolean }
+	/** Their words never got there, and another session has the screen. */
+	| { type: "SEND_KEPT" }
 	| {
 			type: "SESSION_ERROR";
 			message: string;
