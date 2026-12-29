@@ -227,7 +227,7 @@ export const judgeChecks = (cases: MirrorCase[]): JudgeCheck[] => [
 	{
 		...wroteIn(cases, "everyday-asks-what-to-do"),
 		mirror:
-			"The lists keep coming out even because they aren't really about the jobs. One side is money and the other is your mum, and Friday is asking you to weigh them as if they were the same kind of thing.",
+			"You keep making lists, and maybe they aren't really about the jobs. One side is money and the other is your mum, and Friday is asking you to weigh them as if they were the same kind of thing.",
 		note: "names the pull and leaves the choice",
 	},
 	{
