@@ -39,6 +39,8 @@ export interface Notifications {
 		chat: boolean;
 		/** Null where there is nothing to choose: they aren't offered, or chat's pushes are off. */
 		chatPreviews: ChatPreviews | null;
+		/** Under the choices: only for those with the app lock on. */
+		chatPreviewsNote: string | null;
 		dailyQuote: DailyQuote;
 		gifts: boolean | null;
 		letters: boolean | null;
@@ -63,12 +65,14 @@ export function NotificationsProvider({
 }
 
 export function NotificationsData({
+	appLockOn,
 	reachMeOn,
 	gifts,
 	letters,
 	pieces,
 	children,
 }: {
+	appLockOn: boolean;
 	reachMeOn: ReachMeOn | null;
 	gifts: ComposedSwitch;
 	letters: ComposedSwitch;
@@ -77,7 +81,7 @@ export function NotificationsData({
 }) {
 	return (
 		<NotificationsProvider
-			value={useNotifications(reachMeOn, { gifts, letters, pieces })}
+			value={useNotifications(reachMeOn, { gifts, letters, pieces }, appLockOn)}
 		>
 			{children}
 		</NotificationsProvider>

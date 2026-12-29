@@ -17,6 +17,7 @@ import { DailyQuoteSection } from "@/features/settings/notifications/daily-quote
 import { LockCard } from "@/features/settings/notifications/lock/lock-card";
 import { useNotificationsScreen } from "@/features/settings/notifications/notifications-data";
 import {
+	chatNote,
 	lockSample,
 	quietNote,
 	reachOf,
@@ -28,7 +29,6 @@ import {
 } from "@/features/settings/notifications/quiet/quiet-hours";
 import { ReachPills } from "@/features/settings/notifications/reach/reach-pills";
 import { SettingsSwitchRow } from "@/features/settings/settings-switch-row";
-import { CHAT_V1 } from "@/lib/chat-v1";
 
 function Section({
 	title,
@@ -36,7 +36,7 @@ function Section({
 	children,
 }: {
 	title: string;
-	note?: string;
+	note?: string | null;
 	children: ReactNode;
 }) {
 	return (
@@ -116,10 +116,7 @@ export function NotificationsScreen({
 					</>
 				) : null}
 				<DailyQuoteSection />
-				<Section
-					note={CHAT_V1 ? C.chatNoteV1 : C.chatNote}
-					title={C.conversations}
-				>
+				<Section note={chatNote()} title={C.conversations}>
 					<SettingsCard>
 						<SettingsSwitchRow
 							disabled={state.blocked}
@@ -130,7 +127,7 @@ export function NotificationsScreen({
 					</SettingsCard>
 				</Section>
 				{state.chatPreviews ? (
-					<Section title={C.chatPreviews}>
+					<Section note={state.chatPreviewsNote} title={C.chatPreviews}>
 						<PreviewRows
 							onPick={actions.setChatPreviews}
 							value={state.chatPreviews}

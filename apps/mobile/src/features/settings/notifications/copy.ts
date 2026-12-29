@@ -13,10 +13,15 @@ export const NOTIFY_COPY = {
 	},
 	chatNote:
 		"When someone asks to talk, answers your request, or writes while you’re away. Never what was written.",
+	/** Where a notification can show the message (`previews/offered.ts`). */
+	chatNotePreviews:
+		"When someone asks to talk, answers your request, or writes while you’re away, and when Xolace announces something. You choose how much they show.",
 	/** Chat v1's: it also says when Xolace announces something. */
 	chatNoteV1:
 		"When someone asks to talk, answers your request, or writes while you’re away, and when Xolace announces something. Never what people write to you.",
 	chatPreviews: "Message previews",
+	chatPreviewsNote:
+		"App lock doesn’t cover notifications. What you pick here can be seen without unlocking Xolace.",
 	chatRow: "Chat notifications",
 	checkIns: "Check-ins",
 	conversations: "Conversations",

@@ -42,12 +42,17 @@ vi.mock("@/lib/use-preference-mutation", () => ({
 	usePreferenceMutation: () => phone.update,
 }));
 
-async function screen() {
+async function screen({ appLockOn = false } = {}) {
 	const { useNotifications } = await import("../use-notifications");
 	const off = { on: false, set: vi.fn() };
 	const hook = renderHook(
-		() => useNotifications(null, { gifts: off, letters: off, pieces: off }),
-		null
+		(props: { appLockOn: boolean }) =>
+			useNotifications(
+				null,
+				{ gifts: off, letters: off, pieces: off },
+				props.appLockOn
+			),
+		{ appLockOn }
 	);
 	onTestFinished(hook.unmount);
 	await act(() => Promise.resolve());
@@ -75,6 +80,13 @@ it("isn't there before it is offered, nor while chat's pushes are off", async ()
 	phone.notifications.chat = true;
 	phone.offered = false;
 	expect((await screen()).result().state.chatPreviews).toBeNull();
+});
+
+it("says that the app lock doesn't cover them, only while it is on", async () => {
+	const hook = await screen({ appLockOn: true });
+	expect(hook.result().state.chatPreviewsNote).toContain("App lock");
+	hook.rerender({ appLockOn: false });
+	expect(hook.result().state.chatPreviewsNote).toBeNull();
 });
 
 it("saves the choice alone, so no switch changes with it, and tells PostHog which", async () => {

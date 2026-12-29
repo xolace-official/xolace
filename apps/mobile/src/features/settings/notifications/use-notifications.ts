@@ -6,6 +6,7 @@ import { router } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useState } from "react";
 import { AppState, Linking } from "react-native";
+import { NOTIFY_COPY as C } from "@/features/settings/notifications/copy";
 import type {
 	Notifications,
 	ReachMeOn,
@@ -57,7 +58,8 @@ function useOsBlocked() {
 
 export function useNotifications(
 	reachMeOn: ReachMeOn | null,
-	switches: Record<"gifts" | "letters" | "pieces", ComposedSwitch>
+	switches: Record<"gifts" | "letters" | "pieces", ComposedSwitch>,
+	appLockOn: boolean
 ): Notifications {
 	const preferences = useQuery(api.preferences.get);
 	const updatePreferences = usePreferenceMutation();
@@ -233,6 +235,7 @@ export function useNotifications(
 			blocked: osBlocked,
 			chat: chatNotifications,
 			chatPreviews: chatNotifications ? chatPreviewsOf(notifications) : null,
+			chatPreviewsNote: appLockOn ? C.chatPreviewsNote : null,
 			dailyQuote: { ...dailyQuote, on: dailyQuoteOn },
 			gifts: switchState(switches.gifts),
 			letters: switchState(switches.letters),
