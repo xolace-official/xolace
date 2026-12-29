@@ -17,6 +17,19 @@ import {
 
 export const chatModerationTables = {
 	/**
+	 * How the ban on a deleted account knows its owner again: a row for each way they signed in, as a
+	 * code that only we can make (`signIns.ts`). Never sent to anyone, nor logged.
+	 */
+	moderation_ban_codes: defineTable({
+		banId: v.id("moderation_restrictions"),
+		code: v.string(),
+		/** A year from the ban. */
+		endsAt: v.number(),
+	})
+		.index("by_ban", ["banId"])
+		.index("by_code_and_ban", ["code", "banId"])
+		.index("by_endsAt", ["endsAt"]),
+	/**
 	 * What staff write on a report for each other. Never changed, and nobody else is shown it. Kept
 	 * for a year after its report was closed (`retention.ts`).
 	 */
@@ -138,7 +151,7 @@ export const chatModerationTables = {
 		/** The Clerk id of the staff member. None on an automatic one. */
 		byClerkUserId: v.optional(v.string()),
 		createdAt: v.number(),
-		/** `until`, or infinity on a ban: those in force are all the ones past now. */
+		/** `until`, or infinity on a ban without one: those in force are all the ones past now. */
 		endsAt: v.optional(v.number()),
 		kind: v.union(v.literal("restrict"), v.literal("ban")),
 		liftedAt: v.optional(v.number()),
@@ -147,13 +160,29 @@ export const chatModerationTables = {
 		profileId: v.id("emotional_profiles"),
 		/** The report it came from. */
 		reportId: v.optional(v.id("moderation_reports")),
-		/** None on a ban. */
+		/** On a ban that came back with a new account: the one it came from (`returning.ts`). */
+		returnOf: v.optional(v.id("moderation_restrictions")),
+		/** On a ban, as its account goes: how reading its sign-ins went (`banRecord.ts`). */
+		signInsRead: v.optional(
+			v.object({ at: v.number(), isDone: v.boolean(), tries: v.number() })
+		),
+		/** None on a ban, but for one of a deleted account or that came back: its year. */
 		until: v.optional(v.number()),
 	})
 		.index("by_accountDeletedAt", ["accountDeletedAt"])
 		.index("by_liftedAt_and_endsAt", ["liftedAt", "endsAt"])
 		.index("by_profile_and_accountDeletedAt", ["profileId", "accountDeletedAt"])
-		.index("by_profile_and_createdAt", ["profileId", "createdAt"]),
+		.index("by_profile_and_createdAt", ["profileId", "createdAt"])
+		.index("by_returnOf", ["returnOf", "profileId"]),
+
+	/** When someone's sign-ins were last held against those codes (`returning.ts`). */
+	moderation_sign_in_checks: defineTable({
+		askedAt: v.number(),
+		profileId: v.id("emotional_profiles"),
+		tries: v.optional(v.number()),
+		/** On a new account nobody could check yet: chat is closed until then, at the latest. */
+		waitsUntil: v.optional(v.number()),
+	}).index("by_profile", ["profileId"]),
 
 	/**
 	 * What staff may read of a chat (ADR 0016): copied as it was reported, never changed after, and

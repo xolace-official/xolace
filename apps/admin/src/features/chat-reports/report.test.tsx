@@ -66,6 +66,7 @@ vi.mock("convex/react", () => ({
 }));
 
 const ACTS = {
+	canBanAnew: false,
 	leavesRoster: true,
 	lock: {} as { lockedAt?: number } | null,
 	person: "here",
@@ -747,6 +748,21 @@ describe("doing something about the person", () => {
 		}
 	});
 
+	it("offers a ban, and no more, where the one they have came from another account", async () => {
+		const { now } = await open({
+			...REPORT,
+			acts: { ...ACTS, canBanAnew: true, person: "banned" },
+		});
+		const offers = () =>
+			section("Decide")
+				.getAllByRole("button")
+				.map((one) => one.textContent);
+		expect(offers()).toEqual(["Hide message", "Dismiss", "Ban from chat"]);
+		expect(says("They're banned from chat already.")).toBeTruthy();
+		now({ ...REPORT, acts: { ...ACTS, canBanAnew: false, person: "banned" } });
+		expect(offers()).toEqual(["Hide message", "Dismiss"]);
+	});
+
 	it("counts their strikes beside it, but no ban and none that was lifted", async () => {
 		const strike = (_id: string, over: object = {}) => ({
 			_id,
@@ -766,6 +782,15 @@ describe("doing something about the person", () => {
 		expect(says("1 strike, 19 Dec 2026, 15:00 UTC")).toBeTruthy();
 		now({ ...REPORT, restrictions: [strike("s2"), strike("s3")] });
 		expect(says("2 strikes, the last 19 Dec 2026, 15:00 UTC")).toBeTruthy();
+	});
+
+	it("calls a ban one, also where it ends with the record of a deleted account", async () => {
+		const ban = { by: "staff", createdAt: NOW, kind: "ban" };
+		await open({
+			...REPORT,
+			restrictions: [{ ...ban, _id: "s1", until: NOW + DAY }],
+		});
+		expect(section("Restrictions").getByText("Banned")).toBeTruthy();
 	});
 
 	it("says on a closed one for how long, and that the message went too", async () => {

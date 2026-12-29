@@ -6,14 +6,12 @@ import { KEPT_MS } from "./closing";
 
 type ProfileId = Id<"emotional_profiles">;
 
-/** When a restriction was over. A ban has no end, so for this it is over as it is made. */
+/** When a restriction was over. */
 const overAt = ({
 	createdAt,
-	kind,
 	liftedAt = Number.POSITIVE_INFINITY,
 	until = createdAt,
-}: Doc<"moderation_restrictions">): number =>
-	kind === "ban" ? createdAt : Math.min(until, liftedAt);
+}: Doc<"moderation_restrictions">): number => Math.min(until, liftedAt);
 
 const reportsOf = (
 	ctx: QueryCtx,
@@ -53,8 +51,13 @@ export async function heldFor(
 		.withIndex("by_profile_and_createdAt", (q) =>
 			q.eq("profileId", profileId)
 		)) {
-		restricted = Math.max(restricted, overAt(row));
-		if (row.kind === "ban" && row.liftedAt === undefined) {
+		if (row.kind === "restrict") {
+			restricted = Math.max(restricted, overAt(row));
+			continue;
+		}
+		// A ban is never over, so for this it is over as it is made: the last, where one came back.
+		over = Math.max(over, row.createdAt);
+		if (row.liftedAt === undefined) {
 			banned = Math.min(banned, row.createdAt);
 		}
 	}

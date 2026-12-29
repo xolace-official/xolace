@@ -32,6 +32,8 @@ Decided in [Who holds the message text](https://github.com/xolace-official/xolac
 - If the author has an open report against them or a moderation restriction, the hold lasts until those are resolved, plus 30 days. Deleting an account can't erase evidence that's already in play. A ban is never over, so it holds the text for 30 days from the day it was made.
 - When one member deletes their account, the conversation stays for the other person. Their own messages stay, and an "ended" timeline event is written. Today's purge deletes the whole conversation for both people. That is a bug, and this rule replaces it.
 
+- A ban outlives its account, or deleting it would be the way round one: for a year from the ban, Xolace keeps codes made from the person's sign-ins with a secret key, and no text, name or address (#1416).
+
 **Reports and staff access**
 - When a message is reported, the server freezes an evidence snapshot:
   - the reported message;

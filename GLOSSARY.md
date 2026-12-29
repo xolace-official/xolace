@@ -441,7 +441,8 @@ _Avoid_: suspension, mute (that is a person's own setting)
 
 **ban** (from chat):
 Xolace removing chat from a person's account for good, which ends all of their
-conversations. A banned Xolacer also leaves the roster.
+conversations. A banned Xolacer also leaves the roster. Once the account is deleted, the
+**ban record** keeps chat from a new account with the same sign-in, for a year from the ban.
 _Avoid_: block (that is a user's action)
 
 **archive** (a conversation):

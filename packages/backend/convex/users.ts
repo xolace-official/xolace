@@ -2,6 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import { mutation, query } from "./_generated/server";
 import { awardAchievement } from "./achievements/award";
+import { askAtSignIn, askAtSignUp } from "./chat/moderation/returning";
 import { clerkDeletionInFlight } from "./jobs/clerkUserDeletion";
 import { rankInsert } from "./lib/aggregates";
 import { requireAuth } from "./lib/auth";
@@ -102,6 +103,7 @@ export const getOrCreate = mutation({
 					}
 				);
 			}
+			await askAtSignIn(ctx, existingUser);
 			return existingUser._id;
 		}
 
@@ -154,6 +156,7 @@ export const getOrCreate = mutation({
 			tokenIdentifier: identity.tokenIdentifier,
 			updatedAt: now,
 		});
+		await askAtSignUp(ctx, { _id: userId, emotionalProfileId: profileId });
 
 		const consentTypes = [
 			"reflection_pool_contribution",

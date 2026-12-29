@@ -1,6 +1,7 @@
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { leaveRecord } from "../chat/moderation/banRecord";
 import { rankDelete } from "../lib/aggregates";
 import {
 	deletePushDevice,
@@ -130,6 +131,7 @@ export async function finalizePurge(
 	// its key.
 	await rankDelete(ctx, profileId);
 
+	await leaveRecord(ctx, profileId);
 	await ctx.db.delete("emotional_profiles", profileId);
 	await ctx.db.delete("users", user._id);
 	await queueClerkUserDeletion(ctx, user.tokenIdentifier);

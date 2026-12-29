@@ -251,12 +251,19 @@ Named `moderation_*`, not `chat_*`, so they sit outside the core's wall.
 - **`moderation_notes`**: staff notes on a report. `reportId`, `staffClerkUserId`, `text`,
   `at`. Never in the timeline.
 - **`moderation_restrictions`**: `profileId`, `kind` (`restrict | ban`), `until?` (none on
-  a ban), `endsAt?` (`until`, or infinity on a ban, so that those in force are one range),
+  a ban, but for its year once its account is deleted or it came back), `endsAt?` (`until`, or
+  infinity on a ban that has none, so that those in force are one range),
   `reportId?`, `by` (`staff | auto`), `byClerkUserId?`, `createdAt`, `liftedAt?`,
-  `accountDeletedAt?` (their account is gone: the row stays only while it holds their words).
+  `accountDeletedAt?` (their account is gone: the row stays only while it holds their words, or a
+  ban has a record), `returnOf?` (the ban that this one came back from), `signInsRead?`.
   Every `restrict` row is a strike, unless it was lifted. Indexes:
   `by_profile_and_createdAt`, `by_liftedAt_and_endsAt`, `by_accountDeletedAt`,
-  `by_profile_and_accountDeletedAt`.
+  `by_profile_and_accountDeletedAt`, `by_returnOf`.
+- **`moderation_ban_codes`**: the record of a ban whose account is deleted (§5.6). `banId`,
+  `code`, `endsAt` (a year from the ban). Indexes: `by_code_and_ban`, `by_ban`, `by_endsAt`.
+- **`moderation_sign_in_checks`**: when someone was last held against those. `profileId`,
+  `askedAt`, `tries?`, `waitsUntil?` (chat is closed on a new account until then, or until Clerk
+  answers). Index: `by_profile`.
 
 ### 1.3 Widened existing tables
 
@@ -616,6 +623,10 @@ quiet.
   person it is an end like any other. Every query but `status`, which says `banned`, answers that there
   is nothing; every mutation refuses, but reporting, blocking and deleting one's own message. Lifting
   it gives chat back, and every chat that it ended stays ended.
+- **A ban outlives its account** by up to a year from its day (§5.6). A new account with the same
+  sign-in gets the same ban with that end, by itself. It is no strike, and lifting it on one account
+  lifts it on all, with any other ban tied to the same person by an account or a sign-in. `status` doesn't say that it ends.
+  Staff can still ban the new account for what was done there: that one is a ban like any other.
 - **Still being checked** when any of these lands: it never goes out (§6), and says why to its author.
 - **Nobody to act on:** no warning, restriction, ban or lock comes of a worry about someone's safety,
   nor a sanction of someone banned or whose account is deleted.
@@ -755,7 +766,7 @@ those of §5.2 and §5.4 with them. This is the record of that approval; the sou
 - **A report:** the snapshot (each open writes `chat_evidence_viewed`), the person's
   history (past reports, strikes, restrictions, Xolacer status), staff notes, and the
   actions: hide, warn, lock, restrict, ban, dismiss.
-- **Restrictions tab:** active restrictions, with Lift.
+- **Restrictions tab:** active restrictions, with Lift. A ban that came back is a row of its own.
 - **Alerts:** severe classifier hits and reports against a Xolacer email
   `ESCALATION_ALERT_TO`. Targets: 24 hours for those, 72 for the rest; the queue shows age.
 - The `admin` role is enough in v1.
@@ -782,11 +793,16 @@ those of §5.2 and §5.4 with them. This is the record of that approval; the sou
   and builds on Stream aren't shown one that was kept (`xolacers/accountDeletion.ts`). What
   stopped the person (`moderation_restrictions`) stays as long as it holds their words. What the check said of a
   message (`moderation_verdicts`, `chat_moderation_events`: no words, no name) goes with the chat.
+- **A banned person's sign-in** (`chat/moderation/banRecord.ts`): as their account is deleted, each
+  verified email and each Google and Apple account number is made into a code with
+  `CHAT_BAN_RECORD_KEY`, and nothing else of them is kept. It is made whatever the switch says. It
+  goes a year after the ban, or at once when staff lift it. Deleting the next account adds that
+  one's sign-ins to the same record, and its end stays.
 - **No AI but the check** (ADR 0016): chat never reaches Understanding, Memory, Xolacer
   suggestions, embeddings or model training. The boundary test enforces it: only
   `chat/core/` reads `chat_*`, and nothing under `ai/`, `memory/` or `understanding/`
   imports from `chat/`.
-- **"Delete all my data"** leaves chat alone, and the screen says so.
+- **"Delete all my data"** leaves chat alone, and the screen says so. A ban and its record stay too.
 - **Export** stays a request to privacy@ in v1; it covers what the person can still see,
   as the app shows it.
 - **Prod dashboard access:** the named people who can open the prod Convex dashboard are

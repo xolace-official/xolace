@@ -6,6 +6,7 @@ import { type Infer, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { lock, unlock } from "../chat/core/lock";
+import { bansOn, liftBan } from "../chat/moderation/banRecord";
 import { isBanned } from "../chat/moderation/restrictions";
 import { isInForce } from "../chat/moderation/sanctions";
 import { chatModerationTables } from "../chat/moderation/tables";
@@ -57,6 +58,10 @@ const restrictionValidator = v.object({
 	createdAt: v.number(),
 	/** On a restriction: lifting it won't let them send. */
 	isBannedToo: v.boolean(),
+	/** A ban whose record goes with it when it is lifted, and that is lifted on every account. */
+	isOnRecord: v.boolean(),
+	/** A ban that came with someone to a new account: lifting it lifts the one it came from. */
+	isReturn: v.boolean(),
 	kind: fields.kind,
 	/** Absent for one from before restrictions said so. */
 	reportId: fields.reportId,
@@ -73,6 +78,7 @@ async function viewOf(
 		kind,
 		profileId,
 		reportId,
+		returnOf,
 		until,
 	}: Doc<"moderation_restrictions">
 ): Promise<Infer<typeof restrictionValidator>> {
@@ -86,6 +92,10 @@ async function viewOf(
 		byClerkUserId,
 		createdAt,
 		isBannedToo: kind === "restrict" && (await isBanned(ctx, profileId)),
+		isOnRecord:
+			kind === "ban" &&
+			(until !== undefined || (await bansOn(ctx, profileId)).length > 1),
+		isReturn: returnOf !== undefined,
 		kind,
 		reportId,
 		until,
@@ -116,7 +126,8 @@ export const listRestrictions = adminQuery({
 
 /**
  * Takes a restriction or a ban off someone. Neither is told, and one lifted is no strike. After a ban
- * they have chat back, and every chat that it ended stays ended. False for one that was over already.
+ * they have chat back, on whichever account, and every chat that it ended stays ended. False for one
+ * that was over already.
  */
 export const lift = adminMutation({
 	args: { restrictionId: v.id("moderation_restrictions") },
@@ -129,14 +140,17 @@ export const lift = adminMutation({
 		if (!(restriction && isInForce(restriction, at))) {
 			return { changed: false };
 		}
+		if (restriction.kind === "ban") {
+			for (const { reportId } of await liftBan(ctx, restriction, at)) {
+				await logAct(ctx, { action: "chat_ban_lifted", at, reportId });
+			}
+			return { changed: true };
+		}
 		await ctx.db.patch("moderation_restrictions", restrictionId, {
 			liftedAt: at,
 		});
 		await logAct(ctx, {
-			action:
-				restriction.kind === "ban"
-					? "chat_ban_lifted"
-					: "chat_restriction_lifted",
+			action: "chat_restriction_lifted",
 			at,
 			reportId: restriction.reportId,
 		});

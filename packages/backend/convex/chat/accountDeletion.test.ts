@@ -9,6 +9,7 @@ import {
 	settle,
 } from "../test/deletion.helpers";
 import {
+	allScheduledCalls,
 	becomeXolacer,
 	blockOnStream,
 	expectCode,
@@ -1091,7 +1092,8 @@ describe("with Chat v1 switched", () => {
 		}
 	);
 
-	it("on half way, a chat that began to go whole goes whole", async () => {
+	/** A chat with more in it than one batch takes, which the seeker's deletion began to take whole. */
+	async function goingWhole() {
 		const chat = await openChat();
 		const { conversationId, root, seeker } = chat;
 		const itemId = await say(seeker, chat, "Hello");
@@ -1111,10 +1113,53 @@ describe("with Chat v1 switched", () => {
 		vi.stubEnv("CHAT_V1_LIVE", "false");
 		await root.run((ctx) => drainChats(ctx, seeker.profileId));
 		expect(await rowIn(chat)).not.toBeNull();
+		return chat;
+	}
+
+	it("on half way, a chat that began to go whole goes whole", async () => {
+		const chat = await goingWhole();
+		const { seeker } = chat;
 		vi.stubEnv("CHAT_V1_LIVE", "true");
 		await deleteAccounts(seeker);
 		expect(await rowIn(chat)).toBeNull();
 		expect(await threadOf(chat.xolacer, chat)).toBeNull();
+	});
+
+	it("on after they signed in again, a chat that began to go whole still goes, and no other", async () => {
+		const chat = await goingWhole();
+		const { root, seeker, xolacer } = chat;
+		// Back before the rest of it went: their deletion stops there.
+		await root.run((ctx) =>
+			ctx.db.patch("users", seeker.userId, { accountStatus: "purging" })
+		);
+		await seeker.t.mutation(api.users.getOrCreate, { authProvider: "google" });
+		await root.mutation(internal.jobs.accountDeletion.purgeUser, {
+			userId: seeker.userId,
+		});
+		vi.stubEnv("CHAT_V1_LIVE", "true");
+		const other = await anotherChat(chat, 3);
+		const resume = async () => {
+			await root.mutation(internal.xolacers.accountDeletion.resume, {});
+			await settle();
+		};
+		await resume();
+		expect(await rowIn(chat)).not.toBeNull();
+		await root.run((ctx) =>
+			ctx.db.patch("xolacer_conversations", chat.requestId, {
+				streamChannelId: "on-stream",
+			})
+		);
+		vi.setSystemTime(Date.now() + 2 * HOUR);
+		await resume();
+		expect(await rowIn(chat)).toBeNull();
+		// An old build can still write there, and nothing would check it.
+		expect(
+			(await allScheduledCalls(root))
+				.filter(({ name }) => name.endsWith("xolacerChat:freezeBlocked"))
+				.map(({ args }) => args)
+		).toContainEqual({ channelId: "on-stream", tries: 0 });
+		expect(await threadOf(xolacer, chat)).toBeNull();
+		expect(await rowIn(other)).toMatchObject({ status: "open" });
 	});
 
 	it("off half way, each chat ends the way it began", async () => {

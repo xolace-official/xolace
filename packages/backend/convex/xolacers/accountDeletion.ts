@@ -284,7 +284,10 @@ export const purge = internalMutation({
 /** Longer than any chat takes. */
 const STUCK_AFTER_MS = 2 * 60 * 60 * 1000;
 
-/** The cron's: starts again where the erasing of a chat failed and nothing went on from there. */
+/**
+ * The cron's: starts again where the erasing of a chat failed and nothing went on from there, or
+ * where whoever began it was back before all of it went.
+ */
 export const resume = internalMutation({
 	args: {},
 	handler: async (ctx) => {
@@ -300,6 +303,17 @@ export const resume = internalMutation({
 			await ctx.db.patch("xolacer_conversations", row._id, {
 				erasingSince: now,
 			});
+			if (goesWhole(row)) {
+				if (row.streamChannelId) {
+					// They may be back, and with the row gone nothing checks what an old build sends there.
+					await freezeOnStream(ctx, row.streamChannelId);
+				}
+				await ctx.scheduler.runAfter(
+					0,
+					internal.xolacers.accountDeletion.purge,
+					{ chatId: row._id }
+				);
+			}
 			for (const [deletedAt, profileId] of [
 				[row.userDeletedAt, row.userProfileId],
 				[row.xolacerDeletedAt, row.xolacerProfileId],
