@@ -55,6 +55,8 @@ async function screen() {
 }
 
 beforeEach(() => {
+	// Files share modules: another may have loaded the hook with its own toast.
+	vi.resetModules();
 	vi.resetAllMocks();
 	phone.update.mockResolvedValue(null);
 	phone.notifications = { chat: true, enabled: true };
