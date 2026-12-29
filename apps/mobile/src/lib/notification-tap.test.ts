@@ -133,8 +133,10 @@ describe("notificationTapPlan", () => {
 	])("leads from %s to where it is", (_, data, href) => {
 		// Also from Help, or the chat with a crisis card in it: they chose to go.
 		for (const pathname of ["/today", "/crisis-resources", "/chat/c2"]) {
+			// Back down to Connect: another copy of the tabs would open over a sheet or a chat.
+			const isConnect = JSON.stringify(href).includes('"/connect"');
 			expect(notificationTapPlan(data, "Hi", 7, pathname)).toEqual({
-				navigation: { action: "navigate", href },
+				navigation: { action: isConnect ? "dismissTo" : "navigate", href },
 			});
 		}
 	});

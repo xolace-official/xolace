@@ -63,7 +63,7 @@ type PieceNoticeParams = {
 
 export type TapNavigation =
 	| {
-			action: "navigate";
+			action: "dismissTo" | "navigate";
 			href:
 				| ReturnType<typeof chatNotificationRoute>
 				| "/connect"
@@ -127,7 +127,10 @@ const GIFT_CLAIMED = "gift_claimed";
 
 const REFLECT = "/reflect";
 
-type Href = Extract<TapNavigation, { action: "navigate" }>["href"];
+type Href = Extract<
+	TapNavigation,
+	{ action: "dismissTo" | "navigate" }
+>["href"];
 type ChatType = Parameters<typeof chatNotificationRoute>[0];
 
 const OPENS_CHAT: ReadonlySet<ChatType> = new Set([
@@ -178,7 +181,11 @@ export function notificationTapPlan(
 	if (data && isChatNotificationType(type)) {
 		const href = chatHref(type, data, tappedAt);
 		if (href) {
-			plan.navigation = { action: "navigate", href };
+			const path = typeof href === "string" ? href : href.pathname;
+			// Connect is a tab, at the bottom of the stack: `navigate` would open a second set of tabs
+			// over the sheet or chat they are in.
+			const action = path === "/connect" ? "dismissTo" : "navigate";
+			plan.navigation = { action, href };
 		}
 	} else if (data?.screen === "quotes") {
 		const quote = typeof data.quoteId === "string" ? data.quoteId : "";
