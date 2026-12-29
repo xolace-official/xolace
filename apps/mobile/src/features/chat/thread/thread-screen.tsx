@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { Loading } from "@/components/shared/loading";
-import type { ThreadState } from "../chat-model";
+import { canIn, type ThreadState } from "../chat-model";
 import { COPY } from "../copy";
 import { Holding } from "../holding";
 import { Gone } from "./gone";
@@ -17,10 +17,7 @@ export function ThreadScreen() {
 	const { state, actions } = useThreadScreen();
 	const ready = state.phase === "ready" ? state : undefined;
 	// Here, because the header has to know of it too.
-	const messageMenu = useMessageMenu(
-		ready?.rows ?? NO_ROWS,
-		ready !== undefined && ready.closed === undefined
-	);
+	const messageMenu = useMessageMenu(ready?.rows ?? NO_ROWS, canIn(ready));
 	const menuOpen = messageMenu.menu !== null;
 	const { holdRating } = actions;
 	// biome-ignore lint/plugin/no-unreasoned-effect: tells the timer that raises the rating sheet of a menu that only this screen knows of.

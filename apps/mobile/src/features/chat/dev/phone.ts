@@ -13,6 +13,7 @@ import type { AccountFlag } from "@/store/account-flags-slice";
 import type { Page } from "../asking/ask-model";
 import type { Thread } from "../chat-model";
 import type { ServerItem } from "../item-text";
+import type { ReportRoute } from "../paths";
 import type { Incoming } from "../requests/requests-model";
 import type { FromMe } from "../waiting/waiting-model";
 import { ASH, INBOX, message, NOW, THREAD } from "./fixtures";
@@ -76,6 +77,8 @@ const phone = vi.hoisted(() => ({
 	pushed: [] as { href: unknown; withAnchor?: boolean }[],
 	/** Rates a chat's Xolacer. */
 	rate: vi.fn(),
+	/** Puts a reaction on a message, or takes it off. */
+	react: vi.fn(),
 	/** What waits for the screen they are on to be in front again. */
 	refocus: new Set<() => void>(),
 	report: vi.fn(),
@@ -89,6 +92,8 @@ const phone = vi.hoisted(() => ({
 	/** A link opened the app on the screen they are on, with nothing beneath it. */
 	startedHere: false,
 	tap: vi.fn(),
+	/** Tells Xolace of someone. */
+	tell: vi.fn(),
 	toast: vi.fn(),
 	/** Where `dismissTo` took them. */
 	went: [] as unknown[],
@@ -106,6 +111,11 @@ export interface Sent {
 	replaces?: string;
 	text: string;
 }
+/** A report, and which of the server's functions it was given to. */
+interface Told {
+	args: { alsoBlock?: boolean; clientId: string };
+	name: string;
+}
 export interface Chat {
 	items: ServerItem[];
 	thread: Thread;
@@ -117,6 +127,8 @@ const server = vi.hoisted(() => ({
 	/** The chats archived, by id. */
 	archived: [] as string[],
 	asked: [] as string[],
+	/** They have blocked who they reported. */
+	blockedThem: false,
 	/** The edits it took of messages they have. */
 	changed: [] as { itemId: string; text: string }[],
 	chats: {} as Record<string, Chat>,
@@ -155,10 +167,16 @@ const server = vi.hoisted(() => ({
 	refuseAnswer: undefined as (() => void) | undefined,
 	/** Refuses to pass on a request to a Xolacer by throwing. */
 	refuseAsk: undefined as (() => void) | undefined,
+	/** Refuses to block someone by throwing, or takes as long as its promise. */
+	refuseBlock: undefined as (() => Promise<void> | void) | undefined,
 	/** Refuses an edit by throwing. */
 	refuseEdit: undefined as ((text: string) => void) | undefined,
 	/** Refuses a rating by throwing. */
 	refuseRating: undefined as (() => void) | undefined,
+	/** Refuses a report by throwing. */
+	refuseReport: undefined as (() => void) | undefined,
+	/** The reports it took. */
+	reports: [] as Told[],
 	/** To them as a Xolacer. */
 	requests: [] as Incoming[],
 	/** What it last said of them: like Convex, it looks again only at other rows or arguments. */
@@ -446,20 +464,31 @@ function askedFor({ xolacerProfileId }: { xolacerProfileId: string }) {
 	};
 }
 
+/** One key makes one report, as on the server, which says whether they have blocked them. */
+function told(report: Told): { blocked: boolean } {
+	server.refuseReport?.();
+	const same = ({ args }: Told) => args.clientId === report.args.clientId;
+	if (!server.reports.some(same)) {
+		server.reports.push(report);
+	}
+	server.blockedThem ||= report.args.alsoBlock === true;
+	return { blocked: server.blockedThem };
+}
+
 /** An action as Convex's client makes it: lost with the connection, never sent later. */
-const inOneGo = <A>(does: (args: A) => void) =>
+const inOneGo = <A>(does: (args: A) => unknown) =>
 	vi.fn((args: A) => {
 		if (!server.online) {
 			return Promise.reject(new Error("Connection lost"));
 		}
 		try {
-			does(args);
+			const said = does(args) ?? "row";
+			return server.losesAnswers
+				? Promise.reject(new Error("Connection lost"))
+				: Promise.resolve(said);
 		} catch (error) {
 			return Promise.reject(error);
 		}
-		return server.losesAnswers
-			? Promise.reject(new Error("Connection lost"))
-			: Promise.resolve("row");
 	});
 
 /** A mutation as Convex's client makes it: held while the server can't be reached, never lost. */
@@ -544,8 +573,13 @@ vi.mock("convex/react", async () => {
 		}),
 	};
 	return {
-		useAction: (action: FunctionReference<"action">) =>
-			getFunctionName(action).endsWith(":rateNow") ? phone.rate : phone.ask,
+		useAction: (action: FunctionReference<"action">) => {
+			const [, name = ""] = getFunctionName(action).split(":");
+			if (name.startsWith("report")) {
+				return (args: Told["args"]) => phone.tell({ args, name });
+			}
+			return name === "rateNow" ? phone.rate : phone.ask;
+		},
 		useConvex: () => client,
 		useMutation: (mutation: FunctionReference<"mutation">) => {
 			const [, name = ""] = getFunctionName(mutation).split(":");
@@ -555,6 +589,9 @@ vi.mock("convex/react", async () => {
 					phone.acted.push({ args, name });
 				}
 				fromMeSeen(name, args);
+				if (name.startsWith("block")) {
+					return Promise.resolve().then(() => server.refuseBlock?.());
+				}
 				if (name === "introSeen") {
 					if (server.losesAnswers) {
 						return Promise.reject(new Error("Server Error"));
@@ -590,6 +627,7 @@ vi.mock("convex/react", async () => {
 					decline: phone.decline,
 					edit: phone.edit,
 					markRead: phone.markRead,
+					react: phone.react,
 					send: phone.send,
 				}[name] ?? asks
 			);
@@ -883,6 +921,7 @@ export async function launch(userId: string | null | undefined) {
 	const { useRequest } = await import("../requests/use-request");
 	const { useWaiting } = await import("../waiting/use-waiting");
 	const { useRating } = await import("../rating/use-rating");
+	const { useReport } = await import("../report/use-report");
 	const { usePrimer } = await import("../asking/use-primer");
 	const { useXolacer } = await import("../asking/use-xolacer");
 	const { useThread } = await import("../thread/use-thread");
@@ -964,6 +1003,8 @@ export async function launch(userId: string | null | undefined) {
 		/** The stars for a chat's Xolacer. */
 		openRating: (id: string, roseItself = false) =>
 			mounted(() => useRating(id, { roseItself })),
+		/** The report sheet, opened on a message, someone in a chat, a request or a Xolacer's page. */
+		openReport: (about: ReportRoute) => mounted(() => useReport(about)),
 		/** A request's card. */
 		openRequest: (id: string) => mounted(() => useRequest(id)),
 		/** What a request of theirs in the strip opens. */
@@ -1110,6 +1151,7 @@ beforeEach(() => {
 	);
 	phone.ask.mockImplementation(inOneGo(askedFor));
 	phone.rate.mockImplementation(inOneGo(rated));
+	phone.tell.mockImplementation(inOneGo(told));
 	phone.decline.mockImplementation(
 		mutate((args: { requestId: string }) => {
 			answered(args);
@@ -1125,7 +1167,11 @@ beforeEach(() => {
 	server.changed = [];
 	server.refuseAnswer = undefined;
 	server.refuseAsk = undefined;
+	server.refuseBlock = undefined;
 	server.refuseRating = undefined;
+	server.refuseReport = undefined;
+	server.reports = [];
+	server.blockedThem = false;
 	server.ratings = {};
 	phone.keyboard = false;
 	server.xolacers = { ash: ASH };

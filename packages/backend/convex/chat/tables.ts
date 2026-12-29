@@ -18,8 +18,7 @@ import {
 /**
  * The conversation core's tables (`docs/plan/chat-v1.md` §1.1). Only `chat/core/`
  * reads or writes them (ADR 0018, `boundary.test.ts`). The plan's other `chat_*`
- * tables, and the `reportId` on a lock or a hide, arrive with the tickets that first
- * write them.
+ * tables, and the `reportId` on a lock, arrive with the tickets that first write them.
  */
 
 export const chatTables = {
@@ -30,8 +29,11 @@ export const chatTables = {
 	 */
 	chat_announcements: defineTable({
 		conversationId: v.id("chat_conversations"),
-		lastItemId: v.id("chat_items"),
-		/** The last one's, so how many there are to have read. */
+		/** The ordinals of those deleted: nobody has them left to read. */
+		deleted: v.optional(v.array(v.number())),
+		/** The newest there is. Absent while every one is deleted. */
+		lastItemId: v.optional(v.id("chat_items")),
+		/** The last one's, so how many there were to have read. 0 while there is none. */
 		lastOrdinal: v.number(),
 		/** What the conversation's was as this last moved. */
 		revision: v.number(),
@@ -127,6 +129,8 @@ export const chatTables = {
 		/** Its author took it back: a tombstone, or just gone if nobody else ever had it. */
 		deletedAt: v.optional(v.number()),
 		editedAt: v.optional(v.number()),
+		/** On an announcement: the Clerk id of who edited it last. Never returned to a camper. */
+		editedBy: v.optional(v.string()),
 		/** The edit that its words come from. Absent: they are as it was sent. */
 		editId: v.optional(v.id("chat_edits")),
 		event: v.optional(timelineEventValidator),
@@ -136,7 +140,12 @@ export const chatTables = {
 		 */
 		fallbackText: v.optional(v.string()),
 		/** Xolace's "removed by Xolace" tombstone. */
-		hidden: v.optional(v.object({ at: v.number() })),
+		hidden: v.optional(
+			v.object({
+				at: v.number(),
+				reportId: v.optional(v.id("moderation_reports")),
+			})
+		),
 		/** The conversation's `lastOrdinal` once this item released. None on a private card. */
 		ordinal: v.optional(v.number()),
 		parts: v.array(itemPartValidator),
@@ -207,6 +216,27 @@ export const chatTables = {
 		.index("by_conversation_and_profile", ["conversationId", "profileId"])
 		.index("by_profile_and_state", ["profileId", "state"]),
 
+	/**
+	 * Reactions to announcements that the totals don't have yet, one a person on each
+	 * (`core/reactionTotals.ts`). The person's reaction says how it is now.
+	 */
+	chat_reaction_changes: defineTable({
+		itemId: v.id("chat_items"),
+		/** Absent once their account is deleted: only what they had has to come off. */
+		profileId: v.optional(v.id("emotional_profiles")),
+		/** What the totals have them as. Absent: nothing. */
+		was: v.optional(v.string()),
+	})
+		.index("by_item_and_profile", ["itemId", "profileId"])
+		.index("by_profile", ["profileId"]),
+
+	/** How many reacted to an announcement, a few seconds behind (`core/reactionTotals.ts`). */
+	chat_reaction_totals: defineTable({
+		counts: v.array(v.object({ count: v.number(), emoji: v.string() })),
+		itemId: v.id("chat_items"),
+		updatedAt: v.number(),
+	}).index("by_item", ["itemId"]),
+
 	/** One a person on each message (`core/reactions.ts`). */
 	chat_reactions: defineTable({
 		at: v.number(),
@@ -217,11 +247,13 @@ export const chatTables = {
 		profileId: v.id("emotional_profiles"),
 	})
 		.index("by_conversation", ["conversationId"])
-		.index("by_item_and_profile", ["itemId", "profileId"]),
+		.index("by_item_and_profile", ["itemId", "profileId"])
+		.index("by_profile", ["profileId"]),
 
-	/** What messages said before they were deleted or edited (ADR 0016). No client reads it. */
+	/** What messages said before they were deleted, edited or hidden (ADR 0016). No client reads it. */
 	chat_removed_text: defineTable({
-		authorProfileId: v.id("emotional_profiles"),
+		/** Absent on an announcement, which has `staff`. */
+		authorProfileId: v.optional(v.id("emotional_profiles")),
 		conversationId: v.id("chat_conversations"),
 		/** The edit that brought these words. Absent: they are as they were sent. */
 		editId: v.optional(v.id("chat_edits")),
@@ -231,10 +263,15 @@ export const chatTables = {
 		purgeAfter: v.number(),
 		reason: removedReasonValidator,
 		removedAt: v.number(),
+		/** On an announcement: who wrote these words, by Clerk id, and when. */
+		staff: v.optional(v.object({ at: v.number(), clerkUserId: v.string() })),
+		/** On an announcement that had one. */
+		title: v.optional(v.string()),
 	})
 		.index("by_author", ["authorProfileId"])
 		.index("by_conversation", ["conversationId"])
 		.index("by_item_and_edit", ["itemId", "editId"])
+		.index("by_item_and_removedAt", ["itemId", "removedAt"])
 		.index("by_purgeAfter", ["purgeAfter"]),
 
 	/** Apart from `chat_members`, so marking read never re-runs a roster read. */

@@ -42,10 +42,17 @@ const EVENT = {
 };
 
 const SAMPLE_ARGS: Record<string, Record<string, unknown>> = {
+	"admin/announcements:edit": {
+		expectedVersion: 0,
+		itemId: "x",
+		text: "Hi",
+	},
+	"admin/announcements:get": { itemId: "x" },
 	"admin/announcements:list": {
 		paginationOpts: { cursor: null, numItems: 1 },
 	},
 	"admin/announcements:publish": { clientId: "c", text: "Hi" },
+	"admin/announcements:remove": { itemId: "x" },
 	"admin/appVersion:get": {},
 	"admin/appVersion:setMinimum": { minimum: "1.20.0", platform: "ios" },
 	"admin/audio:create": {

@@ -141,6 +141,38 @@ export async function raiseEscalation(
 	return eventId;
 }
 
+/**
+ * Tells staff that someone was reported as not safe. The event doesn't name them: whoever it names
+ * is held back from in what Xolace sends and offers, and nothing may change for a person because
+ * another reported them. So they get no follow-up either. The report says who it is.
+ */
+export async function raiseReported(
+	ctx: MutationCtx,
+	{
+		conversationId,
+		now,
+		reportId,
+	}: {
+		conversationId?: Id<"chat_conversations">;
+		now: number;
+		reportId: Id<"moderation_reports">;
+	}
+): Promise<void> {
+	const eventId = await ctx.db.insert("escalation_events", {
+		actionTaken: "help_card_not_shown",
+		chatConversationId: conversationId,
+		createdAt: now,
+		reportId,
+		resourcesPresented: [],
+		reviewedByHuman: false,
+		source: "chat",
+		triggerConfidence: 1,
+		triggerEvidence: `Chat report ${reportId}`,
+		triggerType: "reported_concern",
+	});
+	await scheduleEscalationAlert(ctx, eventId);
+}
+
 export const create = internalMutation({
 	args: escalationArgs,
 	handler: raiseEscalation,

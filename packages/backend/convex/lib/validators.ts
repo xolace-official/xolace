@@ -31,6 +31,7 @@ export const platformValidator = v.union(
 export const domainValidator = v.union(...DOMAINS.map((d) => v.literal(d)));
 
 export const sessionErrorCodeValidator = v.union(
+	v.literal(ERROR_CODES.entryUnread),
 	v.literal(ERROR_CODES.safeguardRejected),
 	v.literal(ERROR_CODES.reflectionRateLimited)
 );
@@ -146,6 +147,13 @@ export const triggerTypeValidator = v.union(
 	v.literal("pattern_escalation"),
 	v.literal("crisis_keywords"),
 	v.literal("user_requested")
+);
+
+/** Why an escalation was raised: what was read in someone's words, or what another person said. */
+export const escalationTriggerValidator = v.union(
+	...triggerTypeValidator.members,
+	/** Someone they were chatting with reported being worried about them. */
+	v.literal("reported_concern")
 );
 
 export const talkPeakValidator = v.object({

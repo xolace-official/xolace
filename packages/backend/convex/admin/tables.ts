@@ -22,7 +22,9 @@ export const adminTables = {
 			v.literal("kit_item_takedown"),
 			v.literal("kit_maker_pause"),
 			v.literal("kit_maker_lift"),
-			v.literal("announcement_published")
+			v.literal("announcement_published"),
+			v.literal("announcement_edited"),
+			v.literal("announcement_deleted")
 		),
 		adminClerkUserId: v.string(),
 		announcementId: v.optional(v.id("chat_items")),

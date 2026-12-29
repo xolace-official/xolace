@@ -1,6 +1,10 @@
 export const ERROR_CODES = {
 	/** Signed in, but suspended, or being deleted. */
 	accountInactive: "account_inactive",
+	/** Staff editing an announcement that someone else changed meanwhile. */
+	announcementChanged: "announcement_changed",
+	/** Staff editing an announcement that is deleted. */
+	announcementDeleted: "announcement_deleted",
 	/** They asked this Xolacer, who said not now: `until` is when they can ask again. */
 	chatAskCooldown: "decline_cooldown",
 	/** Asking for a chat with themself. */
@@ -31,6 +35,8 @@ export const ERROR_CODES = {
 	chatNotLive: "not_live",
 	/** A chat this person can't rate, or can't any more. It never says why. */
 	chatNotRateable: "not_rateable",
+	/** A message deleted too long ago to report: its words aren't held any more. */
+	chatNotReportable: "not_reportable",
 	/** A Xolacer who can't be asked now. It never says why: full, paused, or blocked. */
 	chatNotTaking: "not_taking",
 	/** Something in a Xolacer chat that only its Xolacer can do: rest it, or end it. */
@@ -57,6 +63,8 @@ export const ERROR_CODES = {
 	/** The Xolacer left this chat, so it can't be asked for again. */
 	chatXolacerLeft: "xolacer_left",
 	/** A gift someone already claimed. */
+	/** An outage left a reflection unread, so nothing checked it for risk: offer help with the retry. */
+	entryUnread: "entry_unread",
 	giftAlreadyClaimed: "gift_already_claimed",
 	/** A gift staff cancelled or its giver was refunded for. */
 	giftCancelled: "gift_cancelled",
@@ -113,8 +121,9 @@ export const ERROR_CODES = {
 } as const;
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
 export type SessionErrorCode =
-	| typeof ERROR_CODES.safeguardRejected
-	| typeof ERROR_CODES.reflectionRateLimited;
+	| typeof ERROR_CODES.entryUnread
+	| typeof ERROR_CODES.reflectionRateLimited
+	| typeof ERROR_CODES.safeguardRejected;
 
 export const STREAK_MILESTONES = [7, 30, 100] as const;
 export const STREAK_MILESTONE_EVERY = 100;
@@ -132,6 +141,21 @@ export const LIBRARY_HELPED_FLOOR = 15;
 
 /** The longest chat message, in characters as a person counts them. */
 export const CHAT_MESSAGE_MAX_CHARS = 4000;
+/** Why a person reports another or their message, in the order they are offered. */
+export const CHAT_REPORT_REASONS = [
+	"harassment",
+	"sexual_content",
+	"contact_details",
+	"money",
+	"safety_concern",
+	/** Only a seeker can say it, and only of a Xolacer. */
+	"outside_role",
+	/** The one that needs words of their own. */
+	"something_else",
+] as const;
+export type ChatReportReason = (typeof CHAT_REPORT_REASONS)[number];
+/** Those words, counted as a message's are. */
+export const CHAT_REPORT_TEXT_MAX_CHARS = 1000;
 /** An announcement's title, counted the same way. Its text may be as long as a message. */
 export const ANNOUNCEMENT_TITLE_MAX_CHARS = 80;
 /** The most links in one announcement. */
@@ -757,6 +781,7 @@ export const ESCALATION_TRIGGER_LABELS = {
 	explicit_crisis_language: "Explicit crisis language",
 	implicit_risk_language: "Implicit risk language",
 	pattern_escalation: "Pattern across sessions",
+	reported_concern: "Someone in the chat is worried",
 	user_requested: "Asked for help",
 } as const;
 export type EscalationTrigger = keyof typeof ESCALATION_TRIGGER_LABELS;

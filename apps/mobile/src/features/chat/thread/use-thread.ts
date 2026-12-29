@@ -33,7 +33,7 @@ import {
 	useReplyingIn,
 	useSentEditsIn,
 } from "../outbox/unsent";
-import { pathsIn } from "../paths";
+import { pathsIn, reportHref } from "../paths";
 import { useTyping } from "../use-typing";
 import { askSureWith } from "./ask-sure";
 import { outgoingIn } from "./outgoing";
@@ -141,8 +141,9 @@ export function useThread(
 	const checking = items && stillChecked(items, outgoing, sentEdits);
 	const left = useGone(linkId, thread, checking);
 	const [said] = useState(saidTracker);
+	const official = thread ? isAnnouncements(thread) : false;
 	const { through, unseen } = useArrivals(
-		{ items, loading, outgoing, sentEdits },
+		{ items, loading, official, outgoing, sentEdits },
 		list,
 		part,
 		said
@@ -238,6 +239,11 @@ export function useThread(
 				}
 			},
 			react,
+			reportMessage: (itemId) => {
+				if (canAsk()) {
+					router.push(reportHref({ conversationId: writingIn, itemId }));
+				}
+			},
 			send,
 			sendAgain: (id) => sendAgain(mine, id),
 			setList,
@@ -248,7 +254,7 @@ export function useThread(
 			...threadState(
 				status,
 				thread,
-				withEdits(withAsked(showing.items, asked), sentEdits),
+				withEdits(withAsked(showing.items, asked, official), sentEdits),
 				showing.outgoing,
 				now,
 				{

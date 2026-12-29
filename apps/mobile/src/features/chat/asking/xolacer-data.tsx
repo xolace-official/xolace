@@ -7,16 +7,21 @@ export interface XolacerScreenData {
 	actions: {
 		/** The first time, by way of the primer. */
 		ask: () => void;
+		/** Asks first. */
+		block: () => void;
 		close: () => void;
 		edit: () => void;
 		openChat: () => void;
 		openHelp: () => void;
+		report: () => void;
 		/** Where a refusal leads. */
 		take: (way: Way) => void;
 	};
 	state:
 		| { phase: "gone" | "holding" | "loading" }
 		| {
+				/** They are being blocked. */
+				blocking?: boolean;
 				footer: Footer;
 				/** Why they can't be asked now: Xolace can't be reached. */
 				needs?: string;

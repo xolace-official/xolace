@@ -1,5 +1,6 @@
 import { type ObjectType, v } from "convex/values";
-import type { BlockReason } from "../validators";
+import { CHAT_REPORT_REASONS } from "../../lib/shared";
+import { type BlockReason, blockReasonValidator } from "../validators";
 
 /** The three run on a message before it is delivered. */
 export const checkValidator = v.union(
@@ -39,3 +40,12 @@ export type Findings = ObjectType<typeof findingsFields> & {
 	/** Why it blocks the message, if it does. */
 	reason?: BlockReason;
 };
+
+export const memberReasonValidator = v.union(
+	...CHAT_REPORT_REASONS.map((reason) => v.literal(reason))
+);
+/** A person's reason, or what the check heard. */
+export const reportReasonValidator = v.union(
+	...memberReasonValidator.members,
+	...blockReasonValidator.members
+);

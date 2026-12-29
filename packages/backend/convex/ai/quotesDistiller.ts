@@ -6,6 +6,7 @@ import {
 	internalAction,
 	internalQuery,
 } from "../_generated/server";
+import { isUnread } from "../lib/understandingVocab";
 import { memorySetting } from "../memory/gate";
 import {
 	buildQuotePrompt,
@@ -47,7 +48,7 @@ export const loadEmotionalContext = internalQuery({
 				.withIndex("by_session", (q) => q.eq("sessionId", session._id))
 				.unique();
 
-			if (metadata) {
+			if (metadata && !isUnread(metadata)) {
 				contextItems.push({
 					granularLabel: metadata.granularLabel,
 					intensity: metadata.intensity,

@@ -43,6 +43,15 @@ export const PRIMARY_EMOTIONS = [
 	) as (keyof typeof CHILD_EMOTION_PARENT)[]),
 ] as const;
 
+/**
+ * The `classifierVersion` of an entry the classifier gave no reading of. Its emotion,
+ * intensity and specificity only fill the row: nothing may treat them as how the person felt.
+ */
+export const UNREAD_VERSION = "unread";
+
+export const isUnread = (row: { classifierVersion: string }) =>
+	row.classifierVersion === UNREAD_VERSION;
+
 export type PrimaryEmotion = (typeof PRIMARY_EMOTIONS)[number];
 
 export function emotionFamily(emotion: string): string[] {

@@ -8,6 +8,7 @@ import { ownerOf, useChatGeneration } from "../cache/chat-store";
 import type { Thread } from "../chat-model";
 import { COPY } from "../copy";
 import type { TimelineItem } from "../item-text";
+import { countsWith } from "./counts";
 
 type ItemId = TimelineItem["itemId"];
 /** Reactions the server hasn't answered for, by their message. Null is one taken off. */
@@ -59,10 +60,14 @@ export function useReact(
 	return { asked, react };
 }
 
-/** The same items, with my reactions as I last left them. */
+/**
+ * The same items, with my reactions as I last left them. `counted`: they are announcements, which
+ * have how many reacted, not each reaction.
+ */
 export function withAsked<Items extends TimelineItem[] | undefined>(
 	items: Items,
-	asked: Asked
+	asked: Asked,
+	counted: boolean
 ): Items {
 	if (!items || asked.size === 0) {
 		return items;
@@ -73,6 +78,9 @@ export function withAsked<Items extends TimelineItem[] | undefined>(
 			return item;
 		}
 		const { emoji } = change;
+		if (counted) {
+			return { ...item, counts: countsWith(item.counts, emoji) };
+		}
 		const reactions = [...(item.reactions ?? [])];
 		// The server keeps the place of the last one too, so nothing moves when it answers.
 		const last = reactions.findIndex((one) => one.mine);

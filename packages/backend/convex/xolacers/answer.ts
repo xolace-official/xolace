@@ -34,7 +34,7 @@ export async function closeWaiting(
 	ctx: MutationCtx,
 	{ _id, conversationId, xolacerProfileId }: Chat,
 	why:
-		| { closedReason: "declined"; declinedAt: number }
+		| { closedReason: "declined"; declinedAt: number | undefined }
 		| { closedReason: "expired" }
 ) {
 	const rests =
@@ -58,11 +58,18 @@ export async function closeWaiting(
 export const wasDeclined = ({ declinedAt, requestedAt }: Chat) =>
 	declinedAt !== undefined && declinedAt >= requestedAt;
 
-/** The Xolacer's no to a request that is waiting. Who may say it is the caller's to check. */
-export async function declineWaiting(ctx: MutationCtx, chat: Chat) {
+/**
+ * The Xolacer's no to a request that is waiting. Who may say it is the caller's to check. One that
+ * isn't theirs (`pause.ts`) reads the same, and starts no wait before the pair can talk again.
+ */
+export async function declineWaiting(
+	ctx: MutationCtx,
+	chat: Chat,
+	{ isTheirs } = { isTheirs: true }
+) {
 	await closeWaiting(ctx, chat, {
 		closedReason: "declined",
-		declinedAt: Date.now(),
+		declinedAt: isTheirs ? Date.now() : undefined,
 	});
 	await notifyConversation(ctx, "chat_declined", chat._id, chat.userProfileId);
 }

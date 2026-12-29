@@ -12,7 +12,7 @@ const TAIL_PATH = "M0 0 V10 C0 14 3 17 12 17 C7 15 5 11 5 0 Z";
 
 export function Bubble({ row }: { row: MessageRow }) {
 	if (row.announcement) {
-		return <AnnouncementCard announcement={row.announcement} time={row.time} />;
+		return <AnnouncementCard announcement={row.announcement} row={row} />;
 	}
 	if (row.big) {
 		return (

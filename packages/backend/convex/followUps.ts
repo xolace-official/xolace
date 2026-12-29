@@ -61,7 +61,7 @@ import {
 } from "./lib/followUpCadence";
 import { hasPremium } from "./lib/premium";
 import { clientNow, queryNowArg } from "./lib/queryClock";
-import { domainOf } from "./lib/understandingVocab";
+import { domainOf, isUnread } from "./lib/understandingVocab";
 import {
 	domainValidator,
 	type safeguardLevelValidator,
@@ -229,7 +229,8 @@ export const getStartContext = internalQuery({
 				gaveUp,
 				granularLabel: metadata?.granularLabel ?? null,
 				mirrorText: gaveUp ? null : (session.mirrorText ?? null),
-				primaryEmotion: metadata?.primaryEmotion ?? null,
+				primaryEmotion:
+					metadata && !isUnread(metadata) ? metadata.primaryEmotion : null,
 			},
 			compounding,
 			compoundingOnly: session.requiresFollowUp !== true,

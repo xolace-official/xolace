@@ -38,6 +38,10 @@ export const ACTIONS: Record<
 		icon: { android: "reply", ios: "arrowshape.turn.up.left" },
 		label: COPY.quote.reply,
 	},
+	report: {
+		icon: { android: "flag", ios: "flag" },
+		label: COPY.menu.report,
+	},
 };
 const COMES = comes(0.85);
 

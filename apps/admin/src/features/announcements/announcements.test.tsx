@@ -29,6 +29,8 @@ vi.mock("convex/react", () => ({
 	usePaginatedQuery: () => server.list,
 }));
 
+const EDITED = /^Edited 11 Dec/;
+
 beforeEach(() => {
 	vi.clearAllMocks();
 	server.publish.mockResolvedValue({ itemId: "i1" });
@@ -68,7 +70,9 @@ describe("publishing an announcement", () => {
 		);
 
 		await click("Publish");
-		expect((await dialog()).textContent).toContain("Everyone on Xolace");
+		expect((await dialog()).textContent).toContain(
+			"Everyone on Xolace will see it in Connect. You can edit or delete it later."
+		);
 		expect(server.publish).not.toHaveBeenCalled();
 		await click("Publish to everyone");
 		expect(sent()).toEqual([
@@ -183,6 +187,16 @@ describe("what stops it, before anyone is asked", () => {
 			"",
 			"[Go](javascript:alert)",
 			'"javascript:alert" can\'t be a link. Use an https:// or mailto: address, or a Xolace screen like xolace://letters.',
+		],
+		[
+			"",
+			"[Go](https://a.com:99999/)",
+			'"https://a.com:99999/" can\'t be a link. Use an https:// or mailto: address, or a Xolace screen like xolace://letters.',
+		],
+		[
+			"",
+			"[[a](https://x.co)](https://y.co)",
+			'A link can\'t go inside another one. Take the brackets out of "[a](https://x.co)".',
 		],
 		["", many(21), "An announcement can have 20 links at most."],
 	])("title %j, text %j", async (title, text, message) => {
@@ -321,15 +335,28 @@ describe("the list", () => {
 		expect(screen.getByText("Reading the announcements…")).toBeTruthy();
 	});
 
-	it("shows each with its links' addresses, who published it, and more on request", async () => {
+	it("shows each with its links' addresses, who published and edited it, how many reacted, and more on request", async () => {
 		server.list.results = [
 			{
 				by: "user_staff",
+				edited: { at: Date.UTC(2026, 11, 11, 9, 5), by: "user_editor" },
 				itemId: "i1",
 				links: [{ end: 12, start: 8, url: "https://xolace.app/lamps" }],
 				publishedAt: Date.UTC(2026, 11, 10, 12),
+				reactions: [..."👍🙏🌱🔥🎉🌊🌙"].map((emoji, index) => ({
+					count: 1204 - index,
+					emoji,
+				})),
 				text: "Bring a lamp.",
 				title: "Camp opens",
+			},
+			{
+				by: "user_staff",
+				itemId: "i2",
+				links: [],
+				publishedAt: Date.UTC(2026, 11, 9, 12),
+				reactions: [],
+				text: "Hello",
 			},
 		];
 		server.list.status = "CanLoadMore";
@@ -338,6 +365,22 @@ describe("the list", () => {
 		expect(row.getByText("Camp opens")).toBeTruthy();
 		expect(row.getByText("https://xolace.app/lamps")).toBeTruthy();
 		expect(row.getByText("user_staff")).toBeTruthy();
+		expect(row.getByText(EDITED).textContent).toContain("by user_editor");
+		expect(row.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+			"lamp opens https://xolace.app/lamps",
+			"👍 1,204",
+			"🙏 1,203",
+			"🌱 1,202",
+			"🔥 1,201",
+			"🎉 1,200",
+			"+2 more",
+		]);
+		expect(row.getByText("Edit").getAttribute("href")).toBe(
+			"/announcements/i1"
+		);
+		const second = screen.getAllByRole("row")[2] as HTMLElement;
+		expect(second.textContent).toContain("None yet");
+		expect(second.textContent).not.toContain("Edited");
 		await click("Load more");
 		expect(server.list.loadMore).toHaveBeenCalled();
 	});

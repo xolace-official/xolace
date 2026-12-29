@@ -61,7 +61,8 @@ export const submitFeedback = mutation({
 			sessionId: args.sessionId,
 			turnNumber,
 			userFeedback: args.userFeedback,
-			userInput: args.userInput,
+			// Kept on the turn whichever arg it came in, so a retry still has the words.
+			userInput: args.userInput || args.additionalRawText,
 		});
 
 		await ctx.db.patch("sessions", args.sessionId, {

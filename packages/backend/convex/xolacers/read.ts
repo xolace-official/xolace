@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { hasBlocked } from "../chat/core/blocks";
+import { blockedBetween, hasBlocked } from "../chat/core/blocks";
 import { membershipOf } from "../chat/core/conversations";
 import { flippedAt } from "../chat/core/cutover";
 import {
@@ -236,6 +236,10 @@ export async function getXolacerProfileByProfileId(
 		.unique();
 }
 
+/** Kept from being found or asked until staff have looked (`pause.ts`). They aren't told. */
+export const isPaused = (xolacer: Doc<"xolacer_profiles"> | null) =>
+	xolacer?.moderationPausedAt !== undefined;
+
 /**
  * A Xolacer's profile as this person may open it: null while the chat is off, for
  * one who hasn't finished setting up, and when either of the two blocked the other.
@@ -252,7 +256,9 @@ export async function xolacerOpenTo(
 		return null;
 	}
 	return viewerId !== xolacerProfileId &&
-		(await loadPairBlocked(ctx, viewerId, xolacerProfileId))
+		((await loadPairBlocked(ctx, viewerId, xolacerProfileId)) ||
+			// Before the two had a chat for it to end.
+			(await blockedBetween(ctx, viewerId, xolacerProfileId)))
 		? null
 		: xolacer;
 }

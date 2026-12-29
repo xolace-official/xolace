@@ -2,41 +2,72 @@ import {
 	paginationOptsValidator,
 	paginationResultValidator,
 } from "convex/server";
-import { ConvexError, type Infer, v } from "convex/values";
-import type { Doc } from "../_generated/dataModel";
+import { type Infer, v } from "convex/values";
+import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
+import {
+	deleteAnnouncement,
+	earlierVersionsOf,
+	editAnnouncement,
+	versionOf,
+} from "../chat/core/announcementActs";
 import {
 	addAnnouncement,
+	announcementBy,
 	announcementSentAs,
 	announcementsPage,
 } from "../chat/core/announcements";
+import { countsOf } from "../chat/core/reactionTotals";
 import { textOf } from "../chat/core/timeline";
-import { isLongerThan, requireShortKey } from "../chat/limits";
+import { requireShortKey } from "../chat/limits";
+import { clearReactionsTo } from "../chat/reactionTotals";
 import { adminMutation, adminQuery } from "../lib/adminAuth";
+import { queryNowArg, serverNow } from "../lib/queryClock";
+import { ERROR_CODES } from "../lib/shared";
 import {
-	ANNOUNCEMENT_LINKS_MAX,
-	ANNOUNCEMENT_TITLE_MAX_CHARS,
-	announcementLinkOf,
-	CHAT_MESSAGE_MAX_CHARS,
-	ERROR_CODES,
-	hasVisibleText,
-} from "../lib/shared";
+	isSame,
+	linksIn,
+	linkValidator,
+	refuse,
+	requireAnnouncement,
+	wordsArgs,
+} from "./announcementWords";
 
 /** What staff announce to everyone, in the one conversation nobody else writes in. */
 
-const linkValidator = v.object({
-	end: v.number(),
-	start: v.number(),
-	url: v.string(),
+const announcementValidator = v.object({
+	/** The Clerk id of the staff member, whom no camper is told of. */
+	by: v.optional(v.string()),
+	/** The last edit, and who made it. */
+	edited: v.optional(v.object({ at: v.number(), by: v.optional(v.string()) })),
+	itemId: v.id("chat_items"),
+	links: v.array(linkValidator),
+	publishedAt: v.number(),
+	/** How many reacted with each emoji, the most used first. Never who. */
+	reactions: v.array(v.object({ count: v.number(), emoji: v.string() })),
+	text: v.string(),
+	title: v.optional(v.string()),
+	/** Which words these are, for an edit to say what it was written over. */
+	version: v.number(),
 });
-type Link = Infer<typeof linkValidator>;
 
-const refuse = (code: string, message: string) =>
-	new ConvexError({ code, message });
-
-const linksIn = ({ parts }: Doc<"chat_items">): Link[] =>
-	parts
-		.flatMap(({ facets = [] }) => facets)
-		.map(({ end, start, url = "" }) => ({ end, start, url }));
+const announcementView = async (
+	ctx: QueryCtx,
+	item: Doc<"chat_items">
+): Promise<Infer<typeof announcementValidator>> => ({
+	by: item.author.kind === "xolace" ? item.author.staffClerkUserId : undefined,
+	edited:
+		item.editedAt === undefined
+			? undefined
+			: { at: item.editedAt, by: item.editedBy },
+	itemId: item._id,
+	links: linksIn(item),
+	publishedAt: item.createdAt,
+	reactions: await countsOf(ctx, item._id),
+	text: textOf(item),
+	title: item.title,
+	version: versionOf(item),
+});
 
 /** The newest first, with who wrote each. Nobody counts who read one. */
 export const list = adminQuery({
@@ -45,107 +76,91 @@ export const list = adminQuery({
 		const result = await announcementsPage(ctx, paginationOpts);
 		return {
 			...result,
-			page: result.page.map((item) => ({
-				by:
-					item.author.kind === "xolace"
-						? item.author.staffClerkUserId
-						: undefined,
-				itemId: item._id,
-				links: linksIn(item),
-				publishedAt: item.createdAt,
-				text: textOf(item),
-				title: item.title,
+			page: await Promise.all(
+				result.page.map((item) => announcementView(ctx, item))
+			),
+		};
+	},
+	returns: paginationResultValidator(announcementValidator),
+});
+
+/**
+ * One, with what it said before each edit, the newest first. Null once it is deleted, and for an
+ * address that is none.
+ */
+export const get = adminQuery({
+	args: {
+		itemId: v.string(),
+		/** Only has it run again. */
+		now: queryNowArg,
+	},
+	handler: async (ctx, { itemId }) => {
+		const item = await announcementBy(ctx, itemId);
+		if (!item || item.deletedAt !== undefined) {
+			return null;
+		}
+		const now = serverNow();
+		const held = (await earlierVersionsOf(ctx, item._id)).filter(
+			({ purgeAfter }) => purgeAfter > now
+		);
+		return {
+			...(await announcementView(ctx, item)),
+			earlier: held.map(({ parts, removedAt, staff, title }) => ({
+				at: staff?.at ?? item.createdAt,
+				by: staff?.clerkUserId,
+				links: linksIn({ parts }),
+				replacedAt: removedAt,
+				text: textOf({ parts }),
+				title,
 			})),
 		};
 	},
-	returns: paginationResultValidator(
-		v.object({
-			/** The Clerk id of the staff member, whom no camper is told of. */
-			by: v.optional(v.string()),
-			itemId: v.id("chat_items"),
-			links: v.array(linkValidator),
-			publishedAt: v.number(),
-			text: v.string(),
-			title: v.optional(v.string()),
+	returns: v.union(
+		v.null(),
+		announcementValidator.extend({
+			earlier: v.array(
+				v.object({
+					at: v.number(),
+					by: v.optional(v.string()),
+					links: v.array(linkValidator),
+					replacedAt: v.number(),
+					text: v.string(),
+					title: v.optional(v.string()),
+				})
+			),
 		})
 	),
 });
 
-function requireWords(text: string, title: string | undefined): void {
-	if (!hasVisibleText(text)) {
-		throw refuse(ERROR_CODES.chatEmpty, "There's nothing in the text.");
-	}
-	if (title !== undefined && !hasVisibleText(title)) {
-		throw refuse(ERROR_CODES.chatEmpty, "There's nothing in the title.");
-	}
-	if (title && isLongerThan(ANNOUNCEMENT_TITLE_MAX_CHARS, title)) {
-		throw refuse("title_too_long", "The title is too long.");
-	}
-	if (isLongerThan(CHAT_MESSAGE_MAX_CHARS, text)) {
-		throw refuse(ERROR_CODES.chatTooLong, "The text is too long.");
-	}
-}
-
-const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-
-/** In the order they stand. Each is on whole characters that show, and only its own. */
-function requireLinks(text: string, given: Link[]): Link[] {
-	if (given.length > ANNOUNCEMENT_LINKS_MAX) {
-		throw refuse(
-			"link_refused",
-			`An announcement can have ${ANNOUNCEMENT_LINKS_MAX} links at most.`
-		);
-	}
-	const edges = new Set([text.length]);
-	for (const { index } of given.length ? characters.segment(text) : []) {
-		edges.add(index);
-	}
-	const links = given
-		.map(({ end, start, url }) => ({ end, start, url }))
-		.sort((a, b) => a.start - b.start);
-	let last = 0;
-	for (const { end, start, url } of links) {
-		if (!announcementLinkOf(url)) {
-			throw refuse(
-				"link_refused",
-				"A link can only go to an https or mailto address, or a screen in Xolace."
-			);
-		}
-		const isOnWords =
-			start >= last &&
-			edges.has(start) &&
-			edges.has(end) &&
-			hasVisibleText(text.slice(start, end));
-		if (!isOnWords) {
-			throw refuse("link_refused", "A link isn't on words of its own.");
-		}
-		last = end;
-	}
-	return links;
-}
+/** Never a word of what it says or said. */
+const logAct = (
+	ctx: MutationCtx & { identity: { subject: string } },
+	action:
+		| "announcement_deleted"
+		| "announcement_edited"
+		| "announcement_published",
+	announcementId: Id<"chat_items">,
+	at: number
+) =>
+	ctx.db.insert("admin_audit_log", {
+		action,
+		adminClerkUserId: ctx.identity.subject,
+		announcementId,
+		at,
+	});
 
 /**
  * Announces it to everyone at once. Staff write it, so nothing checks it first (ADR 0017 is for
  * what campers write). Sent again under the same key, as by a double click, it is there once.
  */
 export const publish = adminMutation({
-	args: {
-		clientId: v.string(),
-		facets: v.optional(v.array(linkValidator)),
-		text: v.string(),
-		title: v.optional(v.string()),
-	},
-	handler: async (ctx, { clientId, facets: given = [], text, title }) => {
+	args: { clientId: v.string(), ...wordsArgs },
+	handler: async (ctx, { clientId, ...words }) => {
 		requireShortKey(clientId);
-		requireWords(text, title);
-		const links = requireLinks(text, given);
+		const said = requireAnnouncement(words);
 		const sent = await announcementSentAs(ctx, clientId);
 		if (sent) {
-			const isAsSent =
-				textOf(sent) === text &&
-				sent.title === title &&
-				JSON.stringify(linksIn(sent)) === JSON.stringify(links);
-			if (!isAsSent) {
+			if (!isSame(sent, said)) {
 				throw refuse(
 					ERROR_CODES.chatIdempotencyConflict,
 					"Something else was already published with this key."
@@ -154,22 +169,77 @@ export const publish = adminMutation({
 			return { itemId: sent._id };
 		}
 		const now = Date.now();
-		const staffClerkUserId = ctx.identity.subject;
-		const facets = links.map((link) => ({ ...link, style: "link" }));
 		const itemId = await addAnnouncement(ctx, {
+			...said,
 			clientId,
 			now,
-			parts: [{ text, type: "text", ...(facets.length && { facets }) }],
-			staffClerkUserId,
-			title,
+			staffClerkUserId: ctx.identity.subject,
 		});
-		await ctx.db.insert("admin_audit_log", {
-			action: "announcement_published",
-			adminClerkUserId: staffClerkUserId,
-			announcementId: itemId,
-			at: now,
-		});
+		await logAct(ctx, "announcement_published", itemId, now);
 		return { itemId };
 	},
 	returns: v.object({ itemId: v.id("chat_items") }),
+});
+
+async function requireAnnounced(ctx: QueryCtx, itemId: string) {
+	const item = await announcementBy(ctx, itemId);
+	if (!item) {
+		throw refuse("announcement_not_found", "This is no announcement.");
+	}
+	return item;
+}
+
+/**
+ * Changes what one says, for everyone, and tells nobody. `expectedVersion`: the words it was
+ * written over. Refused when someone changed those meanwhile, unless to these very words, so the
+ * same edit sent twice is made once.
+ */
+export const edit = adminMutation({
+	args: {
+		expectedVersion: v.number(),
+		itemId: v.string(),
+		...wordsArgs,
+	},
+	handler: async (ctx, { expectedVersion, itemId, ...words }) => {
+		const said = requireAnnouncement(words);
+		const item = await requireAnnounced(ctx, itemId);
+		if (item.deletedAt !== undefined) {
+			throw refuse(ERROR_CODES.announcementDeleted, "This was deleted.");
+		}
+		if (isSame(item, said)) {
+			return null;
+		}
+		if (versionOf(item) !== expectedVersion) {
+			throw refuse(
+				ERROR_CODES.announcementChanged,
+				"Someone else changed this."
+			);
+		}
+		const now = Date.now();
+		await editAnnouncement(ctx, item, {
+			...said,
+			now,
+			staffClerkUserId: ctx.identity.subject,
+		});
+		await logAct(ctx, "announcement_edited", item._id, now);
+		return null;
+	},
+	returns: v.null(),
+});
+
+/** Takes one away from everyone, for good. Again is fine: it is gone either way. */
+export const remove = adminMutation({
+	args: { itemId: v.string() },
+	handler: async (ctx, { itemId }) => {
+		const item = await requireAnnounced(ctx, itemId);
+		if (item.deletedAt !== undefined) {
+			return null;
+		}
+		const now = Date.now();
+		await deleteAnnouncement(ctx, item, now);
+		await clearReactionsTo(ctx, item._id);
+		await logAct(ctx, "announcement_deleted", item._id, now);
+		return null;
+	},
+	returns: v.null(),
 });

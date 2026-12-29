@@ -58,6 +58,29 @@ export function announcementOf(draft: Draft): Announcement {
 	return { links, text, title: hasVisibleText(title) ? title : "" };
 }
 
+/** What to type for this announcement, its links written out again. */
+export function draftOf({ links, text, title = "" }: Said): Draft {
+	let typed = "";
+	let from = 0;
+	for (const { end, start, url } of links) {
+		typed += `${text.slice(from, start)}[${text.slice(start, end)}](${url})`;
+		from = end;
+	}
+	return { text: typed + text.slice(from), title };
+}
+
+/** An announcement as the server gives it. */
+type Said = Omit<Announcement, "title"> & Partial<Pick<Announcement, "title">>;
+
+export const isSame = (one: Said, other: Said): boolean =>
+	one.text === other.text &&
+	(one.title ?? "") === (other.title ?? "") &&
+	one.links.length === other.links.length &&
+	one.links.every(({ end, start, url }, index) => {
+		const link = other.links[index];
+		return link?.end === end && link.start === start && link.url === url;
+	});
+
 const MAX = {
 	text: CHAT_MESSAGE_MAX_CHARS,
 	title: ANNOUNCEMENT_TITLE_MAX_CHARS,
@@ -81,7 +104,16 @@ export function problemIn({ links, text }: Announcement): string | null {
 	if (links.length > ANNOUNCEMENT_LINKS_MAX) {
 		return `An announcement can have ${ANNOUNCEMENT_LINKS_MAX} links at most.`;
 	}
-	const refused = links.find(({ url }) => !announcementLinkOf(url));
+	const inside = links
+		.map(({ end, start }) => text.slice(start, end))
+		.find((words) => words.includes("]("));
+	if (inside) {
+		return `A link can't go inside another one. Take the brackets out of "${inside}".`;
+	}
+	// The server can't tell an address that no browser opens, such as one with a port too high.
+	const refused = links.find(
+		({ url }) => !(announcementLinkOf(url) && URL.canParse(url))
+	);
 	return refused
 		? `"${refused.url}" can't be a link. Use an https:// or mailto: address, or a Xolace screen like xolace://letters.`
 		: null;

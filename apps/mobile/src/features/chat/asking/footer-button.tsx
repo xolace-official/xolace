@@ -15,7 +15,7 @@ export function FooterButton({
 	testID,
 }: {
 	busy?: boolean;
-	/** Something is still to be chosen. */
+	/** Something is still to be chosen, or is on its way. */
 	disabled?: boolean;
 	label: string;
 	needs?: string;
