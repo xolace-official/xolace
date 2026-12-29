@@ -48,7 +48,8 @@ export function NotesSection({
 		<Section title="Staff notes">
 			<p className="text-ink-muted" id="notes-rule">
 				Only staff see these, and they can't be changed. Don't copy in what was
-				said: the copy above is deleted 30 days after closing, and notes aren't.
+				said: the copy above is deleted 30 days after closing. Notes are deleted
+				a year after a report is closed.
 			</p>
 			<ul className="flex flex-col gap-4 empty:hidden">
 				{notes.map(({ _id, at, by, text: said }) => (

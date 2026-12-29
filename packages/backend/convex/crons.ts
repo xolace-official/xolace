@@ -106,6 +106,13 @@ crons.interval(
 );
 
 crons.interval(
+	"delete what chat no longer keeps",
+	{ hours: 24 },
+	internal.chat.moderation.retention.run,
+	{}
+);
+
+crons.interval(
 	"record when chat went on",
 	isProd ? { minutes: 1 } : { minutes: 5 },
 	internal.chat.cutover.record,

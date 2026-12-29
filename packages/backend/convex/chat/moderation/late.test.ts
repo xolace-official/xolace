@@ -454,33 +454,50 @@ describe("harm the check hears once a message is out", () => {
 		expect(snapshots[0]).toEqual(before.snapshots[0]);
 	});
 
-	it("doesn't undo what staff decided of the same words", async () => {
-		const chat = await openChat();
-		const { root, seeker, xolacer } = chat;
-		openai.decisions.status = 500;
-		openai.moderation = {
-			after: SLOW,
-			scores: { "harassment/threatening": 0.95 },
-			status: 200,
-		};
-		const said = await say(xolacer, chat, "Words");
-		await pass(2 * SLOW);
-		await root.run(async (ctx) => {
-			for (const { _id } of await ctx.db
-				.query("moderation_reports")
-				.collect()) {
-				await ctx.db.patch("moderation_reports", _id, { status: "dismissed" });
-			}
-			await ctx.db.patch("chat_items", said.itemId, {
-				hidden: undefined,
-				parts: [{ text: "Words", type: "text" }],
+	it.each([
+		["", false],
+		[", once its evidence is deleted too", true],
+	])(
+		"doesn't undo what staff decided of the same words%s",
+		async (_, isOld) => {
+			const chat = await openChat();
+			const { root, seeker, xolacer } = chat;
+			openai.decisions.status = 500;
+			openai.moderation = {
+				after: SLOW,
+				scores: { "harassment/threatening": 0.95 },
+				status: 200,
+			};
+			const said = await say(xolacer, chat, "Words");
+			await pass(2 * SLOW);
+			await root.run(async (ctx) => {
+				for (const { _id } of await ctx.db
+					.query("moderation_reports")
+					.collect()) {
+					await ctx.db.patch("moderation_reports", _id, {
+						resolvedAt: Date.now() - 31 * 24 * 60 * 60 * SECOND,
+						status: "dismissed",
+					});
+					if (isOld) {
+						await ctx.runMutation(
+							internal.chat.moderation.retention.clearReport,
+							{ now: Date.now(), reportId: _id }
+						);
+					}
+				}
+				await ctx.db.patch("chat_items", said.itemId, {
+					hidden: undefined,
+					parts: [{ text: "Words", type: "text" }],
+				});
 			});
-		});
-		openai.decisions = { ...openai.decisions, answers: THREAT, status: 200 };
-		await pass(LAST_RECHECK);
-		expect(await viewOf(seeker, chat, said)).toMatchObject({ text: "Words" });
-		expect((await kept(chat)).reports).toHaveLength(1);
-	});
+			openai.decisions = { ...openai.decisions, answers: THREAT, status: 200 };
+			await pass(LAST_RECHECK);
+			expect(await viewOf(seeker, chat, said)).toMatchObject({ text: "Words" });
+			const { reports, snapshots } = await kept(chat);
+			expect(reports).toHaveLength(1);
+			expect(snapshots).toHaveLength(isOld ? 0 : 1);
+		}
+	);
 });
 
 describe("harm it hears of an edit that is out", () => {

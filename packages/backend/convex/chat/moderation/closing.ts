@@ -12,7 +12,7 @@ import type { ReportAction, restrictionLengthValidator } from "./validators";
 
 /** What closing a report does (`docs/plan/chat-v1.md` §5.5). Nothing opens one again. */
 
-const KEPT_MS = CHAT_REPORT_COPY_DAYS * 24 * 60 * 60 * 1000;
+export const KEPT_MS = CHAT_REPORT_COPY_DAYS * 24 * 60 * 60 * 1000;
 /** Each may be most of a megabyte, and a transaction reads and writes 16. */
 const BATCH = 6;
 
@@ -87,6 +87,7 @@ export async function closeReport(
 		...(hid && action !== "hide" && { alsoHid: true }),
 		...(action === "restrict" && { length }),
 		...(told && { reporterToldAt: now }),
+		purgeAfter: now + KEPT_MS,
 		resolvedAt: now,
 		resolvedByClerkUserId: staffClerkUserId,
 		status: action === "dismiss" ? "dismissed" : "actioned",
