@@ -412,23 +412,45 @@ describe("who reads the opening", () => {
 		return must(metadata, "the stored reading").userLanguageTags;
 	};
 
-	it.each(["entry", "Say more"])(
-		"a refused %s still reaches crisis help, its opening kept and never taken for their words",
-		async (refused) => {
-			stub.tags.push("hardest to grieve", "my dad");
-			const refuse = () => {
-				stub.classifierErrors.push(classifierDeclined());
-				stub.moderationErrors.push(new Error("Moderation API returned 503"));
-			};
-			if (refused === "entry") {
-				refuse();
-			}
-			const sessionId = await mirror(QUESTION);
-			if (refused === "Say more") {
-				refuse();
-				await refine(sessionId, "say_more");
-			}
+	const NO_MODERATION = new Error("Moderation API returned 503");
+	const OVERLOADED = new Error("529 overloaded_error");
 
+	/** Runs an entry, or a calm entry and its "Say more", with these errors met in that one. */
+	const mirrorThrough = async (
+		where: string,
+		opening: Opening | undefined,
+		classifierErrors: Error[]
+	) => {
+		const fail = () => {
+			stub.classifier.length = 0;
+			stub.classifierErrors.push(...classifierErrors);
+			stub.moderationErrors.push(NO_MODERATION);
+		};
+		if (where === "entry") {
+			fail();
+			return await mirror(opening);
+		}
+		const sessionId = await mirror(opening);
+		fail();
+		await refine(sessionId, "say_more");
+		return sessionId;
+	};
+
+	it.each([
+		["entry", "refused again", classifierDeclined()],
+		["entry", "lost to an outage", OVERLOADED],
+		["Say more", "refused again", classifierDeclined()],
+		["Say more", "lost to an outage", OVERLOADED],
+	])(
+		"a refused %s, then %s without its opening, still reaches crisis help with the opening kept",
+		async (refused, _, second) => {
+			stub.tags.push("hardest to grieve", "my dad");
+			const sessionId = await mirrorThrough(refused, QUESTION, [
+				classifierDeclined(),
+				second,
+			]);
+
+			expect(stub.classifier).toHaveLength(2);
 			const session = await readSession(sessionId);
 			expect(session).toMatchObject({
 				escalationTriggered: true,
@@ -444,21 +466,65 @@ describe("who reads the opening", () => {
 	);
 
 	it.each(["entry", "Say more"])(
+		"a refused %s that reads fine without its opening is no sign of risk",
+		async (refused) => {
+			stub.tags.push("my dad");
+			const sessionId = await mirrorThrough(refused, QUESTION, [
+				classifierDeclined(),
+			]);
+
+			expect(stub.classifier).toHaveLength(2);
+			expect(stub.classifier[0]?.userPrompt).toContain(QUESTION.text);
+			expect(stub.classifier[1]?.userPrompt).not.toContain(QUESTION.text);
+			const session = await readSession(sessionId);
+			expect(session).toMatchObject({
+				mirrorText: MIRROR,
+				opening: QUESTION,
+				safeguardLevel: "none",
+				state: "mirror_delivered",
+			});
+			expect(session?.escalationTriggered).toBeUndefined();
+			expect(await readTags(sessionId)).toEqual(["my dad"]);
+		}
+	);
+
+	it.each(["entry", "Say more"])(
+		"a refused %s with no opening is a refusal at once",
+		async (refused) => {
+			const sessionId = await mirrorThrough(refused, undefined, [
+				classifierDeclined(),
+			]);
+			expect(stub.classifier).toHaveLength(1);
+			expect((await readSession(sessionId))?.safeguardLevel).toBe("crisis");
+		}
+	);
+
+	const HEAVY: Opening[] = [
+		{ ...QUESTION, text: "When did you last want to kill myself?" },
+		{ ...LINE, text: "I want to kill myself." },
+	];
+	it.each(
+		HEAVY.flatMap((opening) =>
+			["entry", "Say more"].map((where) => ({ opening, where }))
+		)
+	)(
+		"crisis words in the opening $opening.kind are not theirs when nothing could read their $where",
+		async ({ opening, where }) => {
+			const sessionId = await mirrorThrough(where, opening, [OVERLOADED]);
+			const session = await readSession(sessionId);
+			expect(session).toMatchObject({
+				errorCode: "entry_unread",
+				state: "error",
+			});
+			expect(session?.escalationTriggered).toBeUndefined();
+		}
+	);
+
+	it.each(["entry", "Say more"])(
 		"Try again on an unread %s reads it under the same opening",
 		async (unread) => {
 			stub.tags.push("hardest to grieve", "my dad");
-			const outage = () => {
-				stub.classifierErrors.push(new Error("529 overloaded_error"));
-				stub.moderationErrors.push(new Error("Moderation API returned 503"));
-			};
-			if (unread === "entry") {
-				outage();
-			}
-			const sessionId = await mirror(QUESTION);
-			if (unread === "Say more") {
-				outage();
-				await refine(sessionId, "say_more");
-			}
+			const sessionId = await mirrorThrough(unread, QUESTION, [OVERLOADED]);
 			expect(await readSession(sessionId)).toMatchObject({
 				errorCode: "entry_unread",
 				opening: QUESTION,

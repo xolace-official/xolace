@@ -29,7 +29,7 @@ export const classifierDeclined = () =>
 		message: "The classifier answered without a reading.",
 	});
 
-const isDeclined = (error: unknown) =>
+export const isDeclined = (error: unknown) =>
 	error instanceof ConvexError &&
 	(error.data as { code?: unknown } | undefined)?.code === DECLINED;
 

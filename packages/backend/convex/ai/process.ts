@@ -11,7 +11,7 @@ import type { EpisodicSearch } from "../memory/episodes";
 import { recall } from "../memory/gate";
 import { posthog } from "../posthog";
 import type { Opening } from "../sessions/opening";
-import { classifierCache, moderationCache } from "./cached";
+import { moderationCache } from "./cached";
 import type { SessionContext } from "./context";
 import { searchExercises } from "./exercises/embed";
 import { embedSessionText } from "./helpers/embedSessionText";
@@ -39,6 +39,7 @@ import {
 	thinkingOff,
 } from "./providers/anthropic";
 import { MODERATION_UNAVAILABLE } from "./providers/moderation";
+import { readEntry } from "./readEntry";
 import { type EpisodicScores, memoryConnected } from "./routing";
 import {
 	evaluateSafeguard,
@@ -152,30 +153,27 @@ export const generateMirror = internalAction({
 							words,
 						});
 
-			const classifierPrompt = buildClassifierPrompt(
-				entry,
-				patternSummary,
-				context.isFirstSession,
-				session.entryType ?? "open_prompt",
-				session.timeOfDay,
-				session.textures,
-				session.opening
-			);
+			const { entryType, opening, textures, timeOfDay } = session;
+			const classifierPrompt = (shown?: Opening) =>
+				buildClassifierPrompt(
+					entry,
+					patternSummary,
+					context.isFirstSession,
+					entryType ?? "open_prompt",
+					timeOfDay,
+					textures,
+					shown
+				);
 
 			const [moderationResult, reading, [episodic, exerciseSimilarity]] =
 				await Promise.all([
 					moderationCache
 						.fetch(ctx, { text: entry })
 						.catch(() => MODERATION_UNAVAILABLE),
-					classifierCache
-						.fetch(ctx, {
-							systemPrompt: classifierPrompt.system,
-							userPrompt: classifierPrompt.user,
-						})
-						.then(
-							(result) => ({ ok: true as const, result }),
-							(error: unknown) => ({ error, ok: false as const })
-						),
+					readEntry(ctx, opening, classifierPrompt).then(
+						(result) => ({ ok: true as const, result }),
+						(error: unknown) => ({ error, ok: false as const })
+					),
 					context.isFirstSession
 						? Promise.resolve<[EpisodicSearch, ExerciseSimilarity | undefined]>(
 								[{ matches: [] }, undefined]

@@ -9,7 +9,7 @@ import { recall } from "../memory/gate";
 import { posthog } from "../posthog";
 import type { Opening } from "../sessions/opening";
 import { MAX_TURNS } from "../sessionTurns";
-import { classifierCache, moderationCache } from "./cached";
+import { moderationCache } from "./cached";
 import { searchExercises } from "./exercises/embed";
 import { embedSessionText } from "./helpers/embedSessionText";
 import {
@@ -41,6 +41,7 @@ import {
 	thinkingOff,
 } from "./providers/anthropic";
 import { MODERATION_UNAVAILABLE } from "./providers/moderation";
+import { readEntry } from "./readEntry";
 import { memoryConnected, routeClaimStrength } from "./routing";
 import {
 	evaluateSafeguard,
@@ -155,38 +156,35 @@ export const handleClarification = internalAction({
 				context.isPremium
 			);
 
-			const classifierPrompt =
-				addedText.length > 0
-					? buildClassifierPrompt(
-							accumulatedInput,
-							buildPatternSummary({
-								isFirstSession: context.isFirstSession,
-								mirrorTone,
-								profile: context.profile,
-								recentMetadata: context.recentMetadata,
-								recentSessions: context.recentSessions,
-							}),
-							context.isFirstSession,
-							session.entryType ?? "open_prompt",
-							session.timeOfDay as string | undefined,
-							session.textures,
-							session.opening
-						)
-					: null;
+			const { entryType, opening, textures } = session;
+			const timeOfDay = session.timeOfDay as string | undefined;
+			const classifierPrompt = (shown?: Opening) =>
+				buildClassifierPrompt(
+					accumulatedInput,
+					buildPatternSummary({
+						isFirstSession: context.isFirstSession,
+						mirrorTone,
+						profile: context.profile,
+						recentMetadata: context.recentMetadata,
+						recentSessions: context.recentSessions,
+					}),
+					context.isFirstSession,
+					entryType ?? "open_prompt",
+					timeOfDay,
+					textures,
+					shown
+				);
 
 			let unreadError: unknown;
 			const [read, [episodic, exerciseSimilarity], moderationResult] =
 				await Promise.all([
-					classifierPrompt
-						? classifierCache
-								.fetch(ctx, {
-									systemPrompt: classifierPrompt.system,
-									userPrompt: classifierPrompt.user,
-								})
-								.catch((error: unknown) => {
+					addedText.length > 0
+						? readEntry(ctx, opening, classifierPrompt).catch(
+								(error: unknown) => {
 									unreadError = error;
 									return null;
-								})
+								}
+							)
 						: Promise.resolve(null),
 					context.isFirstSession
 						? Promise.resolve<[EpisodicSearch, ExerciseSimilarity | undefined]>(
