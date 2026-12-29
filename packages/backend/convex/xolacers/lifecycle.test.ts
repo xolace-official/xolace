@@ -370,6 +370,40 @@ describe("picking a chat back up", () => {
 		}
 	);
 
+	it("says of a restricted Xolacer what it says of a full one, each time", async () => {
+		const says = async (
+			stop: (chat: Chat) => Promise<unknown>,
+			more: (chat: Chat) => Promise<unknown>
+		) => {
+			const chat = await rested();
+			await stop(chat);
+			await more(chat);
+			const refused = await act(chat.seeker, pickBackUp, chat).catch(
+				({ data }) => data
+			);
+			expect(await standing(chat)).toMatchObject({ core: "resting" });
+			return refused;
+		};
+		const restricted = (c: Chat) => sanction(c.xolacer, "restrict");
+		const full = (c: Chat) => openMore(c, c.xolacer, "xolacerProfileId", 8);
+		for (const [more, code] of [
+			[async () => undefined, "xolacer_full"],
+			[(c: Chat) => openMore(c, c.seeker, "userProfileId", 3), "seeker_limit"],
+			[(c: Chat) => pause(c.root, c.xolacer), "not_taking"],
+		] as const) {
+			const said = await says(restricted, more);
+			expect(said).toMatchObject({ code });
+			expect(said).toEqual(await says(full, more));
+		}
+	});
+
+	it("says nothing to a Xolacer of a restricted seeker", async () => {
+		const chat = await rested();
+		await sanction(chat.seeker, "restrict");
+		await act(chat.xolacer, pickBackUp, chat);
+		expect(await standing(chat)).toEqual({ core: "open", row: "open" });
+	});
+
 	it("tells a seeker at their own limit whether they have Plus", async () => {
 		h.plus = true;
 		const chat = await rested();

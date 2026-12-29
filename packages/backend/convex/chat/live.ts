@@ -5,31 +5,61 @@ import { requireAuth } from "../lib/auth";
 import { ERROR_CODES } from "../lib/shared";
 import { announcementsReadBy } from "./core/announcements";
 import { membershipOf, type Reading } from "./core/conversations";
+import { isBanned } from "./moderation/restrictions";
 
 /** The switch for Chat v1: the Convex env var `CHAT_V1_LIVE` (ADR 0019). */
 export const chatLive = () => process.env.CHAT_V1_LIVE === "true";
 
-/**
- * The way into every Chat v1 function but `status`: refuses while the switch is
- * off, then says who is asking. `clerkUserId` is who a phone made this call as: what waited
- * there for a connection goes out under whoever's token the phone's client has by then, and
- * must never count as that person's.
- */
-export async function requireChat(
-	ctx: QueryCtx | MutationCtx,
-	clerkUserId?: string
-) {
+type Caller = Awaited<ReturnType<typeof requireAuth>>;
+
+/** Who is asking, banned or not. Refuses while the switch is off. */
+async function callerOf(ctx: QueryCtx): Promise<Caller> {
 	if (!chatLive()) {
 		throw new ConvexError({
 			code: ERROR_CODES.chatNotLive,
 			message: "Chat isn't open yet",
 		});
 	}
-	const caller = await requireAuth(ctx);
+	return await requireAuth(ctx);
+}
+
+/**
+ * The way into every Chat v1 query but `status`. Null for someone banned: chat is gone from their
+ * account, so each says that there is nothing, and `status` says why. A query that refused would
+ * take the screen down with it.
+ */
+export async function readerOf(ctx: QueryCtx): Promise<Caller | null> {
+	const caller = await callerOf(ctx);
+	return (await isBanned(ctx, caller.profile._id)) ? null : caller;
+}
+
+/** For what keeps someone safe, or takes back what they said: a ban doesn't stop it. */
+export interface Allowing {
+	banned?: boolean;
+}
+
+/**
+ * The way into every Chat v1 mutation: refuses while the switch is off and whoever is banned, then
+ * says who is asking. `clerkUserId` is who a phone made this call as: what waited there for a
+ * connection goes out under whoever's token the phone's client has by then, and must never count
+ * as that person's.
+ */
+export async function requireChat(
+	ctx: QueryCtx | MutationCtx,
+	clerkUserId?: string,
+	allowing: Allowing = {}
+) {
+	const caller = await callerOf(ctx);
 	if (clerkUserId !== undefined && clerkUserId !== caller.identity.subject) {
 		throw new ConvexError({
 			code: ERROR_CODES.chatWrongAccount,
 			message: "Someone else is signed in",
+		});
+	}
+	if (!allowing.banned && (await isBanned(ctx, caller.profile._id))) {
+		throw new ConvexError({
+			code: ERROR_CODES.chatBanned,
+			message: "Chat is no longer available on your account.",
 		});
 	}
 	return caller;
@@ -60,9 +90,10 @@ export const messageNotHeld = () =>
 export async function requireMembership(
 	ctx: QueryCtx | MutationCtx,
 	conversationId: Id<"chat_conversations">,
-	clerkUserId?: string
+	clerkUserId?: string,
+	allowing?: Allowing
 ) {
-	const { profile, user } = await requireChat(ctx, clerkUserId);
+	const { profile, user } = await requireChat(ctx, clerkUserId, allowing);
 	const membership = await membershipOf(ctx, conversationId, profile._id);
 	if (!membership) {
 		throw chatNotFound();
@@ -71,16 +102,20 @@ export async function requireMembership(
 }
 
 /**
- * `requireChat`, for one conversation the caller may read: one they are in, or the announcements,
- * which are everyone's. Only for reading: whatever writes asks `requireMembership`, so it answers
+ * `readerOf`, for one conversation the caller may read: one they are in, or the announcements,
+ * which are everyone's. Null for someone banned. Only for reading: whatever writes asks `requireMembership`, so it answers
  * for the announcements as for a conversation that isn't there. Reading them moves on
  * (`reads.markRead`) and reacting to them (`messages.react`) ask for themselves.
  */
 export async function requireReading(
-	ctx: QueryCtx | MutationCtx,
+	ctx: QueryCtx,
 	conversationId: Id<"chat_conversations">
-): Promise<Reading> {
-	const { profile } = await requireChat(ctx);
+): Promise<Reading | null> {
+	const caller = await readerOf(ctx);
+	if (!caller) {
+		return null;
+	}
+	const { profile } = caller;
 	const reading =
 		(await membershipOf(ctx, conversationId, profile._id)) ??
 		(await announcementsReadBy(ctx, conversationId, profile._id));

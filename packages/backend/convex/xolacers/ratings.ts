@@ -14,7 +14,7 @@ import { conversationIdIn, membershipOf } from "../chat/core/conversations";
 import { flippedAt } from "../chat/core/cutover";
 import { recentPrivateCard } from "../chat/core/privateCards";
 import { lastMessageReleasedAt } from "../chat/core/timeline";
-import { requireChat } from "../chat/live";
+import { readerOf, requireChat } from "../chat/live";
 import { canRate } from "../lib/conversationGating";
 import { queryNowArg, serverNow } from "../lib/queryClock";
 import { CRISIS_RESOURCES_KIND, ERROR_CODES } from "../lib/shared";
@@ -167,7 +167,11 @@ export const mine = query({
 		now: queryNowArg,
 	},
 	handler: async (ctx, args) => {
-		const { profile } = await requireChat(ctx);
+		const caller = await readerOf(ctx);
+		if (!caller) {
+			return null;
+		}
+		const { profile } = caller;
 		const conversationId = conversationIdIn(ctx, args.conversationId);
 		const chat =
 			conversationId && (await rateable(ctx, profile._id, conversationId));

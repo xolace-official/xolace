@@ -3,7 +3,7 @@ import { mutation, query } from "../_generated/server";
 import { archiveFor, unarchiveFor } from "./core/archive";
 import { membershipOf } from "./core/conversations";
 import { muteFor, ownStateOf } from "./core/unread";
-import { requireChat, requireMembership } from "./live";
+import { readerOf, requireMembership } from "./live";
 
 const HOUR_MS = 3_600_000;
 const MUTE_MS = {
@@ -30,7 +30,11 @@ const args = {
 export const get = query({
 	args: { conversationId: v.id("chat_conversations") },
 	handler: async (ctx, { conversationId }) => {
-		const { profile } = await requireChat(ctx);
+		const caller = await readerOf(ctx);
+		if (!caller) {
+			return null;
+		}
+		const { profile } = caller;
 		const membership = await membershipOf(ctx, conversationId, profile._id);
 		if (!membership) {
 			return null;

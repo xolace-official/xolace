@@ -1,7 +1,6 @@
 import { api } from "@xolace/backend/api";
 import { ERROR_CODES } from "@xolace/backend/shared";
 import { useMutation, useQuery } from "convex/react";
-import { ConvexError } from "convex/values";
 import { useNavigation, useRouter } from "expo-router";
 import { useIsFocused } from "expo-router/react-navigation";
 import { useEffect, useRef, useState } from "react";
@@ -15,10 +14,12 @@ import {
 } from "@/lib/connection/use-needs-connection";
 import { convexErrorCode } from "@/lib/convex-error-code";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
+import { isOn, offOf } from "../chat-model";
 import { COPY } from "../copy";
 import { leave } from "../leave";
-import { reportHref } from "../paths";
+import { pathsIn, reportHref } from "../paths";
 import { blockBody } from "../report/report-model";
+import { emailSupport } from "../use-support";
 import type { RequestScreenData } from "./request-data";
 import { type RequestRow, requestsWaiting, whyNot } from "./requests-model";
 import { useRequests } from "./use-requests";
@@ -30,10 +31,6 @@ const failedTo: Record<Answer, string> = {
 	block: COPY.settings.failed.title,
 	decline: COPY.requests.failed.decline,
 };
-
-/** What the refusal says is the most, when it is of a limit. */
-const maxIn = (error: unknown): number =>
-	(error instanceof ConvexError && (error.data as { max?: number }).max) || 0;
 
 /**
  * Tells a screen reader that the request is gone. Once they are back, if something is over the
@@ -68,7 +65,7 @@ export function useRequest(requestId: string): RequestScreenData {
 	}, [connected]);
 	const needs = useNeedsConnection();
 	const status = useQuery(api.chat.reads.status, {});
-	const answered = useRequests(status?.live);
+	const answered = useRequests(isOn(status));
 	const requests = answered && requestsWaiting(answered.incoming, answered.now);
 	const takeOn = useMutation(api.xolacers.requests.accept);
 	const turnDown = useMutation(api.xolacers.requests.decline);
@@ -85,7 +82,10 @@ export function useRequest(requestId: string): RequestScreenData {
 	const waiting = requests?.find(({ id }) => id === requestId);
 	const request = answering?.request ?? (gone ? undefined : waiting);
 
-	const isGone = !request && (requests !== undefined || status?.live === false);
+	const off = offOf(status);
+	const banned = off?.phase === "banned" ? off : undefined;
+	const isGone =
+		!(request || banned) && (requests !== undefined || off !== undefined);
 	useGoneSaid(isGone);
 
 	const close = () => leave(router);
@@ -106,11 +106,17 @@ export function useRequest(requestId: string): RequestScreenData {
 			toast(NEEDS_CONNECTION);
 			return;
 		}
+		// A ban can come before the answer, and be lifted with the card still open.
+		const settled = () => {
+			busy.current = false;
+			setAnswering(null);
+		};
 		busy.current = true;
 		setAnswering({ answer: which, request });
 		try {
 			const go = await tell({ clerkUserId, requestId: request.id });
 			if (ownerOf(mine) === null) {
+				settled();
 				return;
 			}
 			if (navigation.isFocused()) {
@@ -121,18 +127,16 @@ export function useRequest(requestId: string): RequestScreenData {
 				setAnswering(null);
 			}
 		} catch (error) {
+			settled();
 			if (ownerOf(mine) === null) {
 				return;
 			}
-			busy.current = false;
-			setAnswering(null);
-			const code = convexErrorCode(error);
-			if (code === ERROR_CODES.chatRequestGone) {
+			if (convexErrorCode(error) === ERROR_CODES.chatRequestGone) {
 				setGone(true);
 				return;
 			}
 			toast(failedTo[which], {
-				description: whyNot(code, maxIn(error)),
+				description: whyNot(error),
 				variant: "danger",
 			});
 		}
@@ -202,19 +206,23 @@ export function useRequest(requestId: string): RequestScreenData {
 					sure({ ...words, body: body(request.name), confirm }, decline);
 				}
 			},
+			emailSupport,
+			openHelp: () => router.push(pathsIn(false).help),
 			report: () => {
 				if (navigation.isFocused()) {
 					router.push(reportHref({ requestId }));
 				}
 			},
 		},
-		state: request
-			? {
-					answering: answering?.answer,
-					needs,
-					phase: "ready",
-					request,
-				}
-			: { phase: isGone ? "gone" : "loading" },
+		state:
+			banned ??
+			(request
+				? {
+						answering: answering?.answer,
+						needs,
+						phase: "ready",
+						request,
+					}
+				: { phase: isGone ? "gone" : "loading" }),
 	};
 }

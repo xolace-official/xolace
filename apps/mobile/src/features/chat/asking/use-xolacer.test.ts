@@ -468,6 +468,37 @@ describe("blocking a Xolacer from their page", () => {
 		}
 	);
 
+	it.each([true, false])(
+		"gives way to a ban that comes first, and is as it was once that is lifted (they were blocked: %s)",
+		async (through) => {
+			const { promise, reject, resolve } = Promise.withResolvers<void>();
+			server.refuseBlock = () => promise;
+			const app = await launch(ME);
+			const page = await app.openXolacer("ash");
+			await tapBlock(page);
+			await confirm(page);
+			server.banned = true;
+			await app.update();
+			page.rerender(null);
+			expect(page.result().state).toEqual({ phase: "banned" });
+			if (through) {
+				resolve();
+			} else {
+				reject(new ConvexError({ code: "banned" }));
+			}
+			await settle();
+			expect(await toasts()).toEqual([]);
+			expect(phone.went).toEqual([]);
+			server.banned = false;
+			await app.update();
+			page.rerender(null);
+			expect(page.result().state).toMatchObject({
+				blocking: false,
+				phase: "ready",
+			});
+		}
+	);
+
 	it("doesn't ask without a connection, nor again once they are blocked", async () => {
 		const page = await openAsh();
 		server.online = false;

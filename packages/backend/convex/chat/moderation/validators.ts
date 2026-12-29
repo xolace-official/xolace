@@ -1,4 +1,4 @@
-import { type ObjectType, v } from "convex/values";
+import { type Infer, type ObjectType, v } from "convex/values";
 import { CHAT_REPORT_REASONS } from "../../lib/shared";
 import { type BlockReason, blockReasonValidator } from "../validators";
 
@@ -48,4 +48,21 @@ export const memberReasonValidator = v.union(
 export const reportReasonValidator = v.union(
 	...memberReasonValidator.members,
 	...blockReasonValidator.members
+);
+/** What staff decided on a report (`closing.ts`). All but `dismiss` uphold it. */
+export const reportActionValidator = v.union(
+	v.literal("hide"),
+	v.literal("dismiss"),
+	/** It is right, and nothing more is done about it. */
+	v.literal("uphold"),
+	v.literal("warn"),
+	v.literal("restrict"),
+	v.literal("ban")
+);
+export type ReportAction = Infer<typeof reportActionValidator>;
+
+export const restrictionLengthValidator = v.union(
+	v.literal("day"),
+	v.literal("week"),
+	v.literal("month")
 );

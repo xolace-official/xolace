@@ -4,10 +4,12 @@ import {
 } from "@xolace/backend/convex/lib/crisisResources";
 import { describe, expect, it } from "vitest";
 import {
+	type Closed,
 	canBlockIn,
 	closedIn,
 	closedOf,
 	stopsIn,
+	type Thread,
 	threadState,
 } from "./chat-model";
 import {
@@ -26,9 +28,11 @@ import {
 	TIPS,
 } from "./dev/fixtures";
 import { itemText, type TimelineItem } from "./item-text";
-import type { TimelineRow } from "./thread/timeline/rows";
+import { type TimelineRow, timelineRows } from "./thread/timeline/rows";
 
 const LIVE = { live: true };
+const UNTIL = /^You can't send messages until .*15[^.]*$/;
+const UNTIL_SENTENCE = /^You can't send messages until .*15.*\.$/;
 
 function rowsOf(items: TimelineItem[]): TimelineRow[] {
 	const state = threadState(LIVE, THREAD, items, [], NOW);
@@ -199,6 +203,76 @@ describe("the thread", () => {
 		expect(rowsOf([later]).at(-1)).toMatchObject({
 			kind: "note",
 			text: "How was it?",
+		});
+	});
+
+	it.each([
+		{ canGoOn: true, kind: "warning" as const },
+		{ canGoOn: false, kind: "warning" as const },
+		{
+			canGoOn: true,
+			kind: "report_outcome" as const,
+			outcome: "acted" as const,
+		},
+		{
+			canGoOn: false,
+			kind: "report_outcome" as const,
+			outcome: "worry" as const,
+		},
+	])(
+		"shows a card of Xolace's own days later, with no day over it: %o",
+		(sent) => {
+			const late = message(2, true, "late", at(3, 21));
+			expect(rowsOf([card(late, sent), late]).slice(-2)).toEqual([
+				expect.objectContaining({ kind: "message" }),
+				{ ...sent, id: "card-2" },
+			]);
+		}
+	);
+
+	it("offers in a card only what they can still do", () => {
+		const told = (closed?: Closed) =>
+			timelineRows({
+				closed,
+				hasNewer: false,
+				items: [
+					card(ACCEPTED, { canGoOn: true, kind: "warning" }),
+					card(ACCEPTED, {
+						canGoOn: true,
+						kind: "report_outcome",
+						outcome: "acted",
+					}),
+				],
+				now: NOW,
+				offline: false,
+				otherName: "River",
+				outgoing: [],
+			}).flatMap((row) => ("canGoOn" in row ? [[row.kind, row.canGoOn]] : []));
+		const says = (warning: boolean, outcome: boolean) =>
+			expect.arrayContaining([
+				["warning", warning],
+				["report_outcome", outcome],
+			]);
+		expect(told()).toEqual(says(true, true));
+		// Locked, resting or restricted: they can still report or block.
+		expect(told({ text: "" })).toEqual(says(false, true));
+		// Over, or they have blocked the other.
+		expect(told({ ended: true, text: "" })).toEqual(says(false, false));
+	});
+
+	it("shows an outcome this build doesn't know as its fallback text", () => {
+		const later = {
+			...card(ACCEPTED, {
+				canGoOn: true,
+				kind: "report_outcome",
+				outcome: "acted",
+			}),
+			card: { canGoOn: true, kind: "report_outcome", outcome: "later" },
+			fallbackText: "We read your report.",
+		} as unknown as TimelineItem;
+		expect(rowsOf([later]).at(-1)).toMatchObject({
+			kind: "note",
+			text: "We read your report.",
 		});
 	});
 
@@ -398,9 +472,52 @@ describe("a chat that rests, comes back and ends", () => {
 		]);
 		expect(stoppedIn({ state: "locked" })).toEqual([
 			{ again: undefined, pickUp: false, why: checked },
-			{ again: false, pickUp: false, why: waiting },
+			{
+				again: false,
+				pickUp: false,
+				why: "Xolace has stopped messages in this chat.",
+			},
 		]);
 	});
+
+	it.each(["locked", "restricted"] as const)(
+		"says why one that was refused as %s can't go now, and lets it go once it can",
+		(reason) => {
+			const last = (composer: object, status: "closed" | "open" = "open") => {
+				const state = threadState(
+					LIVE,
+					{ ...THREAD, composer: composer as Thread["composer"], status },
+					MESSAGES,
+					LEFT_RESTING.map((out) => ({
+						...out,
+						refusal: { reason, until: at(1, 9) },
+					})),
+					NOW
+				);
+				const row =
+					state.phase === "ready" ? messagesOf(state.rows).at(-1) : undefined;
+				return [row?.notSent, row?.again];
+			};
+			expect(last({ state: "can_send" })).toEqual(["tap to send", true]);
+			expect(last({ state: "locked" })).toEqual([
+				"Xolace has stopped messages in this chat.",
+				false,
+			]);
+			// Another restriction than the one it met.
+			expect(last({ state: "restricted", until: at(0, 23, 15) })).toEqual([
+				expect.stringMatching(UNTIL_SENTENCE),
+				false,
+			]);
+			expect(last({ state: "resting" })).toEqual([
+				"This chat is resting.",
+				false,
+			]);
+			expect(last({ state: "restricted" }, "closed")).toEqual([
+				"This chat has ended.",
+				false,
+			]);
+		}
+	);
 
 	it("offers it under nothing that was stopped for another reason", () => {
 		const [last, ...before] = MESSAGES;
@@ -418,7 +535,7 @@ describe("a chat that rests, comes back and ends", () => {
 			],
 			LEFT_RESTING.map((out) => ({
 				...out,
-				refusal: { reason: "locked" as const },
+				refusal: { reason: "too_long" as const },
 			})),
 			NOW
 		);
@@ -449,9 +566,66 @@ describe("a chat that rests, comes back and ends", () => {
 		expect(over).toMatchObject({ ended: true, title: "This chat has ended" });
 		// It never says that someone blocked.
 		expect(closedOf({ state: "blocked", text: "Blocked." })).toEqual(over);
-		expect(closedOf({ state: "locked", text: "Stopped." }, "Full.")).toEqual({
-			text: "Stopped.",
+		expect(
+			closedOf({ state: "locked", text: "Stopped." }, "Full.")?.title
+		).toBe("Xolace has stopped messages in this chat");
+	});
+
+	it("says what a lock leaves them, and where help is", () => {
+		const locked = closedOf({ state: "locked", text: "Stopped." });
+		expect(locked).toMatchObject({
+			spoken:
+				"You can both still read it. Your other chats aren't affected. Need help now? Tap the Get help now button at the top, any time.",
+			text: "You can both still read it. Your other chats aren't affected. Need help now? Tap the red lifebuoy at the top, any time.",
+			title: "Xolace has stopped messages in this chat",
 		});
+	});
+
+	it("says until when a restriction runs, that it is everywhere, and where help is", () => {
+		const until = at(0, 23, 15);
+		const restricted = closedOf({
+			state: "restricted",
+			text: "Not now.",
+			until,
+		});
+		expect(restricted).toMatchObject({
+			spoken:
+				"This is for breaking our chat rules and applies to every chat. You can still read them. Need help now? Tap the Get help now button at the top, any time.",
+			text: "This is for breaking our chat rules and applies to every chat. You can still read them. Need help now? Tap the red lifebuoy at the top, any time.",
+			title: expect.stringMatching(UNTIL),
+		});
+		// One without an end is still said in words.
+		expect(closedOf({ state: "restricted" })?.title).toBe(
+			"You can't send messages right now"
+		);
+	});
+
+	it.each(["restricted", "locked", "resting"] as const)(
+		"says that a chat has ended before that it is %s",
+		(state) => {
+			const over = {
+				...THREAD,
+				composer: { state, until: at(0, 23, 15) },
+				role: "xolacer" as const,
+				status: "closed" as const,
+			};
+			expect(closedIn(over)).toEqual({
+				ended: true,
+				text: "You can still read it.",
+				title: "This chat has ended",
+			});
+			expect(stopsIn(over)).toEqual([]);
+		}
+	);
+
+	it("leaves a restricted or locked Xolacer Rest and End", () => {
+		const theirs = { ...THREAD, role: "xolacer" as const };
+		for (const state of ["restricted", "locked"] as const) {
+			expect(stopsIn({ ...theirs, composer: { state } })).toEqual([
+				"rest",
+				"end",
+			]);
+		}
 	});
 
 	it("gives only the Xolacer Rest and End, while there is something to stop", () => {

@@ -84,6 +84,34 @@ describe("accepting", () => {
 		expect(card.result().state.phase).toBe("gone");
 	});
 
+	it("can be answered again after a ban that came first is lifted", async () => {
+		const app = await launch(ME);
+		const card = await app.openRequest(SOON.requestId);
+		let refuse: (error: Error) => void = () => undefined;
+		phone.accept.mockReturnValueOnce(
+			new Promise((_, reject) => {
+				refuse = reject;
+			})
+		);
+		act(() => {
+			card.result().actions.accept();
+		});
+		server.banned = true;
+		await app.update();
+		refuse(new ConvexError({ code: "banned" }));
+		await settle();
+		expect(await toasts()).toEqual([]);
+		server.banned = false;
+		await app.update();
+		card.rerender(null);
+		expect(card.result().state).toMatchObject({
+			answering: undefined,
+			phase: "ready",
+		});
+		await tap(card, "accept");
+		expect(phone.accept).toHaveBeenCalledTimes(2);
+	});
+
 	it("keeps the request when they are full, and says so", async () => {
 		server.refuseAnswer = () => {
 			throw new ConvexError({ code: "xolacer_full", max: 8 });

@@ -16,7 +16,7 @@ import {
 	useChatGeneration,
 	useChatsOpening,
 } from "../cache/chat-store";
-import type { Status } from "../chat-model";
+import { isOn, type Status } from "../chat-model";
 import type { ChatListInput } from "../list/list-model";
 import { keepIntroSeen, useIntroSeen } from "../outbox/unsent";
 
@@ -152,7 +152,7 @@ export function useWhatsNew() {
 	const router = useRouter();
 	const status = useQuery(api.chat.reads.status, {});
 	const answer = useAnswer(status);
-	if (status?.live === false) {
+	if (isOn(status) === false) {
 		return;
 	}
 	return {

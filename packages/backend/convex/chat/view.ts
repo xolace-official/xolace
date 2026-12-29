@@ -13,12 +13,20 @@ import {
 
 /** Why a message wasn't sent, in Xolace's words, after "This message wasn't sent". */
 const BLOCKED: Record<NotSentReason, string> = {
+	// Read only once a ban is lifted: until then they have no chat to read it in.
+	banned: "Chat was closed on your account before this could be sent.",
 	contact_details:
 		"Contact details can't be shared in chat, so everyone stays anonymous.",
+	// Never says what in it was unclear: that would teach a way past the check.
+	contact_unchecked:
+		"We couldn't check this just now, and it may share contact details. Try again in a moment, or take them out.",
 	ended: "The chat ended before this could be sent.",
+	locked: "Xolace stopped messages in this chat before this could be sent.",
 	minors: "It reads as sexual content about someone under 18.",
 	other: "It could seriously hurt the person reading it.",
 	resting: "The chat went to rest before this could be sent.",
+	restricted:
+		"You were stopped from sending messages before this could be sent.",
 	sexual_content: "It reads as sexual content.",
 	threat: "It reads as a threat.",
 	violence: "It reads as a plan to hurt someone.",

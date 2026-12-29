@@ -1,8 +1,24 @@
 import { captureMessage } from "@sentry/react-native";
 import { useEffect } from "react";
 import { useSigningOut } from "@/lib/signing-out";
+import type { Status } from "../chat-model";
 import { CHAT_V1_MOUNTED } from "../mounted";
-import { followChatOwner } from "./chat-store";
+import {
+	closeChats,
+	followChatOwner,
+	reopenChats,
+	useChatGeneration,
+	useChatOwner,
+} from "./chat-store";
+
+// Never the errors themselves, which can carry SQL and paths.
+const sayNotWiped = () => {
+	captureMessage("Chat's data on this phone wasn't all deleted", "error");
+};
+/** What the server gives is then kept in memory, until the app closes. */
+const sayNotOpened = () => {
+	captureMessage("Chat's database on this phone didn't open", "warning");
+};
 
 /**
  * Opens this phone's copy of the signed-in person's chats, and wipes it as soon as that person
@@ -16,14 +32,26 @@ export function useChatLocalData(clerkUserId: string | null | undefined) {
 	useEffect(() => {
 		if (CHAT_V1_MOUNTED && userId !== undefined) {
 			const { opened, wiped } = followChatOwner(userId);
-			// Never the errors themselves, which can carry SQL and paths.
-			wiped.catch(() => {
-				captureMessage("Chat's data on this phone wasn't all deleted", "error");
-			});
-			// What the server gives is then kept in memory, until the app closes.
-			opened.catch(() => {
-				captureMessage("Chat's database on this phone didn't open", "warning");
-			});
+			wiped.catch(sayNotWiped);
+			opened.catch(sayNotOpened);
 		}
 	}, [userId]);
+}
+
+/**
+ * Wipes it too once the server says that Xolace took chat off their account, though they stay
+ * signed in, and keeps their chats again if that is lifted.
+ */
+export function useBanWipe(status: Status | undefined) {
+	const mine = useChatGeneration();
+	const isOpen = useChatOwner() !== null;
+	const banned = status && status.banned === true;
+	// biome-ignore lint/plugin/no-unreasoned-effect: deletes or opens the chat database on this phone, as the server's answer says.
+	useEffect(() => {
+		if (banned && isOpen) {
+			closeChats(mine).catch(sayNotWiped);
+		} else if (banned === false && !isOpen) {
+			reopenChats(mine).catch(sayNotOpened);
+		}
+	}, [banned, isOpen, mine]);
 }

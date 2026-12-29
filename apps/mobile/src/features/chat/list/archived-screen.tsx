@@ -3,7 +3,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { useMiniPlayerInset } from "@/lib/now-playing/now-playing-store";
 import { offered } from "../acts/acts";
 import { COPY } from "../copy";
-import { Holding } from "../holding";
+import { OffPage } from "../off-page";
 import { useArchivedScreen } from "./archived-data";
 import { ChatItem } from "./chat-item";
 import type { ChatRow } from "./list-model";
@@ -20,8 +20,14 @@ export function ArchivedScreen() {
 	const ready = state.phase === "ready";
 	const rows = ready ? state.rows : NONE;
 	const openRow = useOpenRow(rows.map(offered).join());
-	if (state.phase === "holding") {
-		return <Holding onHelp={actions.openHelp} />;
+	if (state.phase === "holding" || state.phase === "banned") {
+		return (
+			<OffPage
+				off={state}
+				onEmail={actions.emailSupport}
+				onHelp={actions.openHelp}
+			/>
+		);
 	}
 	return (
 		<LegendList

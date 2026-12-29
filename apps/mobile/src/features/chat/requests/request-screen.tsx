@@ -9,7 +9,9 @@ import { cn } from "@/lib/cn";
 import { useHeaderOptions } from "@/lib/header-options";
 import { useTokenColor } from "@/lib/use-token-color";
 import { Against } from "../against";
+import { offIn } from "../chat-model";
 import { COPY, type Tip } from "../copy";
+import { OffPage } from "../off-page";
 import { PersonAvatar } from "../person-avatar";
 import { type RequestScreenData, useRequestScreen } from "./request-data";
 
@@ -28,6 +30,7 @@ const TIPS: ({ icon: IconName } & Tip)[] = [
 /** A request to a Xolacer, over whatever they were on: who asks, and their answer. */
 export function RequestScreen() {
 	const { actions, state } = useRequestScreen();
+	const off = offIn(state);
 	return (
 		<>
 			<Stack.Screen options={{ ...useHeaderOptions("small"), title: "" }} />
@@ -38,19 +41,27 @@ export function RequestScreen() {
 					onPress={actions.close}
 				/>
 			</Stack.Toolbar>
-			<ScrollView
-				className="flex-1 bg-background"
-				contentContainerClassName="grow gap-6 px-gutter pt-4 pb-safe-offset-8"
-				contentInsetAdjustmentBehavior="automatic"
-			>
-				{state.phase === "ready" ? <Ready {...state} /> : null}
-				{state.phase === "gone" ? <Gone /> : null}
-				{state.phase === "loading" ? (
-					<Loading>
-						<ActivityIndicator accessibilityLabel={COPY.loading} />
-					</Loading>
-				) : null}
-			</ScrollView>
+			{off ? (
+				<OffPage
+					off={off}
+					onEmail={actions.emailSupport}
+					onHelp={actions.openHelp}
+				/>
+			) : (
+				<ScrollView
+					className="flex-1 bg-background"
+					contentContainerClassName="grow gap-6 px-gutter pt-4 pb-safe-offset-8"
+					contentInsetAdjustmentBehavior="automatic"
+				>
+					{state.phase === "ready" ? <Ready {...state} /> : null}
+					{state.phase === "gone" ? <Gone /> : null}
+					{state.phase === "loading" ? (
+						<Loading>
+							<ActivityIndicator accessibilityLabel={COPY.loading} />
+						</Loading>
+					) : null}
+				</ScrollView>
+			)}
 		</>
 	);
 }

@@ -10,8 +10,8 @@ import { resendClient } from "./resend";
 
 /**
  * Email to the team's own inbox, `ESCALATION_ALERT_TO`, about something that
- * can't wait for someone to open admin: an escalation event, or a serious report
- * of a kit. It says what kind of thing it is and links to it, never whose it is
+ * can't wait for someone to open admin: an escalation event, a serious report of a
+ * kit, or a chat report due within a day. It says what kind of thing it is and links to it, never whose it is
  * or what they wrote.
  */
 

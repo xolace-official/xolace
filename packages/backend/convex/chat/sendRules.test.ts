@@ -193,7 +193,6 @@ describe("what stops someone sending", () => {
 		["locked", (chat) => patchChat(chat, { lock: { at: NOW } })],
 		["read_only", (chat) => patchChat(chat, { postingPolicy: "staff_only" })],
 		["restricted", ({ seeker }) => restrict(seeker)],
-		["banned", ({ seeker }) => restrict(seeker, { kind: "ban" })],
 		["blocked", ({ seeker, xolacer }) => block(seeker, xolacer)],
 		["blocked", ({ seeker, xolacer }) => block(xolacer, seeker)],
 	])(
@@ -241,16 +240,12 @@ describe("what stops someone sending", () => {
 		await send(chat.seeker, chat);
 	});
 
-	it("goes by the longest restriction running, and a ban before any", async () => {
+	it("goes by the longest restriction running", async () => {
 		const chat = await openChat();
 		await restrict(chat.seeker, { until: NOW + 2 * HOUR });
 		await restrict(chat.seeker, { createdAt: NOW });
 		expect(await composerFor(chat.seeker, chat)).toMatchObject({
 			until: NOW + 2 * HOUR,
-		});
-		await restrict(chat.seeker, { createdAt: 0, kind: "ban" });
-		expect(await composerFor(chat.seeker, chat)).toMatchObject({
-			state: "banned",
 		});
 	});
 

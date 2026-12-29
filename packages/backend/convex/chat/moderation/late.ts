@@ -4,6 +4,7 @@ import type { Checked } from "../core/checked";
 import { membersOf } from "../core/conversations";
 import { hideMessage } from "../core/removal";
 import type { BlockReason } from "../validators";
+import { scheduleReportAlert } from "./alert";
 import { openReport } from "./reports";
 import { freeze } from "./snapshots";
 
@@ -58,6 +59,10 @@ async function reportOf(
 	if (open) {
 		if (priority === "severe" && open.priority !== "severe") {
 			await ctx.db.patch("moderation_reports", open._id, { priority });
+			// One of a Xolacer may have had its email as it was made.
+			if (open.alertedAt === undefined) {
+				await scheduleReportAlert(ctx, { ...open, priority });
+			}
 		}
 		if (!(await shows(ctx, open, key))) {
 			await freeze(ctx, { anchor: item, editId, now, report: open });

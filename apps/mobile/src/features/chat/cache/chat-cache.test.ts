@@ -104,6 +104,31 @@ describe("offline", () => {
 });
 
 describe("opening a chat", () => {
+	it("goes by the clock for a restriction in this phone's copy, until the server has answered", async () => {
+		const river = server.chats.river as Chat;
+		const restricted = (until: number) => {
+			river.thread = {
+				...river.thread,
+				composer: { state: "restricted", until },
+			};
+		};
+		restricted(30_000);
+		await openedRiver();
+		// They start the app once it is over, connected, and the server is yet to say so.
+		phone.minute = 60_000;
+		server.lateMinute = 60_000;
+		const app = await launch(ME);
+		const thread = await app.open("river");
+		expect(thread.result().state).toMatchObject({ phase: "ready" });
+		expect(thread.result().state).not.toHaveProperty("closed.title");
+		// What the server says goes, whatever this phone's clock does.
+		restricted(30_001);
+		server.lateMinute = undefined;
+		await app.update();
+		thread.rerender(null);
+		expect(thread.result().state).toHaveProperty("closed.title");
+	});
+
 	it.each(["constructor", "toString", "__proto__"])(
 		"by a link that says %s finds no chat, with or without a connection",
 		async (linkId) => {

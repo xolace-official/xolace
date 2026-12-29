@@ -15,9 +15,13 @@ export type After =
 	/** The same one goes again after `wait`. `failed` counts towards giving up on it. */
 	| { failed: boolean; wait: number };
 
-/** Nothing about the message: it waits for chat, or for the sign-in, to be back. */
+/**
+ * Nothing about the message: it waits for chat, or for the sign-in, to be back. One of someone
+ * banned waits for the wipe, which comes with the same news.
+ */
 const NOT_ITS_FAULT: ReadonlySet<string> = new Set([
 	ERROR_CODES.accountInactive,
+	ERROR_CODES.chatBanned,
 	ERROR_CODES.chatNotLive,
 	ERROR_CODES.chatWrongAccount,
 	ERROR_CODES.notAuthenticated,

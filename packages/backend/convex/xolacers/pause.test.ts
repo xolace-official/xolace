@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { drainReportsMade } from "../chat/moderation/reports";
+import { stopped } from "../test/asking.helpers";
 import {
 	allScheduledCalls,
 	becomeXolacer,
@@ -17,7 +18,6 @@ import {
 	aggregatesMock,
 	chatCheckMock,
 	posthogMock,
-	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
 import { unpause } from "./pause";
@@ -26,7 +26,10 @@ vi.mock("../chat/moderation/check", (original) =>
 	chatCheckMock(original<typeof import("../chat/moderation/check")>)
 );
 vi.mock("../lib/aggregates", () => aggregatesMock());
-vi.mock("../lib/rateLimits", () => rateLimiterMock());
+// This file's own imports load it before the helpers are ready.
+vi.mock("../lib/rateLimits", async () =>
+	(await import("../test/mocks.helpers")).rateLimiterMock()
+);
 vi.mock("../presence", () => ({ presentProfileIds: async () => new Set() }));
 vi.mock("../posthog", () => posthogMock());
 vi.mock("../revenuecat", () => revenuecatMock());
@@ -268,6 +271,38 @@ describe("a Xolacer's pause", () => {
 		).rejects.toThrow();
 	});
 
+	it("isn't suggested either while Xolace stops them, or to anyone it stops, but is on builds on Stream", async () => {
+		const { root, xolacer } = await withThree();
+		const seeker = await newSeeker(root);
+		await root.run(async (ctx) => {
+			const page = await ctx.db.query("xolacer_profiles").first();
+			if (page) {
+				await ctx.db.patch("xolacer_profiles", page._id, {
+					specialties: ["grief"],
+				});
+			}
+		});
+		const suggested = () =>
+			seeker.t.query(api.xolacerChat.specialtySuggestion, {
+				specialty: "grief",
+			});
+		for (const who of [xolacer, seeker]) {
+			await stopped(who, "restrict");
+			expect(await suggested()).toBeNull();
+			vi.stubEnv("CHAT_V1_LIVE", "false");
+			expect(await suggested()).not.toBeNull();
+			vi.stubEnv("CHAT_V1_LIVE", "true");
+			await root.run(async (ctx) => {
+				for (const { _id } of await ctx.db
+					.query("moderation_restrictions")
+					.collect()) {
+					await ctx.db.delete("moderation_restrictions", _id);
+				}
+			});
+			expect(await suggested()).not.toBeNull();
+		}
+	});
+
 	it("is nowhere to be seen by the Xolacer", async () => {
 		const { reports, xolacer } = await withThree();
 		const seen = async () => ({
@@ -340,7 +375,7 @@ describe("a Xolacer's pause", () => {
 		await asks(by, xolacer);
 		await reports(0);
 		await reports(1);
-		await root.run((ctx) => unpause(ctx, xolacer.profileId));
+		await root.run((ctx) => unpause(ctx, xolacer.profileId, Date.now()));
 		await root.mutation(internal.xolacers.pause.declineWaitingFor, {
 			xolacerProfileId: xolacer.profileId,
 		});
@@ -419,7 +454,7 @@ describe("a Xolacer's pause", () => {
 		const seeker = await newSeeker(root);
 		await reports(0);
 		await reports(1);
-		await root.run((ctx) => unpause(ctx, xolacer.profileId));
+		await root.run((ctx) => unpause(ctx, xolacer.profileId, Date.now()));
 		expect(await listed(seeker)).toBe(1);
 		await asks(seeker, xolacer);
 	});

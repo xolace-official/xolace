@@ -18,6 +18,7 @@ import { recentPrivateCard } from "../core/privateCards";
 import { givePrivateCard, lastItemFor } from "../core/timeline";
 import type { Card } from "../validators";
 import { FAIL_OPEN_AFTER_MS } from "./ask";
+import { isBanned } from "./restrictions";
 import { hearsSelfHarm, signalIn } from "./rules";
 import { checkedFields } from "./validators";
 import { verdictsOf } from "./verdicts";
@@ -31,14 +32,17 @@ import { verdictsOf } from "./verdicts";
 /** A card of a kind comes once in this time to one person in one chat, as an escalation does. */
 const REPEAT_AFTER_MS = CHANNEL_DEDUPE_MS;
 
-type HelpCard = Exclude<Card, { kind: "safety_tips" }>;
+type HelpCard = Extract<
+	Card,
+	{ kind: "crisis_resources" | "xolacer_crisis_guide" }
+>;
 
-/** What a build that doesn't know the card shows. Placeholders until #1318. */
+/** What a build that doesn't know the card shows, and reads out: so the button by both its names. */
 const FALLBACK: Record<HelpCard["kind"], string> = {
 	crisis_resources:
-		"You don't have to carry this alone. Get help now shows people you can reach.",
+		"Help is here if you need it. If you're in danger, call your local emergency number. For other ways to reach someone, tap Get help now, the red lifebuoy at the top.",
 	xolacer_crisis_guide:
-		"They may be in crisis. Stay calm, listen, and ask if they're safe right now.",
+		"They may need extra care right now. Listen, and ask if they're safe. If they're in danger, ask them to call their local emergency number. You don't have to carry this alone.",
 };
 
 /**
@@ -151,7 +155,8 @@ const besideFor = async (
 /**
  * The author's card, and the guide if they are the `inDanger` one: after an insult or a
  * question it would mislead their Xolacer. Returns the lines on the author's card: this
- * one, or the one they already have. Null with no card, once the chat isn't theirs to open.
+ * one, or the one they already have. Null with no card, once the chat isn't theirs to open: staff
+ * then know to follow up with them.
  */
 async function giveCards(
 	ctx: MutationCtx,
@@ -161,7 +166,7 @@ async function giveCards(
 ): Promise<Resource[] | null> {
 	const { conversationId } = checked.item;
 	const membership = await membershipOf(ctx, conversationId, authorId);
-	if (!membership) {
+	if (!membership || (await isBanned(ctx, authorId))) {
 		return null;
 	}
 	const card = await giveOnce(ctx, checked, membership, {

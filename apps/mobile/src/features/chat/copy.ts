@@ -14,10 +14,18 @@ const said = (what: string) => ({
 });
 
 /** For someone in a chat, or one that has just been taken from them. */
-const NEED_HELP: Tip = {
+const NEED_HELP = {
 	spoken: "Need help now? Tap the Get help now button at the top, any time.",
 	text: "Need help now? Tap the red lifebuoy at the top, any time.",
-};
+} satisfies Tip;
+
+/** What they can still do, then where help is. */
+const andHelp = (still: string) => ({
+	spoken: `${still} ${NEED_HELP.spoken}`,
+	text: `${still} ${NEED_HELP.text}`,
+});
+
+const SUPPORT = "support@xolaceinc.com";
 
 export const COPY = {
 	/** What someone does with a chat. */
@@ -93,6 +101,15 @@ export const COPY = {
 			count === "1" ? "Archived, 1 chat" : `Archived, ${count} chats`,
 		title: "Archived",
 	},
+	/** Xolace took chat off their account. The address is one that people at Xolace read. */
+	banned: {
+		address: SUPPORT,
+		body: "Xolace closed it for breaking our chat rules. Everything else in Xolace still works.",
+		email: "Email support",
+		mistake: `If you think this is a mistake, write to ${SUPPORT}.`,
+		noMail: "No mail app found",
+		title: "Chat is no longer available on your account",
+	},
 	/** Asked before a block. What they are told of who can still read depends on their side. */
 	block: {
 		body: (
@@ -125,27 +142,78 @@ export const COPY = {
 	/** Cards from Xolace, each for one person's eyes only. */
 	card: {
 		/** What a screen reader says as one arrives. Out loud, so never what it is about. */
-		arrived: "Xolace added a card to this chat. Only you can see it.",
+		arrived: (name: string) =>
+			`Xolace added a card to this chat. ${name} can't see it.`,
 		cant: {
 			call: "This phone can't make calls.",
 			text: "This phone can't send texts.",
 		},
-		/** Never says what the seeker was shown. */
+		/**
+		 * Never says what the seeker was shown, nor that Xolace knows: staff are told only of the
+		 * worst.
+		 */
 		guide: {
 			steps: [
-				{ text: "Stay with them and listen, before you try to fix anything." },
-				{ text: "Ask plainly if they're safe right now." },
+				{ text: "Listen first. You don't have to fix it." },
+				{ text: 'Ask plainly: "Are you safe right now?" It\'s okay to ask.' },
 				{
-					text: "If they're in danger, ask them to call their local emergency number. Get help now, at the top of the chat, has people to call.",
+					text: "Try not to judge or argue, and don't promise to keep it secret.",
+				},
+				{
+					spoken:
+						"If they're in danger, ask them to call their local emergency number. For other help, they can tap the Get help now button at the top of the chat.",
+					text: "If they're in danger, ask them to call their local emergency number. For other help, they can tap the red lifebuoy at the top of the chat.",
+				},
+				{
+					spoken:
+						"You don't have to carry this alone. The Get help now button is there for you too.",
+					text: "You don't have to carry this alone. The lifebuoy is there for you too.",
 				},
 			],
-			title: "They may be in crisis",
+			title: "They may need extra care right now",
 		},
-		private: "From Xolace. Only you can see this.",
+		/** To the person who reported, once Xolace has closed it. Never what was decided. */
+		outcome: {
+			acted: {
+				steps: [
+					{
+						text: "Thank you for telling us. A person at Xolace read your report and acted on it. We can't share what we did.",
+					},
+				],
+				title: "We took action",
+			},
+			reviewed: {
+				steps: [
+					{
+						text: "Thank you for telling us. A person at Xolace read it. We can't share what we decided.",
+					},
+				],
+				title: "We looked into your report",
+			},
+			/** They told us they were worried about someone, however it closed. */
+			worry: {
+				steps: [
+					{
+						text: "Thank you for looking out for them. We can't share what happens next. If they're in danger now, ask them to call their local emergency number.",
+					},
+				],
+				title: "We read what you told us",
+			},
+		},
+		/** Under the first two, while they can still do either. */
+		outcomeGoesOn: {
+			text: "If it goes on, you can report it again or block them.",
+		},
+		/** Not "only you": at the worst, staff are told which help lines a card showed. */
+		private: (name: string) => `From Xolace. ${name} can't see this.`,
+		/**
+		 * Reaches people who are fine too, since either check can bring it. So it never says that
+		 * something they wrote was read, or how it sounded.
+		 */
 		resources: {
-			body: "What you wrote sounds heavy. If you might be in danger, reach someone now.",
+			body: "If you're in danger, call your local emergency number. If it all feels like too much, there are people you can talk to. If you're okay, you can leave this here.",
 			reach: { call: "Call", text: "Text" },
-			title: "You don't have to carry this alone",
+			title: "Help is here if you need it",
 		},
 		/** The first thing a seeker sees in a chat with a Xolacer. */
 		tips: {
@@ -157,6 +225,15 @@ export const COPY = {
 				NEED_HELP,
 			],
 			title: "Before you start",
+		},
+		/** Never says who reported them, or that anyone did. */
+		warning: {
+			body: { text: "Something you sent in this chat broke our chat rules." },
+			/** While they can still write there. */
+			goOn: {
+				text: "You can keep talking here. If it happens again, we may stop you sending messages for a while.",
+			},
+			title: "A warning from Xolace",
 		},
 	},
 	composer: {
@@ -174,6 +251,13 @@ export const COPY = {
 		/** Beside it. "Delete" alone could be read as the chat. */
 		endedDraftDelete: "Delete draft",
 		field: "Message",
+		/** In its place while Xolace has locked the chat: the same for both people. */
+		locked: {
+			title: "Xolace has stopped messages in this chat",
+			...andHelp(
+				"You can both still read it. Your other chats aren't affected."
+			),
+		},
 		/** Why it can't be picked back up, until they say when they were born. */
 		needsBirthDate: "Add your date of birth to pick this back up.",
 		/** Over the server's reason, when it refuses to pick the chat back up. */
@@ -185,6 +269,16 @@ export const COPY = {
 		resting: {
 			text: "Either of you can pick it back up.",
 			title: "This chat is resting",
+		},
+		/** In its place while Xolace has stopped them from sending. Nobody else is told. */
+		restricted: {
+			title: (when?: string) =>
+				when
+					? `You can't send messages until ${when}`
+					: "You can't send messages right now",
+			...andHelp(
+				"This is for breaking our chat rules and applies to every chat. You can still read them."
+			),
 		},
 		send: "Send",
 	},

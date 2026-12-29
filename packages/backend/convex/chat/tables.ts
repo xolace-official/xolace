@@ -18,7 +18,7 @@ import {
 /**
  * The conversation core's tables (`docs/plan/chat-v1.md` §1.1). Only `chat/core/`
  * reads or writes them (ADR 0018, `boundary.test.ts`). The plan's other `chat_*`
- * tables, and the `reportId` on a lock, arrive with the tickets that first write them.
+ * tables arrive with the tickets that first write them.
  */
 
 export const chatTables = {
@@ -65,7 +65,12 @@ export const chatTables = {
 		/** The highest `seq` of what was released. A message held or blocked past it moves nothing. */
 		lastSeq: v.number(),
 		/** The moderation lock, beside `status` so a takedown never overwrites it. */
-		lock: v.optional(v.object({ at: v.number() })),
+		lock: v.optional(
+			v.object({
+				at: v.number(),
+				reportId: v.optional(v.id("moderation_reports")),
+			})
+		),
 		openedAt: v.optional(v.number()),
 		opensAt: v.optional(v.number()),
 		postingPolicy: v.union(

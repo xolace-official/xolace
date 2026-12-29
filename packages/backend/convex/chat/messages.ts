@@ -175,7 +175,8 @@ export const remove = mutation({
 		const { membership } = await requireMembership(
 			ctx,
 			conversationId,
-			clerkUserId
+			clerkUserId,
+			{ banned: true }
 		);
 		const item = await ownMessage(ctx, membership, itemId);
 		if (!item) {

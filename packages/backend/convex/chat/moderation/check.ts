@@ -17,13 +17,15 @@ import {
 	waitingSince,
 } from "../core/checked";
 import { messageInContext } from "../core/delivery";
-import { blockReasonValidator } from "../validators";
+import { statusOf } from "../core/lifecycle";
+import { blockReasonValidator, type NotSentReason } from "../validators";
 import { checksOf, FAIL_OPEN_AFTER_MS } from "./ask";
 import { contactIn } from "./contact";
 import { startHelp } from "./crisis";
 import { evidenceValidator, forOpenAI } from "./evidence";
 import { actOnLate } from "./late";
 import { startRecheck } from "./recheck";
+import { sanctionOn } from "./restrictions";
 import { doubtIn, hearsContact } from "./rules";
 import { checkedFields, checkValidator, findingsFields } from "./validators";
 import {
@@ -111,30 +113,47 @@ export const inputOf = internalQuery({
 });
 
 /**
- * Whether words nothing has decided on may share contact details, which is all that
- * keeps one back. Once the Decisions API has landed without blocking a mention of
- * Instagram, it has cleared it (`decisionsFindings`).
+ * What keeps back words nothing has decided on: only that they share contact details, or may.
+ * Once the Decisions API has landed without blocking a mention of Instagram, it has cleared it
+ * (`decisionsFindings`).
  */
-async function mayShareContact(
+async function contactReason(
 	ctx: MutationCtx,
 	{ key, text }: Checked
-): Promise<boolean> {
+): Promise<NotSentReason | null> {
 	const contact = contactIn(text ?? "");
 	if (contact !== "unclear") {
-		return contact === "sure";
+		return contact === "sure" ? "contact_details" : null;
 	}
 	const verdicts = await verdictsOf(ctx, key);
-	return !verdicts.some(({ source }) => source === "decisions");
+	return verdicts.some(({ source }) => source === "decisions")
+		? null
+		: "contact_unchecked";
 }
 
 /** Lets the words through. False when nothing goes out here any more, or it was decided on first. */
 async function release(ctx: MutationCtx, checked: Checked): Promise<boolean> {
+	const { authorProfileId, conversationId } = checked.item;
+	const now = Date.now();
 	// The core refuses a chat that ended there, and can't tell of this one.
-	if (await blockedOnStream(ctx, checked.item.conversationId)) {
+	if (await blockedOnStream(ctx, conversationId)) {
 		await blockChecked(ctx, checked, "ended");
 		return false;
 	}
-	return await releaseChecked(ctx, checked, Date.now());
+	// Nor of who Xolace has stopped since. That it ended says enough, where it did.
+	const sanction =
+		authorProfileId &&
+		(await statusOf(ctx, conversationId)) !== "closed" &&
+		(await sanctionOn(ctx, authorProfileId, now));
+	if (sanction) {
+		await blockChecked(
+			ctx,
+			checked,
+			sanction.kind === "ban" ? "banned" : "restricted"
+		);
+		return false;
+	}
+	return await releaseChecked(ctx, checked, now);
 }
 
 /**
@@ -151,16 +170,16 @@ async function decideWithoutChecks(
 		return;
 	}
 	if (checked.state === "pending") {
-		const isHeld = await mayShareContact(ctx, checked);
+		const reason = await contactReason(ctx, checked);
 		let decision: Doc<"moderation_verdicts">["decision"] = "none";
-		if (isHeld) {
-			await blockChecked(ctx, checked, "contact_details");
+		if (reason) {
+			await blockChecked(ctx, checked, reason);
 			decision = "block";
 		} else if (await release(ctx, checked)) {
 			decision = "release";
 		}
 		await recordVerdict(ctx, checked, {
-			categories: isHeld ? ["contact_details"] : [],
+			categories: reason ? ["contact_details"] : [],
 			decision,
 			scores: {},
 			source,
@@ -217,9 +236,14 @@ export const settle = internalMutation({
 		if (!checked) {
 			return null;
 		}
+		const { scores } = findings;
+		const isDecisions = check === "decisions";
+		const isOnlyFeared =
+			isDecisions && reason === "contact_details" && !hearsContact(scores);
 		let decision: Doc<"moderation_verdicts">["decision"] = "none";
 		if (reason) {
-			if (await blockChecked(ctx, checked, reason)) {
+			const told = isOnlyFeared ? "contact_unchecked" : reason;
+			if (await blockChecked(ctx, checked, told)) {
 				decision = "block";
 			}
 		} else if (
@@ -231,10 +255,6 @@ export const settle = internalMutation({
 		}
 		const isLate = checked.state === "released";
 		if (isLate) {
-			const { scores } = findings;
-			const isDecisions = check === "decisions";
-			const isOnlyFeared =
-				isDecisions && reason === "contact_details" && !hearsContact(scores);
 			await actOnLate(ctx, checked, {
 				doubt: isDecisions ? doubtIn(scores) : undefined,
 				reason: isOnlyFeared ? undefined : reason,

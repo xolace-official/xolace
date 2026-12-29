@@ -88,6 +88,20 @@ const SAMPLE_ARGS: Record<string, Record<string, unknown>> = {
 		track: { featured: false, tags: [], title: "x", topic: "x" },
 	},
 	"admin/audio:topics": { linkWindow: 0 },
+	"admin/chatReports:addNote": { reportId: "x", text: "Hi" },
+	"admin/chatReports:decide": { action: "hide", reportId: "x" },
+	"admin/chatReports:get": { reportId: "x" },
+	"admin/chatReports:liftPause": { reportId: "x" },
+	"admin/chatReports:listQueue": {
+		paginationOpts: { cursor: null, numItems: 1 },
+		show: "closed",
+	},
+	"admin/chatReports:openReport": { openId: "o", reportId: "x" },
+	"admin/chatSanctions:lift": { restrictionId: "1moderation_restrictions" },
+	"admin/chatSanctions:listRestrictions": {
+		paginationOpts: { cursor: null, numItems: 1 },
+	},
+	"admin/chatSanctions:setLock": { locked: true, reportId: "x" },
 	"admin/credits:flaggedUsers": {},
 	"admin/credits:grantGoodwill": {
 		credits: 60,

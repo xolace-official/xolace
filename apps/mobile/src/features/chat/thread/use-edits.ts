@@ -1,5 +1,5 @@
 import { api } from "@xolace/backend/api";
-import { ERROR_CODES } from "@xolace/backend/shared";
+import { CHAT_EDIT_WINDOW_MS, ERROR_CODES } from "@xolace/backend/shared";
 import { useMutation } from "convex/react";
 import { useEffect, useRef } from "react";
 import { toast } from "@/components/shared/toast";
@@ -7,7 +7,7 @@ import { announce } from "@/lib/announce";
 import { NEEDS_CONNECTION } from "@/lib/connection/use-needs-connection";
 import { convexErrorCode } from "@/lib/convex-error-code";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
-import type { Thread } from "../chat-model";
+import type { Closed, Thread } from "../chat-model";
 import { COPY } from "../copy";
 import type { TimelineItem } from "../item-text";
 import {
@@ -23,7 +23,7 @@ import {
 import { changeDraft, draftIn } from "../outbox/unsent";
 import { useInFront } from "../use-in-front";
 import type { AskSure } from "./ask-sure";
-import { editReasonText, editRefusalOf } from "./refusal";
+import { editAsOfNow, editReasonText, editRefusalOf } from "./refusal";
 import type { Said } from "./said";
 
 type ItemId = TimelineItem["itemId"];
@@ -202,10 +202,15 @@ export function useEdits(
 	};
 }
 
-/** The same items, with my edits as the server gives one it is checking, or has blocked. */
+/**
+ * The same items, with my edits as the server gives one it is checking, or has blocked. `closed`:
+ * why they can't write now, which may not be what an edit was refused for. `now`: by the server's
+ * clock, for one that there is no time left to try again.
+ */
 export function withEdits<Items extends TimelineItem[] | undefined>(
 	items: Items,
-	sent: Draft["sentEdits"]
+	sent: Draft["sentEdits"],
+	{ closed, now }: { closed: Closed | undefined; now: number }
 ): Items {
 	if (!(items && sent)) {
 		return items;
@@ -216,9 +221,10 @@ export function withEdits<Items extends TimelineItem[] | undefined>(
 			return item;
 		}
 		const { refusal, text } = one;
+		const isLate = now >= item.createdAt + CHAT_EDIT_WINDOW_MS;
 		const blocked = refusal && {
 			reason: "other" as const,
-			text: editReasonText(refusal),
+			text: editReasonText(editAsOfNow(refusal, closed, isLate)),
 		};
 		return { ...item, edit: { ...item.edit, blocked, text } };
 	}) as Items;

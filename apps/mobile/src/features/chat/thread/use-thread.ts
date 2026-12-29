@@ -12,6 +12,7 @@ import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useLocalNow } from "@/lib/day-clock";
 import { useChatGeneration, useChatsOpening } from "../cache/chat-store";
 import {
+	closedIn,
 	connectionText,
 	countOf,
 	isAnnouncements,
@@ -21,6 +22,7 @@ import {
 	threadState,
 } from "../chat-model";
 import { COPY } from "../copy";
+import { openChatPolicy } from "../intro/use-intro";
 import {
 	changeDraft,
 	deleteUnsent,
@@ -34,6 +36,8 @@ import {
 	useSentEditsIn,
 } from "../outbox/unsent";
 import { pathsIn, reportHref } from "../paths";
+import { serverTime } from "../server-clock";
+import { emailSupport } from "../use-support";
 import { useTyping } from "../use-typing";
 import { askSureWith } from "./ask-sure";
 import { outgoingIn } from "./outgoing";
@@ -43,9 +47,10 @@ import type { ThreadScreenData } from "./thread-data";
 import type { Reach } from "./timeline/card-row";
 import { useAnswer } from "./use-answer";
 import { useArrivals } from "./use-arrivals";
+import { useAsOf } from "./use-as-of";
 import type { MountedList } from "./use-at-newest";
 import { useEdits, withEdits } from "./use-edits";
-import { onItsWay, stillChecked, useGone } from "./use-gone";
+import { isTaken, onItsWay, stillChecked, useGone } from "./use-gone";
 import { useItems } from "./use-items";
 import { useJump } from "./use-jump";
 import { useLifecycle } from "./use-lifecycle";
@@ -69,6 +74,9 @@ function urlFor({ how, number, word }: Reach): string {
 const typingIn = (live: Thread | undefined) =>
 	live && !isAnnouncements(live) ? [live.conversationId] : [];
 
+const closedNow = (thread: Thread | null | undefined) =>
+	thread ? closedIn(thread) : undefined;
+
 /** Why what came before isn't here. `whole`: what is shown goes back to the start of the chat. */
 function earlierIn(
 	thread: Thread | null | undefined,
@@ -84,11 +92,12 @@ function earlierIn(
 /**
  * `linkId` is whatever the link carried: the server says whether it is a conversation. `saved`:
  * only what this phone has, from an offline cold start (`saved/`). Nothing is asked of the server
- * then, even as it comes back, since nobody is signed in yet.
+ * then, even as it comes back, since nobody is signed in yet. `reopened`: they had it open there,
+ * and it opens again by itself now that they are.
  */
 export function useThread(
 	linkId: string,
-	{ covered = false, saved = false } = {}
+	{ covered = false, reopened = false, saved = false } = {}
 ): ThreadScreenData {
 	const router = useRouter();
 	const mine = useChatGeneration();
@@ -109,8 +118,8 @@ export function useThread(
 	);
 	// With what they wrote here before: it comes from the phone too, and sooner.
 	const opening = useChatsOpening();
-	const known = answer === undefined ? cached?.thread : answer;
-	const thread = opening ? undefined : known;
+	const asOfNow = useAsOf({ answer, copy: cached?.thread }, connected, minute);
+	const thread = opening ? undefined : asOfNow;
 	const outbox = useOutboxMessages();
 	const writingIn = thread?.conversationId ?? "";
 	const newest = shown?.[0]?.place;
@@ -139,21 +148,27 @@ export function useThread(
 	}
 	const sentEdits = useSentEditsIn(writingIn);
 	const checking = items && stillChecked(items, outgoing, sentEdits);
-	const left = useGone(linkId, thread, checking);
+	const left = useGone(linkId, thread, checking, reopened);
 	const [said] = useState(saidTracker);
 	const official = thread ? isAnnouncements(thread) : false;
-	const { through, unseen } = useArrivals(
+	const { card, through, unseen } = useArrivals(
 		{ items, loading, official, outgoing, sentEdits },
 		list,
 		part,
 		said
 	);
-	useSaid(said, { gone: left !== undefined, items, sentEdits, thread });
+	useSaid(said, {
+		gone: isTaken(left, status),
+		items,
+		sentEdits,
+		thread,
+	});
 	// A thread opens at the newest, so offline they have seen all this phone has of it.
 	const last = readThrough(shown ?? []);
 	const read = items || !cantReach ? through : last;
 	useReadMarks(
 		{
+			card,
 			conversationId: thread?.conversationId,
 			itemId: read,
 			ordinal: shown?.find(({ itemId }) => itemId === read)?.ordinal,
@@ -223,12 +238,14 @@ export function useThread(
 			discardEdit,
 			draft: () => draftIn(writingIn),
 			editMessage,
+			emailSupport,
 			goTo: jump.goTo,
 			holdRating,
 			loadNewer: jump.loadNewer,
 			loadOlder: jump.loadOlder,
 			openHelp: () => router.push(pathsIn(saved).help),
 			openLink,
+			openPolicy: openChatPolicy,
 			pickUp: lifecycle.pickUp,
 			reach: async (line) => {
 				try {
@@ -254,7 +271,10 @@ export function useThread(
 			...threadState(
 				status,
 				thread,
-				withEdits(withAsked(showing.items, asked, official), sentEdits),
+				withEdits(withAsked(showing.items, asked, official), sentEdits, {
+					closed: closedNow(thread),
+					now: serverTime(minute),
+				}),
 				showing.outgoing,
 				now,
 				{

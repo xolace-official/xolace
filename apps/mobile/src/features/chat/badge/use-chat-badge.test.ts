@@ -7,6 +7,7 @@ import { useChatBadge } from "./use-chat-badge";
 
 const world = vi.hoisted(() => ({
 	badge: undefined as unknown,
+	banned: undefined as true | undefined,
 	live: undefined as boolean | undefined,
 	mounted: true,
 	setBadge: vi.fn(),
@@ -24,7 +25,7 @@ vi.mock("convex/react", () => ({
 	useQuery: (_: unknown, args: unknown) =>
 		args === "skip" || world.live === undefined
 			? undefined
-			: { live: world.live },
+			: { banned: world.banned, live: world.live },
 }));
 vi.mock("expo-notifications", () => ({ setBadgeCountAsync: world.setBadge }));
 vi.mock("@/lib/stream-chat/use-unread-badge", () => ({
@@ -35,6 +36,7 @@ const number = () => renderHook(useChatBadge, undefined).result();
 
 beforeEach(() => {
 	world.badge = { unread: 3 };
+	world.banned = undefined;
 	world.live = true;
 	world.mounted = true;
 	world.stream = 7;
@@ -51,6 +53,15 @@ describe("the chat badge", () => {
 		world.live = false;
 		expect(number()).toBe(7);
 	});
+
+	it.each([undefined, { unread: 3 }, new Error("banned")])(
+		"is none at once for someone banned, whatever was counted (%o)",
+		(badge) => {
+			world.banned = true;
+			world.badge = badge;
+			expect(number()).toBe(0);
+		}
+	);
 
 	it("is Chat v1's number alone once it is live", () => {
 		expect(number()).toBe(3);
@@ -75,6 +86,10 @@ describe("the app icon", () => {
 		world.badge = undefined;
 		icon.rerender(createElement(IconBadge));
 		expect(world.setBadge.mock.calls).toEqual([[3], [4]]);
+		world.banned = true;
+		icon.rerender(createElement(IconBadge));
+		expect(world.setBadge).toHaveBeenLastCalledWith(0);
+		world.setBadge.mockClear();
 
 		icon.unmount();
 		expect(world.setBadge).toHaveBeenLastCalledWith(0);

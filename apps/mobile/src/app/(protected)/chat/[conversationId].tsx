@@ -9,13 +9,18 @@ import { useFeedbackContext } from "@/features/feedback/use-feedback-context";
 import { useLaunchRevealed } from "@/features/launch/launch-store";
 
 export default function ChatThreadRoute() {
-	const { conversationId } = useLocalSearchParams<{ conversationId: string }>();
+	const { conversationId, reopened } = useLocalSearchParams<{
+		conversationId: string;
+		/** It was open in their saved chats (`useReopen`). */
+		reopened?: string;
+	}>();
 	const covered = !useLaunchRevealed();
 	return CHAT_V1_MOUNTED ? (
 		<ChatThreadData
 			conversationId={conversationId}
 			covered={covered}
 			key={conversationId}
+			reopened={reopened !== undefined}
 		>
 			<ChatThreadScreen />
 		</ChatThreadData>

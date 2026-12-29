@@ -148,6 +148,13 @@ async function takeChats(
 	}
 }
 
+/** An old build can still write in a channel there. Tried again while Stream fails. */
+export const freezeOnStream = (ctx: MutationCtx, channelId: string) =>
+	ctx.scheduler.runAfter(0, internal.xolacerChat.freezeBlocked, {
+		channelId,
+		tries: 0,
+	});
+
 /**
  * One person blocks the other, for good: every chat the two have ends, both ways round, and a
  * request waiting in one goes with it. The timeline says it ended, as after an End, a seeker
@@ -173,10 +180,7 @@ export async function blockPair(
 		}
 		const { conversationId, streamChannelId } = row;
 		if (streamChannelId) {
-			await ctx.scheduler.runAfter(0, internal.xolacerChat.freezeBlocked, {
-				channelId: streamChannelId,
-				tries: 0,
-			});
+			await freezeOnStream(ctx, streamChannelId);
 		}
 		if (!isBlocked(row.closedReason)) {
 			await ctx.db.patch("xolacer_conversations", row._id, {

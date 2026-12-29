@@ -57,11 +57,20 @@ export const blockReasonValidator = v.union(
 );
 export type BlockReason = Infer<typeof blockReasonValidator>;
 
-/** Why a message or an edit stayed its author's alone: a rule, or a chat no longer open. */
+/**
+ * Why a message or an edit stayed its author's alone: a rule, a chat no longer open, or that Xolace
+ * stopped the chat (`locked`) or them, while it was being checked. `contact_unchecked`: it may share
+ * contact details, and the check that would know gave no answer. That is no rule broken, so it is
+ * never a reason to report.
+ */
 export const notSentReasonValidator = v.union(
 	...blockReasonValidator.members,
+	v.literal("contact_unchecked"),
 	v.literal("resting"),
-	v.literal("ended")
+	v.literal("ended"),
+	v.literal("locked"),
+	v.literal("restricted"),
+	v.literal("banned")
 );
 export type NotSentReason = Infer<typeof notSentReasonValidator>;
 
@@ -102,8 +111,26 @@ export const cardValidator = v.union(
 		kind: v.literal("crisis_resources"),
 		resources: v.array(resourceValidator),
 	}),
+	/** What came of a report: its reporter's alone. Never what was done, or to whom. */
+	v.object({
+		/** They can still report it again or block the other. */
+		canGoOn: v.boolean(),
+		kind: v.literal("report_outcome"),
+		outcome: v.union(
+			v.literal("acted"),
+			v.literal("reviewed"),
+			/** It was a worry about someone's safety, however it closed. */
+			v.literal("worry")
+		),
+	}),
 	/** What a seeker sees first in a chat with a Xolacer: theirs alone. */
 	v.object({ kind: v.literal("safety_tips") }),
+	/** Something they sent broke the rules: theirs alone. */
+	v.object({
+		/** They could still send there as it came. */
+		canGoOn: v.boolean(),
+		kind: v.literal("warning"),
+	}),
 	/** How to respond to a seeker in crisis: its Xolacer's alone. */
 	v.object({ kind: v.literal("xolacer_crisis_guide") })
 );

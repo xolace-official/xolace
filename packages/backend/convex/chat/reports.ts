@@ -8,7 +8,11 @@ import {
 } from "../_generated/server";
 import { captureXolacerChat } from "../xolacers/analytics";
 import { blockPair } from "../xolacers/moves";
-import { pauseIfReported, seekerCounted } from "../xolacers/pause";
+import {
+	lastLiftedAt,
+	pauseIfReported,
+	seekerCounted,
+} from "../xolacers/pause";
 import { hasBlocked } from "./core/blocks";
 import {
 	counterpartOf,
@@ -74,7 +78,7 @@ export async function fileReport(
 	find: (callerId: Id<"emotional_profiles">, now: number) => Promise<About>
 ): Promise<Filed> {
 	requireShortKey(clientId);
-	const { profile } = await requireChat(ctx, clerkUserId);
+	const { profile } = await requireChat(ctx, clerkUserId, { banned: true });
 	const { reason } = said;
 	const key = {
 		clientId,
@@ -113,10 +117,12 @@ export async function fileReport(
 	const isWorry = reason === "safety_concern";
 	const isDue = isWorry && (await isWorryDue(ctx, report, now));
 	const evidence = { anchor, now, page };
-	let reportId = (await openReportOf(ctx, report))?._id;
+	const countedFrom = await seekerCounted(ctx, report);
+	// One that staff lifted a pause over no longer counts, so saying it again has to be a new one.
+	const after = countedFrom && (await lastLiftedAt(ctx, other.profileId));
+	let reportId = (await openReportOf(ctx, report, after))?._id;
 	if (!reportId) {
 		const isShown = await hasRoom(ctx, profile._id, { isDue, isWorry });
-		const countedFrom = await seekerCounted(ctx, report);
 		reportId = await openReport(
 			ctx,
 			{ ...report, countedFrom },

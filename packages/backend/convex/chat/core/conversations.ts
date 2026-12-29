@@ -125,6 +125,13 @@ export async function membershipsOf(
 		.slice(0, limit);
 }
 
+/** A conversation, if it is still there. */
+export const conversationById = (
+	ctx: QueryCtx,
+	conversationId: Id<"chat_conversations">
+): Promise<Conversation | null> =>
+	ctx.db.get("chat_conversations", conversationId);
+
 /** Everyone in a conversation, those it was taken from too. */
 export const membersOf = (
 	ctx: QueryCtx,

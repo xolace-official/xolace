@@ -114,6 +114,11 @@ bundled into the user web app or desktop.
   was (profile id linked to their credits page, Clerk user id, session), so staff
   can find them in an emergency; the list doesn't. A review is final. The staff inbox's alert for each new
   event: `docs/setup/email.md`, "Escalation alerts".
+- Chat reports (`/chat-reports`, `api.admin.chatReports`, #1316): what was said comes from
+  `openReport` alone, which logs each visit, so no other function or view may carry a word
+  of it. A decision is final. A lock, and lifting a restriction or a ban, are apart from it
+  (`api.admin.chatSanctions`, #1317), and every one of them writes an audit row. Its emails:
+  `docs/setup/email.md`, "Chat report alerts".
 - Support kits (`/kits*`, `api.admin.kits`, #1244): a reviewer never edits a kit's
   words, and never sees who added one. A kit its maker never shared isn't listed, and
   a version never sent isn't shown. Decisions live on `kit_reviews`, not the audit log.

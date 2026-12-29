@@ -102,6 +102,7 @@ const Roster = ({ state }: Pick<RosterScreenData, "state">) => (
 			actions: {
 				choose: noop,
 				close: noop,
+				emailSupport: noop,
 				open: noop,
 				openHelp: noop,
 				take: noop,
@@ -121,6 +122,7 @@ const Xolacer = ({ state }: Pick<XolacerScreenData, "state">) => (
 				block: noop,
 				close: noop,
 				edit: noop,
+				emailSupport: noop,
 				openChat: noop,
 				openHelp: noop,
 				report: noop,

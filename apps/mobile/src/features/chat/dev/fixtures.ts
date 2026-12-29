@@ -187,6 +187,20 @@ export const IN_CRISIS_NO_LINES: TimelineItem[] = [
 	...MESSAGES,
 ];
 
+/** Xolace's private cards come days later, beside something they sent. */
+const REPORTED = MESSAGES[1] as TimelineItem;
+export const WARNED: TimelineItem[] = [
+	card(REPORTED, { canGoOn: true, kind: "warning" }, NOW.getTime()),
+	...MESSAGES,
+];
+export const toldReporter = (
+	outcome: "acted" | "reviewed" | "worry",
+	canGoOn = true
+): TimelineItem[] => [
+	card(REPORTED, { canGoOn, kind: "report_outcome", outcome }, NOW.getTime()),
+	...MESSAGES,
+];
+
 /** The same chat as its Xolacer reads it. */
 export const FOR_XOLACER: TimelineItem[] = [
 	REPLY,
@@ -305,6 +319,28 @@ export const CHECKED: TimelineItem[] = [
 		},
 		ordinal: undefined,
 		state: "blocked",
+	},
+	...MESSAGES,
+];
+/** A message, then an edit, that may share contact details and that the check gave no answer on. */
+const UNCHECKED = {
+	reason: "contact_unchecked",
+	text: "We couldn't check this just now, and it may share contact details. Try again in a moment, or take them out.",
+} as const;
+export const COULDNT_CHECK: TimelineItem[] = [
+	{
+		...message(5, true, "I saw it on Instagram", at(0, 21, 21)),
+		blocked: UNCHECKED,
+		ordinal: undefined,
+		state: "blocked",
+	},
+	{
+		...message(4, true, "I saw it somewhere", at(0, 21, 20)),
+		edit: {
+			blocked: UNCHECKED,
+			editId: "edit-unchecked" as NonNullable<TimelineItem["edit"]>["editId"],
+			text: "I saw it on Instagram",
+		},
 	},
 	...MESSAGES,
 ];

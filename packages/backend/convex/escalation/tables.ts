@@ -52,6 +52,8 @@ export const escalationTables = {
 
 		.index("by_card", ["followUpCardId"])
 
+		.index("by_report", ["reportId"])
+
 		.index("by_review_status", ["reviewedByHuman", "createdAt"])
 
 		.index("by_trigger_type", ["triggerType", "createdAt"]),

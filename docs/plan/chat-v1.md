@@ -141,7 +141,7 @@ Indexes: `by_conversation_and_profile`, `by_profile_and_unread` (the badge).
 | `author` | `{ kind: "member", profileId } \| { kind: "facilitator", persona } \| { kind: "xolace", staffClerkUserId? }` | The staff member is kept for audit and never returned to a camper. `XOLACE_SYSTEM_USER_ID` goes |
 | `authorProfileId` | optional id | Flat copy of a member author, for the indexes below |
 | `state` | `"pending" \| "released" \| "blocked"` | Cards and timeline events are written `released`. The validator leaves room to add `scheduled` (with `sendAt`) later |
-| `blockReason` | optional `"contact_details" \| "sexual_content" \| "threat" \| "violence" \| "minors" \| "other" \| "resting" \| "ended"` | Shown only to the author. The last two: the chat stopped while it was being checked |
+| `blockReason` | optional `"contact_details" \| "sexual_content" \| "threat" \| "violence" \| "minors" \| "other" \| "contact_unchecked" \| "resting" \| "ended" \| "locked" \| "restricted" \| "banned"` | Shown only to the author. `contact_unchecked`: it may share contact details, and the check gave no answer. The last five: the chat, or its author's place in it, stopped while it was being checked |
 | `audience` | optional profile id | Absent: everyone. Set: one member only (a crisis card, a warning), beside another item at that item's `seq` (§5.3) |
 | `parts` | array of `{ type: "text", text, facets? }` | `facets`: `{ start, end, style, url? }[]`, optional. Announcements use them in v1 (`url` only on a `link` style); chat messages don't set them yet. The union widens to `audio`, `image`, `link`, `poll`, `sticker` when each is built; clients show `fallbackText` for any part they don't know |
 | `title` | optional string | Only an announcement has one |
@@ -234,7 +234,8 @@ Named `moderation_*`, not `chat_*`, so they sit outside the core's wall.
   classifier category), `otherText?`, `priority` (`severe | xolacer | normal`),
   `status` (`open | actioned | dismissed`), `action?`, `createdAt`, `resolvedAt?`,
   `resolvedByClerkUserId?`, `reporterToldAt?`, `countedFrom?` (the seeker, where it counts towards
-  a pause), `raisedAt?` (when it last told staff of a worry). Indexes:
+  a pause), `raisedAt?` (when it last told staff of a worry), `alertedAt?` (when staff were sent
+  an email about it). Indexes:
   `by_status_priority_and_createdAt`, `by_subject_and_createdAt`, `by_reporter_and_clientId`,
   `by_item_source_and_reason`, `by_reporter_status_and_said`,
   `by_reporter_subject_conversation_and_raisedAt`, `by_subject_status_countedFrom_and_createdAt`.
@@ -247,9 +248,10 @@ Named `moderation_*`, not `chat_*`, so they sit outside the core's wall.
 - **`moderation_notes`**: staff notes on a report. `reportId`, `staffClerkUserId`, `text`,
   `at`. Never in the timeline.
 - **`moderation_restrictions`**: `profileId`, `kind` (`restrict | ban`), `until?` (none on
-  a ban), `reportId?`, `by` (`staff | auto`), `byClerkUserId?`, `createdAt`, `liftedAt?`.
-  Every `restrict` row is a strike, as letters count them. Index:
-  `by_profile_and_createdAt`.
+  a ban), `endsAt?` (`until`, or infinity on a ban, so that those in force are one range),
+  `reportId?`, `by` (`staff | auto`), `byClerkUserId?`, `createdAt`, `liftedAt?`.
+  Every `restrict` row is a strike, unless it was lifted. Indexes:
+  `by_profile_and_createdAt`, `by_liftedAt_and_endsAt`.
 
 ### 1.3 Widened existing tables
 
@@ -258,6 +260,7 @@ Named `moderation_*`, not `chat_*`, so they sit outside the core's wall.
   deprecated, not removed); `requestExpiresAt?` with index `by_status_and_requestExpiresAt`;
   `blockedByProfileId?`; `closedReason` gains `account_deleted`.
 - **`xolacer_profiles`**: `moderationPausedAt?` (two reports from different seekers, §5.4),
+  `pauseLiftedAt?` (staff lifted it: reports from before don't count to the next),
   `chatBannedAt?`.
 - **`push_devices`** (`notifications/tables.ts`): `appVersion?`, `platform?`
   (`ios | android`), `previewCredentialHash?`, `previewCredentialIssuedAt?`. Only rows
@@ -265,7 +268,9 @@ Named `moderation_*`, not `chat_*`, so they sit outside the core's wall.
 - **`preferences`**: `notifications.chatPreviews?` (`name_and_message | name_only | none`,
   absent = `name_and_message`), written through `updateNotificationPrefs`;
   `chat?: { readReceipts?: boolean, introSeenAt?: number }`.
-- **`admin_audit_log.action`** gains `chat_evidence_viewed`; the row gains `reportId?`.
+- **`admin_audit_log.action`** gains `chat_evidence_viewed`, `chat_report_noted`,
+  `chat_report_hide`, `chat_report_dismiss` and `chat_pause_lifted`; the row gains `reportId?`
+  and `openId?` (one visit's key, so that a repeat leaves no second row).
   Kept 365 days, as letter views are.
 - **`escalationSourceValidator`** gains `"chat"`. Every reader that switches on `source`
   is grepped and treats an unknown value as "not session", as the letters widening did.
@@ -348,9 +353,11 @@ behaviour in §9.2.
   was written over, and is refused when someone else changed that meanwhile. Staff can edit at any time (labelled "Edited", unlike a chat message's 15
   minutes); an edit never pushes and never makes it unread again. Delete leaves no
   tombstone. The admin page shows a preview of how it will look before publishing.
-- `convex/admin/chatReports.ts`: `listQueue`, `openReport` (writes `chat_evidence_viewed`),
-  `addNote`, `decide` (`hide | warn | lock | unlock | restrict | ban | dismiss`, with
-  `restrict`'s duration), `listRestrictions`, `liftRestriction`. Follows
+- `convex/admin/chatReports.ts`: `listQueue` (one priority at a time, or the closed ones),
+  `get` (all but the evidence), `openReport` (the evidence; writes `chat_evidence_viewed`),
+  `addNote`, `liftPause`, `decide` (`hide | uphold | warn | restrict | ban | dismiss`, with
+  `restrict`'s length, and `alsoHide` with the three before `dismiss`). `convex/admin/chatSanctions.ts`:
+  `setLock`, `listRestrictions`, `lift`. Follows
   `admin/letters.ts`'s `listQueue`/`openReview`/`decide`.
 - Campers read announcements through `api.chat.inbox`, `thread`, `items` and `react`; there
   is no camper function of their own.
@@ -463,7 +470,9 @@ doesn't decide: the last of the three to come in does. A check that failed, or l
 question unanswered, can still block but never clears a message. If nothing decides within about 1.5s, the fallback releases (fail open), and its verdict row says so. A stuck
 `pending` item older than a minute (filled in) is released by a cron backstop. **One thing
 fails closed:** a message that may share contact details, which nothing has cleared, is
-blocked by both instead.
+blocked by both instead. When that is only because the check gave no answer, its author reads
+that we couldn't check it (`contact_unchecked`), not that it shares contact details. Sent
+again, by Edit and in the same words too, it is checked anew.
 
 **Checked again.** When the time is up and a check has failed, was lost or left a question
 open, the missing checks run again 15 seconds, 2 minutes and 15 minutes on, until each has
@@ -583,13 +592,26 @@ quiet.
 
 ### 5.2 Locks, warnings, restrictions, bans
 
-- **Lock:** staff set `lock` on the conversation; nobody can send; the composer says why.
-- **Warning:** a private `warning` card to one member. Nothing else changes.
+- **Lock:** staff set `lock` on the conversation; nobody can send; the composer says why. It is
+  no way to close a report, and goes on and off from an open or a closed one. A resting chat that is
+  locked can't be asked for again or picked back up. Not offered once the chat ended.
+- **Warning:** a private `warning` card to one member who can still open the chat. Nothing else changes.
 - **Restriction:** no sending in any chat for 24 hours, 7 days or 30 days; reading still
-  works; the composer state explains. Each is a strike. Two confirmed reports against a
-  person within 90 days restrict them automatically for 7 days.
+  works; the composer state explains. Each is a strike, unless staff lift it. A second one has to
+  end later than the one running, and takes its place. Nobody can ask a restricted Xolacer, who stays
+  on the roster as not taking new chats.
+- **By itself:** the second thing upheld about someone within 90 days restricts them for 7 days,
+  unless they are stopped for longer already. It counts what happened, not reports: one message is one,
+  whoever reported it. A worry about someone's safety never counts, and the count starts afresh with
+  every restriction, a lifted one too. Staff see before they confirm that it will.
 - **Ban:** chat is gone from the account for good. Every conversation ends (each kind
-  ends its own: `xolacers.endForBan`), and a banned Xolacer leaves the roster.
+  ends its own: `xolacers/ban.ts` `endForBan`), and a banned Xolacer leaves the roster. To the other
+  person it is an end like any other. Every query but `status`, which says `banned`, answers that there
+  is nothing; every mutation refuses, but reporting, blocking and deleting one's own message. Lifting
+  it gives chat back, and every chat that it ended stays ended.
+- **Still being checked** when any of these lands: it never goes out (§6), and says why to its author.
+- **Nobody to act on:** no warning, restriction, ban or lock comes of a worry about someone's safety,
+  nor a sanction of someone banned or whose account is deleted.
 
 ### 5.3 Crisis
 
@@ -640,12 +662,35 @@ the thread: each goes under the newest item its own reader can see. So it never 
 one of the other person's that was held or blocked.
 
 **Private cards leave no trace.** They take the `seq` of the item they stand beside and
-move nothing: not `lastSeq`, `lastItemAt`, `revision` or unread. Neither inbox preview shows
+move nothing: not `lastSeq`, `lastItemAt`, `revision` or unread. Only a warning and a reporter's
+card mark their own reader's row, with the dot of `markUnread`: no count, no badge. Neither inbox preview shows
 one, and none can be quoted. A page of the timeline reads them apart from what everyone
 shares, so nobody else's page changes.
 
-The cards' wording, and the `safety_tips` card's, is written in slice B6 and reviewed by
-the owner before the flip.
+**The cards' words**, approved by the owner on 29 December 2026 ([#1318](https://github.com/xolace-official/xolace/issues/1318)),
+those of §5.2 and §5.4 with them. This is the record of that approval; the source is the code. `{name}` is the other person's, as the chat shows it.
+
+| Card | Title | Words |
+|---|---|---|
+| `safety_tips` | Before you start | {name} is a trained peer, not a therapist. / Keep your full name, number, socials and address to yourself. / Need help now? Tap the red lifebuoy at the top, any time. |
+| `crisis_resources` | Help is here if you need it | If you're in danger, call your local emergency number. If it all feels like too much, there are people you can talk to. If you're okay, you can leave this here. |
+| `xolacer_crisis_guide` | They may need extra care right now | Listen first. You don't have to fix it. / Ask plainly: "Are you safe right now?" It's okay to ask. / Try not to judge or argue, and don't promise to keep it secret. / If they're in danger, ask them to call their local emergency number. For other help, they can tap the red lifebuoy at the top of the chat. / You don't have to carry this alone. The lifebuoy is there for you too. |
+| `warning` | A warning from Xolace | Something you sent in this chat broke our chat rules. / While they can still write there: You can keep talking here. If it happens again, we may stop you sending messages for a while. |
+| `report_outcome`, `acted` | We took action | Thank you for telling us. A person at Xolace read your report and acted on it. We can't share what we did. |
+| `report_outcome`, `reviewed` | We looked into your report | Thank you for telling us. A person at Xolace read it. We can't share what we decided. |
+| `report_outcome`, `worry` | We read what you told us | Thank you for looking out for them. We can't share what happens next. If they're in danger now, ask them to call their local emergency number. |
+
+- After `acted` and `reviewed`, while they can still do either: "If it goes on, you can report it
+  again or block them." Under every card: "From Xolace. {name} can't see this." Not "only you":
+  at `crisis`, staff are told which help lines a card showed.
+- A screen reader hears "the Get help now button" for the lifebuoy, which is that button's name.
+- **What the help card and the guide never say:** that a message was read, flagged or judged, since the
+  help card also reaches people who are fine; that the other person got a card; that Xolace was told,
+  which is so only at `crisis`. No card promises secrecy, a reply or someone watching.
+- **Where the words are:** on the phone (`copy.ts`), so a change needs an app update, and then
+  reaches old cards too. What a build shows for a card it doesn't know (`fallbackText`) and the help
+  lines are kept with each card, so a change reaches new ones only. Why a message was blocked is
+  worked out on the server at each read (`chat/view.ts`), so a change reaches everyone at once.
 
 ### 5.4 Reports
 
@@ -683,7 +728,9 @@ the owner before the flip.
   whose reporter has deleted their account. The Xolacer isn't told. Staff lift it with
   `unpause` (`xolacers/pause.ts`).
 - The reporter gets a private `report_outcome` card when the report closes ("We looked
-  into your report" or "We took action"), with no detail. The reported person learns only
+  into your report" or "We took action", and words of its own for a worry about someone's
+  safety), with no detail, once (`reporterToldAt`). None for a report from outside a chat, from
+  the check, or by someone who can't open the chat any more. The reported person learns only
   of an action that lands on them.
 - **The snapshot** is frozen at report time from the core's context read: the item, the 10
   messages before and the 5 after (messages everyone in it could see; no private cards), and the
@@ -1370,6 +1417,7 @@ Small gaps the tickets left. Change them in review if they're wrong.
   Stream until it goes.
 - **`blockReason` values** (`contact_details`, `sexual_content`, `threat`, `violence`,
   `minors`, `other`) map the check's categories to what the author is told.
+  `contact_unchecked` is for a possible contact detail that the check gave no answer on.
 - **Timings:** typing lasts 5s and writes at most every 3s; the backstop releases a pending
   item after a minute.
 - **Core rows for chats accepted before the flip:** the sources say existing rows carry
@@ -1380,8 +1428,8 @@ Small gaps the tickets left. Change them in review if they're wrong.
   style ranges and links are checked on save, not where a link is stored.
 - **The rehearsal's extra checks** (a blocked message, a fail-open release, a preview and a
   Reply on physical phones) are added to the switch-over plan's checklist.
-- **Card copy** (safety tips, the Xolacer's crisis guide, warnings, report outcomes) is
-  written in B6 and approved by the owner before the flip.
+- **Card copy** (safety tips, the Xolacer's crisis guide, warnings, report outcomes) was
+  written in B6 and approved by the owner (§5.3).
 - **`directory` and `profile` say whether a seeker can ask** (`askAnyone`, `ask`). Today
   the refusals come back only when `request` throws; the seeker's side says them before
   the tap, which needs them in the reads.

@@ -7,7 +7,7 @@ import {
 	membershipOf,
 } from "./core/conversations";
 import { startTyping, typingUntil } from "./core/typing";
-import { requireChat, requireMembership } from "./live";
+import { readerOf, requireMembership } from "./live";
 import { composerOf } from "./policy";
 
 /** Typing shows only where the person could send: not restricted, blocked, or in a chat that stopped. */
@@ -53,7 +53,11 @@ export const set = mutation({
 export const get = query({
 	args: { conversationId: v.id("chat_conversations") },
 	handler: async (ctx, { conversationId }) => {
-		const { profile } = await requireChat(ctx);
+		const caller = await readerOf(ctx);
+		if (!caller) {
+			return null;
+		}
+		const { profile } = caller;
 		const membership = await membershipOf(ctx, conversationId, profile._id);
 		const them = membership && (await counterpartOf(ctx, membership));
 		if (!them) {

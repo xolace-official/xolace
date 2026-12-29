@@ -17,7 +17,7 @@ const LOCK = { android: "lock", ios: "lock.fill" } as const;
 
 /** Where the composer would be, when they can't send: why, and the way back when there is one. */
 export function ClosedNote({
-	closed: { canPickUp, ended, locked, text, title },
+	closed: { canPickUp, ended, locked, spoken, text, title },
 	onHeight,
 	rest,
 }: {
@@ -48,6 +48,7 @@ export function ClosedNote({
 					<View className="flex-row items-center gap-1.5">
 						{locked ? <Lock /> : null}
 						<AppText
+							accessibilityLabel={spoken}
 							center
 							className="shrink"
 							color="muted"

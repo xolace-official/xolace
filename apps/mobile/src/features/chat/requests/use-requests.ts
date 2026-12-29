@@ -1,8 +1,8 @@
 import { api } from "@xolace/backend/api";
+import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useEffect, useState } from "react";
 import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
-import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
 import { useServerNow } from "../use-server-now";
 
@@ -22,21 +22,27 @@ let kept: { answer: Answer; mine: number } | undefined;
 export function useRequests(live: boolean | undefined) {
 	const minute = useQueryNow(MINUTE_MS);
 	const now = useServerNow(MINUTE_MS, live === true);
-	const answer = useStableQuery(
+	const answer = useQuery(
 		api.xolacers.requests.requests,
 		live ? { now: minute } : "skip"
 	);
 	const mine = useChatGeneration();
-	const [before] = useState(() =>
+	const [last, setLast] = useState(() =>
 		kept?.mine === mine && ownerOf(mine) ? kept.answer : undefined
 	);
+	if (answer && answer !== last) {
+		setLast(answer);
+	} else if (live === false && last) {
+		// Chat was taken from them. What waited then may not once they have it back.
+		setLast(undefined);
+	}
 	// biome-ignore lint/plugin/no-unreasoned-effect: keeps Convex's answer for the screens that open after this one.
 	useEffect(() => {
 		if (answer) {
 			kept = { answer, mine };
 		}
 	}, [answer, mine]);
-	const known = answer ?? before;
+	const known = answer ?? last;
 	return live && known ? { ...known, now } : undefined;
 }
 

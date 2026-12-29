@@ -2,7 +2,7 @@ import { View } from "react-native";
 import { CantLoad } from "@/components/shared/loading";
 import type { DevState } from "@/dev/dev-state";
 import { NEEDS_CONNECTION } from "@/lib/connection/use-needs-connection";
-import { canBlockIn, threadState } from "../chat-model";
+import { canBlockIn, type Status, threadState } from "../chat-model";
 import { COPY } from "../copy";
 import { ArchivedProvider } from "../list/archived-data";
 import { ArchivedScreen } from "../list/archived-screen";
@@ -35,6 +35,7 @@ import {
 	at,
 	BLOCKED,
 	CHECKED,
+	COULDNT_CHECK,
 	DELETED_ONES,
 	EDITED,
 	EDITED_ONES,
@@ -60,13 +61,16 @@ import {
 	RESTED,
 	THREAD,
 	TYPING,
+	toldReporter,
 	UNREAD_INBOX,
 	UNSENT,
+	WARNED,
 	XOLACE_THREAD,
 	xolaceRow,
 } from "./fixtures";
 
 const LIVE = { live: true };
+const BANNED = { banned: true, live: true };
 const RESTING = {
 	...THREAD,
 	composer: { state: "resting" as const },
@@ -86,6 +90,7 @@ const list =
 					act: noop,
 					continueIntro: noop,
 					editProfile: noop,
+					emailSupport: noop,
 					findXolacer: noop,
 					open: noop,
 					openArchived: noop,
@@ -124,6 +129,7 @@ const archived = (inbox?: ChatListInput["inbox"]) => () => (
 		value={{
 			actions: {
 				act: () => Promise.resolve(),
+				emailSupport: () => Promise.resolve(),
 				loadMore: noop,
 				open: noop,
 				openHelp: noop,
@@ -166,7 +172,8 @@ const thread =
 			empty?: boolean;
 			left?: string;
 			refused?: string;
-		} = {}
+		} = {},
+		status: Status = LIVE
 	) =>
 	() => (
 		<ThreadProvider
@@ -181,12 +188,14 @@ const thread =
 					discardEdit: noop,
 					draft: () => draft,
 					editMessage: noop,
+					emailSupport: noop,
 					goTo: noop,
 					holdRating: noop,
 					loadNewer: noop,
 					loadOlder: noop,
 					openHelp: noop,
 					openLink: noop,
+					openPolicy: noop,
 					pickUp: noop,
 					reach: noop,
 					react: noop,
@@ -198,7 +207,7 @@ const thread =
 					typed: noop,
 				},
 				state: {
-					...threadState(LIVE, conversation, items, outgoing, NOW, told),
+					...threadState(status, conversation, items, outgoing, NOW, told),
 					connected: true,
 					list: null,
 					minute: NOW.getTime(),
@@ -227,6 +236,8 @@ const request = (state: RequestScreenData["state"]) => () => (
 				block: noop,
 				close: noop,
 				decline: noop,
+				emailSupport: noop,
+				openHelp: noop,
 				report: noop,
 			},
 			state,
@@ -289,6 +300,30 @@ export const devStates: readonly DevState[] = [
 		id: "holding",
 		Screen: list({ status: { live: false } }),
 		title: "Chat v1 not live yet: the holding screen",
+	},
+	{
+		id: "banned",
+		Screen: list({ status: BANNED }),
+		title: "Xolace took chat off their account: all of Connect",
+	},
+	{
+		id: "thread-banned",
+		Screen: thread(
+			null,
+			[],
+			[],
+			{},
+			NO_DRAFT,
+			{ left: "I was going to say" },
+			BANNED
+		),
+		title: "The same in the chat they had open, with words they hadn't sent",
+	},
+	{
+		id: "request-banned",
+		options: CARD,
+		Screen: request({ phase: "banned" }),
+		title: "The same where a request's card would be",
 	},
 	{
 		id: "intro",
@@ -627,6 +662,11 @@ export const devStates: readonly DevState[] = [
 		title: "One message blocked by the check, with Edit, and one being checked",
 	},
 	{
+		id: "thread-couldnt-check",
+		Screen: thread(THREAD, COULDNT_CHECK),
+		title: "A message and an edit that the check gave no answer on",
+	},
+	{
 		id: "thread-editing",
 		Screen: thread(THREAD, CHECKED, [], { editing: EDITED }, EDITING),
 		title: "That blocked message in the field to edit, with a way out",
@@ -668,6 +708,45 @@ export const devStates: readonly DevState[] = [
 			LONG_THREAD
 		),
 		title: "A thread they can read but not send in, until tomorrow",
+	},
+	{
+		id: "thread-restricted-draft",
+		Screen: thread(
+			{
+				...THREAD,
+				composer: { state: "restricted", until: at(-30, 23, 45) },
+			},
+			LONG_THREAD,
+			[],
+			{},
+			{ ...NO_DRAFT, own: "I was going to say" }
+		),
+		title: "The same for a month, with a draft they had in it",
+	},
+	{
+		id: "thread-locked",
+		Screen: thread({ ...THREAD, composer: { state: "locked" } }, LONG_THREAD),
+		title: "A thread that Xolace locked, for both of them",
+	},
+	{
+		id: "thread-warning",
+		Screen: thread(THREAD, WARNED),
+		title: "The card for someone Xolace warned",
+	},
+	{
+		id: "thread-report-acted",
+		Screen: thread(THREAD, toldReporter("acted")),
+		title: "The card for whoever reported: Xolace acted on it",
+	},
+	{
+		id: "thread-report-reviewed",
+		Screen: thread(THREAD, toldReporter("reviewed", false)),
+		title: "The same where it didn't, and there is nothing more they can do",
+	},
+	{
+		id: "thread-report-worry",
+		Screen: thread(THREAD, toldReporter("worry")),
+		title: "The same for a worry about someone's safety",
 	},
 	{
 		id: "thread-resting",

@@ -22,7 +22,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-it.each(["/announcements/new", "/announcements/i1"])(
+it.each(["/announcements/new", "/announcements/i1", "/chat-reports/r1"])(
 	"keeps what is typed on %s when sign-in can't be refreshed for a moment",
 	(path) => {
 		app.path = path;
