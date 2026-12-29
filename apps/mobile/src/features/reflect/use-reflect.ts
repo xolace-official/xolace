@@ -126,8 +126,7 @@ export function useReflectData(): ReflectValue {
 	const paired = pairPhrases(scaffold ? "" : sent, shownLines);
 	const chosen = pending && pending.expiresAt > Date.now() ? pending : null;
 	const waiting = useOpeningQuestions();
-	// A session being picked up again passes through "write" before its own screen.
-	const looking = stage === "write" && !m.sessionId;
+	const looking = stage === "write";
 	const part = useDayPart(late);
 	const opening = useHeldOpening({
 		asked: openingFor({ chosen, late, line: null }),
@@ -143,8 +142,8 @@ export function useReflectData(): ReflectValue {
 		pickedAt: chosen?.pickedAt,
 		unsent: s.unsent || s.heldSend !== null || WRITE_SCREENS.has(s.screen),
 	});
-	// Until it's known that no session is open, this one may be about to give way to it.
-	useMarkShown(looking && !m.isLoading ? opening : null);
+	// A session being picked up again passes through "write" before its own screen.
+	useMarkShown(looking && m.mayWrite ? opening : null);
 	const nq = s.screen === "clarify" && s.lastFeedbackType === "not_quite";
 	const sayMore = s.screen === "clarify" && s.lastFeedbackType === "say_more";
 

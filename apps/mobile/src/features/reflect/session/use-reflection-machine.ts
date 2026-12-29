@@ -329,13 +329,14 @@ export function useReflectionMachine() {
 		]
 	);
 
+	/** Known, and either none is open or it leaves the write screen up. */
+	const mayWrite =
+		!isLoading && (serverState === null || leavesWriting(serverState));
+
 	const { heldSend } = state;
 	const sendHeld = useEffectEvent(() => {
-		if (!heldSend) {
-			return;
-		}
 		// An open session takes the screen instead, and the words stay a draft.
-		if (serverState && !leavesWriting(serverState)) {
+		if (!(heldSend && mayWrite)) {
 			return;
 		}
 		if (state.entryText.trim()) {
@@ -646,6 +647,7 @@ export function useReflectionMachine() {
 		handleThatsIt,
 		isLoading,
 		isRecording,
+		mayWrite,
 		mirrorText,
 		plusDictation,
 		processingStage:

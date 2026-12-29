@@ -315,11 +315,14 @@ describe("a picked question", () => {
 	const QUESTION = { questionId: "q1", text: "What is today asking of you?" };
 	const SHOWN = ["openingQuestions/pick:markShown", { questionId: "q1" }];
 	/** Reflect opened with a question already on the phone. */
-	const open = async (server: Record<string, unknown>) => {
+	const open = async (
+		server: Record<string, unknown>,
+		waiting: unknown = [QUESTION]
+	) => {
 		hook.unmount();
 		app.called = [];
 		app.server = server;
-		app.waiting = [QUESTION];
+		app.waiting = waiting;
 		hook = renderHook(() => useReflectData(), undefined);
 		await settle();
 	};
@@ -345,6 +348,26 @@ describe("a picked question", () => {
 		expect(state().stage).toBe("mirror");
 		expect(app.called).toEqual([]);
 	});
+
+	it.each(["initiated", "path_selected", "path_in_progress"])(
+		"holds still over a session that leaves them writing (%s)",
+		async (at) => {
+			await open({}, null);
+			const { prompt } = state();
+			app.waiting = [QUESTION];
+			await answer({ [ACTIVE]: { _id: "open", state: at } });
+			expect(state().prompt).toBe(prompt);
+			await answer({ [BY_ID]: { _id: "open", state: at } });
+			expect(state()).toMatchObject({ prompt, stage: "write" });
+			expect(app.called).toEqual([]);
+			await open({
+				[ACTIVE]: { _id: "open", state: at },
+				[BY_ID]: { _id: "open", state: at },
+			});
+			expect(state().prompt).toBe(QUESTION.text);
+			expect(app.called).toEqual([SHOWN]);
+		}
+	);
 
 	it("goes with their words, and only its source with the mirror", async () => {
 		await open({ [ACTIVE]: null });
