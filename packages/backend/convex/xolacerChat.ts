@@ -17,6 +17,7 @@ import { blockedBetween, hasBlocked, takeAccess } from "./chat/core/blocks";
 import { lastItemAtOf } from "./chat/core/lifecycle";
 import { chatLive } from "./chat/live";
 import { sanctionOn } from "./chat/moderation/restrictions";
+import { isWaiting } from "./chat/moderation/returning";
 import {
 	createXolacerChannel,
 	deleteStreamUser,
@@ -266,7 +267,10 @@ async function specialtyCandidates(
 	const now = serverNow();
 	const canTakePart = async (profileId: Id<"emotional_profiles">) =>
 		(await sanctionOn(ctx, profileId, now)) === null;
-	if (chatLive() && !(await canTakePart(callerId))) {
+	if (
+		chatLive() &&
+		(!(await canTakePart(callerId)) || (await isWaiting(ctx, callerId)))
+	) {
 		return [];
 	}
 	// `specialties` is an array field, so it can't be indexed — the specialty
