@@ -13,16 +13,23 @@ import { renderHook } from "@/lib/test/mount-hook";
 import { ACCOUNT_COPY as C } from "./copy";
 
 const phone = vi.hoisted(() => ({
+	mutate: vi.fn(),
 	needs: undefined as string | undefined,
 	signOut: vi.fn(),
 	toast: vi.fn(),
+	v1: false,
+}));
+vi.mock("@/lib/chat-v1", () => ({
+	get CHAT_V1() {
+		return phone.v1;
+	},
 }));
 vi.mock("@clerk/expo", () => ({
 	useClerk: () => ({ signOut: phone.signOut }),
 	useUser: () => ({ user: null }),
 }));
 vi.mock("convex/react", () => ({
-	useMutation: () => vi.fn(),
+	useMutation: () => phone.mutate,
 	useQuery: () => undefined,
 }));
 vi.mock("expo-router", () => ({ router: { push: vi.fn() } }));
@@ -52,6 +59,7 @@ vi.mock("@/lib/convex/use-stable-query", () => ({
 }));
 vi.mock("@/lib/push-token", () => ({
 	getGrantedPushToken: () => Promise.resolve(null),
+	PUSH_BUILD: {},
 }));
 vi.mock("@/lib/use-preference-mutation", () => ({
 	usePreferenceMutation: () => vi.fn(),
@@ -91,7 +99,9 @@ beforeAll(() => {
 });
 beforeEach(() => {
 	vi.useFakeTimers();
+	phone.mutate.mockReset();
 	phone.needs = undefined;
+	phone.v1 = false;
 	phone.signOut.mockReset();
 	phone.toast.mockReset();
 });
@@ -118,6 +128,25 @@ it("says that logging out failed when Clerk refuses it", async () => {
 	await logsOut();
 	expect(said()).toEqual([C.logOutFailed.title]);
 });
+
+it.each([
+	["a build with Chat v1 takes", true, [[{ pushToken: "token" }]]],
+	["today's app doesn't take", false, []],
+])(
+	"%s the phone back where notifications were turned off in the phone's settings",
+	async (_, v1, taken) => {
+		phone.v1 = v1;
+		const { registerPhone } = await import("@/lib/push-registration");
+		await registerPhone(
+			vi.fn() as unknown as Parameters<typeof registerPhone>[0],
+			{ pushToken: "token" }
+		);
+		const { logsOut } = await account();
+		await logsOut();
+		expect(phone.mutate.mock.calls).toEqual(taken);
+		expect(phone.signOut).toHaveBeenCalled();
+	}
+);
 
 it("can't be done while Xolace can't be reached, even from a question already open", async () => {
 	const { logsOut, rerender, result } = await account();

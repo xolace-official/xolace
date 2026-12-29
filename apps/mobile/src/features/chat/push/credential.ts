@@ -52,11 +52,21 @@ function next(step: () => Promise<void>): Promise<void> {
 export async function keptCredential(): Promise<Kept | null> {
 	const saved = await getItemAsync(NAME, where());
 	try {
-		return saved === null ? null : (JSON.parse(saved) as Kept | null);
+		const kept: unknown = JSON.parse(saved ?? "null");
+		return isKept(kept) ? kept : null;
 	} catch {
 		return null;
 	}
 }
+
+const isKept = (value: unknown): value is Kept =>
+	typeof value === "object" &&
+	value !== null &&
+	"issuedAt" in value &&
+	typeof value.issuedAt === "number" &&
+	["credential", "owner", "pushToken", "url"].every(
+		(field) => typeof (value as Record<string, unknown>)[field] === "string"
+	);
 
 /** Keeps it if it is still wanted by then: whoever it is for may have left since they asked. */
 export const keepCredential = (kept: Kept, isWanted: () => boolean) =>

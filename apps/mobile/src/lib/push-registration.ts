@@ -17,15 +17,23 @@ const useNow = create<{ is: Registration | null | undefined }>(() => ({
 	is: undefined,
 }));
 export const useRegistration = () => useNow(({ is }) => is);
+/** The token this run registered it under, so far as it knows. */
+export const registeredToken = () => useNow.getState().is?.pushToken;
 export const isRegistered = (as: Registration) => useNow.getState().is === as;
+
+/** How often it was taken back. */
+let takenBack = 0;
 
 /** Pushes for the person here come to this phone from now on. */
 export async function registerPhone(
 	register: ReactMutation<Notifications["registerToken"]>,
 	how: { autoEnable?: false; pushToken: string }
 ): Promise<void> {
+	const before = takenBack;
 	await register({ ...PUSH_BUILD, ...how });
-	useNow.setState({ is: { pushToken: how.pushToken } });
+	if (takenBack === before) {
+		useNow.setState({ is: { pushToken: how.pushToken } });
+	}
 }
 
 /** And no longer. */
@@ -33,6 +41,7 @@ export async function unregisterPhone(
 	remove: ReactMutation<Notifications["removeToken"]>,
 	pushToken: string
 ): Promise<void> {
+	takenBack += 1;
 	useNow.setState({ is: null });
 	await remove({ pushToken });
 }

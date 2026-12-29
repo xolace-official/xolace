@@ -1,5 +1,5 @@
 /** What the phone's push code shows Xolace, and when the phone asks for it (ADR 0020). */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { NOW } from "../dev/fixtures";
 import {
 	launch,
@@ -93,11 +93,20 @@ describe("the phone asks for a credential", () => {
 		expect(works()).toBe(true);
 	});
 
-	it("when what is kept makes no sense", async () => {
-		phone.secure.set(PLACE, "{");
-		await started();
-		expect(works()).toBe(true);
-	});
+	it.each(["{", "7", "null", "without"])(
+		"when what is kept makes no sense: %s",
+		async (saved) => {
+			await started();
+			const { credential, ...without } = kept();
+			phone.secure.set(
+				PLACE,
+				saved === "without" ? JSON.stringify(without) : saved
+			);
+			await started();
+			expect(credential).toBeDefined();
+			expect(works()).toBe(true);
+		}
+	);
 
 	it("when it has another push token", async () => {
 		await started();
@@ -140,6 +149,28 @@ describe("the phone asks for a credential", () => {
 		answers[0]?.();
 		await settle();
 		expect(asks()).toBe(1);
+	});
+
+	it("not where they turned notifications off before the phone was registered", async () => {
+		const app = await launch(ME);
+		const { registerPhone } = await import("@/lib/push-registration");
+		let registered: (_: null) => void = () => undefined;
+		const registering = registerPhone(
+			vi.fn(
+				() =>
+					new Promise((resolve) => {
+						registered = resolve;
+					})
+			) as unknown as Parameters<typeof registerPhone>[0],
+			{ pushToken: "token" }
+		);
+		await app.unregisters();
+		registered(null);
+		await registering;
+		await settle();
+		expect(asks()).toBe(0);
+		await app.registers();
+		expect(works()).toBe(true);
 	});
 
 	it("for someone else, though the last one's couldn't be deleted", async () => {
