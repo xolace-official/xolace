@@ -6,6 +6,7 @@ import {
 	type Reach,
 } from "@/features/settings/notifications/copy";
 import { CHAT_PREVIEWS_OFFERED } from "@/features/settings/notifications/previews/offered";
+import { CHAT_V1 } from "@/lib/chat-v1";
 
 export type NotificationPrefs = Doc<"preferences">["notifications"];
 
@@ -14,6 +15,13 @@ export const gentleRemindersOn = (prefs: NotificationPrefs | undefined) =>
 
 export const chatChoice = (prefs: NotificationPrefs | undefined) =>
 	prefs?.chat !== false;
+
+export function chatNote(): string {
+	if (CHAT_PREVIEWS_OFFERED) {
+		return C.chatNotePreviews;
+	}
+	return CHAT_V1 ? C.chatNoteV1 : C.chatNote;
+}
 
 export const chatPreviewsOf = (
 	prefs: NotificationPrefs | undefined

@@ -29,6 +29,9 @@ const IS_PREVIEW = process.env.APP_VARIANT === "preview";
 // The `e2e` build profile (eas.json): a Release simulator build for the E2E suite.
 const IS_E2E = process.env.EXPO_PUBLIC_E2E === "1";
 
+// Read here as in src/lib/chat-v1.ts, which this file can't import.
+const HAS_CHAT_V1 = process.env.EXPO_PUBLIC_CHAT_V1 === "1";
+
 assertProductionEnvironment();
 
 const getUniqueIdentifier = () => {
@@ -413,6 +416,20 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 				],
 			},
 		],
+		// After expo-widgets, which puts the app in the App Group. Only with Chat v1: a build without it
+		// has no notification extension, and nothing new to sign.
+		...(HAS_CHAT_V1
+			? [
+					[
+						"./plugins/with-chat-notification-service.js",
+						{
+							bundleIdentifier: `${getUniqueIdentifier()}.NotificationService`,
+							groupIdentifier: `group.${getUniqueIdentifier()}`,
+							usesLocalServer: IS_DEV,
+						},
+					] satisfies [string, object],
+				]
+			: []),
 		[
 			"expo-contacts",
 			{

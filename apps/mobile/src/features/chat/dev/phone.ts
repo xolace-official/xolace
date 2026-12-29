@@ -9,6 +9,7 @@ import { ConvexError } from "convex/values";
 import { act } from "react";
 import { afterAll, beforeEach, onTestFinished, vi } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
+import type { WrittenReply } from "@/modules/chat-push";
 import type { AccountFlag } from "@/store/account-flags-slice";
 import type { Page } from "../asking/ask-model";
 import type { Thread } from "../chat-model";
@@ -18,6 +19,7 @@ import type { Incoming } from "../requests/requests-model";
 import type { FromMe } from "../waiting/waiting-model";
 import { ASH, INBOX, message, NOW, THREAD } from "./fixtures";
 
+type LeftReply = WrittenReply & { owner: string };
 export interface FakeFile {
 	key?: string;
 	sql: DatabaseSync;
@@ -88,6 +90,11 @@ const phone = vi.hoisted(() => ({
 	react: vi.fn(),
 	/** What waits for the screen they are on to be in front again. */
 	refocus: new Set<() => void>(),
+	/** Replies its push code left, and what hears of one that ended. */
+	replies: new Map<string, LeftReply>(),
+	replyEnds: new Set<() => void>(),
+	/** By `clientId`, the replies whose notice says that nobody knows how they ended. */
+	replyNotices: new Set<string>(),
 	report: vi.fn(),
 	/** Where the app went by itself. */
 	routes: [] as unknown[],
@@ -147,6 +154,8 @@ const server = vi.hoisted(() => ({
 	clockAhead: 0,
 	/** What it last gave a phone's push code to show it, by push token: only that one is good. */
 	credentials: {} as Record<string, string | undefined>,
+	/** What its check says at once of a message it takes. */
+	decides: "released" as ServerItem["state"],
 	/** The requests they sent. One of them lapses by its clock, as those to them do. */
 	fromMe: { answered: [], outgoing: [] } as FromMe,
 	/** Each message `send` was given, however it answered. */
@@ -439,6 +448,7 @@ function take(sent: Sent) {
 		...message(at.items.length + 1, true, sent.text, Date.now()),
 		clientId: sent.clientId,
 		quote: quoteFor(at.items, sent),
+		state: server.decides,
 	};
 	if (!before) {
 		at.items = [item, ...at.items];
@@ -658,9 +668,13 @@ vi.mock("convex/react", async () => {
 					}
 					server.intro = { ...server.intro, seen: true };
 				}
-				return Promise.resolve(
-					name === "clock" ? Date.now() + server.clockAhead : null
-				);
+				const said = () =>
+					name === "clock" ? Date.now() + server.clockAhead : null;
+				return name === "clock" && !server.online
+					? new Promise((resolve) => {
+							server.waiting.push(() => resolve(said()));
+						})
+					: Promise.resolve(said());
 			};
 			const withOptimisticUpdate =
 				(update: (local: OptimisticLocalStore, args: unknown) => void) =>
@@ -889,6 +903,34 @@ vi.mock("expo-notifications", () => ({
 			}))
 		),
 }));
+vi.mock("@/modules/chat-push", () => ({
+	clearReplyNotices: (clientIds: string[]) => {
+		for (const clientId of clientIds) {
+			phone.replyNotices.delete(clientId);
+		}
+	},
+	dropReplies: (clientIds: string[]) => {
+		for (const clientId of clientIds) {
+			phone.replies.delete(clientId);
+		}
+	},
+	onReplyEnded: (then: () => void) => {
+		phone.replyEnds.add(then);
+		return () => phone.replyEnds.delete(then);
+	},
+	repliesLeftBy: (owner: string) => {
+		for (const reply of [...phone.replies.values()]) {
+			if (reply.owner !== owner) {
+				phone.replies.delete(reply.clientId);
+			}
+		}
+		return [...phone.replies.values()];
+	},
+	wipeReplies: () => {
+		phone.replies.clear();
+		phone.replyNotices.clear();
+	},
+}));
 vi.mock("expo-web-browser", () => ({ openBrowserAsync: vi.fn() }));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn() }));
 vi.mock("expo-router/react-navigation", () => ({
@@ -999,6 +1041,7 @@ export async function launch(userId: string | null | undefined) {
 	phone.who = userId;
 	// What the last run had open closed with it.
 	phone.connections.clear();
+	phone.replyEnds.clear();
 	const { useChatLocalData } = await import("../cache/use-chat-local-data");
 	const { useCatchUp } = await import("../cache/use-catch-up");
 	const { useOutbox } = await import("../outbox/use-outbox");
@@ -1022,6 +1065,7 @@ export async function launch(userId: string | null | undefined) {
 	const { usePreviewCredential } = await import(
 		"../push/use-preview-credential"
 	);
+	const { useReplies } = await import("../push/use-replies");
 	const { registerPhone, unregisterPhone } = await import(
 		"@/lib/push-registration"
 	);
@@ -1035,6 +1079,7 @@ export async function launch(userId: string | null | undefined) {
 			useReadPoints();
 			useReopen();
 			usePreviewCredential();
+			useReplies();
 		}, null);
 	let host = userId ? mountHost() : null;
 	onTestFinished(() => host?.unmount());
@@ -1149,6 +1194,15 @@ export async function launch(userId: string | null | undefined) {
 			phone.routes = [];
 			phone.pathname = first;
 			host.rerender(null);
+			await settle();
+		},
+		/** Its push code is done with a reply, sent or not. */
+		replyEnds: async () => {
+			act(() => {
+				for (const heard of [...phone.replyEnds]) {
+					heard();
+				}
+			});
 			await settle();
 		},
 		signedInAs: async (next: string | null | undefined) => {
@@ -1272,6 +1326,9 @@ beforeEach(() => {
 	phone.secureLocked = false;
 	phone.flags = { [ME]: ["askPrimerSeen"] };
 	phone.refocus.clear();
+	phone.replies.clear();
+	phone.replyNotices.clear();
+	phone.replyEnds.clear();
 	phone.startedHere = false;
 	phone.tray = {};
 	phone.went = [];
@@ -1310,6 +1367,7 @@ beforeEach(() => {
 	server.archived = [];
 	server.banned = false;
 	server.clockAhead = 0;
+	server.decides = "released";
 	server.changed = [];
 	server.refuseAnswer = undefined;
 	server.refuseAsk = undefined;

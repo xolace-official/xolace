@@ -3,6 +3,7 @@ import { useCachedInbox } from "../cache/chat-cache";
 import { openLastChats, useChatOwner } from "../cache/chat-store";
 import { CHAT_V1_MOUNTED } from "../mounted";
 import { useOutbox } from "../outbox/use-outbox";
+import { useReplies } from "../push/use-replies";
 import { useSavedPlace } from "./place";
 
 /**
@@ -36,4 +37,5 @@ export function useSavedChatsOpen(): boolean {
  */
 export function useSavedHost() {
 	useOutbox(false);
+	useReplies();
 }

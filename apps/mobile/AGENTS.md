@@ -19,7 +19,8 @@ features.
   `android` build the production id.
 - Typecheck: `bun run check-types` here (incremental: a no-change rerun takes seconds;
   `rm -rf node_modules/.cache/tsc` forces a cold one).
-- Tests: `bun run test` here (vitest, node + RN stubs in `vitest.setup.ts`).
+- Tests: `bun run test` here (vitest, node + RN stubs in `vitest.setup.ts`). After a change to
+  `modules/chat-push`, also `bun run test:swift` on a Mac: no other check or CI runs it.
 - E2E: `bun run e2e -- --device <udid>` here (Argent 0.35, `.argent/e2e`). Guide:
   `docs/testing/mobile-e2e.md`.
 

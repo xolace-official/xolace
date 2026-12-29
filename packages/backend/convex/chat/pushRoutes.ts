@@ -15,6 +15,7 @@ import { ERROR_CODES } from "../lib/shared";
 import { json } from "../lib/webCaller";
 import { preferencesRow } from "../preferences/row";
 import { memberAvatar } from "../xolacers/read";
+import { badgeOf } from "./badge";
 import {
 	conversationIdIn,
 	itemIdIn,
@@ -57,7 +58,8 @@ import { startOf } from "./view";
  * **`/chat/push/reply`** `{ conversationId, clientId, text, itemId? }`. `clientId` is a new UUID
  * for each reply, the same when that one is asked again. `itemId` is the notification's: the chat
  * is read up to there, once the reply is `sent`:
- * - 200 `{ result: "sent" }`: it was delivered. The chat shows what became of it since;
+ * - 200 `{ result: "sent", badge? }`: it was delivered. The chat shows what became of it since.
+ *   `badge` is the number for the app's icon now that the chat is read up to `itemId`;
  * - 200 `{ result: "checking" }`: we have it, and the check before delivery is still at it. Ask
  *   again with the same `clientId` to hear how that went: it is never sent twice;
  * - 200 `{ result: "refused", code }`: `blocked` by the check, `cant_send` in this chat, or
@@ -73,14 +75,16 @@ import { startOf } from "./view";
  * "Xolace", "There's something for you in your chat.", which opens the chat. With `blocked` only the
  * one that says it wasn't sent, since that leads there too.
  *
- * `blocked` always means not sent, and so does `refused` with any other code, also one that build
- * doesn't know, **as the answer to its first ask**: it says so, and hands `clientId` and `text` to
- * the app, whose own send says why.
+ * `blocked` always means not sent: it says so, and the chat shows the message we have. So does
+ * `refused` with any other code, also one that build doesn't know, **as the answer to its first
+ * ask**: it says so, and hands `clientId` and `text` to the app, whose own send says why.
  *
  * Once we may have it, after `checking` or an answer that never came or made no sense, only `sent`
  * and `blocked` say how it went. Anything else is **unknown**, as a 401, a 429 or `not_now` is: the
- * phone doesn't say that it wasn't sent, and hands `clientId` and `text` to the app all the same,
- * whose own send is never a second one under that `clientId`. We do our part: how a reply we have
+ * phone never says that it wasn't sent. Once it has stopped asking it says, quietly and once, "Xolace",
+ * "We couldn't confirm your message was sent. Open the chat to check." (the owner, 29 December 2026),
+ * and takes that back if the reply turns out to be sent. It hands `clientId` and `text` to the app all
+ * the same, whose own send is never a second one under that `clientId`. We do our part: how a reply we have
  * got on is told before the limit on replies and whether chat is open are asked.
  */
 
@@ -425,7 +429,10 @@ export const outcomeAt = internalQuery({
 	}),
 });
 
-/** They had read what they replied to. How long ago the phone doesn't say, so it is a `queued` read. */
+/**
+ * They had read what they replied to. How long ago the phone doesn't say, so it is a `queued` read.
+ * Gives the number for their icon after it.
+ */
 export const replied = internalMutation({
 	args: { itemId: v.string(), replyId: v.id("chat_items") },
 	handler: async (ctx, { itemId, replyId }) => {
@@ -436,10 +443,11 @@ export const replied = internalMutation({
 			(await membershipOf(ctx, sent.conversationId, sent.authorProfileId));
 		if (membership && throughItemId) {
 			await readThrough(ctx, membership, { queued: true, throughItemId });
+			return await badgeOf(ctx, membership.member.profileId);
 		}
 		return null;
 	},
-	returns: v.null(),
+	returns: v.union(v.null(), v.number()),
 });
 
 interface Replied {
@@ -480,10 +488,14 @@ async function outcomeOf(
 		if (state === "released") {
 			outcome = json({ openChat, result: "sent" }, OK);
 			if (itemId !== undefined) {
-				await ctx.runMutation(internal.chat.pushRoutes.replied, {
+				const badge = await ctx.runMutation(internal.chat.pushRoutes.replied, {
 					itemId,
 					replyId,
 				});
+				outcome = json(
+					{ badge: badge ?? undefined, openChat, result: "sent" },
+					OK
+				);
 			}
 		} else if (state !== "pending") {
 			outcome = refuse({ code: "blocked", openChat });

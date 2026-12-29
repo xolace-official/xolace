@@ -16,16 +16,22 @@ import { useTokenColors } from "@/lib/use-token-color";
 const CHECK_GLYPH = 15;
 
 export function PreviewRows({
+	disabled,
 	value,
 	onPick,
 }: {
+	disabled: boolean;
 	value: ChatPreviews;
 	onPick: (previews: ChatPreviews) => void;
 }) {
 	const [accent] = useTokenColors(["accent"]);
 	return (
 		<SettingsCard>
-			<View accessibilityLabel={C.chatPreviews} accessibilityRole="radiogroup">
+			<View
+				accessibilityLabel={C.chatPreviews}
+				accessibilityRole="radiogroup"
+				className={disabled ? "opacity-45" : "opacity-100"}
+			>
 				<Rows>
 					{CHAT_PREVIEWS.map(({ id, label, sub }) => {
 						const on = id === value;
@@ -33,13 +39,12 @@ export function PreviewRows({
 							<TintPress
 								accessibilityLabel={`${label}, ${sub}`}
 								accessibilityRole="radio"
-								accessibilityState={{ checked: on }}
+								accessibilityState={{ checked: on, disabled }}
 								className={ROW_TALL}
+								disabled={disabled}
 								key={id}
 								onPress={() => {
-									if (on) {
-										return;
-									}
+									// Also on the one that looks chosen: they may be taking back another still being saved.
 									tap();
 									onPick(id);
 								}}

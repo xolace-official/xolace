@@ -1,4 +1,6 @@
+import { NOTIFY_COPY } from "@/features/settings/notifications/copy";
 import type { Notifications } from "@/features/settings/notifications/notifications-data";
+import { NEEDS_CONNECTION } from "@/lib/connection/use-needs-connection";
 
 const ignore = () => undefined;
 
@@ -26,6 +28,8 @@ export const NOTIFY_HELD: State = {
 	blocked: false,
 	chat: true,
 	chatPreviews: null,
+	chatPreviewsLocked: false,
+	chatPreviewsNote: null,
 	dailyQuote: { on: true, paused: false, slot: "morning" },
 	gifts: true,
 	letters: true,
@@ -40,6 +44,17 @@ export const NOTIFY_HELD: State = {
 export const NOTIFY_PREVIEWS: State = {
 	...NOTIFY_HELD,
 	chatPreviews: "name_and_message",
+};
+
+export const NOTIFY_PREVIEWS_CANT_REACH: State = {
+	...NOTIFY_PREVIEWS,
+	chatPreviewsLocked: true,
+	chatPreviewsNeed: NEEDS_CONNECTION,
+};
+
+export const NOTIFY_PREVIEWS_LOCK: State = {
+	...NOTIFY_PREVIEWS,
+	chatPreviewsNote: NOTIFY_COPY.chatPreviewsNote,
 };
 
 export const NOTIFY_DIRECT_10PM: State = {
