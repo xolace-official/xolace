@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Thread } from "../chat-model";
+import { offOf, type Status, type Thread } from "../chat-model";
 import { itemText, type ServerItem } from "../item-text";
 import type { Draft } from "../outbox/drafts";
 import { unsentIn } from "../outbox/unsent";
@@ -70,3 +70,9 @@ export function useGone(
 	}
 	return thread === null && left !== null ? left : undefined;
 }
+
+/** This one chat was, which a screen reader is told. A ban's own page says what it says. */
+export const isTaken = (
+	left: string | undefined,
+	status: Status | undefined
+): boolean => left !== undefined && !offOf(status);

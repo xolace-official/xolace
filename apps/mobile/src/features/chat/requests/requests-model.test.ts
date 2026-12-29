@@ -1,5 +1,7 @@
+import { ConvexError } from "convex/values";
 import { describe, expect, it } from "vitest";
 import { REQUESTS } from "../dev/fixtures";
+import { dateAndTime } from "../times";
 import { requestsWaiting, spokenRequest, whyNot } from "./requests-model";
 
 const [SOON, LATER] = REQUESTS;
@@ -49,8 +51,17 @@ describe("the requests waiting", () => {
 });
 
 it("says why an answer wasn't taken", () => {
-	expect(whyNot("xolacer_full", 8)).toContain("You have 8 chats open");
-	expect(whyNot("seeker_limit", 3)).toContain("They have as many chats open");
-	expect(whyNot("age_restricted", 0)).toContain("18 and over");
-	expect(whyNot(undefined, 0)).toBe("Check your connection and try again.");
+	const no = (code: string, more = {}) =>
+		whyNot(new ConvexError({ code, ...more }));
+	expect(no("xolacer_full", { max: 8 })).toContain("You have 8 chats open");
+	expect(no("seeker_limit")).toContain("They have as many chats open");
+	expect(no("age_restricted")).toContain("18 and over");
+	expect(whyNot(new Error("Lost"))).toBe(
+		"Check your connection and try again."
+	);
+	const until = new Date(2027, 0, 5, 14, 20).getTime();
+	expect(no("restricted", { until })).toBe(
+		`You can't send messages until ${dateAndTime(until)}.`
+	);
+	expect(no("banned")).toBe("Chat is no longer available on your account.");
 });

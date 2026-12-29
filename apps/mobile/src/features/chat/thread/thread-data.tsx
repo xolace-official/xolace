@@ -76,6 +76,8 @@ export interface ThreadScreenData {
 		/** For a part of the chat with newer messages below it. */
 		loadNewer: () => void;
 		loadOlder: () => void;
+		/** About a ban they think is a mistake. */
+		emailSupport: () => void;
 		openHelp: () => void;
 		/** Opens what a link in an announcement leads to, or says why it can't. */
 		openLink: (link: AnnouncementLink) => void;

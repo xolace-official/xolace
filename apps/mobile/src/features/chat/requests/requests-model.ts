@@ -1,8 +1,11 @@
 import type { api } from "@xolace/backend/api";
 import { ERROR_CODES } from "@xolace/backend/shared";
 import type { FunctionReturnType } from "convex/server";
+import { ConvexError } from "convex/values";
 import { HOUR_MS, MINUTE_MS } from "@/lib/convex/use-query-now";
+import { convexErrorCode } from "@/lib/convex-error-code";
 import { COPY } from "../copy";
+import { reasonText, refusalOf } from "../thread/refusal";
 
 export type Incoming = FunctionReturnType<
 	typeof api.xolacers.requests.requests
@@ -49,19 +52,23 @@ export const requestsWaiting = (
 export const spokenRequest = ({ from, left, name }: RequestRow) =>
 	[name, COPY.requests.status, from, left.spoken].join(". ");
 
+/** What the refusal says is the most, when it is of a limit. */
+const maxIn = (error: unknown): number =>
+	(error instanceof ConvexError && (error.data as { max?: number }).max) || 0;
+
 /** Why the server didn't take an answer, where trying again won't change it at once. */
-export function whyNot(code: string | undefined, max: number): string {
+export function whyNot(error: unknown): string {
 	const { failed } = COPY.requests;
-	switch (code) {
+	switch (convexErrorCode(error)) {
 		case ERROR_CODES.chatXolacerFull:
-			return failed.xolacerFull(max);
+			return failed.xolacerFull(maxIn(error));
 		case ERROR_CODES.chatSeekerLimit:
 			return failed.seekerFull;
 		case "age_restricted":
 			return failed.adultsOnly;
 		case ERROR_CODES.chatBanned:
 		case ERROR_CODES.chatRestricted:
-			return COPY.notSent.reasons[code];
+			return reasonText(refusalOf(error));
 		default:
 			return failed.other;
 	}

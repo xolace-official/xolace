@@ -13,7 +13,7 @@ import {
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { convexErrorCode } from "@/lib/convex-error-code";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
-import { nameOf } from "../chat-model";
+import { isOn, nameOf } from "../chat-model";
 import { leave } from "../leave";
 import { RATING } from "./copy";
 import type { RatingScreenData } from "./rating-data";
@@ -32,7 +32,7 @@ export function useRating(
 	const mine = useChatGeneration();
 	const connected = useConnected();
 	const needs = useNeedsConnection();
-	const live = useQuery(api.chat.reads.status, {})?.live;
+	const live = isOn(useQuery(api.chat.reads.status, {}));
 	const thread = useStableQuery(
 		api.chat.reads.thread,
 		live ? { conversationId: linkId } : "skip"

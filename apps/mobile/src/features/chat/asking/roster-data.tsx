@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, use } from "react";
+import type { Waiting } from "../chat-model";
 import type { Way } from "./ask-model";
 import type { Roster, RosterCard } from "./roster-model";
 import { type RosterRoute, useRoster } from "./use-roster";
@@ -8,13 +9,14 @@ export interface RosterScreenData {
 		/** A tag, or null for everyone. */
 		choose: (slug: string | null) => void;
 		close: () => void;
+		emailSupport: () => void;
 		open: (id: RosterCard["id"]) => void;
 		openHelp: () => void;
 		/** Where a refusal leads. */
 		take: (way: Way) => void;
 	};
 	state:
-		| { phase: "holding" | "loading" }
+		| Waiting
 		| ({
 				/** Xolace can't be reached. */
 				connecting: boolean;

@@ -26,10 +26,35 @@ export interface Unread {
 	spoken: string;
 }
 
-export type Waiting =
-	| { phase: "loading" }
+export type Waiting = { phase: "loading" } | Off;
+
+/** What is in the place of all of chat, whatever they opened. */
+export type Off =
 	/** Chat v1 isn't live yet: the holding screen. */
-	| { phase: "holding" };
+	| { phase: "holding" }
+	/** Xolace took chat off their account. */
+	| {
+			/** What they hadn't sent in the chat they had open, if anything. */
+			left?: string;
+			phase: "banned";
+	  };
+
+export function offOf(status: Status | undefined): Off | undefined {
+	if (!status || isOn(status)) {
+		return;
+	}
+	return { phase: status.live ? "banned" : "holding" };
+}
+
+/** The same, of what a screen has to show. */
+export const offIn = (state: Off | { phase: string }): Off | undefined =>
+	state.phase === "holding" || state.phase === "banned"
+		? (state as Off)
+		: undefined;
+
+/** There is chat for them. Undefined until the server says. */
+export const isOn = (status: Status | undefined): boolean | undefined =>
+	status?.live && !status.banned;
 
 /** What stands where the composer would be. */
 export interface Closed {
@@ -222,11 +247,13 @@ export function threadState(
 		refused?: string;
 	} = {}
 ): ThreadState {
-	if (status && !status.live) {
-		return { phase: "holding" };
+	const off = offOf(status);
+	const unsent = left !== undefined && { left };
+	if (off) {
+		return off.phase === "banned" ? { ...off, ...unsent } : off;
 	}
 	if (thread === null) {
-		return { phase: "gone", ...(left !== undefined && { left }) };
+		return { phase: "gone", ...unsent };
 	}
 	if (!(thread && items)) {
 		return { phase: "loading" };

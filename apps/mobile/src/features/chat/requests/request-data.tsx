@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, use } from "react";
+import type { Waiting } from "../chat-model";
 import type { RequestRow } from "./requests-model";
 import { useRequest } from "./use-request";
 
@@ -10,10 +11,12 @@ export interface RequestScreenData {
 		close: () => void;
 		/** Asks first. */
 		decline: () => void;
+		emailSupport: () => void;
+		openHelp: () => void;
 		report: () => void;
 	};
 	state:
-		| { phase: "loading" }
+		| Waiting
 		/** Lapsed, answered, or never theirs to answer. */
 		| { phase: "gone" }
 		| {

@@ -187,6 +187,20 @@ export const IN_CRISIS_NO_LINES: TimelineItem[] = [
 	...MESSAGES,
 ];
 
+/** Xolace's private cards come days later, beside something they sent. */
+const REPORTED = MESSAGES[1] as TimelineItem;
+export const WARNED: TimelineItem[] = [
+	card(REPORTED, { canGoOn: true, kind: "warning" }, NOW.getTime()),
+	...MESSAGES,
+];
+export const toldReporter = (
+	outcome: "acted" | "reviewed" | "worry",
+	canGoOn = true
+): TimelineItem[] => [
+	card(REPORTED, { canGoOn, kind: "report_outcome", outcome }, NOW.getTime()),
+	...MESSAGES,
+];
+
 /** The same chat as its Xolacer reads it. */
 export const FOR_XOLACER: TimelineItem[] = [
 	REPLY,

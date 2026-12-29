@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { announce } from "@/lib/announce";
 import { useAccountFlag } from "@/store/use-account-flag";
 import { reportHref } from "../paths";
+import { emailSupport } from "../use-support";
 import { type Footer, type Page, staying } from "./ask-model";
 import { ASKING } from "./copy";
 import { pageView } from "./page-model";
@@ -87,6 +88,7 @@ export function useXolacer({
 			},
 			close: sheet.close,
 			edit: () => router.push("/xolacer-edit"),
+			emailSupport,
 			openChat: () => {
 				if (ready?.footer.kind !== "chat") {
 					return;
@@ -124,6 +126,6 @@ export function useXolacer({
 						offline: ready.needs !== undefined,
 					}),
 				}
-			: { phase: read.phase as Exclude<typeof read.phase, "ready"> },
+			: (read as Exclude<ReadPage, { phase: "ready" }>),
 	};
 }

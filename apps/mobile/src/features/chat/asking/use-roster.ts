@@ -6,7 +6,9 @@ import { useState } from "react";
 import { useCantReachXolace } from "@/lib/connection/use-connection";
 import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
+import { isOn, offOf } from "../chat-model";
 import { useServerNow } from "../use-server-now";
+import { emailSupport } from "../use-support";
 import type { RosterScreenData } from "./roster-data";
 import { hereNow, rosterOf } from "./roster-model";
 import { type Kept, keptIn, useSheet } from "./use-sheet";
@@ -23,12 +25,13 @@ export function useRoster({
 }: RosterRoute): RosterScreenData {
 	const router = useRouter();
 	const sheet = useSheet();
-	const live = useQuery(api.chat.reads.status, {})?.live;
+	const status = useQuery(api.chat.reads.status, {});
+	const off = offOf(status);
 	const minute = useQueryNow(MINUTE_MS);
 	const now = useServerNow(MINUTE_MS);
 	const directory = useStableQuery(
 		api.xolacers.roster.directory,
-		live ? { now: minute } : "skip"
+		isOn(status) ? { now: minute } : "skip"
 	);
 	const connecting = useCantReachXolace();
 	const [filter, setFilter] = useState<string | null>(
@@ -42,6 +45,7 @@ export function useRoster({
 		actions: {
 			choose: setFilter,
 			close: sheet.close,
+			emailSupport,
 			open: (profileId) => {
 				if (sheet.inFront()) {
 					router.push({
@@ -54,8 +58,8 @@ export function useRoster({
 			take: (way) => sheet.take(way, kept),
 		},
 		state:
-			live === false || !directory
-				? { phase: live === false ? "holding" : "loading" }
+			off || !directory
+				? (off ?? { phase: "loading" })
 				: {
 						connecting,
 						phase: "ready",

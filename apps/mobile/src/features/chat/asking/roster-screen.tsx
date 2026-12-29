@@ -5,8 +5,9 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { FilterChip } from "@/components/shared/filter-chip";
 import { Loading } from "@/components/shared/loading";
 import { useClaimOfflineMessage } from "@/lib/connection/use-offline-claim";
+import { offIn } from "../chat-model";
 import { COPY } from "../copy";
-import { Holding } from "../holding";
+import { OffPage } from "../off-page";
 import { ASKING } from "./copy";
 import { RefusalNote } from "./refusal-note";
 import { type RosterScreenData, useRosterScreen } from "./roster-data";
@@ -25,16 +26,21 @@ export function RosterScreen() {
 	// The title says when Xolace can't be reached, in place of the app's banner.
 	useClaimOfflineMessage();
 	const ready = state.phase === "ready" ? state : undefined;
+	const off = offIn(state);
 	return (
 		<>
 			<SheetHeader
 				onDone={actions.close}
 				onHelp={actions.openHelp}
-				size={state.phase === "holding" ? "small" : "large"}
+				size={off ? "small" : "large"}
 				title={titleOf(state)}
 			/>
-			{state.phase === "holding" ? (
-				<Holding onHelp={actions.openHelp} />
+			{off ? (
+				<OffPage
+					off={off}
+					onEmail={actions.emailSupport}
+					onHelp={actions.openHelp}
+				/>
 			) : (
 				<LegendList
 					className="flex-1 bg-background"
@@ -55,7 +61,7 @@ export function RosterScreen() {
 }
 
 function titleOf(state: RosterScreenData["state"]): string {
-	if (state.phase === "holding") {
+	if (offIn(state)) {
 		return "";
 	}
 	return state.phase === "ready" && state.connecting

@@ -6,12 +6,14 @@ import { useEffect } from "react";
 import { useNeedsConnection } from "@/lib/connection/use-needs-connection";
 import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useActs } from "../acts/use-acts";
+import { isOn } from "../chat-model";
 import {
 	useDraftsWhile,
 	useOutboxMessages,
 	useReadPointsKept,
 } from "../outbox/unsent";
 import { pathsIn } from "../paths";
+import { emailSupport } from "../use-support";
 import { chatListState } from "./list-model";
 
 const PAGE = 30;
@@ -27,7 +29,7 @@ export function useArchived() {
 		loadMore,
 		results,
 		status: loaded,
-	} = usePaginatedQuery(api.chat.reads.archived, status?.live ? {} : "skip", {
+	} = usePaginatedQuery(api.chat.reads.archived, isOn(status) ? {} : "skip", {
 		initialNumItems: PAGE,
 	});
 	const short = loaded === "CanLoadMore" && results.length < ENOUGH;
@@ -48,6 +50,7 @@ export function useArchived() {
 	return {
 		actions: {
 			act,
+			emailSupport,
 			loadMore: () => {
 				if (loaded === "CanLoadMore") {
 					loadMore(PAGE);

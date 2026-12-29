@@ -35,6 +35,7 @@ import {
 	useSentEditsIn,
 } from "../outbox/unsent";
 import { pathsIn, reportHref } from "../paths";
+import { emailSupport } from "../use-support";
 import { useTyping } from "../use-typing";
 import { askSureWith } from "./ask-sure";
 import { outgoingIn } from "./outgoing";
@@ -46,7 +47,7 @@ import { useAnswer } from "./use-answer";
 import { useArrivals } from "./use-arrivals";
 import type { MountedList } from "./use-at-newest";
 import { useEdits, withEdits } from "./use-edits";
-import { onItsWay, stillChecked, useGone } from "./use-gone";
+import { isTaken, onItsWay, stillChecked, useGone } from "./use-gone";
 import { useItems } from "./use-items";
 import { useJump } from "./use-jump";
 import { useLifecycle } from "./use-lifecycle";
@@ -149,7 +150,12 @@ export function useThread(
 		part,
 		said
 	);
-	useSaid(said, { gone: left !== undefined, items, sentEdits, thread });
+	useSaid(said, {
+		gone: isTaken(left, status),
+		items,
+		sentEdits,
+		thread,
+	});
 	// A thread opens at the newest, so offline they have seen all this phone has of it.
 	const last = readThrough(shown ?? []);
 	const read = items || !cantReach ? through : last;
@@ -224,6 +230,7 @@ export function useThread(
 			discardEdit,
 			draft: () => draftIn(writingIn),
 			editMessage,
+			emailSupport,
 			goTo: jump.goTo,
 			holdRating,
 			loadNewer: jump.loadNewer,

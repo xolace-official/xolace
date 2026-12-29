@@ -25,6 +25,8 @@ const andHelp = (still: string) => ({
 	text: `${still} ${NEED_HELP.text}`,
 });
 
+const SUPPORT = "support@xolaceinc.com";
+
 export const COPY = {
 	/** What someone does with a chat. */
 	acts: {
@@ -100,6 +102,15 @@ export const COPY = {
 		title: "Archived",
 	},
 	/** Asked before a block. What they are told of who can still read depends on their side. */
+	/** Xolace took chat off their account. The address is one that people at Xolace read. */
+	banned: {
+		address: SUPPORT,
+		body: "Xolace closed it for breaking our chat rules. Everything else in Xolace still works.",
+		email: "Email support",
+		mistake: `If you think this is a mistake, write to ${SUPPORT}.`,
+		noMail: "No mail app found",
+		title: "Chat is no longer available on your account",
+	},
 	block: {
 		body: (
 			name: string,

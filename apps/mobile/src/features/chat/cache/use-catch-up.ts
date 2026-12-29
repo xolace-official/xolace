@@ -6,7 +6,7 @@ import {
 	useQuery,
 } from "convex/react";
 import { useEffect } from "react";
-import type { InboxRow } from "../chat-model";
+import { type InboxRow, isOn } from "../chat-model";
 import { CHAT_V1_MOUNTED } from "../mounted";
 import { isBehind, WINDOW } from "./cached";
 import {
@@ -16,6 +16,7 @@ import {
 	replaceChat,
 } from "./chat-cache";
 import { useChatGeneration } from "./chat-store";
+import { useBanWipe } from "./use-chat-local-data";
 import { useForgetGone } from "./use-forget-gone";
 
 // useQueries hands back a refusal as an Error instead of throwing it: this runs outside
@@ -30,10 +31,9 @@ const NONE = {};
 export function useCatchUp() {
 	const mine = useChatGeneration();
 	const convex = useConvex();
-	const live = useQuery(
-		api.chat.reads.status,
-		CHAT_V1_MOUNTED ? {} : "skip"
-	)?.live;
+	const status = useQuery(api.chat.reads.status, CHAT_V1_MOUNTED ? {} : "skip");
+	useBanWipe(status);
+	const live = isOn(status);
 	const inbox: InboxRow[] | Error | undefined = useQueries(
 		live ? INBOX : NONE
 	).inbox;

@@ -1,11 +1,12 @@
 import { type ReactNode, useEffect } from "react";
 import { ActivityIndicator, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Loading } from "@/components/shared/loading";
 import { canIn, type ThreadState } from "../chat-model";
 import { COPY } from "../copy";
-import { Holding } from "../holding";
+import { OffPage } from "../off-page";
 import { Gone } from "./gone";
-import { ThreadHeader } from "./header/thread-header";
+import { headerHeight, ThreadHeader } from "./header/thread-header";
 import { type MessageMenuState, useMessageMenu } from "./menu/use-message-menu";
 import { OpenThread } from "./open-thread";
 import { type ThreadScreenData, useThreadScreen } from "./thread-data";
@@ -15,6 +16,7 @@ const NO_ROWS: TimelineRow[] = [];
 
 export function ThreadScreen() {
 	const { state, actions } = useThreadScreen();
+	const top = headerHeight(useSafeAreaInsets().top);
 	const ready = state.phase === "ready" ? state : undefined;
 	// Here, because the header has to know of it too.
 	const messageMenu = useMessageMenu(ready?.rows ?? NO_ROWS, canIn(ready));
@@ -26,7 +28,7 @@ export function ThreadScreen() {
 	}, [holdRating, menuOpen]);
 	return (
 		<View className="flex-1 bg-background">
-			{body(state, messageMenu, actions)}
+			{body(state, messageMenu, actions, top)}
 			<ThreadHeader behindMenu={menuOpen} who={ready} />
 		</View>
 	);
@@ -35,11 +37,26 @@ export function ThreadScreen() {
 function body(
 	state: ThreadState,
 	messageMenu: MessageMenuState,
-	{ copy, openHelp }: Pick<ThreadScreenData["actions"], "copy" | "openHelp">
+	{
+		copy,
+		emailSupport,
+		openHelp,
+	}: Pick<ThreadScreenData["actions"], "copy" | "emailSupport" | "openHelp">,
+	/** How much of it the header covers. */
+	top: number
 ): ReactNode {
 	switch (state.phase) {
+		case "banned":
 		case "holding":
-			return <Holding onHelp={openHelp} />;
+			return (
+				<OffPage
+					off={state}
+					onCopy={copy}
+					onEmail={emailSupport}
+					onHelp={openHelp}
+					top={top}
+				/>
+			);
 		case "loading":
 			return (
 				<View className="flex-1 justify-center">

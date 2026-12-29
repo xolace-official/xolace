@@ -127,6 +127,8 @@ const server = vi.hoisted(() => ({
 	/** The chats archived, by id. */
 	archived: [] as string[],
 	asked: [] as string[],
+	/** Xolace took chat off their account. */
+	banned: false,
 	/** They have blocked who they reported. */
 	blockedThem: false,
 	/** The edits it took of messages they have. */
@@ -301,7 +303,25 @@ function threadNow(at: Chat | undefined, now: number | undefined) {
 
 /** What Convex still has of an answer while the connection is down. */
 const heldOf = (name: string | undefined) =>
-	name === "status" && server.statusHeld ? { live: server.live } : undefined;
+	name === "status" && server.statusHeld ? statusNow() : undefined;
+
+const statusNow = () =>
+	server.banned && server.live
+		? { banned: true, live: true }
+		: { live: server.live };
+
+/** What it says to someone banned: that there is nothing. */
+const TO_BANNED: Partial<Record<string, unknown>> = {
+	archived: { isDone: true, page: [] },
+	archivedCount: { count: 0 },
+	inbox: [],
+	intro: { hadOldChats: false, seen: true },
+	items: { isDone: true, page: [] },
+	mine: null,
+	profile: null,
+	requests: { answered: [], incoming: [], outgoing: [] },
+	thread: null,
+};
 
 /** What the server says now; it throws at anything but `status` while chat is off. */
 function answer(query: unknown, args: unknown) {
@@ -318,8 +338,14 @@ function answer(query: unknown, args: unknown) {
 		return { status: server.age };
 	}
 	if (name === "status") {
-		return { live: server.live };
+		return statusNow();
 	}
+	return server.live && server.banned
+		? TO_BANNED[name ?? ""]
+		: answerLive(name, args);
+}
+
+function answerLive(name: string | undefined, args: unknown) {
 	if (!server.live) {
 		throw new Error(`${name} was asked while chat is off`);
 	}
@@ -924,6 +950,7 @@ export async function launch(userId: string | null | undefined) {
 	const { useReport } = await import("../report/use-report");
 	const { usePrimer } = await import("../asking/use-primer");
 	const { useXolacer } = await import("../asking/use-xolacer");
+	const { useRoster } = await import("../asking/use-roster");
 	const { useThread } = await import("../thread/use-thread");
 	const { useOnlyHere } = await import("../outbox/use-only-here");
 	const { useSavedChats, useSavedChatsOpen, useSavedHost } = await import(
@@ -989,6 +1016,8 @@ export async function launch(userId: string | null | undefined) {
 		inArchived: () => mounted(useArchived),
 		/** Connect, for as long as they stay there. */
 		inConnect: () => mounted(() => useChatList()),
+		/** The Xolacers they could ask. */
+		inRoster: () => mounted(() => useRoster({})),
 		/** The intro, opened again from the list's menu. */
 		inWhatsNew: () => mounted(useWhatsNew),
 		/** Whether the routes of the saved chats are open. */
@@ -1163,6 +1192,7 @@ beforeEach(() => {
 	phone.send.mockImplementation(mutate(take));
 	server.age = "adult";
 	server.archived = [];
+	server.banned = false;
 	server.clockAhead = 0;
 	server.changed = [];
 	server.refuseAnswer = undefined;

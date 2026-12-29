@@ -19,7 +19,8 @@ interface Part {
 	fill: () => void;
 	/** Reads what earlier runs kept. */
 	read: (db: ChatDb, owner: string, mine: number) => Promise<void>;
-	reset: () => void;
+	/** `stays`: the person is still here (`closeChats`). */
+	reset: (stays: boolean) => void;
 	save: (db: ChatDb, owner: string, mine: number) => Promise<void>;
 	/** Starts to remember what changes, until `fill`. */
 	wait: () => void;
@@ -28,13 +29,18 @@ const parts: Part[] = [];
 
 /**
  * Whose chats these are. Undefined until Clerk has said who is signed in, or, where it can't, the
- * last person's chats have been asked for (`openLastChats`).
+ * last person's chats have been asked for (`openLastChats`). `closed`: Xolace took chat off their
+ * account, so nothing is kept of it (`closeChats`).
  */
-const useOwner = create<{ is: string | null | undefined }>(() => ({
-	is: undefined,
-}));
-/** Goes up as the signed-in person changes: what an earlier one was still writing is dropped. */
-let generation = 0;
+const useOwner = create<{ closed: boolean; is: string | null | undefined }>(
+	() => ({ closed: false, is: undefined })
+);
+/**
+ * Goes up with each wipe: what was still being written before it is dropped. `first` is where the
+ * person here now started, whose chats can be closed and open again under them.
+ */
+const useGenerations = create(() => ({ first: 0, now: 0 }));
+const generation = () => useGenerations.getState().now;
 let database: ChatDb | null = null;
 /** The database's work so far (`after`). It never rejects. */
 let settled: Promise<void> = Promise.resolve();
@@ -49,18 +55,21 @@ export const useChatsOpening = () => useOpening();
  * What a screen or a request writes under: the person it started with, for as long as it is
  * mounted. It must not follow a change of person: until the server takes the new session's token,
  * Convex still gives the last person's answers. The root gate mounts everything anew after that.
+ * Nothing does after a ban is lifted, so it does follow that.
  */
 export function useChatGeneration(): number {
-	const [mine] = useState(() => generation);
-	return mine;
+	const [mounted] = useState(generation);
+	return useGenerations(({ first, now }) => (mounted < first ? mounted : now));
 }
 
 /** Whose chats this generation writes to, or null once they are someone else's. */
 export const ownerOf = (mine: number): string | null =>
-	(mine === generation && useOwner.getState().is) || null;
+	(mine === generation() && ownerIn(useOwner.getState())) || null;
+const ownerIn = ({ closed, is }: ReturnType<typeof useOwner.getState>) =>
+	closed ? null : (is ?? null);
 
 /** Whose chats these are, where the app must ask it is them (the app lock). */
-export const useChatOwner = () => useOwner(({ is }) => is ?? null);
+export const useChatOwner = () => useOwner(ownerIn);
 
 /**
  * The person signed in on this phone, or null for none. What is kept of anyone else's chats goes.
@@ -71,12 +80,29 @@ export function followChatOwner(userId: string | null) {
 	if (userId === owner) {
 		return { opened: settled, wiped: settled };
 	}
-	const wiped = userId === null || owner ? resetChatLocalData() : settled;
+	const wiped = userId === null || owner ? resetChatLocalData(false) : settled;
 	useOwner.setState({ is: userId });
 	return {
-		opened: userId === null ? settled : load(userId, generation),
+		opened: userId === null ? settled : load(userId, generation()),
 		wiped,
 	};
+}
+
+/**
+ * Xolace took chat off this person's account (a ban): the wipe, though they stay signed in. It goes
+ * with what they hadn't sent. Rejects as the wipe does.
+ */
+export const closeChats = (mine: number): Promise<void> =>
+	ownerOf(mine) ? resetChatLocalData(true) : settled;
+
+/** The ban was lifted: their chats are kept again, from nothing. Rejects as `opened` does. */
+export function reopenChats(mine: number): Promise<void> {
+	const { closed, is } = useOwner.getState();
+	if (!(closed && is) || mine !== generation()) {
+		return settled;
+	}
+	useOwner.setState({ closed: false });
+	return load(is, mine);
 }
 
 /**
@@ -96,15 +122,18 @@ export async function openLastChats(): Promise<void> {
 /**
  * The wipe: every trace of chat on this phone. In memory and the key at once, so an app that
  * closes in the middle leaves nothing for an offline start to open (`openLastChats`), then the
- * database once it is done with what it was doing. Rejects if any of it is still there, which nobody else can open. What later keeps chat data
- * outside `chat.db` is deleted here too.
+ * database once it is done with what it was doing. Rejects if any of it is still there, which
+ * nobody else can open. What later keeps chat data outside `chat.db` is deleted here too. `stays`:
+ * the person does (`closeChats`).
  */
-function resetChatLocalData(): Promise<void> {
-	generation += 1;
-	useOwner.setState({ is: null });
+function resetChatLocalData(stays: boolean): Promise<void> {
+	const { first, now } = useGenerations.getState();
+	const next = now + 1;
+	useOwner.setState(stays ? { closed: true } : { closed: false, is: null });
+	useGenerations.setState({ first: stays ? first : next, now: next });
 	useOpening.setState(false, true);
 	for (const part of parts) {
-		part.reset();
+		part.reset(stays);
 	}
 	// The last step deletes it again, and says so if it can't.
 	const forgotten = forgetChatKey().catch(() => undefined);
@@ -140,7 +169,7 @@ function save() {
 		const db = database;
 		const whose = useOwner.getState().is;
 		if (db && whose) {
-			const mine = generation;
+			const mine = generation();
 			for (const part of parts) {
 				try {
 					// biome-ignore lint/performance/noAwaitInLoops: each is a transaction, and a connection has one at a time.
@@ -160,7 +189,7 @@ function load(userId: string, mine: number): Promise<void> {
 		part.wait();
 	}
 	const loaded = after(async () => {
-		if (mine !== generation) {
+		if (mine !== generation()) {
 			return;
 		}
 		try {
@@ -168,7 +197,7 @@ function load(userId: string, mine: number): Promise<void> {
 				await Promise.all(parts.map((part) => part.read(db, userId, mine)));
 			});
 		} finally {
-			if (mine === generation) {
+			if (mine === generation()) {
 				for (const part of parts) {
 					part.fill();
 				}
@@ -190,11 +219,14 @@ export interface ChatPart<T> {
 }
 
 export function chatPart<T extends object>({
+	closing,
 	empty,
 	read,
 	tidy = (kept) => kept,
 	write,
 }: {
+	/** What stays of it in memory once their chats are closed. Nothing, unless this says so. */
+	closing?: (kept: T) => T;
 	empty: T;
 	read: (db: ChatDb, owner: string) => Promise<T>;
 	/** What stays of it after a change. */
@@ -218,20 +250,20 @@ export function chatPart<T extends object>({
 		},
 		read: async (db, userId, mine) => {
 			const kept = await read(db, userId);
-			if (mine === generation) {
+			if (mine === generation()) {
 				saved = kept;
 			}
 		},
-		reset: () => {
+		reset: (stays) => {
 			early = null;
 			saved = empty;
-			use.setState(empty, true);
+			use.setState((kept) => (stays && closing ? closing(kept) : empty), true);
 		},
 		save: async (db, userId, mine) => {
 			const now = use.getState();
-			if (mine === generation && now !== saved) {
+			if (mine === generation() && now !== saved) {
 				await write(db, saved, now, userId);
-				if (mine === generation) {
+				if (mine === generation()) {
 					saved = now;
 				}
 			}

@@ -58,7 +58,7 @@ export function ListHeader({
 		// It has a title of its own. Any `Stack.Toolbar`, even an empty one, shows the header.
 		return <Stack.Screen options={{ headerShown: false }} />;
 	}
-	const listed = phase !== "holding";
+	const listed = phase !== "holding" && phase !== "banned";
 	const filterMenu = listed
 		? // The saved chats have no way into the app, where the intro is.
 			menuOfFilters(filter, onFilter, {

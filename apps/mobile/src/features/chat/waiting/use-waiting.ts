@@ -9,6 +9,7 @@ import { useConnected } from "@/lib/connection/use-connection";
 import { useNeedsConnection } from "@/lib/connection/use-needs-connection";
 import { rosterHref, xolacerHref } from "@/lib/xolacer-paths";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
+import { isOn } from "../chat-model";
 import { leave } from "../leave";
 import { useRequests } from "../requests/use-requests";
 import type { WaitingScreenData } from "./waiting-data";
@@ -49,14 +50,14 @@ export function useWaiting(requestId: string): WaitingScreenData {
 	const mine = useChatGeneration();
 	const connected = useConnected();
 	const needs = useNeedsConnection();
-	const live = useQuery(api.chat.reads.status, {})?.live;
+	const live = isOn(useQuery(api.chat.reads.status, {}));
 	const requests = useRequests(live);
 	const seen = useMutation(api.xolacers.requests.answerSeen);
 	const row = useRow(
 		requests && rowOf(requests, requestId, requests.now, needs)
 	);
 	useAnswerSaid(row);
-	const gone = !row && (requests !== undefined || live === false);
+	const gone = live === false || !(row || requests === undefined);
 
 	const close = () => {
 		// A second tap comes while the sheet is on its way out.
