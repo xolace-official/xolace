@@ -39,8 +39,10 @@ import {
 	onReflectDraftWiped,
 	readReflectDraft,
 } from "@/lib/reflect-draft";
+import { sendOnItsWay, sendReflectDraft } from "@/lib/reflect-send";
+import { isStillSignedIn } from "@/lib/signed-in";
 import { useMarkToolUsed } from "@/lib/tool-use/use-mark-tool-used";
-import { openedWith, timedReducer } from "./reflection-reducer";
+import { openedWith, sentText, timedReducer } from "./reflection-reducer";
 
 const MIRROR_SCREENS: ReadonlySet<ReflectionStateName> = new Set([
 	"mirror",
@@ -54,7 +56,7 @@ export function useReflectionMachine() {
 	const { userId } = useAuth();
 	const { mode } = useSessionMode();
 	const [state, dispatchAt] = useReducer(timedReducer, userId, (id) =>
-		openedWith(readReflectDraft(id))
+		openedWith(readReflectDraft(id), sendOnItsWay(id) !== undefined)
 	);
 	// Stable like a reducer's dispatch: this hook bails out of the compiler (try/finally),
 	// so the callbacks below list their deps by hand.
@@ -65,7 +67,11 @@ export function useReflectionMachine() {
 	const [draftOwner, setDraftOwner] = useState(userId);
 	if (draftOwner !== userId) {
 		setDraftOwner(userId);
-		dispatch({ draft: readReflectDraft(userId), type: "ACCOUNT_SWITCHED" });
+		dispatch({
+			draft: readReflectDraft(userId),
+			sending: sendOnItsWay(userId) !== undefined,
+			type: "ACCOUNT_SWITCHED",
+		});
 	}
 	const posthog = usePostHog();
 	const voicePrefixRef = useRef<string>("");
@@ -107,7 +113,7 @@ export function useReflectionMachine() {
 		abandon,
 		retry,
 		resetSession,
-	} = useSession();
+	} = useSession(userId);
 
 	const markToolUsed = useMarkToolUsed();
 	const prevServerStateRef = useRef<string | null>(null);
@@ -123,12 +129,34 @@ export function useReflectionMachine() {
 	}, []);
 
 	const dispatchError = useCallback(
-		(message: string, code?: SessionErrorCode) => {
-			dispatch({ code, message, type: "SESSION_ERROR" });
+		(message: string, code?: SessionErrorCode, rawInput?: string) => {
+			dispatch({ code, message, rawInput, type: "SESSION_ERROR" });
 			posthog.capture("ai_error", { reason: message });
 		},
 		[dispatch, posthog]
 	);
+
+	const sendFailed = useCallback(
+		(error: unknown) =>
+			dispatch({
+				message: extractErrorMessage(error),
+				sendFailed: true,
+				type: "SESSION_ERROR",
+			}),
+		[dispatch]
+	);
+	// biome-ignore lint/plugin/no-unreasoned-effect: hears that a send made before Reflect was opened again has failed (the send store).
+	useEffect(() => {
+		let here = true;
+		sendOnItsWay(userId)?.catch((error: unknown) => {
+			if (here) {
+				sendFailed(error);
+			}
+		});
+		return () => {
+			here = false;
+		};
+	}, [userId, sendFailed]);
 
 	// An open session waits for a take to end: stopping it would lose what they said.
 	const taking =
@@ -141,6 +169,10 @@ export function useReflectionMachine() {
 			return;
 		}
 		prevServerStateRef.current = serverState;
+		const rawInput = session?.rawInput;
+		if (rawInput && rawInput === sentText(state)) {
+			clearReflectDraft();
+		}
 
 		if (serverState === "completed" || serverState === "abandoned") {
 			abortRecording();
@@ -188,10 +220,11 @@ export function useReflectionMachine() {
 		if (next === "error") {
 			dispatchError(
 				errorMessage ?? "Something went wrong.",
-				errorCode ?? undefined
+				errorCode ?? undefined,
+				rawInput
 			);
 		} else if (next && (next !== state.screen || state.heldSend)) {
-			dispatch({ screen: next, type: "SESSION_RESUMED" });
+			dispatch({ rawInput, screen: next, type: "SESSION_RESUMED" });
 		}
 	});
 	// biome-ignore lint/correctness/useExhaustiveDependencies: serverState, mirrorText and taking are the triggers; the effect event reads the rest fresh.
@@ -219,9 +252,19 @@ export function useReflectionMachine() {
 		resetIfGone();
 	}, [sessionId, isLoading]);
 
+	const loseSend = useCallback(
+		(error: unknown) => {
+			if (isStillSignedIn(userId)) {
+				sendFailed(error);
+				posthog.capture("ai_error", { reason: extractErrorMessage(error) });
+			}
+		},
+		[userId, sendFailed, posthog]
+	);
+
 	const submitReflection = useCallback(
 		async (opening: Opening, held?: HeldSend) => {
-			if (busyRef.current) {
+			if (busyRef.current || sendOnItsWay(userId)) {
 				return;
 			}
 			// biome-ignore lint/style/useDestructuring: `const { typing } = state` reads as a capture of all of `state`, so useExhaustiveDependencies would want `state` as the dependency instead of `state.typing`.
@@ -241,17 +284,18 @@ export function useReflectionMachine() {
 			flushReflectDraft();
 			dispatch({ type: "SUBMIT" });
 			try {
-				await initiateAndSubmit(
-					state.entryText,
-					state.entryType,
-					opening,
-					sent.mode,
-					sent.inputDuration,
-					typing.froze,
-					typing.frozeMs,
-					state.selectedTextures
+				await sendReflectDraft(userId, () =>
+					initiateAndSubmit(
+						state.entryText,
+						state.entryType,
+						opening,
+						sent.mode,
+						sent.inputDuration,
+						typing.froze,
+						typing.frozeMs,
+						state.selectedTextures
+					)
 				);
-				clearReflectDraft();
 				posthog.capture("reflection_submitted", {
 					entry_type: state.entryType,
 					freeze_occurred: typing.froze,
@@ -260,7 +304,7 @@ export function useReflectionMachine() {
 				trackFirstReflection(posthog);
 				submitTimestampRef.current = Date.now();
 			} catch (error) {
-				dispatchError(extractErrorMessage(error));
+				loseSend(error);
 			} finally {
 				busyRef.current = false;
 			}
@@ -274,15 +318,16 @@ export function useReflectionMachine() {
 			isLoading,
 			mode,
 			posthog,
+			userId,
 			dispatch,
-			dispatchError,
+			loseSend,
 			abortRecording,
 		]
 	);
 
 	const submitScaffold = useCallback(
 		async (opening: Opening, held?: HeldSend) => {
-			if (busyRef.current) {
+			if (busyRef.current || sendOnItsWay(userId)) {
 				return;
 			}
 			const sent = held ?? { inputDuration: undefined, mode, opening };
@@ -294,17 +339,18 @@ export function useReflectionMachine() {
 			flushReflectDraft();
 			dispatch({ type: "SCAFFOLD_SUBMIT" });
 			try {
-				await initiateAndSubmit(
-					state.selectedTextures.join(", "),
-					"scaffold",
-					opening,
-					sent.mode,
-					undefined,
-					false,
-					undefined,
-					state.selectedTextures
+				await sendReflectDraft(userId, () =>
+					initiateAndSubmit(
+						state.selectedTextures.join(", "),
+						"scaffold",
+						opening,
+						sent.mode,
+						undefined,
+						false,
+						undefined,
+						state.selectedTextures
+					)
 				);
-				clearReflectDraft();
 				posthog.capture("reflection_submitted", {
 					entry_type: "scaffold",
 					freeze_occurred: false,
@@ -313,7 +359,7 @@ export function useReflectionMachine() {
 				trackFirstReflection(posthog);
 				submitTimestampRef.current = Date.now();
 			} catch (error) {
-				dispatchError(extractErrorMessage(error));
+				loseSend(error);
 			} finally {
 				busyRef.current = false;
 			}
@@ -324,8 +370,9 @@ export function useReflectionMachine() {
 			isLoading,
 			mode,
 			posthog,
+			userId,
 			dispatch,
-			dispatchError,
+			loseSend,
 		]
 	);
 
@@ -614,6 +661,11 @@ export function useReflectionMachine() {
 		if (busyRef.current) {
 			return;
 		}
+		if (!sessionId) {
+			// The words never got there: back to them, to send again.
+			dispatch({ type: "RESET" });
+			return;
+		}
 		busyRef.current = true;
 		try {
 			await retry();
@@ -622,7 +674,7 @@ export function useReflectionMachine() {
 		} finally {
 			busyRef.current = false;
 		}
-	}, [retry, dispatchError]);
+	}, [sessionId, retry, dispatch, dispatchError]);
 
 	return {
 		abortRecording,

@@ -1,8 +1,9 @@
 import { useAuth } from "@clerk/expo";
 import { captureException } from "@sentry/react-native";
 import type { Doc } from "@xolace/backend/dataModel";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect } from "react";
 import { AppState } from "react-native";
+import { noteSignedIn } from "@/lib/signed-in";
 import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 
 type Opening = NonNullable<Doc<"sessions">["opening"]>;
@@ -56,14 +57,14 @@ export function readReflectDraft(
 }
 
 const changeListeners = new Set<() => void>();
-const announceChange = () => {
+export const announceDraftChange = () => {
 	for (const listener of changeListeners) {
 		listener();
 	}
 };
 
 /** Calls back when a draft is saved or cleared, and when the one kept grows too old. */
-function onDraftChanged(listener: () => void) {
+export function onDraftChanged(listener: () => void) {
 	let expiry: ReturnType<typeof setTimeout> | undefined;
 	const awaitExpiry = () => {
 		clearTimeout(expiry);
@@ -84,14 +85,6 @@ function onDraftChanged(listener: () => void) {
 	};
 }
 
-/** Whether this account has unsent words or feeling words waiting. Never the words. */
-export function useDraftWaiting(userId: string | null | undefined): boolean {
-	return useSyncExternalStore(onDraftChanged, () => {
-		const draft = readReflectDraft(userId);
-		return draft !== null && isBegun(draft);
-	});
-}
-
 let pendingWrite: ReturnType<typeof setTimeout> | undefined;
 let pendingSave: (() => void) | undefined;
 const wipeListeners = new Set<() => void>();
@@ -110,7 +103,7 @@ export function clearReflectDraft(): Promise<void> {
 	const cleared = zustandJSONStorage.removeItem(KEY).catch((error: unknown) => {
 		captureException(error);
 	});
-	announceChange();
+	announceDraftChange();
 	return cleared;
 }
 
@@ -161,7 +154,7 @@ export function usePersistReflectDraft(
 			zustandJSONStorage.setItem(KEY, JSON.stringify(draft)).catch(() => {
 				// Best effort: an unsaved draft only loses the restore after a kill.
 			});
-			announceChange();
+			announceDraftChange();
 		};
 		const timer = setTimeout(save, WRITE_DEBOUNCE_MS);
 		pendingWrite = timer;
@@ -184,11 +177,12 @@ export function usePersistReflectDraft(
 
 export function ReflectDraftGuard() {
 	const { isLoaded, userId } = useAuth();
-	// biome-ignore lint/plugin/no-unreasoned-effect: clears another account's draft (device storage) once Clerk has loaded.
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears another account's draft (device storage), and notes who is signed in, once Clerk has loaded.
 	useEffect(() => {
 		if (!isLoaded) {
 			return;
 		}
+		noteSignedIn(userId ?? null);
 		const draft = read();
 		if (draft && draft.userId !== userId) {
 			clearReflectDraft();

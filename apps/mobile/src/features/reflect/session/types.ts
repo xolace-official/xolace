@@ -42,9 +42,22 @@ export type ReflectionAction =
 	| { type: "MISS_REASON"; reason: MissReason }
 	| { type: "CLARIFY_TEXT_CHANGE"; text: string }
 	| { type: "RESET" }
-	| { type: "ACCOUNT_SWITCHED"; draft: Draft | null }
-	| { type: "SESSION_ERROR"; message: string; code?: SessionErrorCode }
-	| { type: "SESSION_RESUMED"; screen: ReflectionStateName }
+	| { type: "ACCOUNT_SWITCHED"; draft: Draft | null; sending: boolean }
+	| {
+			type: "SESSION_ERROR";
+			message: string;
+			code?: SessionErrorCode;
+			/** What the open session was sent, if it was. */
+			rawInput?: string;
+			/** Their words never got there. */
+			sendFailed?: boolean;
+	  }
+	| {
+			type: "SESSION_RESUMED";
+			screen: ReflectionStateName;
+			/** What the open session was sent, if it was. */
+			rawInput?: string;
+	  }
 	| { type: "VOICE_START" }
 	| { type: "VOICE_TRANSCRIPT"; text: string }
 	| { type: "VOICE_APPEND"; text: string }

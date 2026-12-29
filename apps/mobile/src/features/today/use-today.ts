@@ -9,7 +9,7 @@ import { useLocalNow } from "@/lib/day-clock";
 import { todayPhase } from "@/lib/day-phase";
 import { playSoftPress } from "@/lib/haptics";
 import { useProfileSummary } from "@/lib/profile-summary";
-import { useDraftWaiting } from "@/lib/reflect-draft";
+import { useDraftWaiting } from "@/lib/reflect-send";
 import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 import { usePushOnce } from "@/lib/use-push-once";
 import { useFinding } from "./finding/use-finding";

@@ -16,9 +16,9 @@ import { renderHook } from "@/lib/test/mount-hook";
 import {
 	clearReflectDraft,
 	type Draft,
-	useDraftWaiting,
 	usePersistReflectDraft,
 } from "./reflect-draft";
+import { sendReflectDraft, useDraftWaiting } from "./reflect-send";
 
 // Files in a worker share loaded modules, which keep the mocks they loaded with.
 vi.hoisted(() => vi.resetModules());
@@ -90,6 +90,47 @@ describe("a draft waiting on Today", () => {
 		expect(card.result()).toBe(true);
 		act(() => vi.advanceTimersByTime(1000));
 		expect(card.result()).toBe(false);
+	});
+
+	/** A send that waits for the connection, until a test ends it. */
+	const waiting = () => {
+		const { promise, reject, resolve } = Promise.withResolvers<void>();
+		let sent = Promise.resolve();
+		act(() => {
+			sent = sendReflectDraft("user_1", () => promise).catch(() => undefined);
+		});
+		return {
+			fail: () => {
+				reject(new Error("no"));
+				return act(() => sent);
+			},
+			land: () => {
+				resolve();
+				return act(() => sent);
+			},
+		};
+	};
+
+	it("isn't one while it's on its way, and is again if the send fails", async () => {
+		const card = today();
+		leaveWith(TEXT);
+		let send = waiting();
+		expect(card.result()).toBe(false);
+		await send.fail();
+		expect(card.result()).toBe(true);
+		send = waiting();
+		await send.land();
+		expect(card.result()).toBe(false);
+	});
+
+	it("is one again if the app is killed with it on its way", async () => {
+		leaveWith(TEXT);
+		const send = waiting();
+		vi.resetModules();
+		const next = await import("./reflect-send");
+		const card = renderHook(() => next.useDraftWaiting("user_1"), undefined);
+		expect(card.result()).toBe(true);
+		await send.land();
 	});
 
 	it("is only for the account that wrote it", () => {

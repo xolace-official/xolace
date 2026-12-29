@@ -7,6 +7,7 @@ import type { Opening } from "@/features/reflect/reflect-model";
 import { mapEntryType } from "@/features/reflect/session/session-service";
 import type { EntryType } from "@/features/reflect/session/types";
 import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { isStillSignedIn } from "@/lib/signed-in";
 import { useAppStore } from "@/store/store";
 
 const TURN_RELEVANT_STATES = new Set([
@@ -17,7 +18,7 @@ const TURN_RELEVANT_STATES = new Set([
 	"completed",
 ]);
 
-export function useSession() {
+export function useSession(userId: string | null | undefined) {
 	const [localSessionId, setLocalSessionId] = useState<Id<"sessions"> | null>(
 		null
 	);
@@ -95,9 +96,13 @@ export function useSession() {
 			if (fromEntryId) {
 				useAppStore.getState().setPendingEventPrompt(null);
 			}
-			setLocalSessionId(newSessionId);
 
 			try {
+				// Convex sends what waited for a connection as whoever is signed in by then.
+				if (!isStillSignedIn(userId)) {
+					throw new Error("Another account signed in before the words went");
+				}
+				setLocalSessionId(newSessionId);
 				await submitInputMutation({
 					freezeDuration,
 					freezeOccurred,
@@ -118,7 +123,7 @@ export function useSession() {
 				throw error;
 			}
 		},
-		[initiateMutation, submitInputMutation, abandonMutation]
+		[userId, initiateMutation, submitInputMutation, abandonMutation]
 	);
 
 	const confirmMirror = useCallback(

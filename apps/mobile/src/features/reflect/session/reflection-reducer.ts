@@ -24,8 +24,28 @@ export const initialState: ReflectionState = {
 	unsent: false,
 };
 
-/** Reflect as it opens: with what they had begun, if it was kept. */
-export function openedWith(draft: Draft | null): ReflectionState {
+/** Feeling words on their own go as the text, so they aren't shown as text too. */
+const typeSent = (state: ReflectionState): EntryType =>
+	state.entryText.trim() ? state.entryType : "scaffold";
+
+/** What a session gets as its text: their words, or the feeling words on their own. */
+export const sentText = (
+	state: Pick<ReflectionState, "entryText" | "selectedTextures">
+): string =>
+	state.entryText.trim() ? state.entryText : state.selectedTextures.join(", ");
+
+/** Reflect as it opens: with what they had begun, if it was kept, or the wait if it's on its way. */
+export function openedWith(
+	draft: Draft | null,
+	sending = false
+): ReflectionState {
+	const begun = withDraft(draft);
+	return sending
+		? { ...begun, entryType: typeSent(begun), screen: "processing" }
+		: begun;
+}
+
+function withDraft(draft: Draft | null): ReflectionState {
 	if (!draft) {
 		return initialState;
 	}
@@ -37,10 +57,16 @@ export function openedWith(draft: Draft | null): ReflectionState {
 	};
 }
 
-/** An open session takes the screen: what they had begun is kept, as not its own. */
-function setAside(state: ReflectionState): ReflectionState {
+/**
+ * An open session takes the screen: what they had begun is kept, as not its own. Unless
+ * it was sent just that: the app was killed before it heard the words had arrived.
+ */
+function setAside(state: ReflectionState, rawInput?: string): ReflectionState {
 	const composing = state.heldSend !== null || WRITE_SCREENS.has(state.screen);
 	const begun = state.entryText !== "" || state.selectedTextures.length > 0;
+	if (composing && begun && sentText(state) === rawInput) {
+		return { ...state, entryType: typeSent(state), heldSend: null };
+	}
 	return {
 		...state,
 		heldSend: null,
@@ -189,14 +215,15 @@ export function reducer(
 
 		case "SESSION_ERROR":
 			return {
-				...setAside(state),
+				...setAside(state, action.rawInput),
 				errorCode: action.code ?? null,
 				errorMessage: action.message,
 				screen: "error",
+				...(action.sendFailed && { unsent: true }),
 			};
 
 		case "SESSION_RESUMED":
-			return { ...setAside(state), screen: action.screen };
+			return { ...setAside(state, action.rawInput), screen: action.screen };
 
 		case "VOICE_START":
 			return { ...state, entryType: "voice", screen: "typing" };
@@ -231,7 +258,7 @@ export function reducer(
 				: initialState;
 
 		case "ACCOUNT_SWITCHED":
-			return openedWith(action.draft);
+			return openedWith(action.draft, action.sending);
 
 		default:
 			return state;

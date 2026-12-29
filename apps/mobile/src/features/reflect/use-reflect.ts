@@ -117,7 +117,9 @@ export function useReflectData(): ReflectValue {
 	useReflectBridge(s.screen, holdsArrivals(stage), isBegun(draft), s.unsent);
 
 	const scaffold = s.entryType === "scaffold";
-	const sent = m.rawInput || (s.unsent ? "" : s.entryText);
+	/** Words that aren't the open session's. With none open, a send failed: they are still theirs. */
+	const apart = s.unsent && m.sessionId !== null;
+	const sent = m.rawInput || (apart ? "" : s.entryText);
 	const first = mirrorSentences(versions.firstText);
 	const revised = versions.revisedText
 		? mirrorSentences(versions.revisedText)
@@ -337,7 +339,7 @@ export function useReflectData(): ReflectValue {
 			sayMoreHelps:
 				m.claimStrength === "reaching" || m.claimStrength === "holding",
 			sel: ui.sel,
-			sentPicks: s.unsent ? [] : s.selectedTextures,
+			sentPicks: apart ? [] : s.selectedTextures,
 			set,
 			sheetOpen,
 			slow,
