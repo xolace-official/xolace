@@ -3,6 +3,7 @@ import { ConvexError } from "convex/values";
 import { describe, expect, it } from "vitest";
 import { message, NOW } from "../dev/fixtures";
 import {
+	arrives,
 	chat,
 	launch,
 	ME,
@@ -81,6 +82,38 @@ describe("a reply left on the phone", () => {
 		expect(phone.replies.size).toBe(0);
 	});
 
+	it("is never sent once they have deleted it, though the phone couldn't save anything", async () => {
+		await openedRiver();
+		phone.writes = () => Promise.reject(new Error("The disk is full"));
+		server.online = false;
+		left();
+		const app = await launch(ME);
+		const river = await app.open("river");
+		river.result().actions.deleteNotSent("key");
+		phone.writes = null;
+		server.online = true;
+		await launch(ME);
+		await settle();
+		expect(sends()).toEqual([]);
+		expect(phone.replies.size).toBe(0);
+	});
+
+	it("goes with a chat that is taken from them, though the phone couldn't save anything", async () => {
+		await openedRiver();
+		phone.writes = () => Promise.reject(new Error("The disk is full"));
+		server.online = false;
+		left();
+		const app = await launch(ME);
+		expect(phone.replies.size).toBe(1);
+		server.chats = {};
+		server.refuse = () => {
+			throw new ConvexError({ code: "chat_not_found" });
+		};
+		await app.comesBack();
+		await settle();
+		expect(phone.replies.size).toBe(0);
+	});
+
 	it("isn't sent for them a day later", async () => {
 		left("key", { writtenAt: NOW.getTime() - 24 * HOUR });
 		await launch(ME);
@@ -112,6 +145,13 @@ describe("a reply left on the phone", () => {
 });
 
 describe("the notice that nobody knows whether it was sent", () => {
+	/** The check of the newest message in River's chat ends. */
+	const checked = (state: "blocked" | "released") => {
+		const river = server.chats.river as ReturnType<typeof chat>;
+		river.items = river.items.map((item, n) =>
+			n === 0 ? { ...item, state } : item
+		);
+	};
 	const leftWithNotice = () => {
 		left();
 		phone.replyNotices.add("key");
@@ -139,6 +179,86 @@ describe("the notice that nobody knows whether it was sent", () => {
 		leftWithNotice();
 		await launch(ME);
 		await settle();
+		expect(phone.replyNotices.size).toBe(0);
+	});
+
+	it("stays where Xolace has it but didn't let it through", async () => {
+		await openedRiver();
+		server.decides = "blocked";
+		leftWithNotice();
+		const app = await launch(ME);
+		await app.update();
+		expect(sends()).toHaveLength(1);
+		expect(phone.replyNotices.has("key")).toBe(true);
+	});
+
+	it.each([
+		["goes once a message still being checked is let through", "released", 0],
+		["stays once it isn't", "blocked", 1],
+	] as const)("%s", async (_, end, notices) => {
+		await openedRiver();
+		server.decides = "pending";
+		leftWithNotice();
+		const app = await launch(ME);
+		await app.update();
+		expect(sends()).toHaveLength(1);
+		expect(phone.replyNotices.size).toBe(1);
+		checked(end);
+		await app.update();
+		expect(phone.replyNotices.size).toBe(notices);
+	});
+
+	it("goes though the chat was never opened on this phone", async () => {
+		server.decides = "pending";
+		leftWithNotice();
+		const app = await launch(ME);
+		await app.update();
+		expect(phone.replyNotices.size).toBe(1);
+		checked("released");
+		await app.update();
+		expect(phone.replyNotices.size).toBe(0);
+	});
+
+	it("goes though they have been answered since", async () => {
+		await openedRiver();
+		server.decides = "pending";
+		leftWithNotice();
+		const app = await launch(ME);
+		await app.update();
+		checked("released");
+		arrives("river", "See you!");
+		await app.update();
+		await settle();
+		expect(phone.replyNotices.size).toBe(0);
+	});
+
+	it("waits for the check too where the chat shows that Xolace had it all along", async () => {
+		await openedRiver();
+		const river = server.chats.river as ReturnType<typeof chat>;
+		river.items = [
+			{
+				...message(99, true, "On my way", NOW.getTime()),
+				clientId: "key",
+				state: "pending",
+			},
+			...river.items,
+		];
+		leftWithNotice();
+		const app = await launch(ME);
+		await app.update();
+		expect(phone.replyNotices.size).toBe(1);
+		checked("released");
+		await app.update();
+		expect(phone.replyNotices.size).toBe(0);
+	});
+
+	it("goes once they delete the message themselves", async () => {
+		await openedRiver();
+		server.online = false;
+		leftWithNotice();
+		const app = await launch(ME);
+		const river = await app.open("river");
+		river.result().actions.deleteNotSent("key");
 		expect(phone.replyNotices.size).toBe(0);
 	});
 
@@ -174,6 +294,104 @@ describe("one that Xolace has refused since", () => {
 			"Are you there?",
 			"On my way",
 		]);
+	});
+
+	it.each([
+		["as Xolace refuses it", NOW.getTime()],
+		[
+			"as a day old, before the phone could ask the time",
+			NOW.getTime() - 25 * HOUR,
+		],
+	])(
+		"has its place by Xolace's clock where the phone's is fast: %s",
+		async (_, writtenAt) => {
+			const trulyAt = writtenAt - 2 * HOUR;
+			const river = server.chats.river as ReturnType<typeof chat>;
+			river.items = [message(1, false, "Hi.", trulyAt - HOUR)];
+			await openedRiver();
+			server.clockAhead = -2 * HOUR;
+			refused();
+			left("key", { writtenAt });
+			const app = await launch(ME);
+			await settle();
+			river.items = [
+				message(99, false, "And now?", trulyAt + 1000),
+				message(98, false, "Are you there?", trulyAt - 1000),
+			];
+			expect(await textsIn(app, "river")).toEqual([
+				"Are you there?",
+				"On my way",
+				"And now?",
+			]);
+		}
+	);
+
+	it("has it once Xolace can be reached, where it got too old without", async () => {
+		const writtenAt = NOW.getTime() - 25 * HOUR;
+		const river = server.chats.river as ReturnType<typeof chat>;
+		river.items = [message(1, false, "Hi.", writtenAt - 5 * HOUR)];
+		await openedRiver();
+		server.clockAhead = -2 * HOUR;
+		server.online = false;
+		left("key", { writtenAt });
+		// The phone thinks at first that it is connected, so it asks for the time, which comes late.
+		phone.notices = "nothing";
+		const app = await launch(ME);
+		phone.notices = "all";
+		await app.update();
+		await pass(2 * 60_000);
+		await app.comesBack();
+		await settle();
+		river.items = [
+			message(99, false, "And now?", writtenAt - HOUR),
+			...river.items,
+		];
+		expect(await textsIn(app, "river")).toEqual([
+			"Hi.",
+			"On my way",
+			"And now?",
+		]);
+	});
+
+	it("stays above what they wrote after it, where that is refused too", async () => {
+		const writtenAt = NOW.getTime() - 25 * HOUR;
+		const river = server.chats.river as ReturnType<typeof chat>;
+		river.items = [message(1, false, "Hi.", writtenAt - HOUR)];
+		await openedRiver();
+		server.online = false;
+		left("key", { writtenAt });
+		const app = await launch(ME);
+		const thread = await app.open("river");
+		thread.result().actions.send("Hello?");
+		thread.unmount();
+		// Not even for the time: Convex would hold the question.
+		expect(server.waiting).toEqual([]);
+		refused();
+		await app.comesBack();
+		await settle();
+		expect(await textsIn(app, "river")).toEqual(["Hi.", "On my way", "Hello?"]);
+	});
+
+	it("stays below what this phone had already when it was refused", async () => {
+		const river = server.chats.river as ReturnType<typeof chat>;
+		river.items = [message(1, false, "Hello?", NOW.getTime() - HOUR)];
+		await openedRiver();
+		refused();
+		left("key", { writtenAt: NOW.getTime() - 2 * HOUR });
+		const app = await launch(ME);
+		await settle();
+		expect(await textsIn(app, "river")).toEqual(["Hello?", "On my way"]);
+	});
+
+	it("is never placed later than now, where the phone's clock was put right since", async () => {
+		await openedRiver();
+		const river = server.chats.river as ReturnType<typeof chat>;
+		refused();
+		left("key", { writtenAt: NOW.getTime() + 4 * 60_000 });
+		const app = await launch(ME);
+		await settle();
+		river.items = [message(99, false, "And now?", NOW.getTime() + 1000)];
+		expect(await textsIn(app, "river")).toEqual(["On my way", "And now?"]);
 	});
 
 	it("isn't sent again where the phone was closed before it let go of it", async () => {
@@ -235,6 +453,30 @@ describe("nobody else gets it", () => {
 		left();
 		await app.signedInAs(null);
 		expect(phone.replies.size).toBe(0);
+	});
+
+	it("at once, with its notice: the key store can take its time over the rest", async () => {
+		const app = await launch(ME);
+		left();
+		phone.replyNotices.add("key");
+		const waits: Array<() => void> = [];
+		phone.deletes = (name) =>
+			name === "xolace.chat-push"
+				? new Promise((resolve) => waits.push(resolve))
+				: undefined;
+		await app.signedInAs(null);
+		expect(phone.replies.size).toBe(0);
+		expect(phone.replyNotices.size).toBe(0);
+		// Written as they were being signed out.
+		left();
+		phone.replyNotices.add("key");
+		expect(waits).toHaveLength(1);
+		for (const gone of waits) {
+			gone();
+		}
+		await settle();
+		expect(phone.replies.size).toBe(0);
+		expect(phone.replyNotices.size).toBe(0);
 	});
 
 	it("when they wrote it while they were being signed out", async () => {

@@ -15,12 +15,13 @@ import {
 } from "../cache/chat-store";
 import { COPY } from "../copy";
 import { CHAT_V1_MOUNTED } from "../mounted";
+import { replyIsThere } from "../push/reply-notices";
 import { reasonText } from "../thread/refusal";
 import { afterRefusal } from "./after-refusal";
 import { firstOfEach, nextOld, type UnsentMessage, waitingIn } from "./queue";
 import {
-	deleteUnsent,
 	dropQuote,
+	letGo,
 	markFailed,
 	markRefused,
 	markSent,
@@ -76,15 +77,22 @@ export function useOutbox(sends = true) {
 			until(message) === LEAVING && firsts.includes(message);
 		const aging = waiting.filter((message) => !leaving(message));
 		// The server has it, though the phone never heard so: the app was closed as it was sent.
-		const there = [...outbox.values()].filter(
-			(message) =>
-				!leaving(message) &&
-				chats
-					.get(message.conversationId)
-					?.items.some(({ clientId }) => clientId === message.clientId)
-		);
+		const there = [...outbox.values()].flatMap((message) => {
+			const item = leaving(message)
+				? undefined
+				: chats
+						.get(message.conversationId)
+						?.items.find(({ clientId }) => clientId === message.clientId);
+			return item ? [{ clientId: message.clientId, state: item.state }] : [];
+		});
 		if (there.length > 0) {
-			deleteUnsent(mine, ...there.map(({ clientId }) => clientId));
+			letGo(
+				mine,
+				there.map(({ clientId }) => clientId)
+			);
+			for (const { clientId, state } of there) {
+				replyIsThere(clientId, state);
+			}
 			return;
 		}
 		let timer: ReturnType<typeof setTimeout> | undefined;
@@ -152,6 +160,7 @@ async function deliver(
 			replaces: message.replaces,
 			text,
 		});
+		replyIsThere(clientId, receipt.state);
 		if (markSent(mine, clientId, receipt.createdAt)) {
 			trackChat(posthog, "chat_message_sent", {
 				kind,

@@ -154,6 +154,8 @@ const server = vi.hoisted(() => ({
 	clockAhead: 0,
 	/** What it last gave a phone's push code to show it, by push token: only that one is good. */
 	credentials: {} as Record<string, string | undefined>,
+	/** What its check says at once of a message it takes. */
+	decides: "released" as ServerItem["state"],
 	/** The requests they sent. One of them lapses by its clock, as those to them do. */
 	fromMe: { answered: [], outgoing: [] } as FromMe,
 	/** Each message `send` was given, however it answered. */
@@ -446,6 +448,7 @@ function take(sent: Sent) {
 		...message(at.items.length + 1, true, sent.text, Date.now()),
 		clientId: sent.clientId,
 		quote: quoteFor(at.items, sent),
+		state: server.decides,
 	};
 	if (!before) {
 		at.items = [item, ...at.items];
@@ -665,9 +668,13 @@ vi.mock("convex/react", async () => {
 					}
 					server.intro = { ...server.intro, seen: true };
 				}
-				return Promise.resolve(
-					name === "clock" ? Date.now() + server.clockAhead : null
-				);
+				const said = () =>
+					name === "clock" ? Date.now() + server.clockAhead : null;
+				return name === "clock" && !server.online
+					? new Promise((resolve) => {
+							server.waiting.push(() => resolve(said()));
+						})
+					: Promise.resolve(said());
 			};
 			const withOptimisticUpdate =
 				(update: (local: OptimisticLocalStore, args: unknown) => void) =>
@@ -919,7 +926,10 @@ vi.mock("@/modules/chat-push", () => ({
 		}
 		return [...phone.replies.values()];
 	},
-	wipeReplies: () => phone.replies.clear(),
+	wipeReplies: () => {
+		phone.replies.clear();
+		phone.replyNotices.clear();
+	},
 }));
 vi.mock("expo-web-browser", () => ({ openBrowserAsync: vi.fn() }));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn() }));
@@ -1357,6 +1367,7 @@ beforeEach(() => {
 	server.archived = [];
 	server.banned = false;
 	server.clockAhead = 0;
+	server.decides = "released";
 	server.changed = [];
 	server.refuseAnswer = undefined;
 	server.refuseAsk = undefined;

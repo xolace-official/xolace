@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { clearReplyNotices } from "@/modules/chat-push";
+import { clearReplyNotices, dropReplies } from "@/modules/chat-push";
 import { cachedNow } from "../cache/chat-cache";
 import { type ChatPart, chatPart, ownerOf } from "../cache/chat-store";
 import type { Thread } from "../chat-model";
 import type { TimelineItem } from "../item-text";
+import { serverTime } from "../server-clock";
 import { placed } from "../thread/place";
 import type { Refusal } from "../thread/refusal";
 import { type Draft, isEmpty, NO_DRAFT, unsentWords } from "./drafts";
@@ -16,6 +17,7 @@ import {
 	type Outbox,
 	refused,
 	sent,
+	settled,
 	type UnsentMessage,
 	unquoted,
 	without,
@@ -103,9 +105,16 @@ export const hasMessage = (clientId: string) =>
 export const isMessageKept = async (clientId: string) =>
 	(await unsent.saved()).outbox.has(clientId) || !hasMessage(clientId);
 
-export function deleteUnsent(mine: number, ...clientIds: string[]) {
+/** The server has them. */
+export const letGo = (mine: number, clientIds: string[]) =>
 	change(mine, (outbox) => without(outbox, clientIds));
-	clearReplyNotices(clientIds);
+
+/** They don't want it sent any more. */
+export function deleteUnsent(mine: number, clientId: string) {
+	letGo(mine, [clientId]);
+	// Where the phone couldn't save it, the push code still has it for the next start.
+	dropReplies([clientId]);
+	clearReplyNotices([clientId]);
 }
 
 export const sendAgain = (mine: number, clientId: string) => {
@@ -137,7 +146,6 @@ const isHere = (mine: number, clientId: string) =>
 export function markSent(mine: number, clientId: string, createdAt: number) {
 	const here = isHere(mine, clientId);
 	change(mine, (outbox) => sent(outbox, clientId, createdAt));
-	clearReplyNotices([clientId]);
 	return here;
 }
 
@@ -147,6 +155,14 @@ export function markRefused(mine: number, clientId: string, refusal: Refusal) {
 	const newest = newestIn(chat);
 	change(mine, (outbox) => refused(outbox, clientId, refusal, newest));
 	return here;
+}
+
+/** Once the server's time is known. A phone's clock can have been put right since: never after now. */
+export function settlePlaces(mine: number) {
+	const now = serverTime(Date.now());
+	change(mine, (outbox) =>
+		settled(outbox, (writtenAt) => Math.min(serverTime(writtenAt), now))
+	);
 }
 
 export const markFailed = (mine: number, clientId: string) =>
@@ -287,16 +303,18 @@ export const unsentIn = (id: string) =>
  */
 export function forgetChat(mine: number, id: string) {
 	const words = unsentIn(id);
+	const inIt = ({ outbox }: Unsent) =>
+		[...outbox.values()]
+			.filter(({ conversationId }) => conversationId === id)
+			.map(({ clientId }) => clientId);
+	dropReplies(inIt(unsent.now()));
 	unsent.change(mine, (kept) => {
 		const drafts = new Map(kept.drafts);
 		drafts.delete(id);
-		const theirs = [...kept.outbox.values()]
-			.filter(({ conversationId }) => conversationId === id)
-			.map(({ clientId }) => clientId);
 		return {
 			...kept,
 			drafts,
-			outbox: without(kept.outbox, theirs),
+			outbox: without(kept.outbox, inIt(kept)),
 			taken: new Map(kept.taken).set(id, words),
 		};
 	});

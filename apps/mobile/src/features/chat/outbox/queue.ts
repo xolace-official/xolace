@@ -24,6 +24,11 @@ export interface UnsentMessage {
 	text: string;
 	/** Its turn: they send from the lowest. */
 	turn: number;
+	/**
+	 * It was written on a notification, before something that this phone hadn't heard of maybe, so
+	 * once it is refused its place goes by when (`settled`).
+	 */
+	unplaced?: boolean;
 	/** By the phone's clock. */
 	writtenAt: number;
 }
@@ -72,14 +77,12 @@ export function firstOfEach(messages: UnsentMessage[]): UnsentMessage[] {
 
 export const added = (
 	outbox: Outbox,
-	message: Omit<UnsentMessage, "attempts" | "place" | "turn"> & {
-		place?: number;
-	}
+	message: Omit<UnsentMessage, "attempts" | "place" | "turn">
 ): Outbox =>
 	new Map(outbox).set(message.clientId, {
-		place: 0,
 		...message,
 		attempts: 0,
+		place: 0,
 		turn: nextTurn(outbox),
 	});
 
@@ -174,6 +177,35 @@ export const refused = (
 			refusal,
 		};
 	});
+
+export const isUnsettled = ({ refusal, unplaced }: UnsentMessage) =>
+	refusal !== undefined && unplaced === true;
+
+/**
+ * Gives the refused ones that were written on a notification the place of when they were, by the
+ * server's clock (`timeOf`). Those refused after them stay below.
+ */
+export function settled(
+	outbox: Outbox,
+	timeOf: (writtenAt: number) => number
+): Outbox {
+	const lowest = new Map<string, number>();
+	const next = new Map(outbox);
+	for (const message of inTurn(outbox)) {
+		const { clientId, conversationId, refusal, unplaced, ...rest } = message;
+		if (!refusal) {
+			continue;
+		}
+		const place = Math.max(
+			message.place,
+			unplaced ? timeOf(message.writtenAt) : 0,
+			(lowest.get(conversationId) ?? 0) + STEP
+		);
+		lowest.set(conversationId, place);
+		next.set(clientId, { ...rest, clientId, conversationId, place, refusal });
+	}
+	return next;
+}
 
 /** Those too old by now are refused, but not one the server may have already (`leaving`). */
 export function aged(

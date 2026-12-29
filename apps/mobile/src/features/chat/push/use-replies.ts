@@ -15,6 +15,8 @@ import {
 import type { Thread } from "../chat-model";
 import { CHAT_V1_MOUNTED } from "../mounted";
 import { hasMessage, isMessageKept, queueMessage } from "../outbox/unsent";
+import { useReplyNotices } from "./reply-notices";
+import { useReplyPlaces } from "./use-reply-places";
 
 /**
  * Takes over the replies written on a notification that Xolace isn't known to have: from here on
@@ -22,6 +24,8 @@ import { hasMessage, isMessageKept, queueMessage } from "../outbox/unsent";
  * chat if it can't be sent. It looks as the app starts, comes to the front, and hears that one ended.
  */
 export function useReplies() {
+	useReplyNotices();
+	useReplyPlaces();
 	const mine = useChatGeneration();
 	const opening = useChatsOpening();
 	const active = useAppActive();
@@ -73,10 +77,9 @@ function asMessage({
 		clientId,
 		conversationId: id,
 		kind: chat?.kind ?? ("xolacer_chat" as const),
-		// The phone may not have heard yet of what was sent before they wrote it.
-		place: writtenAt,
 		queuedOffline: false,
 		text,
+		unplaced: true,
 		writtenAt,
 	};
 }
