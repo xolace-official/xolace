@@ -51,14 +51,15 @@ export function QueueList({
 				]}
 				rows={results.map((row) => ({
 					cells: [
-						<Link
-							className="text-ink underline underline-offset-4"
-							href={`/chat-reports/${row._id}`}
-							key="reason"
-						>
-							{reasonLabel(row)}
-						</Link>,
-						<div className="max-w-56 whitespace-normal" key="about">
+						<div className="min-w-32 whitespace-normal" key="reason">
+							<Link
+								className="text-ink underline underline-offset-4"
+								href={`/chat-reports/${row._id}`}
+							>
+								{reasonLabel(row)}
+							</Link>
+						</div>,
+						<div className="min-w-32 max-w-56 whitespace-normal" key="about">
 							<PersonName person={row.about} />
 						</div>,
 						SOURCE_LABEL[row.source],

@@ -38,7 +38,7 @@ export function ReportScreen({ reportId }: { reportId: string }) {
 				/>
 			) : null}
 			{report ? (
-				<div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_26rem]">
+				<div className="grid items-start gap-10 xl:grid-cols-[minmax(0,1fr)_24rem]">
 					<EvidenceSection
 						evidence={evidence}
 						onRetry={retry}
