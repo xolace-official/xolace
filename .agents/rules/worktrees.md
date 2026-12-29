@@ -42,6 +42,10 @@ bun run setup:worktree --convex new --base <branch>
   never overwrites. `--convex-env-from <dev deployment>` picks another source and
   copies over existing values (alone, it copies into the deployment you already
   have); `--convex-env-from none` copies nothing.
+- The `ELEVENLABS_*` keys are not copied, and the run names the ones it skipped: with
+  them set, every full reflection makes real, paid audio. For work that needs speech,
+  music or talk, add `--with-voice`; on a deployment that already has env vars, add
+  `--convex-env-from <dev deployment>` too.
 - `--base` saves the branch to `.xolace/base`; `bun run check:changed` diffs against
   it. `--base none` clears it.
 

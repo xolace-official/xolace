@@ -12,6 +12,11 @@
 | Mobile E2E (exploratory) | argent agent run from the PR title/body/diff | same build; reports, never blocks | same PRs |
 | Live evals | `test:evals:*` | model behavior (intensity, mirror, talk, letters check, memory, chat check) | PRs touching what each gate's workflow lists (`intensity-gate.yml`, `mirror-gate.yml`, `letters-gate.yml`); talk and memory only on request (`talk-gate.yml`, `memory-gate.yml`); chat by hand, never in CI |
 
+**Before any live run** (an eval, or a script or probe that calls real models): confirm
+that no paid service the test doesn't need is set on the deployment (speech, music, talk
+agents: the `ELEVENLABS_*` keys; `bunx convex env list --names-only` in `packages/backend`
+prints names, not values), set a spending cap, and stop when it is reached.
+
 The memory eval (`test:evals:memory`, #1074) is the one live eval that needs a
 backend: it seeds synthetic people into your own dev deployment (never a shared
 one) and runs the model calls there, on the deployment's keys; its functions refuse to
@@ -61,9 +66,10 @@ under a minute; it prints its own cost. `MIRROR_EVAL_CASES=<id>,<id>` is a cheap
   judge, any elevated or crisis case, or more than five cases. Fewer changed cases are
   listed but don't gate before that.
 - **In CI** a PR is graded against the base branch's baseline, so recording its own doesn't
-  turn it green. A PR that changes the judge, any elevated or crisis case or many others, or lets a rule break more often
-  on purpose, says why in its body and gets the `mirror-baseline-change` label; re-run
-  the job after adding it, and it is graded against its own.
+  turn it green. A PR that changes the judge, any elevated or crisis case or many
+  others, or lets a rule break more often on purpose, says why in its body and gets the
+  `mirror-baseline-change` label; re-run the job after adding it, and it is graded
+  against its own.
 
 The chat check's eval (`test:evals:chat`) and its latency script (`latency:chat`, on
 staging with `--deploy-key`, by a person) spend OpenAI credits, so run them only when the
