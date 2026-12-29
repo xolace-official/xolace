@@ -353,6 +353,8 @@ async function requireWaiting(
 	if (
 		chat?.xolacerProfileId !== profile._id ||
 		chat.status !== "requested" ||
+		// The deletion of an account came to it, also of one that was signed in to again.
+		chat.erasingSince !== undefined ||
 		requestLapsed(chat, now) ||
 		!user.isXolacer ||
 		isPaused(await getXolacerProfileByProfileId(ctx, profile._id)) ||

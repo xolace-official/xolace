@@ -32,6 +32,7 @@ import { carryOver } from "./backfill";
 import { releaseMessage } from "./core/delivery";
 import { holdText } from "./core/removedText";
 import { givePrivateCard } from "./core/timeline";
+import { drainReactions } from "./reactionTotals";
 
 /**
  * What the other person keeps once someone's account is deleted with Chat v1 on (ADR 0016,
@@ -332,6 +333,22 @@ describe.each<[Side, Side]>([
 		expect(await revisionFor(chat[stays])).toBeGreaterThan(saved);
 	});
 
+	it("has a saved copy brought up to date when a reaction of theirs goes with the account", async () => {
+		const chat = await openChat();
+		const other = await say(chat[stays], chat, "Hi there");
+		await chat[gone].t.mutation(api.chat.messages.react, {
+			conversationId: chat.conversationId,
+			emoji: "❤️",
+			itemId: other,
+		});
+		const saved = await revisionFor(chat[stays]);
+		const { profileId } = chat[gone];
+		await chat.root.run((ctx) => drainReactions(ctx, profileId));
+		const items = await itemsOf(chat[stays], chat);
+		expect(items.flatMap(({ reactions = [] }) => reactions)).toEqual([]);
+		expect(await revisionFor(chat[stays])).toBeGreaterThan(saved);
+	});
+
 	it("has the saved copy of a chat that was over brought up to date, though they wrote nothing in it", async () => {
 		const chat = await openChat();
 		const { conversationId } = chat;
@@ -587,6 +604,20 @@ describe("a request, once an account is deleted", () => {
 		}
 	);
 
+	it("can't be accepted once its seeker's deletion has come to it, though they are back", async () => {
+		const { requestId, root, seeker, xolacer } = await askedAgain();
+		vi.useFakeTimers({ now: Date.now() });
+		// Its job hasn't run: the request still waits.
+		await root.run((ctx) => drainChats(ctx, seeker.profileId));
+		expect(await rowIn({ requestId, root })).toMatchObject({
+			status: "requested",
+		});
+		await expectCode(
+			() => xolacer.t.mutation(api.xolacers.requests.accept, { requestId }),
+			"chat_request_gone"
+		);
+	});
+
 	it("is answered at once in a chat they had, whatever becomes of the switch", async () => {
 		const { root, seeker, xolacer } = await askedAgain();
 		vi.useFakeTimers({ now: Date.now() });
@@ -751,6 +782,38 @@ describe("the deletion", () => {
 		await nothingLeft(chat);
 	});
 
+	/** What the check said of a chat's messages on Stream. */
+	const checkedOnStream = (
+		root: Chat["root"],
+		conversationId: Id<"xolacer_conversations">,
+		count: number
+	) =>
+		root.run(async (ctx) => {
+			for (let n = 0; n < count; n += 1) {
+				await ctx.db.insert("chat_moderation_events", {
+					categories: [],
+					confidence: 1,
+					conversationId,
+					createdAt: 0,
+					level: "none",
+					modelVersion: "m",
+					senderRole: "user",
+					streamMessageId: `${n}`,
+				});
+			}
+		});
+
+	it("takes a request that began to go, though the switch comes on half way", async () => {
+		const chat = await requestedPair();
+		await checkedOnStream(chat.root, chat.requestId, 150);
+		vi.stubEnv("CHAT_V1_LIVE", "false");
+		await chat.root.run((ctx) => drainChats(ctx, chat.xolacer.profileId));
+		expect(await rowIn(chat)).not.toBeNull();
+		vi.stubEnv("CHAT_V1_LIVE", "true");
+		await deleteAccounts(chat.xolacer);
+		expect(await rowIn(chat)).toBeNull();
+	});
+
 	it("goes through many chats from Stream, each with much that the check said", async () => {
 		const { seeker } = await pairWithLimits({ documentsRead: 6000 });
 		const { root } = seeker;
@@ -761,20 +824,7 @@ describe("the deletion", () => {
 			ctx.db.query("xolacer_conversations").collect()
 		);
 		for (const { _id } of chats) {
-			await root.run(async (ctx) => {
-				for (let n = 0; n < 100; n += 1) {
-					await ctx.db.insert("chat_moderation_events", {
-						categories: [],
-						confidence: 1,
-						conversationId: _id,
-						createdAt: 0,
-						level: "none",
-						modelVersion: "m",
-						senderRole: "user",
-						streamMessageId: `${n}`,
-					});
-				}
-			});
+			await checkedOnStream(root, _id, 100);
 		}
 		vi.stubEnv("CHAT_V1_LIVE", "false");
 		await deleteAccounts(seeker);
@@ -1040,6 +1090,32 @@ describe("with Chat v1 switched", () => {
 			]);
 		}
 	);
+
+	it("on half way, a chat that began to go whole goes whole", async () => {
+		const chat = await openChat();
+		const { conversationId, root, seeker } = chat;
+		const itemId = await say(seeker, chat, "Hello");
+		await root.run(async (ctx) => {
+			for (let n = 0; n < 150; n += 1) {
+				await ctx.db.insert("moderation_verdicts", {
+					at: 0,
+					categories: [],
+					conversationId,
+					decision: "none",
+					itemId,
+					scores: {},
+					source: "moderation",
+				});
+			}
+		});
+		vi.stubEnv("CHAT_V1_LIVE", "false");
+		await root.run((ctx) => drainChats(ctx, seeker.profileId));
+		expect(await rowIn(chat)).not.toBeNull();
+		vi.stubEnv("CHAT_V1_LIVE", "true");
+		await deleteAccounts(seeker);
+		expect(await rowIn(chat)).toBeNull();
+		expect(await threadOf(chat.xolacer, chat)).toBeNull();
+	});
 
 	it("off half way, each chat ends the way it began", async () => {
 		const chat = await openChat();

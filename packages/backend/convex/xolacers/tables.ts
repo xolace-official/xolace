@@ -81,7 +81,7 @@ export const xolacersTables = {
 
 		deletedByUser: v.optional(v.boolean()),
 		deletedByXolacer: v.optional(v.boolean()),
-		/** While what a deleted account left here is being erased (`accountDeletion.ts`). */
+		/** While what a deleted account left here, or all of it, is being erased (`accountDeletion.ts`). */
 		erasingSince: v.optional(v.number()),
 		lastMessageAt: v.optional(v.number()),
 		// DEPRECATED(remove-after: no live rows carry it): the row-wide stamp the

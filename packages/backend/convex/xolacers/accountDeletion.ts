@@ -96,6 +96,12 @@ export async function drainChats(
 	return rows.length > 0 || (await drainChatBlocks(ctx, profileId));
 }
 
+/** It began to go whole and has more to go: marked, though it isn't kept for either of them. */
+const goesWhole = ({ erasingSince, userDeletedAt, xolacerDeletedAt }: Row) =>
+	erasingSince !== undefined &&
+	userDeletedAt === undefined &&
+	xolacerDeletedAt === undefined;
+
 /** Where it has more to it than one call takes, the row is still there for the next. */
 async function leaveOne(
 	ctx: MutationCtx,
@@ -104,7 +110,8 @@ async function leaveOne(
 ): Promise<void> {
 	const now = Date.now();
 	const isXolacer = row.xolacerProfileId === profileId;
-	if (chatLive() && row.conversationId) {
+	const isKept = chatLive() && !goesWhole(row);
+	if (isKept && row.conversationId) {
 		// Before the row closes, which is what it goes by.
 		const wasOver = await blockedOnStream(ctx, row.conversationId);
 		await ctx.db.patch("xolacer_conversations", row._id, {
@@ -120,10 +127,12 @@ async function leaveOne(
 		});
 		return;
 	}
-	if (chatLive() && isXolacer && (await keepAnswer(ctx, row, now))) {
+	if (isKept && isXolacer && (await keepAnswer(ctx, row, now))) {
 		return;
 	}
-	await deleteConversationRow(ctx, row._id);
+	if (!(await deleteConversationRow(ctx, row._id))) {
+		await ctx.db.patch("xolacer_conversations", row._id, { erasingSince: now });
+	}
 }
 
 /**

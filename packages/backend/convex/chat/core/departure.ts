@@ -22,7 +22,7 @@ interface Whose {
 }
 
 /** Tells the other's phone that its saved copy is behind. */
-async function moveOn(
+export async function moveOn(
 	ctx: MutationCtx,
 	conversationId: Whose["conversationId"]
 ): Promise<void> {
