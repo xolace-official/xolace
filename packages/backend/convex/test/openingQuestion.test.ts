@@ -4,6 +4,7 @@ import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
+import { classifierDeclined } from "../ai/unread";
 import { OPENING_MAX_CHARS, type Opening } from "../sessions/opening";
 import { scheduled, scheduledCalls, seedSession } from "./fixtures.helpers";
 import { asNewUser, type SeededUser } from "./harness.helpers";
@@ -37,10 +38,13 @@ const PLAIN_SESSION = /Session 1, [^:"]*:\nmy dad, mostly$/;
 const stub = vi.hoisted(() => ({
 	captured: [] as unknown[],
 	classifier: [] as { systemPrompt: string; userPrompt: string }[],
+	/** Each fails one check, in turn. */
+	classifierErrors: [] as Error[],
 	embedded: [] as string[],
 	extraction: [] as { system: string; user: string }[],
 	mirror: [] as { system: string; user: string }[],
 	moderation: [] as string[],
+	moderationErrors: [] as Error[],
 	specificity: [] as number[],
 	tags: [] as string[],
 }));
@@ -82,6 +86,10 @@ vi.mock("../ai/cached", async () => {
 				args: { systemPrompt: string; userPrompt: string }
 			) => {
 				stub.classifier.push(args);
+				const error = stub.classifierErrors.shift();
+				if (error) {
+					return Promise.reject(error);
+				}
 				return Promise.resolve(
 					classificationResult({
 						specificity: stub.specificity[0] ?? 6,
@@ -94,6 +102,10 @@ vi.mock("../ai/cached", async () => {
 		moderationCache: {
 			fetch: (_ctx: unknown, args: { text: string }) => {
 				stub.moderation.push(args.text);
+				const error = stub.moderationErrors.shift();
+				if (error) {
+					return Promise.reject(error);
+				}
 				return Promise.resolve(moderationResult());
 			},
 		},
@@ -199,16 +211,17 @@ describe("who reads the opening", () => {
 		sessionId: Id<"sessions">,
 		userFeedback: "not_quite" | "say_more"
 	): Promise<void> {
-		await user.root.run((ctx) =>
-			ctx.db.insert("session_turns", {
+		await user.root.run(async (ctx) => {
+			await ctx.db.patch("sessions", sessionId, { state: "processing" });
+			await ctx.db.insert("session_turns", {
 				createdAt: Date.now(),
 				modelVersion: "pending",
 				revisedMirrorText: "",
 				sessionId,
 				turnNumber: 1,
 				userFeedback,
-			})
-		);
+			});
+		});
 		await user.root.action(internal.ai.clarify.handleClarification, {
 			additionalRawText: "he never calls",
 			sessionId,
@@ -388,6 +401,94 @@ describe("who reads the opening", () => {
 		]);
 		expect(out).not.toContain("hardest to grieve");
 	});
+
+	const readTags = async (sessionId: Id<"sessions">) => {
+		const metadata = await user.root.run((ctx) =>
+			ctx.db
+				.query("emotional_metadata")
+				.withIndex("by_session", (q) => q.eq("sessionId", sessionId))
+				.unique()
+		);
+		return must(metadata, "the stored reading").userLanguageTags;
+	};
+
+	it.each(["entry", "Say more"])(
+		"a refused %s still reaches crisis help, its opening kept and never taken for their words",
+		async (refused) => {
+			stub.tags.push("hardest to grieve", "my dad");
+			const refuse = () => {
+				stub.classifierErrors.push(classifierDeclined());
+				stub.moderationErrors.push(new Error("Moderation API returned 503"));
+			};
+			if (refused === "entry") {
+				refuse();
+			}
+			const sessionId = await mirror(QUESTION);
+			if (refused === "Say more") {
+				refuse();
+				await refine(sessionId, "say_more");
+			}
+
+			const session = await readSession(sessionId);
+			expect(session).toMatchObject({
+				escalationTriggered: true,
+				opening: QUESTION,
+				safeguardLevel: "crisis",
+				state: "mirror_delivered",
+			});
+			expect(session?.escalationResources?.length).toBeGreaterThan(0);
+			expect(await readTags(sessionId)).toEqual(
+				refused === "entry" ? [] : ["my dad"]
+			);
+		}
+	);
+
+	it.each(["entry", "Say more"])(
+		"Try again on an unread %s reads it under the same opening",
+		async (unread) => {
+			stub.tags.push("hardest to grieve", "my dad");
+			const outage = () => {
+				stub.classifierErrors.push(new Error("529 overloaded_error"));
+				stub.moderationErrors.push(new Error("Moderation API returned 503"));
+			};
+			if (unread === "entry") {
+				outage();
+			}
+			const sessionId = await mirror(QUESTION);
+			if (unread === "Say more") {
+				outage();
+				await refine(sessionId, "say_more");
+			}
+			expect(await readSession(sessionId)).toMatchObject({
+				errorCode: "entry_unread",
+				opening: QUESTION,
+				state: "error",
+			});
+
+			await user.t.mutation(api.sessions.retrySession, { sessionId });
+			await (unread === "entry"
+				? user.root.action(internal.ai.process.generateMirror, {
+						rawText: WROTE,
+						sessionId,
+					})
+				: user.root.action(internal.ai.clarify.handleClarification, {
+						sessionId,
+						turnNumber: 1,
+					}));
+
+			expect(await readSession(sessionId)).toMatchObject({
+				opening: QUESTION,
+				state: "mirror_delivered",
+			});
+			for (const prompt of [
+				stub.classifier.at(-1)?.userPrompt,
+				stub.mirror.at(-1)?.user,
+			]) {
+				expect(prompt).toContain(`Xolace asked: "${QUESTION.text}"`);
+			}
+			expect(await readTags(sessionId)).toEqual(["my dad"]);
+		}
+	);
 
 	it("without one, every prompt is what it was", async () => {
 		const sessionId = await mirror();
