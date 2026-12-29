@@ -15,6 +15,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useSessionMode } from "@/context/session-mode-context";
 import { trackOpeningAnswered } from "@/features/reflect/analytics";
 import {
 	clearReflectDraft,
@@ -31,6 +32,7 @@ import {
 } from "@/features/reflect/session/session-service";
 import type {
 	FeedbackType,
+	HeldSend,
 	ReflectionAction,
 	ReflectionStateName,
 } from "@/features/reflect/session/types";
@@ -50,6 +52,7 @@ const MIRROR_SCREENS: ReadonlySet<ReflectionStateName> = new Set([
 
 export function useReflectionMachine() {
 	const { userId } = useAuth();
+	const { mode } = useSessionMode();
 	const [state, dispatchAt] = useReducer(timedReducer, userId, (id) =>
 		openedWith(readReflectDraft(id))
 	);
@@ -217,28 +220,33 @@ export function useReflectionMachine() {
 	}, [sessionId, isLoading]);
 
 	const submitReflection = useCallback(
-		async (opening: Opening) => {
+		async (opening: Opening, held?: HeldSend) => {
 			if (busyRef.current) {
 				return;
 			}
+			// biome-ignore lint/style/useDestructuring: `const { typing } = state` reads as a capture of all of `state`, so useExhaustiveDependencies would want `state` as the dependency instead of `state.typing`.
+			const typing = state.typing;
+			const sent = held ?? {
+				inputDuration:
+					typing.startedAt === null ? undefined : Date.now() - typing.startedAt,
+				mode,
+				opening,
+			};
 			if (isLoading) {
-				dispatch({ opening, type: "HOLD_SEND" });
+				dispatch({ send: sent, type: "HOLD_SEND" });
 				return;
 			}
 			busyRef.current = true;
 			abortRecording();
 			flushReflectDraft();
 			dispatch({ type: "SUBMIT" });
-			// biome-ignore lint/style/useDestructuring: `const { typing } = state` reads as a capture of all of `state`, so useExhaustiveDependencies would want `state` as the dependency instead of `state.typing`.
-			const typing = state.typing;
-			const duration =
-				typing.startedAt === null ? undefined : Date.now() - typing.startedAt;
 			try {
 				await initiateAndSubmit(
 					state.entryText,
 					state.entryType,
 					opening,
-					duration,
+					sent.mode,
+					sent.inputDuration,
 					typing.froze,
 					typing.frozeMs,
 					state.selectedTextures
@@ -264,6 +272,7 @@ export function useReflectionMachine() {
 			state.selectedTextures,
 			initiateAndSubmit,
 			isLoading,
+			mode,
 			posthog,
 			dispatch,
 			dispatchError,
@@ -272,12 +281,13 @@ export function useReflectionMachine() {
 	);
 
 	const submitScaffold = useCallback(
-		async (opening: Opening) => {
+		async (opening: Opening, held?: HeldSend) => {
 			if (busyRef.current) {
 				return;
 			}
+			const sent = held ?? { inputDuration: undefined, mode, opening };
 			if (isLoading) {
-				dispatch({ opening, type: "HOLD_SEND" });
+				dispatch({ send: sent, type: "HOLD_SEND" });
 				return;
 			}
 			busyRef.current = true;
@@ -288,6 +298,7 @@ export function useReflectionMachine() {
 					state.selectedTextures.join(", "),
 					"scaffold",
 					opening,
+					sent.mode,
 					undefined,
 					false,
 					undefined,
@@ -311,6 +322,7 @@ export function useReflectionMachine() {
 			state.selectedTextures,
 			initiateAndSubmit,
 			isLoading,
+			mode,
 			posthog,
 			dispatch,
 			dispatchError,
@@ -327,9 +339,9 @@ export function useReflectionMachine() {
 			return;
 		}
 		if (state.entryText.trim()) {
-			submitReflection(heldSend);
+			submitReflection(heldSend.opening, heldSend);
 		} else {
-			submitScaffold(heldSend);
+			submitScaffold(heldSend.opening, heldSend);
 		}
 	});
 	// biome-ignore lint/plugin/no-unreasoned-effect: sends what waited to hear from the server (Convex) that no other session is open.

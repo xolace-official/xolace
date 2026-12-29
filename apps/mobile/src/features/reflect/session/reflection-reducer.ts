@@ -157,7 +157,7 @@ export function reducer(
 			};
 
 		case "HOLD_SEND":
-			return { ...state, heldSend: action.opening, screen: "processing" };
+			return { ...state, heldSend: action.send, screen: "processing" };
 
 		case "THATS_IT":
 			return { ...state, screen: "path-selection" };
@@ -227,7 +227,6 @@ export function reducer(
 						entryText: state.entryText,
 						entryType: state.entryType,
 						selectedTextures: state.selectedTextures,
-						typing: state.typing,
 					}
 				: initialState;
 

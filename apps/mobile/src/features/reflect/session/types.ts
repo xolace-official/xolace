@@ -1,4 +1,5 @@
 import type { SessionErrorCode } from "@xolace/backend/shared";
+import type { SessionMode } from "@/context/session-mode-context";
 import type { Draft } from "@/features/reflect/reflect-draft";
 import type { Opening } from "@/features/reflect/reflect-model";
 
@@ -34,7 +35,7 @@ export type ReflectionAction =
 	| { type: "PAUSE_TIMEOUT" }
 	| { type: "RESUME_TYPING" }
 	| { type: "SUBMIT" }
-	| { type: "HOLD_SEND"; opening: Opening }
+	| { type: "HOLD_SEND"; send: HeldSend }
 	| { type: "THATS_IT" }
 	| { type: "NOT_QUITE" }
 	| { type: "SAY_MORE" }
@@ -50,6 +51,14 @@ export type ReflectionAction =
 	| { type: "BACK_TO_MIRROR" }
 	| { type: "CLEAR_TEXTURES" };
 
+/** A send that waits to hear whether another session is open, as it was when they pressed it. */
+export interface HeldSend {
+	/** How long they had been writing. */
+	inputDuration: number | undefined;
+	mode: SessionMode;
+	opening: Opening;
+}
+
 /** When writing started and how long the typing nudge held it, for the submit's telemetry. */
 export interface TypingClock {
 	froze: boolean;
@@ -64,8 +73,7 @@ export interface ReflectionState {
 	entryType: EntryType;
 	errorCode: SessionErrorCode | null;
 	errorMessage: string;
-	/** The opening of a send that waits to hear whether another session is open. */
-	heldSend: Opening | null;
+	heldSend: HeldSend | null;
 	lastFeedbackType: FeedbackType | null;
 	missReason: MissReason | null;
 	screen: ReflectionStateName;

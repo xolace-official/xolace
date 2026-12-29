@@ -26,6 +26,7 @@ afterAll(() => {
 
 const app = vi.hoisted(() => ({
 	called: [] as [string, unknown][],
+	mode: "day",
 	/** What each query answers; one that isn't here has not answered. */
 	server: {} as Record<string, unknown>,
 	store: {} as Record<string, unknown>,
@@ -63,7 +64,7 @@ vi.mock("react-native", () => ({
 vi.mock("react-native-pulsar", () => ({ Presets: { wobble: vi.fn() } }));
 vi.mock("@/components/shared/toast", () => ({ toast: app.toast }));
 vi.mock("@/context/session-mode-context", () => ({
-	useSessionMode: () => ({ isNight: false, mode: "day" }),
+	useSessionMode: () => ({ isNight: app.mode === "night", mode: app.mode }),
 }));
 vi.mock("@/features/purchases/use-paywall", () => ({
 	usePaywall: () => vi.fn(),
@@ -136,6 +137,7 @@ beforeEach(async () => {
 	vi.useFakeTimers({ now: new Date(2026, 5, 10, 9) });
 	vi.clearAllMocks();
 	app.called = [];
+	app.mode = "day";
 	app.server = {};
 	app.take = false;
 	app.userId = "user_1";
@@ -178,6 +180,47 @@ describe("before the server has answered", () => {
 		expect(app.called).toContainEqual([
 			"sessions:submitInput",
 			expect.objectContaining({ rawText: "long day", sessionId: "new" }),
+		]);
+	});
+
+	it.each(["long day", ""])(
+		"tells the mirror when they pressed send, not when it went (%o)",
+		async (text) => {
+			app.mode = "night";
+			act(() => hook.result().actions.togglePick("hollow"));
+			if (text) {
+				write(text);
+				await act(async () => vi.advanceTimersByTimeAsync(5000));
+			}
+			await send();
+			await act(async () => vi.advanceTimersByTimeAsync(9 * 3_600_000));
+			app.mode = "day";
+			await answer({ [ACTIVE]: null });
+			expect(app.called).toContainEqual([
+				"sessions:initiate",
+				expect.objectContaining({ sessionMode: "night" }),
+			]);
+			expect(app.called).toContainEqual([
+				"sessions:submitInput",
+				expect.objectContaining({ inputDuration: text ? 5000 : undefined }),
+			]);
+		}
+	);
+
+	it("starts the writing time again for words an open session gave back", async () => {
+		write("long day");
+		await answer({ [ACTIVE]: MIRROR, [BY_ID]: MIRROR });
+		await act(async () => vi.advanceTimersByTimeAsync(9 * 3_600_000));
+		await answer({
+			[ACTIVE]: null,
+			[BY_ID]: { ...MIRROR, state: "completed" },
+		});
+		write("long day, still");
+		await act(async () => vi.advanceTimersByTimeAsync(2000));
+		await send();
+		expect(app.called).toContainEqual([
+			"sessions:submitInput",
+			expect.objectContaining({ inputDuration: 2000 }),
 		]);
 	});
 

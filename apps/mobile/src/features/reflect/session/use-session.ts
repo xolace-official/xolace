@@ -2,7 +2,7 @@ import { api } from "@xolace/backend/convex/_generated/api";
 import type { Id } from "@xolace/backend/convex/_generated/dataModel";
 import { useMutation, useQuery } from "convex/react";
 import { useCallback, useState } from "react";
-import { useSessionMode } from "@/context/session-mode-context";
+import type { SessionMode } from "@/context/session-mode-context";
 import type { Opening } from "@/features/reflect/reflect-model";
 import { mapEntryType } from "@/features/reflect/session/session-service";
 import type { EntryType } from "@/features/reflect/session/types";
@@ -21,7 +21,6 @@ export function useSession() {
 	const [localSessionId, setLocalSessionId] = useState<Id<"sessions"> | null>(
 		null
 	);
-	const { mode: sessionModeAtHook } = useSessionMode();
 
 	const activeSession = useQuery(
 		api.sessions.getActive,
@@ -75,6 +74,7 @@ export function useSession() {
 			entryType: EntryType,
 			/** What the write screen showed as they sent. */
 			opening: Opening,
+			sessionMode: SessionMode,
 			inputDuration?: number,
 			freezeOccurred = false,
 			freezeDuration?: number,
@@ -90,7 +90,7 @@ export function useSession() {
 				entryType: serverEntryType,
 				fromEntryId,
 				opening,
-				sessionMode: sessionModeAtHook,
+				sessionMode,
 			});
 			if (fromEntryId) {
 				useAppStore.getState().setPendingEventPrompt(null);
@@ -118,7 +118,7 @@ export function useSession() {
 				throw error;
 			}
 		},
-		[initiateMutation, submitInputMutation, abandonMutation, sessionModeAtHook]
+		[initiateMutation, submitInputMutation, abandonMutation]
 	);
 
 	const confirmMirror = useCallback(
