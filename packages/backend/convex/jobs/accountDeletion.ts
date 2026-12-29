@@ -110,11 +110,17 @@ export const purge = internalMutation({
 
 const STACK_FRAME = /^\s+at .+:\d+:\d+\)?$/;
 
+/** A stack begins with the message, where a line can look like a frame. Nothing if it isn't there. */
+function withoutMessage({ message, stack = "" }: Error): string {
+	const at = stack.indexOf(message);
+	return at === -1 ? "" : stack.slice(at + message.length);
+}
+
 /**
- * Says which account stopped at which step, then stops it. An error's own message can quote a row,
+ * Runs a step. Where it fails, says which account stopped at which step, then stops it. An error's own message can quote a row,
  * and so what someone wrote: only its kind and where it came from are logged.
  */
-async function said<T>(
+async function runStep<T>(
 	userId: Id<"users">,
 	step: string,
 	run: () => Promise<T>
@@ -124,7 +130,7 @@ async function said<T>(
 	} catch (error) {
 		const { name, stack } =
 			error instanceof Error
-				? { name: error.name, stack: error.stack ?? "" }
+				? { name: error.name, stack: withoutMessage(error) }
 				: { name: typeof error, stack: "" };
 		const frames = stack.split("\n").filter((line) => STACK_FRAME.test(line));
 		console.error(
@@ -212,7 +218,7 @@ export const purgeUser = internalMutation({
 
 		let hasMore = false;
 		for (const step of steps) {
-			if (await said(user._id, step.name, () => step(ctx, profileId))) {
+			if (await runStep(user._id, step.name, () => step(ctx, profileId))) {
 				hasMore = true;
 			}
 		}
@@ -227,11 +233,11 @@ export const purgeUser = internalMutation({
 
 		// Their sign-in is gone right after, so what a ban is remembered by is made before.
 		if (
-			await said(user._id, "waitsForRecord", () => waitsForRecord(ctx, user))
+			await runStep(user._id, "waitsForRecord", () => waitsForRecord(ctx, user))
 		) {
 			return;
 		}
-		await said(user._id, "finalizePurge", () =>
+		await runStep(user._id, "finalizePurge", () =>
 			finalizePurge(ctx, profileId, user)
 		);
 	},

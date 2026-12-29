@@ -9,7 +9,10 @@ import { aggregatesMock, pushNotificationsMock } from "../test/mocks.helpers";
 /** What becomes of an account whose deletion stops half way (#1416). */
 
 const HOUR = 3_600_000;
-const WORDS = "what they wrote";
+const FRAME = /\n\s+at .+accountDeletion/;
+/** With a line in it that looks like one of a stack. */
+const LINES = ["what they wrote", "    at home:10:30"];
+const WORDS = `${LINES.join("\n")}\n`;
 
 const h = vi.hoisted(() => ({
 	fails: new Set<string>(),
@@ -94,7 +97,11 @@ describe("a deletion that stopped half way", () => {
 			await beginDeleting(user);
 			await settle();
 			expect(said()).toContain(`${user.userId} stopped at ${step}: TypeError`);
-			expect(said()).not.toContain(WORDS);
+			for (const line of LINES) {
+				expect(said()).not.toContain(line);
+			}
+			// Where it came from is still there.
+			expect(said()).toMatch(FRAME);
 		}
 	);
 
@@ -153,7 +160,7 @@ describe("a deletion that stopped half way", () => {
 		expect(await statusOf(fresh)).toBe("gone");
 	});
 
-	it("is done once when two runs come at the same time", async () => {
+	it("is done once, though more than one run of it was started", async () => {
 		const user = await asNewUser();
 		h.fails.add(user.profileId);
 		await beginDeleting(user);
