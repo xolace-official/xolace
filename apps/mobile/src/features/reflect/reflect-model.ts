@@ -356,15 +356,18 @@ export type Opening = NonNullable<Doc<"sessions">["opening"]>;
 
 const optionalRef = (ref: string | undefined) => (ref ? { ref } : {});
 
-/** Their own line first, then a question they chose, late night, the default. */
+/** Their own line first, then a question they chose, late night, one picked for them, the default. */
 export function openingFor({
 	chosen,
 	late,
 	line,
+	picked,
 }: {
 	chosen: Pick<PendingEventPrompt, "eventId" | "fromEntryId" | "text"> | null;
 	late: boolean;
 	line: OpeningLine | null;
+	/** The next of the questions Xolace picks from, once the phone has them. */
+	picked?: { questionId: string; text: string };
 }): Opening {
 	const own = line?.text.trim().split("\n")[0]?.trim();
 	if (line && own) {
@@ -384,9 +387,36 @@ export function openingFor({
 			...optionalRef(chosen.fromEntryId ?? chosen.eventId),
 		};
 	}
-	return late
-		? { kind: "question", source: "late", text: COPY.write.prompt.late }
+	if (late) {
+		return { kind: "question", source: "late", text: COPY.write.prompt.late };
+	}
+	return picked
+		? {
+				kind: "question",
+				ref: picked.questionId,
+				source: "picked",
+				text: picked.text,
+			}
 		: { kind: "question", source: "default", text: COPY.write.prompt.evening };
+}
+
+const XOLACE_CHOSE: ReadonlySet<Opening["source"]> = new Set([
+	"default",
+	"late",
+	"picked",
+]);
+
+/**
+ * What someone looking at `seen` sees next, now that Reflect would open with
+ * `current`: only something they brought replaces it. The hour turning, or a
+ * question arriving late, never does.
+ */
+export function stillSeen(seen: Opening | null, current: Opening): Opening {
+	const same =
+		seen?.source === current.source &&
+		seen.text === current.text &&
+		seen.ref === current.ref;
+	return seen && (same || XOLACE_CHOSE.has(current.source)) ? seen : current;
 }
 
 export interface ResourceRow {

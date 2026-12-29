@@ -24,6 +24,8 @@ const HEAVY = {
 	sent: HEAVY_SAMPLE,
 	stage: "mirror" as const,
 };
+const LONGEST_QUESTION =
+	"What would you like someone close to you to understand about how the last few days have been for you, in your own words?";
 const SEED = "I said I was fine, and I wasn’t.";
 
 /** @public Found by `src/dev/discovered.ts` (`require.context`), which knip can't follow. */
@@ -58,6 +60,11 @@ export const devStates: readonly DevState[] = [
 		id: "seeded",
 		title: "Seeded: a quote reply's line as the question",
 		...reflect({ prompt: shownOpening({ kind: "line", text: SEED }) }),
+	},
+	{
+		id: "long-question",
+		title: "A picked question at its longest (120 characters)",
+		...reflect({ prompt: LONGEST_QUESTION }),
 	},
 	{
 		id: "long-text",

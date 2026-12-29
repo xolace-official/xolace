@@ -5,17 +5,19 @@ import {
 	readReflectDraft,
 	usePersistReflectDraft,
 } from "../reflect-draft";
-import type { Opening } from "../reflect-model";
+import { type Opening, stillSeen } from "../reflect-model";
 import type { ReflectionStateName } from "./types";
 
 /**
  * The opening their words are written under. It stays with the words, and in the
  * saved draft, until they are sent or cleared: only a question they chose to
- * answer since replaces it. With nothing written it is `current`.
+ * answer since replaces it. With nothing written it is what they are looking at:
+ * `current` as the write screen came up, or what they have brought since.
  */
 export function useHeldOpening({
 	asked,
 	current,
+	looking,
 	pickedAt,
 	screen,
 	text,
@@ -24,6 +26,8 @@ export function useHeldOpening({
 	asked: Opening;
 	/** What Reflect would show now: a line, if there is one, else `asked`. */
 	current: Opening;
+	/** The write screen is up. */
+	looking: boolean;
 	/** Tells one pick from another. Never compared as a time: clocks move back. */
 	pickedAt: number | undefined;
 	screen: ReflectionStateName;
@@ -39,22 +43,27 @@ export function useHeldOpening({
 	const writing = text.trim().length > 0;
 	const [stored, setStored] = useState(() => ({
 		held: writing ? restore() : null,
+		seen: null as Opening | null,
 		userId,
 	}));
+	const switched = stored.userId !== userId;
+	const seen = looking
+		? stillSeen(switched ? null : stored.seen, current)
+		: null;
 	let { held } = stored;
 	if (!writing) {
 		held = null;
-	} else if (stored.userId !== userId) {
+	} else if (switched) {
 		held = restore();
 	} else if (!held) {
-		held = { opening: current, pickedAt };
+		held = { opening: seen ?? current, pickedAt };
 	}
 	if (held && pickedAt !== undefined && pickedAt !== held.pickedAt) {
 		held = { opening: asked, pickedAt };
 	}
-	if (held !== stored.held || userId !== stored.userId) {
-		setStored({ held, userId });
+	if (held !== stored.held || seen !== stored.seen || switched) {
+		setStored({ held, seen, userId });
 	}
 	usePersistReflectDraft(userId, text, held, screen);
-	return held?.opening ?? current;
+	return held?.opening ?? seen ?? current;
 }

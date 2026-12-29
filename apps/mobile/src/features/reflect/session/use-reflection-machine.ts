@@ -15,6 +15,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { trackOpeningAnswered } from "@/features/reflect/analytics";
 import {
 	clearReflectDraft,
 	onReflectDraftWiped,
@@ -156,6 +157,9 @@ export function useReflectionMachine() {
 			// Observe perf signal for the felt AI round-trip. Wrapped in try/catch: a throw
 			// here runs before the screen dispatch and would take the mirror down (1.6.0 Android).
 			if (durationMs !== undefined) {
+				if (session) {
+					trackOpeningAnswered(posthog, session);
+				}
 				try {
 					AppMetrics.logEvent("mirror.generated", {
 						attributes: {

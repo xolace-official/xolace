@@ -34,6 +34,10 @@ import { reportFailure } from "./session/report-failure";
 import { useHeldOpening } from "./session/use-held-opening";
 import { useLanding } from "./session/use-landing";
 import { useMirrorVersions } from "./session/use-mirror-versions";
+import {
+	useMarkShown,
+	useOpeningQuestions,
+} from "./session/use-opening-questions";
 import { useReflectBridge } from "./session/use-reflect-bridge";
 import { useReflectionMachine } from "./session/use-reflection-machine";
 import { useSoloOffer } from "./session/use-solo-offer";
@@ -121,13 +125,22 @@ export function useReflectData(): ReflectValue {
 	const shownLines = versions.mv === 2 && revised ? revised : first;
 	const paired = pairPhrases(scaffold ? "" : sent, shownLines);
 	const chosen = pending && pending.expiresAt > Date.now() ? pending : null;
+	const waiting = useOpeningQuestions();
+	const looking = stage === "write" && !m.isLoading;
 	const opening = useHeldOpening({
 		asked: openingFor({ chosen, late, line: null }),
-		current: openingFor({ chosen, late, line: replySeed }),
+		current: openingFor({
+			chosen,
+			late,
+			line: replySeed,
+			picked: waiting?.[0],
+		}),
+		looking,
 		pickedAt: chosen?.pickedAt,
 		screen: s.screen,
 		text: s.entryText,
 	});
+	useMarkShown(looking ? opening : null);
 	const nq = s.screen === "clarify" && s.lastFeedbackType === "not_quite";
 	const sayMore = s.screen === "clarify" && s.lastFeedbackType === "say_more";
 

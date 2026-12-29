@@ -54,6 +54,7 @@ const PICKED: Opening = {
 const props = (current: Opening, text: string, pickedAt?: number) => ({
 	asked: current,
 	current,
+	looking: true,
 	pickedAt,
 	text,
 });
@@ -81,6 +82,46 @@ beforeEach(async () => {
 });
 afterEach(() => {
 	vi.useRealTimers();
+});
+
+const ASKED: Opening = {
+	kind: "question",
+	ref: "q1",
+	source: "picked",
+	text: "What is today asking of you?",
+};
+const NEXT: Opening = { ...ASKED, ref: "q2", text: "How is today going?" };
+
+describe("the question while someone looks at it", () => {
+	it("holds still when one arrives late, the hour turns, or theirs is marked shown", () => {
+		const slow = mount(props(DEFAULT, ""));
+		slow.rerender(props(ASKED, ""));
+		expect(slow.result()).toEqual(DEFAULT);
+		const hook = mount(props(ASKED, ""));
+		hook.rerender(props(NEXT, ""));
+		hook.rerender(props(LATE, ""));
+		expect(hook.result()).toEqual(ASKED);
+		hook.rerender(props(LATE, "a lot"));
+		expect(hook.result()).toEqual(ASKED);
+		hook.rerender(props(LATE, ""));
+		expect(hook.result()).toEqual(ASKED);
+	});
+
+	it("gives way to a line they bring", () => {
+		const hook = mount(props(ASKED, ""));
+		hook.rerender(props(LINE, ""));
+		expect(hook.result()).toEqual(LINE);
+	});
+
+	it("is a new one next time they look, and for another account", () => {
+		const hook = mount(props(ASKED, ""));
+		hook.rerender({ ...props(NEXT, ""), looking: false });
+		hook.rerender(props(NEXT, ""));
+		expect(hook.result()).toEqual(NEXT);
+		who.userId = "user_2";
+		hook.rerender(props(DEFAULT, ""));
+		expect(hook.result()).toEqual(DEFAULT);
+	});
 });
 
 describe("the opening a draft was written under", () => {

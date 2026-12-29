@@ -3,7 +3,13 @@ import { describe, expect, it } from "vitest";
 import { shownOpening } from "@/lib/shown-opening";
 import { COPY } from "./copy";
 import { BUSY_MESSAGE, LIMIT_MESSAGE, RESOURCES } from "./dev/fixtures";
-import { openingFor, resourceRows, stageOf, waitError } from "./reflect-model";
+import {
+	openingFor,
+	resourceRows,
+	stageOf,
+	stillSeen,
+	waitError,
+} from "./reflect-model";
 
 describe("stageOf", () => {
 	it("waits while processing, and on an error (the words are kept there)", () => {
@@ -48,6 +54,24 @@ describe("openingFor", () => {
 		});
 	});
 
+	it("asks a picked question after late night's, and before the default", () => {
+		const picked = { questionId: "q1", text: "What is today asking of you?" };
+		expect(
+			openingFor({ chosen: null, late: true, line: null, picked }).source
+		).toBe("late");
+		expect(openingFor({ chosen, late: false, line: null, picked }).source).toBe(
+			"library"
+		);
+		expect(
+			openingFor({ chosen: null, late: false, line: null, picked })
+		).toEqual({
+			kind: "question",
+			ref: "q1",
+			source: "picked",
+			text: "What is today asking of you?",
+		});
+	});
+
 	it("knows a monthly event's question from a library read's", () => {
 		const monthly = {
 			eventId: "event1" as Id<"monthlyEvents">,
@@ -69,6 +93,25 @@ describe("openingFor", () => {
 		});
 		expect(opening.text).toBe(`${"a".repeat(88)}…`);
 		expect(shownOpening(opening)).toBe(`You wrote: “${opening.text}”`);
+	});
+});
+
+describe("stillSeen", () => {
+	const none = { chosen: null, late: false, line: null };
+	const first = openingFor(none);
+
+	it("keeps what they are looking at when a question arrives late or the hour turns", () => {
+		const picked = { questionId: "q1", text: "What is today asking of you?" };
+		expect(stillSeen(first, openingFor({ ...none, picked }))).toBe(first);
+		expect(stillSeen(first, openingFor({ ...none, late: true }))).toBe(first);
+	});
+
+	it("gives way to a line they brought", () => {
+		const line = openingFor({
+			...none,
+			line: { source: "quote_reply", text: "I miss it" },
+		});
+		expect(stillSeen(first, line)).toBe(line);
 	});
 });
 
