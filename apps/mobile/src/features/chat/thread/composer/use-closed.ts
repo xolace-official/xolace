@@ -18,20 +18,13 @@ export function useClosed(closed: Closed | undefined): Closed | undefined {
 		if (!isClosed) {
 			return;
 		}
-		let isOver = false;
-		const swap = () => {
-			if (!isOver) {
-				setIsDown(true);
-			}
-		};
+		// If they can send again by then, it is false again at once.
+		const swap = () => setIsDown(true);
 		if (KeyboardController.isVisible()) {
 			KeyboardController.dismiss().then(swap, swap);
 		} else {
 			swap();
 		}
-		return () => {
-			isOver = true;
-		};
 	}, [isClosed]);
 	return isDown ? closed : undefined;
 }

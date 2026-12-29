@@ -11,8 +11,8 @@ export const mark = internalMutation({
 	handler: async (ctx, { restrictionId }) => {
 		const row = await ctx.db.get("moderation_restrictions", restrictionId);
 		const now = Date.now();
-		// Lifted, or another took its place, is a change they have had.
-		if (row && row.liftedAt === undefined && (row.until ?? 0) <= now) {
+		// One lifted, or that another took the place of, is marked too: it costs them one more read.
+		if (row && (row.until ?? 0) <= now) {
 			await ctx.db.patch("moderation_restrictions", restrictionId, {
 				overAt: now,
 			});

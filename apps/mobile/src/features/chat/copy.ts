@@ -101,7 +101,6 @@ export const COPY = {
 			count === "1" ? "Archived, 1 chat" : `Archived, ${count} chats`,
 		title: "Archived",
 	},
-	/** Asked before a block. What they are told of who can still read depends on their side. */
 	/** Xolace took chat off their account. The address is one that people at Xolace read. */
 	banned: {
 		address: SUPPORT,
@@ -111,6 +110,7 @@ export const COPY = {
 		noMail: "No mail app found",
 		title: "Chat is no longer available on your account",
 	},
+	/** Asked before a block. What they are told of who can still read depends on their side. */
 	block: {
 		body: (
 			name: string,

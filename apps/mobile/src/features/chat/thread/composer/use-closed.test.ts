@@ -49,6 +49,8 @@ it("waits for the keyboard, then says what stops them by then", async () => {
 	expect(field.result()).toBe(RESTRICTED);
 	await act(async () => field.rerender(undefined));
 	expect(field.result()).toBeUndefined();
+	await act(async () => field.rerender(LOCKED));
+	expect(field.result()).toBeUndefined();
 });
 
 it("keeps the field where it opened again on the way down", async () => {

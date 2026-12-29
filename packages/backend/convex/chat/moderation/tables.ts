@@ -118,7 +118,7 @@ export const chatModerationTables = {
 		endsAt: v.optional(v.number()),
 		kind: v.union(v.literal("restrict"), v.literal("ban")),
 		liftedAt: v.optional(v.number()),
-		/** It ran out then (`restrictionOver.ts`). `endsAt` alone says whether it is in force. */
+		/** Only wakes the screens they have open (`restrictionOver.ts`): never what says it is over. */
 		overAt: v.optional(v.number()),
 		profileId: v.id("emotional_profiles"),
 		/** The report it came from. */

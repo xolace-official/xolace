@@ -137,6 +137,14 @@ describe("a ban", () => {
 		expect(thread.result().state).toMatchObject({ left: "I was going to" });
 	});
 
+	it("opens nothing here again while the server hasn't said it is lifted", async () => {
+		const app = await openedRiver();
+		await bans(app);
+		server.online = false;
+		await app.reopened();
+		expect(leftBehind()).toEqual([]);
+	});
+
 	it("stands in the place of every screen a link can open", async () => {
 		server.banned = true;
 		const app = await launch(ME);
@@ -235,6 +243,8 @@ describe("someone else, on the phone of someone banned", () => {
 		await bans(app, thread);
 		await app.signedInAs(null);
 		await app.signedInAs(SOMEONE_ELSE);
+		// What the server last said of the other one doesn't close theirs.
+		expect(leftBehind()).not.toEqual([]);
 		server.banned = false;
 		await app.reopened();
 		await isWriting(thread, "Mine");
@@ -242,5 +252,14 @@ describe("someone else, on the phone of someone banned", () => {
 		expect(await namesIn(app)).toEqual(expect.arrayContaining(["River"]));
 		await app.signedInAs(null);
 		expect(leftBehind()).toEqual([]);
+	});
+
+	it("gets none of the words the last one hadn't sent, which a sign-out forgets", async () => {
+		const app = await openedRiver();
+		await isWriting(await app.open("river"), "I was going to");
+		const { unsentIn } = await import("../outbox/unsent");
+		expect(unsentIn("river")).toBe("I was going to");
+		await app.signedInAs(null);
+		expect(unsentIn("river")).toBe("");
 	});
 });
