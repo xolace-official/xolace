@@ -175,9 +175,11 @@ export const handleClarification = internalAction({
 					shown
 				);
 
+			const storedLevel = metadata.safeguardLevel ?? "none";
 			const evidence = {
 				country: context.country,
 				recentMetadata: context.recentMetadata,
+				storedLevel,
 				words: accumulatedInput,
 			};
 			const moderation =
@@ -242,7 +244,6 @@ export const handleClarification = internalAction({
 				userLanguageTags: metadata.userLanguageTags,
 			};
 
-			const storedLevel = metadata.safeguardLevel ?? "none";
 			let safeguard: SafeguardResult | null = null;
 			if (moderationResult && reclassified) {
 				safeguard = evaluateSafeguard(

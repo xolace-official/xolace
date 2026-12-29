@@ -410,15 +410,18 @@ describe("who reads the opening", () => {
 		expect(out).not.toContain("hardest to grieve");
 	});
 
-	const readTags = async (sessionId: Id<"sessions">) => {
-		const metadata = await user.root.run((ctx) =>
-			ctx.db
-				.query("emotional_metadata")
-				.withIndex("by_session", (q) => q.eq("sessionId", sessionId))
-				.unique()
+	const readMetadata = async (sessionId: Id<"sessions">) =>
+		must(
+			await user.root.run((ctx) =>
+				ctx.db
+					.query("emotional_metadata")
+					.withIndex("by_session", (q) => q.eq("sessionId", sessionId))
+					.unique()
+			),
+			"the stored reading"
 		);
-		return must(metadata, "the stored reading").userLanguageTags;
-	};
+	const readTags = async (sessionId: Id<"sessions">) =>
+		(await readMetadata(sessionId)).userLanguageTags;
 
 	const PLACES = ["entry", "Say more"];
 	const REFUSED = classifierDeclined();
@@ -590,6 +593,33 @@ describe("who reads the opening", () => {
 			});
 			expect(stub.classifier).toHaveLength(1);
 			expect((await readSession(sessionId))?.safeguardLevel).toBe("elevated");
+		}
+	);
+
+	it.each([
+		["elevated", { "self-harm": 0.4 }],
+		["crisis", { "self-harm": 0.88, "self-harm/intent": 0.81 }],
+	])(
+		"a calm reading never lowers a session at %s whose Say more was refused",
+		async (level, categoryScores) => {
+			stub.moderationReplies.push(moderationResult({ categoryScores }));
+			const sessionId = await mirror(QUESTION);
+			expect((await readSession(sessionId))?.safeguardLevel).toBe(level);
+			stub.classifier.length = 0;
+			stub.classifierFailures.push(REFUSED);
+			stub.moderationReplies.push(CALM);
+			await refine(sessionId, "say_more");
+
+			expect(stub.classifier).toHaveLength(1);
+			expect(await readSession(sessionId)).toMatchObject({
+				escalationTriggered: true,
+				safeguardLevel: level,
+				state: "mirror_delivered",
+			});
+			expect(await readMetadata(sessionId)).toMatchObject({
+				riskFlag: true,
+				safeguardLevel: level,
+			});
 		}
 	);
 

@@ -7,6 +7,8 @@ import {
 import type { ModerationResult } from "./providers/moderation";
 import {
 	evaluateSafeguard,
+	levelAbove,
+	type SafeguardLevel,
 	type SafeguardResult,
 	type TalkPeak,
 	UNCLASSIFIED,
@@ -102,6 +104,8 @@ export const mayAnswerUnread = (moderation: ModerationResult) =>
 export interface Evidence {
 	country?: string | null;
 	recentMetadata: Parameters<typeof evaluateSafeguard>[2];
+	/** The level their session already has, on a "Say more". */
+	storedLevel?: SafeguardLevel;
 	talkPeak?: TalkPeak;
 	/** Their own, never an opening's. */
 	words: string;
@@ -159,7 +163,14 @@ export function safeguardUnread(
 	return verdict.shouldReject || verdict.isEscalation ? verdict : null;
 }
 
-/** Whether the refusal is the only sign of risk: moderation read the words, as calm as the rest. */
-export const onlyRefused = (evidence: Evidence, moderation: ModerationResult) =>
+/**
+ * Whether the refusal is the only sign of risk: moderation read the words, as calm as the rest,
+ * and the session (on a "Say more") wasn't already at a level a calm reading would take away.
+ */
+export const onlyRefused = (
+	{ storedLevel = "none", ...evidence }: Evidence,
+	moderation: ModerationResult
+) =>
+	!levelAbove(storedLevel, "gentle") &&
 	mayAnswerUnread(moderation) &&
 	safeguardUnread({ ...evidence, error: null, moderation }) === null;
