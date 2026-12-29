@@ -175,16 +175,31 @@ export const handleClarification = internalAction({
 					shown
 				);
 
+			const evidence = {
+				country: context.country,
+				recentMetadata: context.recentMetadata,
+				words: accumulatedInput,
+			};
+			const moderation =
+				addedText.length > 0
+					? moderationCache
+							.fetch(ctx, { text: accumulatedInput })
+							.catch(() => MODERATION_UNAVAILABLE)
+					: null;
+
 			let unreadError: unknown;
 			const [read, [episodic, exerciseSimilarity], moderationResult] =
 				await Promise.all([
-					addedText.length > 0
-						? readEntry(ctx, opening, classifierPrompt).catch(
-								(error: unknown) => {
-									unreadError = error;
-									return null;
-								}
-							)
+					moderation
+						? readEntry(ctx, {
+								evidence,
+								moderation,
+								opening,
+								promptUnder: classifierPrompt,
+							}).catch((error: unknown) => {
+								unreadError = error;
+								return null;
+							})
 						: Promise.resolve(null),
 					context.isFirstSession
 						? Promise.resolve<[EpisodicSearch, ExerciseSimilarity | undefined]>(
@@ -207,11 +222,7 @@ export const handleClarification = internalAction({
 										: Promise.resolve(undefined),
 								])
 							),
-					addedText.length > 0
-						? moderationCache
-								.fetch(ctx, { text: accumulatedInput })
-								.catch(() => MODERATION_UNAVAILABLE)
-						: Promise.resolve(null),
+					moderation,
 				]);
 
 			const reclassified =
@@ -242,11 +253,9 @@ export const handleClarification = internalAction({
 				);
 			} else if (moderationResult) {
 				const unread = safeguardUnread({
-					country: context.country,
+					...evidence,
 					error: unreadError,
 					moderation: moderationResult,
-					recentMetadata: context.recentMetadata,
-					words: accumulatedInput,
 				});
 				if (!(unread || mayAnswerUnread(moderationResult))) {
 					throw new EntryUnread(unreadError);

@@ -165,12 +165,26 @@ export const generateMirror = internalAction({
 					shown
 				);
 
+			const talkPeak = session.talkSafety as TalkPeak | undefined;
+			const evidence = {
+				country: context.country,
+				recentMetadata: context.recentMetadata,
+				talkPeak,
+				words: entry,
+			};
+			const moderation = moderationCache
+				.fetch(ctx, { text: entry })
+				.catch(() => MODERATION_UNAVAILABLE);
+
 			const [moderationResult, reading, [episodic, exerciseSimilarity]] =
 				await Promise.all([
-					moderationCache
-						.fetch(ctx, { text: entry })
-						.catch(() => MODERATION_UNAVAILABLE),
-					readEntry(ctx, opening, classifierPrompt).then(
+					moderation,
+					readEntry(ctx, {
+						evidence,
+						moderation,
+						opening,
+						promptUnder: classifierPrompt,
+					}).then(
 						(result) => ({ ok: true as const, result }),
 						(error: unknown) => ({ error, ok: false as const })
 					),
@@ -198,7 +212,6 @@ export const generateMirror = internalAction({
 			const classification = reading.ok
 				? withoutOpeningWords(reading.result, session.opening, entry)
 				: UNREAD;
-			const talkPeak = session.talkSafety as TalkPeak | undefined;
 
 			const safeguard = reading.ok
 				? withTalkPeak(
@@ -212,12 +225,9 @@ export const generateMirror = internalAction({
 						context.country
 					)
 				: (safeguardUnread({
-						country: context.country,
+						...evidence,
 						error: reading.error,
 						moderation: moderationResult,
-						recentMetadata: context.recentMetadata,
-						talkPeak,
-						words: entry,
 					}) ?? unreadable(reading.error));
 			console.log("safeguard ", safeguard);
 

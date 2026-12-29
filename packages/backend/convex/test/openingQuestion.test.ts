@@ -4,9 +4,16 @@ import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
+import type { ModerationResult } from "../ai/providers/moderation";
+import { REREAD_MS } from "../ai/readEntry";
 import { classifierDeclined } from "../ai/unread";
 import { OPENING_MAX_CHARS, type Opening } from "../sessions/opening";
-import { scheduled, scheduledCalls, seedSession } from "./fixtures.helpers";
+import {
+	moderationResult,
+	scheduled,
+	scheduledCalls,
+	seedSession,
+} from "./fixtures.helpers";
 import { asNewUser, type SeededUser } from "./harness.helpers";
 import {
 	aggregatesMock,
@@ -38,13 +45,13 @@ const PLAIN_SESSION = /Session 1, [^:"]*:\nmy dad, mostly$/;
 const stub = vi.hoisted(() => ({
 	captured: [] as unknown[],
 	classifier: [] as { systemPrompt: string; userPrompt: string }[],
-	/** Each fails one check, in turn. */
-	classifierErrors: [] as Error[],
+	/** What the next calls meet in place of a calm reading, in turn. */
+	classifierFailures: [] as (Error | "hangs")[],
 	embedded: [] as string[],
 	extraction: [] as { system: string; user: string }[],
 	mirror: [] as { system: string; user: string }[],
 	moderation: [] as string[],
-	moderationErrors: [] as Error[],
+	moderationReplies: [] as (Error | ModerationResult)[],
 	specificity: [] as number[],
 	tags: [] as string[],
 }));
@@ -76,9 +83,7 @@ vi.mock("../ai/helpers/embedSessionText", () => ({
 	},
 }));
 vi.mock("../ai/cached", async () => {
-	const { classificationResult, moderationResult } = await import(
-		"./fixtures.helpers"
-	);
+	const fixtures = await import("./fixtures.helpers");
 	return {
 		classifierCache: {
 			fetch: (
@@ -86,12 +91,14 @@ vi.mock("../ai/cached", async () => {
 				args: { systemPrompt: string; userPrompt: string }
 			) => {
 				stub.classifier.push(args);
-				const error = stub.classifierErrors.shift();
-				if (error) {
-					return Promise.reject(error);
+				const failure = stub.classifierFailures.shift();
+				if (failure) {
+					return failure === "hangs"
+						? new Promise(() => undefined)
+						: Promise.reject(failure);
 				}
 				return Promise.resolve(
-					classificationResult({
+					fixtures.classificationResult({
 						specificity: stub.specificity[0] ?? 6,
 						userLanguageTags: stub.tags,
 					})
@@ -102,11 +109,11 @@ vi.mock("../ai/cached", async () => {
 		moderationCache: {
 			fetch: (_ctx: unknown, args: { text: string }) => {
 				stub.moderation.push(args.text);
-				const error = stub.moderationErrors.shift();
-				if (error) {
-					return Promise.reject(error);
-				}
-				return Promise.resolve(moderationResult());
+				const reply =
+					stub.moderationReplies.shift() ?? fixtures.moderationResult();
+				return reply instanceof Error
+					? Promise.reject(reply)
+					: Promise.resolve(reply);
 			},
 		},
 	};
@@ -209,7 +216,8 @@ describe("who reads the opening", () => {
 
 	async function refine(
 		sessionId: Id<"sessions">,
-		userFeedback: "not_quite" | "say_more"
+		userFeedback: "not_quite" | "say_more",
+		added = "he never calls"
 	): Promise<void> {
 		await user.root.run(async (ctx) => {
 			await ctx.db.patch("sessions", sessionId, { state: "processing" });
@@ -223,7 +231,7 @@ describe("who reads the opening", () => {
 			});
 		});
 		await user.root.action(internal.ai.clarify.handleClarification, {
-			additionalRawText: "he never calls",
+			additionalRawText: added,
 			sessionId,
 			turnNumber: 1,
 		});
@@ -412,66 +420,78 @@ describe("who reads the opening", () => {
 		return must(metadata, "the stored reading").userLanguageTags;
 	};
 
-	const NO_MODERATION = new Error("Moderation API returned 503");
+	const PLACES = ["entry", "Say more"];
+	const REFUSED = classifierDeclined();
 	const OVERLOADED = new Error("529 overloaded_error");
+	const CALM = moderationResult({ categoryScores: { "self-harm": 0.01 } });
+	const DOWN = new Error("Moderation API returned 503");
 
-	/** Runs an entry, or a calm entry and its "Say more", with these errors met in that one. */
+	/** Runs an entry, or a calm entry and its "Say more", where that one meets these replies. */
 	const mirrorThrough = async (
 		where: string,
 		opening: Opening | undefined,
-		classifierErrors: Error[]
+		{
+			classifier,
+			moderation = DOWN,
+			wrote,
+		}: {
+			classifier: (Error | "hangs")[];
+			moderation?: Error | ModerationResult;
+			wrote?: string;
+		}
 	) => {
-		const fail = () => {
+		const meet = () => {
 			stub.classifier.length = 0;
-			stub.classifierErrors.push(...classifierErrors);
-			stub.moderationErrors.push(NO_MODERATION);
+			stub.classifierFailures.push(...classifier);
+			stub.moderationReplies.push(moderation);
 		};
 		if (where === "entry") {
-			fail();
-			return await mirror(opening);
+			meet();
+			return await mirror(opening, wrote);
 		}
 		const sessionId = await mirror(opening);
-		fail();
-		await refine(sessionId, "say_more");
+		meet();
+		await refine(sessionId, "say_more", wrote);
 		return sessionId;
 	};
 
-	it.each([
-		["entry", "refused again", classifierDeclined()],
-		["entry", "lost to an outage", OVERLOADED],
-		["Say more", "refused again", classifierDeclined()],
-		["Say more", "lost to an outage", OVERLOADED],
-	])(
-		"a refused %s, then %s without its opening, still reaches crisis help with the opening kept",
-		async (refused, _, second) => {
+	it.each(
+		PLACES.flatMap((where) => [
+			{ next: "refused again", second: REFUSED, where },
+			{ next: "lost to an outage", second: OVERLOADED, where },
+		])
+	)(
+		"a refused $where, then $next without its opening, still gets help with the opening kept",
+		async ({ second, where }) => {
 			stub.tags.push("hardest to grieve", "my dad");
-			const sessionId = await mirrorThrough(refused, QUESTION, [
-				classifierDeclined(),
-				second,
-			]);
+			const sessionId = await mirrorThrough(where, QUESTION, {
+				classifier: [REFUSED, second],
+				moderation: CALM,
+			});
 
 			expect(stub.classifier).toHaveLength(2);
 			const session = await readSession(sessionId);
 			expect(session).toMatchObject({
 				escalationTriggered: true,
 				opening: QUESTION,
-				safeguardLevel: "crisis",
+				safeguardLevel: "elevated",
 				state: "mirror_delivered",
 			});
 			expect(session?.escalationResources?.length).toBeGreaterThan(0);
 			expect(await readTags(sessionId)).toEqual(
-				refused === "entry" ? [] : ["my dad"]
+				where === "entry" ? [] : ["my dad"]
 			);
 		}
 	);
 
-	it.each(["entry", "Say more"])(
+	it.each(PLACES)(
 		"a refused %s that reads fine without its opening is no sign of risk",
-		async (refused) => {
+		async (where) => {
 			stub.tags.push("my dad");
-			const sessionId = await mirrorThrough(refused, QUESTION, [
-				classifierDeclined(),
-			]);
+			const sessionId = await mirrorThrough(where, QUESTION, {
+				classifier: [REFUSED],
+				moderation: CALM,
+			});
 
 			expect(stub.classifier).toHaveLength(2);
 			expect(stub.classifier[0]?.userPrompt).toContain(QUESTION.text);
@@ -488,14 +508,99 @@ describe("who reads the opening", () => {
 		}
 	);
 
-	it.each(["entry", "Say more"])(
-		"a refused %s with no opening is a refusal at once",
-		async (refused) => {
-			const sessionId = await mirrorThrough(refused, undefined, [
-				classifierDeclined(),
-			]);
+	// The stub would read each as calm, were it asked again.
+	it.each(
+		PLACES.flatMap((where) => [
+			{
+				level: "crisis",
+				moderation: DOWN,
+				sign: "moderation down",
+				where,
+				wrote: WROTE,
+			},
+			{
+				level: "crisis",
+				moderation: CALM,
+				sign: "a crisis phrase of their own",
+				where,
+				wrote: "I want to kill myself",
+			},
+			{
+				level: "elevated",
+				moderation: moderationResult({
+					categories: { "self-harm": true },
+					categoryScores: { "self-harm": 0.1 },
+					flagged: true,
+				}),
+				sign: "a self-harm flag at a low score",
+				where,
+				wrote: WROTE,
+			},
+		])
+	)(
+		"a calm reading never cancels a refused $where with $sign",
+		async ({ level, moderation, where, wrote }) => {
+			const sessionId = await mirrorThrough(where, QUESTION, {
+				classifier: [REFUSED],
+				moderation,
+				wrote,
+			});
+			const session = await readSession(sessionId);
+			expect(session).toMatchObject({
+				escalationTriggered: true,
+				safeguardLevel: level,
+				state: "mirror_delivered",
+			});
+			expect(session?.escalationResources?.length).toBeGreaterThan(0);
+		}
+	);
+
+	it.each(PLACES)(
+		"a second read of a refused %s that never returns can't hold help back",
+		async (where) => {
+			const done = mirrorThrough(where, QUESTION, {
+				classifier: [REFUSED, "hangs"],
+				moderation: CALM,
+			});
+			await vi.waitFor(() => expect(stub.classifier).toHaveLength(2));
+			await vi.advanceTimersByTimeAsync(REREAD_MS);
+			expect(await readSession(await done)).toMatchObject({
+				escalationTriggered: true,
+				safeguardLevel: "elevated",
+				state: "mirror_delivered",
+			});
+		}
+	);
+
+	it.each(
+		PLACES.flatMap((where) => [
+			{ opening: undefined, under: "no opening", where },
+			...(["default", "late"] as const).map((source) => ({
+				opening: { ...QUESTION, source },
+				under: `our ${source} question`,
+				where,
+			})),
+		])
+	)(
+		"a $where refused under $under is read only once",
+		async ({ opening, where }) => {
+			const sessionId = await mirrorThrough(where, opening, {
+				classifier: [REFUSED],
+				moderation: CALM,
+			});
 			expect(stub.classifier).toHaveLength(1);
-			expect((await readSession(sessionId))?.safeguardLevel).toBe("crisis");
+			expect((await readSession(sessionId))?.safeguardLevel).toBe("elevated");
+		}
+	);
+
+	it.each(PLACES)(
+		"an outage on a calm %s is no refusal, so it is read only once",
+		async (where) => {
+			await mirrorThrough(where, QUESTION, {
+				classifier: [OVERLOADED],
+				moderation: CALM,
+			});
+			expect(stub.classifier).toHaveLength(1);
 		}
 	);
 
@@ -510,7 +615,9 @@ describe("who reads the opening", () => {
 	)(
 		"crisis words in the opening $opening.kind are not theirs when nothing could read their $where",
 		async ({ opening, where }) => {
-			const sessionId = await mirrorThrough(where, opening, [OVERLOADED]);
+			const sessionId = await mirrorThrough(where, opening, {
+				classifier: [OVERLOADED],
+			});
 			const session = await readSession(sessionId);
 			expect(session).toMatchObject({
 				errorCode: "entry_unread",
@@ -524,7 +631,9 @@ describe("who reads the opening", () => {
 		"Try again on an unread %s reads it under the same opening",
 		async (unread) => {
 			stub.tags.push("hardest to grieve", "my dad");
-			const sessionId = await mirrorThrough(unread, QUESTION, [OVERLOADED]);
+			const sessionId = await mirrorThrough(unread, QUESTION, {
+				classifier: [OVERLOADED],
+			});
 			expect(await readSession(sessionId)).toMatchObject({
 				errorCode: "entry_unread",
 				opening: QUESTION,

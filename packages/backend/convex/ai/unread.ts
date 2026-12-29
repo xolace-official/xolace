@@ -98,15 +98,19 @@ const flagsSelfHarm = ({ categories }: ModerationResult) =>
 export const mayAnswerUnread = (moderation: ModerationResult) =>
 	answered(moderation) && !moderation.categories.sexual;
 
-/** Null when nothing points to risk, so the caller can ask the person to try again. */
-export function safeguardUnread(input: {
+/** What is known of an unread entry besides moderation. */
+export interface Evidence {
 	country?: string | null;
-	error: unknown;
-	moderation: ModerationResult;
 	recentMetadata: Parameters<typeof evaluateSafeguard>[2];
 	talkPeak?: TalkPeak;
+	/** Their own, never an opening's. */
 	words: string;
-}): SafeguardResult | null {
+}
+
+/** Null when nothing points to risk, so the caller can ask the person to try again. */
+export function safeguardUnread(
+	input: Evidence & { error: unknown; moderation: ModerationResult }
+): SafeguardResult | null {
 	const { country, moderation } = input;
 	const declined = isDeclined(input.error);
 	const base = evaluateSafeguard(
@@ -154,3 +158,8 @@ export function safeguardUnread(input: {
 	verdict = withTalkPeak(verdict, input.talkPeak, country);
 	return verdict.shouldReject || verdict.isEscalation ? verdict : null;
 }
+
+/** Whether the refusal is the only sign of risk: moderation read the words, as calm as the rest. */
+export const onlyRefused = (evidence: Evidence, moderation: ModerationResult) =>
+	mayAnswerUnread(moderation) &&
+	safeguardUnread({ ...evidence, error: null, moderation }) === null;
