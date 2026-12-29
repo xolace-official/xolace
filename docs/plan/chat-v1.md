@@ -408,7 +408,7 @@ never update call them: `convex/chat/pushRoutes.ts`.
 - **Preview** says no more than the chat would show that person at that moment, trimmed to their
   preview setting. Whatever it can't show gets the same `fallback`, without why.
 - **Reply** goes through the same send as `api.chat.send`. It waits up to about 3 seconds for the
-  check before delivery, so that `sent` means the other person has it.
+  check before delivery, so that `sent` means it was delivered.
 
 ### 2.6 Push registration
 
@@ -906,7 +906,8 @@ and [Chat push previews and reply on Expo 58](https://github.com/xolace-official
   WorkManager job posts the reply.
 - **Reply** needs the phone unlocked (`authenticationRequired` on iOS; the Android
   equivalent). A refused or blocked reply posts a local notification: "Your message
-  wasn't sent. Open the chat to see why." It hands its `clientId` and text to the JS
+  wasn't sent. Open the chat to see why." One the server may have taken without the phone
+  hearing how it went is never called unsent (`convex/chat/pushRoutes.ts`). It hands its `clientId` and text to the JS
   outbox through a small shared store at next launch, where the bubble shows **Not sent**
   or **Blocked**. Replying marks the chat read up to the notification's message, once the reply
   is sent.
@@ -1417,7 +1418,8 @@ Small gaps the tickets left. Change them in review if they're wrong.
 - **The text limit is 4,000 graphemes**, the same as an announcement's.
 - **Rate limits** (tune from logs): send, 60 a minute per author with a burst of 20, and
   20 a minute per author in one conversation; react, 60 a minute; report, 10 an hour; preview fetch, 120
-  a minute per device; reply, 20 a minute per device.
+  a minute per device; reply, 20 a minute per device, and 60
+  for asking again how one got on.
 - **Old builds get no session-end offer** after the flip, the same reasoning as `directory`
   returning `[]`.
 - **Chats blocked before the switch** carry over as pair blocks, hidden from both, since there

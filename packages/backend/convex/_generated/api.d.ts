@@ -480,6 +480,7 @@ import type * as letters_validators from "../letters/validators.js";
 import type * as lib_adminAuth from "../lib/adminAuth.js";
 import type * as lib_aggregates from "../lib/aggregates.js";
 import type * as lib_auth from "../lib/auth.js";
+import type * as lib_brokeAt from "../lib/brokeAt.js";
 import type * as lib_camperTag from "../lib/camperTag.js";
 import type * as lib_chatNotifications from "../lib/chatNotifications.js";
 import type * as lib_claimStrength from "../lib/claimStrength.js";
@@ -1241,6 +1242,7 @@ declare const fullApi: ApiFromModules<{
   "lib/adminAuth": typeof lib_adminAuth;
   "lib/aggregates": typeof lib_aggregates;
   "lib/auth": typeof lib_auth;
+  "lib/brokeAt": typeof lib_brokeAt;
   "lib/camperTag": typeof lib_camperTag;
   "lib/chatNotifications": typeof lib_chatNotifications;
   "lib/claimStrength": typeof lib_claimStrength;

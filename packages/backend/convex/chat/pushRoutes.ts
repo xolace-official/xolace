@@ -1,4 +1,4 @@
-import { ConvexError, type Infer, v } from "convex/values";
+import { ConvexError, type Infer, type ObjectType, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import {
@@ -6,7 +6,10 @@ import {
 	httpAction,
 	internalMutation,
 	internalQuery,
+	type MutationCtx,
+	type QueryCtx,
 } from "../_generated/server";
+import { brokeAt } from "../lib/brokeAt";
 import { rateLimiter } from "../lib/rateLimits";
 import { ERROR_CODES } from "../lib/shared";
 import { json } from "../lib/webCaller";
@@ -20,10 +23,10 @@ import {
 } from "./core/conversations";
 import { messageById } from "./core/delivery";
 import { originalFor } from "./core/quotes";
-import { textOf } from "./core/timeline";
+import { messageSentAs, textOf } from "./core/timeline";
 import { CLIENT_ID_MAX_CHARS } from "./limits";
 import { chatNotFound, isOpenTo, requireChatFor } from "./live";
-import { sendAs } from "./messages";
+import { sendAs, wasSentAs } from "./messages";
 import { composerOf, STOPPED } from "./policy";
 import { CREDENTIAL, hashOf, phoneWith } from "./previewCredential";
 import { openTo } from "./push";
@@ -53,15 +56,22 @@ import { startOf } from "./view";
  * **`/chat/push/reply`** `{ conversationId, clientId, text, itemId? }`. `clientId` is a new UUID
  * for each reply, the same when that one is asked again. `itemId` is the notification's: the chat
  * is read up to there, once the reply is `sent`:
- * - 200 `{ result: "sent" }`: the other person has it;
+ * - 200 `{ result: "sent" }`: it was delivered. The chat shows what became of it since;
  * - 200 `{ result: "checking" }`: we have it, and the check before delivery is still at it. Ask
  *   again with the same `clientId` to hear how that went: it is never sent twice;
  * - 200 `{ result: "refused", code }`: `blocked` by the check, `cant_send` in this chat, or
  *   `not_now`, when chat isn't open to them or something broke;
  * - 400 `{ result: "refused", code: "invalid" }`: no such message could be sent.
  *
- * `refused` with any code, also one that build doesn't know, and any other answer, is not sent: the
- * phone says so, and hands `clientId` and `text` to the app, whose own send says why.
+ * **What the phone says.** `sent`: nothing. `blocked` always means not sent, and so does `refused`
+ * with any other code, also one that build doesn't know, **as the answer to its first ask**: it says
+ * so, and hands `clientId` and `text` to the app, whose own send says why.
+ *
+ * Once we may have it, after `checking` or an answer that never came or made no sense, only `sent`
+ * and `blocked` say how it went. Anything else is **unknown**, as a 401, a 429 or `not_now` is: the
+ * phone doesn't say that it wasn't sent, and hands `clientId` and `text` to the app all the same,
+ * whose own send is never a second one under that `clientId`. We do our part: how a reply we have
+ * got on is told before the limit on replies and whether chat is open are asked.
  */
 
 export const PUSH_PREVIEW_PATH = "/chat/push/preview";
@@ -144,45 +154,71 @@ const limitValidator = v.union(
 	v.literal("chatPushReply")
 );
 
-/** Whether this phone may ask, counted against it. Returned, not thrown, so the count stays. */
+const replyFields = {
+	clientId: v.string(),
+	conversationId: v.string(),
+	text: v.string(),
+};
+type Reply = ObjectType<typeof replyFields>;
+
+/** The reply of theirs that we have already, if it is one. */
+async function taken(
+	ctx: QueryCtx,
+	authorProfileId: Id<"emotional_profiles">,
+	{ clientId, conversationId: asked, text }: Reply
+): Promise<Id<"chat_items"> | undefined> {
+	const conversationId = conversationIdIn(ctx, asked);
+	const sent =
+		conversationId &&
+		(await messageSentAs(ctx, { authorProfileId, clientId, conversationId }));
+	return sent && wasSentAs(sent, text) ? sent._id : undefined;
+}
+
+const enteredValidator = v.union(
+	v.object({ replyId: v.optional(v.id("chat_items")) }),
+	v.object({
+		code: v.union(v.literal("rate_limited"), v.literal("unauthorized")),
+		retryAfter: v.optional(v.number()),
+	})
+);
+
+/**
+ * Whether this phone may ask, counted against it. Returned, not thrown, so the count stays. With a
+ * `reply` we have already it gives that one, which has a count of its own, so that nothing which
+ * would stop a new one makes a phone call it unsent.
+ */
 export const enter = internalMutation({
-	args: { hash: v.string(), limit: limitValidator },
-	handler: async (ctx, { hash, limit }) => {
+	args: {
+		hash: v.string(),
+		limit: limitValidator,
+		reply: v.optional(v.object(replyFields)),
+	},
+	handler: async (
+		ctx,
+		{ hash, limit, reply: asked }
+	): Promise<Infer<typeof enteredValidator>> => {
 		const phone = await phoneWith(ctx, hash);
 		if (!phone) {
 			return { code: "unauthorized" as const };
 		}
-		const { ok, retryAfter } = await rateLimiter.limit(ctx, limit, {
-			key: phone.device._id,
-		});
-		return ok ? null : { code: "rate_limited" as const, retryAfter };
+		const replyId = asked && (await taken(ctx, phone.profile._id, asked));
+		const { ok, retryAfter } = await rateLimiter.limit(
+			ctx,
+			replyId ? "chatPushReplyAgain" : limit,
+			{ key: phone.device._id }
+		);
+		return ok ? { replyId } : { code: "rate_limited" as const, retryAfter };
 	},
-	returns: v.union(
-		v.null(),
-		v.object({
-			code: v.union(v.literal("rate_limited"), v.literal("unauthorized")),
-			retryAfter: v.optional(v.number()),
-		})
-	),
+	returns: enteredValidator,
 });
 
-/** The hash of the credential it shows, or the answer to one that may not ask. */
-async function phoneIn(
-	ctx: ActionCtx,
-	request: Request,
-	limit: Infer<typeof limitValidator>
-): Promise<{ hash: string } | { refusal: Response }> {
+/** The hash of the credential it shows, if it shows one. */
+async function hashIn(request: Request): Promise<string | null> {
 	const header = request.headers.get("Authorization") ?? "";
 	const credential = header.slice(DEVICE.length);
-	if (!(header.startsWith(DEVICE) && CREDENTIAL.test(credential))) {
-		return { refusal: refuse({ code: "unauthorized" }) };
-	}
-	const hash = await hashOf(credential);
-	const refused: Refusal | null = await ctx.runMutation(
-		internal.chat.pushRoutes.enter,
-		{ hash, limit }
-	);
-	return refused ? { refusal: refuse(refused) } : { hash };
+	return header.startsWith(DEVICE) && CREDENTIAL.test(credential)
+		? await hashOf(credential)
+		: null;
 }
 
 /** The texts in its body by name, and nothing of what isn't one. */
@@ -268,13 +304,19 @@ export const previewOf = internalQuery({
 
 export const pushPreview = httpAction(async (ctx, request) => {
 	try {
-		const phone = await phoneIn(ctx, request, "chatPushPreview");
-		if ("refusal" in phone) {
-			return phone.refusal;
+		const hash = await hashIn(request);
+		if (!hash) {
+			return refuse({ code: "unauthorized" });
+		}
+		const entered = await ctx.runMutation(internal.chat.pushRoutes.enter, {
+			hash,
+			limit: "chatPushPreview",
+		});
+		if ("code" in entered) {
+			return refuse(entered);
 		}
 		const { itemId } = await textsIn(request);
 		if (itemId !== undefined) {
-			const { hash } = phone;
 			return json(
 				await ctx.runQuery(internal.chat.pushRoutes.previewOf, {
 					hash,
@@ -290,28 +332,43 @@ export const pushPreview = httpAction(async (ctx, request) => {
 	return json(FALLBACK, OK);
 });
 
-/** Sends it as the app would. Refuses by throwing, as `sendAs` does. */
+async function sendReply(
+	ctx: MutationCtx,
+	{
+		clientId,
+		conversationId: asked,
+		hash,
+		text,
+	}: ObjectType<typeof replyFields> & { hash: string }
+): Promise<Id<"chat_items"> | null> {
+	const phone = await phoneWith(ctx, hash);
+	if (!phone) {
+		return null;
+	}
+	await requireChatFor(ctx, phone);
+	const conversationId = conversationIdIn(ctx, asked);
+	const membership =
+		conversationId &&
+		(await membershipOf(ctx, conversationId, phone.profile._id));
+	if (!membership) {
+		throw chatNotFound();
+	}
+	return (await sendAs(ctx, membership, { clientId, text })).itemId;
+}
+
+/** Sends it as the app would. Refuses by throwing, as `sendAs` does, and else tells no more (`brokeAt`). */
 export const reply = internalMutation({
-	args: {
-		clientId: v.string(),
-		conversationId: v.string(),
-		hash: v.string(),
-		text: v.string(),
-	},
-	handler: async (ctx, { clientId, conversationId: asked, hash, text }) => {
-		const phone = await phoneWith(ctx, hash);
-		if (!phone) {
-			return null;
+	args: { ...replyFields, hash: v.string() },
+	handler: async (ctx, args) => {
+		try {
+			return await sendReply(ctx, args);
+		} catch (error) {
+			if (error instanceof ConvexError) {
+				throw error;
+			}
+			console.error(`[chat push] a reply broke: ${brokeAt(error)}`);
 		}
-		await requireChatFor(ctx, phone);
-		const conversationId = conversationIdIn(ctx, asked);
-		const membership =
-			conversationId &&
-			(await membershipOf(ctx, conversationId, phone.profile._id));
-		if (!membership) {
-			throw chatNotFound();
-		}
-		return (await sendAs(ctx, membership, { clientId, text })).itemId;
+		throw new Error("A reply broke");
 	},
 	returns: v.union(v.null(), v.id("chat_items")),
 });
@@ -383,30 +440,50 @@ async function outcomeOf(
 	return outcome;
 }
 
+/** The reply in its body, if one could be sent as it is. */
+function replyIn({
+	clientId,
+	conversationId,
+	text,
+}: Partial<Record<string, string>>): Reply | undefined {
+	return clientId &&
+		clientId.length <= CLIENT_ID_MAX_CHARS &&
+		conversationId &&
+		text
+		? { clientId, conversationId, text }
+		: undefined;
+}
+
 export const pushReply = httpAction(async (ctx, request) => {
 	let sent: Replied;
 	try {
-		const phone = await phoneIn(ctx, request, "chatPushReply");
-		if ("refusal" in phone) {
-			return phone.refusal;
+		const hash = await hashIn(request);
+		if (!hash) {
+			return refuse({ code: "unauthorized" });
 		}
-		const { clientId, conversationId, itemId, text } = await textsIn(request);
-		if (
-			!(clientId && conversationId && text) ||
-			clientId.length > CLIENT_ID_MAX_CHARS
-		) {
+		const texts = await textsIn(request);
+		const asked = replyIn(texts);
+		const entered = await ctx.runMutation(internal.chat.pushRoutes.enter, {
+			hash,
+			limit: "chatPushReply",
+			reply: asked,
+		});
+		if ("code" in entered) {
+			return refuse(entered);
+		}
+		if (!asked) {
 			return refuse({ code: "invalid" });
 		}
-		const replyId = await ctx.runMutation(internal.chat.pushRoutes.reply, {
-			clientId,
-			conversationId,
-			hash: phone.hash,
-			text,
-		});
+		const replyId =
+			entered.replyId ??
+			(await ctx.runMutation(internal.chat.pushRoutes.reply, {
+				...asked,
+				hash,
+			}));
 		if (!replyId) {
 			return refuse({ code: "unauthorized" });
 		}
-		sent = { itemId, replyId };
+		sent = { itemId: texts.itemId, replyId };
 	} catch (error) {
 		return refuse(refusalIn(error));
 	}

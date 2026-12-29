@@ -1,7 +1,7 @@
 // @vitest-environment edge-runtime
 import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { api } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { asAdmin, type SeededUser } from "../test/harness.helpers";
@@ -9,6 +9,7 @@ import { aggregatesMock } from "../test/mocks.helpers";
 import { PUSH_CLOCK } from "../test/push.helpers";
 import {
 	type Chat,
+	credentialOf,
 	openOther,
 	openChat as openPlainChat,
 	post,
@@ -24,6 +25,7 @@ import { blockEdit, releaseEdit, writeEdit } from "./core/edits";
 import { lock } from "./core/lock";
 import { hideMessage } from "./core/removal";
 import { givePrivateCard } from "./core/timeline";
+import { hashOf } from "./previewCredential";
 
 const h = vi.hoisted(() => ({
 	/** What the check does with a message as it is sent. Unless it is told, it holds it. */
@@ -461,6 +463,79 @@ describe("the reply route", () => {
 	});
 });
 
+/** What can come between a reply that was taken and the phone asking again. */
+const SINCE: Record<string, (chat: Chat) => Promise<unknown>> = {
+	"chat was switched off": () =>
+		Promise.resolve(vi.stubEnv("CHAT_V1_LIVE", "false")),
+	"they asked too often": async (chat) => {
+		for (let n = 0; n < 25; n += 1) {
+			await post(chat.root, "reply", chat.seekerKey, "{");
+		}
+		expect((await reply(chat, { clientId: "r2" })).status).toBe(429);
+	},
+	"they have to be checked": ({ root, seeker }) =>
+		root.run((ctx) =>
+			ctx.db.insert("moderation_sign_in_checks", {
+				askedAt: Date.now(),
+				profileId: seeker.profileId,
+				waitsUntil: Date.now() + MINUTE,
+			})
+		),
+};
+
+describe("a reply that was taken is never called unsent", () => {
+	it.each(Object.entries(SINCE))("though %s", async (_, happens) => {
+		const chat = await openChat();
+		h.check = letsThrough;
+		await reply(chat);
+		h.check = blocks;
+		await reply(chat, { clientId: "blocked" });
+		await happens(chat);
+		expect(await reply(chat)).toEqual(SENT);
+		expect(await reply(chat, { clientId: "blocked" })).toEqual(
+			refusal("blocked")
+		);
+		expect(await written(chat)).toHaveLength(2);
+	});
+
+	it("but a dead credential is told nothing, and the app's own send finds it", async () => {
+		const chat = await openChat();
+		h.check = letsThrough;
+		await reply(chat);
+		await credentialOf(chat.seeker, "seeker");
+		expect(await reply(chat)).toEqual(refusal("unauthorized", 401));
+		const { state } = await chat.seeker.t.mutation(api.chat.messages.send, {
+			conversationId: chat.conversationId,
+			...REPLY,
+		});
+		expect(state).toBe("released");
+		expect(await written(chat)).toHaveLength(1);
+	});
+
+	it("nor is anyone told of another person's", async () => {
+		const chat = await openChat();
+		h.check = letsThrough;
+		await chat.xolacer.t.mutation(api.chat.messages.send, {
+			conversationId: chat.conversationId,
+			...REPLY,
+		});
+		vi.stubEnv("CHAT_V1_LIVE", "false");
+		expect(await reply(chat)).toEqual(refusal("not_now"));
+	});
+
+	it("and can be asked about 60 times a minute", async () => {
+		const chat = await openChat();
+		h.check = letsThrough;
+		await reply(chat);
+		for (let n = 0; n < 60; n += 1) {
+			expect(await reply(chat)).toEqual(SENT);
+		}
+		expect((await reply(chat)).status).toBe(429);
+		// It leaves what they write next alone.
+		expect(await reply(chat, { clientId: "r2" })).toEqual(SENT);
+	});
+});
+
 describe("a reply marks the chat read", () => {
 	it("up to the message on the notification, and no further", async () => {
 		const chat = await openChat();
@@ -633,7 +708,17 @@ describe("the reply route refuses", () => {
 		const logged = vi.spyOn(console, "error").mockReturnValue();
 		h.check = () => Promise.reject(new Error("It broke on: On my way"));
 		expect(await reply(chat)).toEqual(refusal("not_now"));
-		expect(logged).toHaveBeenCalledOnce();
+		expect(logged).toHaveBeenCalled();
+		// Convex logs what a mutation throws, whoever catches it.
+		const thrown = await chat.root
+			.mutation(internal.chat.pushRoutes.reply, {
+				...REPLY,
+				conversationId: chat.conversationId,
+				hash: await hashOf(chat.seekerKey),
+			})
+			.catch((error: Error) => error);
+		expect(thrown).toMatchObject({ message: "A reply broke" });
+		expect(thrown).not.toHaveProperty("cause");
 		const words = JSON.stringify(logged.mock.calls);
 		for (const secret of [REPLY.text, chat.seekerKey, chat.conversationId]) {
 			expect(words).not.toContain(secret);

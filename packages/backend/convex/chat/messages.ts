@@ -46,6 +46,11 @@ const sendFields = {
 	text: v.string(),
 };
 
+/** Whether it was sent with these words. Edited or removed since, it no longer says so. */
+export const wasSentAs = (sent: Doc<"chat_items">, text: string) =>
+	Boolean(sent.editedAt || sent.deletedAt || sent.hidden) ||
+	textOf(sent) === text;
+
 /**
  * Sends a message, checked in plan §3.1's order: a retry, who may send, how fast, then what
  * it says. A retry comes first so a phone that lost the answer never calls a message it sent
@@ -62,9 +67,7 @@ export async function sendAs(
 	const key = { authorProfileId: profileId, clientId, conversationId };
 	const sent = await messageSentAs(ctx, key);
 	if (sent) {
-		// Edited or removed since, it no longer says what this phone sent.
-		const isAsSent = !(sent.editedAt || sent.deletedAt || sent.hidden);
-		if (isAsSent && textOf(sent) !== text) {
+		if (!wasSentAs(sent, text)) {
 			throw new ConvexError({
 				code: ERROR_CODES.chatIdempotencyConflict,
 				message: "Another message was already sent with this key",
