@@ -56,10 +56,12 @@ export async function seekerSide(
 export async function xolacerSide(
 	ctx: QueryCtx,
 	xolacer: Doc<"xolacer_profiles"> | null,
-	profileId: ProfileId
+	{ now, profileId }: { now: number; profileId: ProfileId }
 ) {
 	return {
 		approved: !isPaused(xolacer) && (await isXolacerNow(ctx, profileId)),
+		/** They couldn't say yes. Seekers are told no more than that they take nobody new. */
+		isStopped: (await sanctionOn(ctx, profileId, now)) !== null,
 		openCount: await countOpen(ctx, profileId),
 		profileId,
 		xolacer,
@@ -75,7 +77,7 @@ type XolacerSide = Awaited<ReturnType<typeof xolacerSide>>;
  */
 export function standingToAsk(
 	{ blocked, now, stopped }: SeekerSide,
-	{ approved, openCount, profileId, xolacer }: XolacerSide,
+	{ approved, isStopped, openCount, profileId, xolacer }: XolacerSide,
 	chat: Chat | null
 ): Standing {
 	const live = openOrWaiting(chat, now);
@@ -85,7 +87,7 @@ export function standingToAsk(
 	if (stopped && !("max" in stopped)) {
 		return stopped;
 	}
-	if (!approved) {
+	if (!approved || isStopped) {
 		return { state: "not_taking" };
 	}
 	const standing = standingBetween(

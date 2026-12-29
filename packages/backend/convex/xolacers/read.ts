@@ -4,6 +4,8 @@ import type { QueryCtx } from "../_generated/server";
 import { blockedBetween, hasBlocked } from "../chat/core/blocks";
 import { membershipOf } from "../chat/core/conversations";
 import { flippedAt } from "../chat/core/cutover";
+import { chatLive } from "../chat/live";
+import { isBanned } from "../chat/moderation/restrictions";
 import {
 	isAtOpenCap,
 	isBlocked,
@@ -242,7 +244,8 @@ export const isPaused = (xolacer: Doc<"xolacer_profiles"> | null) =>
 
 /**
  * A Xolacer's profile as this person may open it: null while the chat is off, for
- * one who hasn't finished setting up, and when either of the two blocked the other.
+ * one who hasn't finished setting up, when either of the two blocked the other, and for one whom
+ * Xolace banned from chat.
  */
 export async function xolacerOpenTo(
 	ctx: QueryCtx,
@@ -252,7 +255,11 @@ export async function xolacerOpenTo(
 	const xolacer = chatEnabled()
 		? await getXolacerProfileByProfileId(ctx, xolacerProfileId)
 		: null;
-	if (!xolacer?.complete) {
+	if (
+		!xolacer?.complete ||
+		// With Chat v1 off, builds on Stream are told what they always were.
+		(chatLive() && (await isBanned(ctx, xolacerProfileId)))
+	) {
 		return null;
 	}
 	return viewerId !== xolacerProfileId &&

@@ -772,13 +772,12 @@ describe("closing a report", () => {
 		expect((await get(root, worry)).sameMessage).toEqual([]);
 	});
 
-	it("tells neither of the two anything of the report", async () => {
+	it("tells the one it is about nothing of the report", async () => {
 		const { reportId, ...chat } = await withReport();
-		const { root, seeker, xolacer } = chat;
+		const { root, xolacer } = chat;
 		const all = async () => [
-			await seenBy(seeker, chat),
 			await seenBy(xolacer, chat),
-			await seeker.t.query(api.chat.reads.inbox, {}),
+			await xolacer.t.query(api.chat.reads.badge, {}),
 			await xolacer.t.query(api.chat.reads.inbox, {}),
 		];
 		const before = await all();

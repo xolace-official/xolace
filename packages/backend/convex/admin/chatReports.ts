@@ -2,14 +2,20 @@ import {
 	paginationOptsValidator,
 	paginationResultValidator,
 } from "convex/server";
-import { ConvexError, v } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { v } from "convex/values";
+import type { Doc } from "../_generated/dataModel";
+import type { QueryCtx } from "../_generated/server";
 import { requireShortKey } from "../chat/limits";
-import { closeReport } from "../chat/moderation/closing";
+import { closeReport, type Decision } from "../chat/moderation/closing";
+import { LENGTH_MS } from "../chat/moderation/sanctions";
 import { chatModerationTables } from "../chat/moderation/tables";
-import { reportActionValidator } from "../chat/moderation/validators";
+import {
+	type ReportAction,
+	reportActionValidator,
+	restrictionLengthValidator,
+} from "../chat/moderation/validators";
 import { adminMutation, adminQuery } from "../lib/adminAuth";
+import { queryNowArg } from "../lib/queryClock";
 import {
 	CHAT_REPORT_NOTE_MAX_CHARS,
 	ERROR_CODES,
@@ -17,7 +23,9 @@ import {
 } from "../lib/shared";
 import { specialtyLabel } from "../lib/specialties";
 import { unpause } from "../xolacers/pause";
+import { logAct, refuse, reportIn, requireReport } from "./chatReportAccess";
 import {
+	actsOf,
 	detailOf,
 	detailValidator,
 	rowOf,
@@ -25,38 +33,6 @@ import {
 } from "./chatReportViews";
 
 /** Staff's side of chat reports, whether or not the chat is on (`docs/plan/chat-v1.md` §5.5). */
-
-const refuse = (code: string, message: string) =>
-	new ConvexError({ code, message });
-
-/** By a report's id as the page's address has it, which anyone may mistype. */
-async function reportIn(
-	ctx: QueryCtx,
-	text: string
-): Promise<Doc<"moderation_reports"> | null> {
-	const reportId = ctx.db.normalizeId("moderation_reports", text);
-	return reportId && (await ctx.db.get("moderation_reports", reportId));
-}
-
-async function requireReport(ctx: QueryCtx, text: string) {
-	const report = await reportIn(ctx, text);
-	if (!report) {
-		throw refuse("report_not_found", "There is no such report.");
-	}
-	return report;
-}
-
-/** Never a word of what was said or written. */
-const logAct = (
-	ctx: MutationCtx & { identity: { subject: string } },
-	act: Pick<Doc<"admin_audit_log">, "action" | "at" | "openId"> & {
-		reportId: Id<"moderation_reports">;
-	}
-) =>
-	ctx.db.insert("admin_audit_log", {
-		...act,
-		adminClerkUserId: ctx.identity.subject,
-	});
 
 /**
  * The open ones of one priority, the longest waiting first: the page shows the three in turn, so
@@ -90,9 +66,12 @@ export const listQueue = adminQuery({
 	returns: paginationResultValidator(rowValidator),
 });
 
-/** All there is to a report but its evidence. Null for an address that is none. */
+/**
+ * All there is to a report but its evidence. Null for an address that is none. By the server's
+ * clock: `now` only runs it again, as what can be done changes with time alone.
+ */
 export const get = adminQuery({
-	args: { reportId: v.string() },
+	args: { now: queryNowArg, reportId: v.string() },
 	handler: async (ctx, { reportId }) => {
 		const report = await reportIn(ctx, reportId);
 		return report && (await detailOf(ctx, report));
@@ -201,37 +180,86 @@ export const addNote = adminMutation({
 	returns: v.null(),
 });
 
+const LOGGED = {
+	ban: "chat_report_ban",
+	dismiss: "chat_report_dismiss",
+	hide: "chat_report_hide",
+	restrict: "chat_report_restrict",
+	uphold: "chat_report_uphold",
+	warn: "chat_report_warn",
+} as const satisfies Record<ReportAction, Doc<"admin_audit_log">["action"]>;
+
+/** Refuses what the page doesn't offer (`actsOf`), which a second member of staff can have changed. */
+async function requireOffered(
+	ctx: QueryCtx,
+	report: Doc<"moderation_reports">,
+	{ action, alsoHide, length, now }: Decision & { now: number }
+) {
+	if (action === "hide" && !report.itemId) {
+		throw refuse("nothing_to_hide", "This report is of no message.");
+	}
+	if (!(action === "warn" || action === "restrict" || action === "ban")) {
+		if (alsoHide) {
+			throw refuse("not_offered", "The message can't be hidden with this.");
+		}
+		return;
+	}
+	const { person, restrictedUntil = 0, warning } = await actsOf(ctx, report);
+	if (person !== "here") {
+		throw refuse("not_offered", "Nothing can be done about this person here.");
+	}
+	if (action === "warn" && warning !== "can") {
+		throw refuse("not_offered", "A warning wouldn't reach them.");
+	}
+	if (action === "restrict") {
+		if (!length) {
+			throw refuse("not_offered", "A restriction needs a length.");
+		}
+		if (now + LENGTH_MS[length] <= restrictedUntil) {
+			throw refuse("too_short", "They are restricted for longer than that.");
+		}
+	}
+}
+
 /**
- * Closes a report, once. Whoever comes second changes nothing, and is told how it was closed. The
- * reporter hears nothing yet, and the escalation of a safety worry is for its own page.
+ * Closes a report, once, with one decision and all that goes with it. Whoever comes second changes
+ * nothing, and is told how it was closed. The escalation of a safety worry is for its own page.
  */
 export const decide = adminMutation({
-	args: { action: reportActionValidator, reportId: v.string() },
-	handler: async (ctx, { action, reportId }) => {
+	args: {
+		action: reportActionValidator,
+		/** With `warn`, `restrict` or `ban`: takes the message down for both too. */
+		alsoHide: v.optional(v.boolean()),
+		/** With `restrict`, which needs it. */
+		length: v.optional(restrictionLengthValidator),
+		reportId: v.string(),
+	},
+	handler: async (ctx, { reportId, ...decision }) => {
 		const report = await requireReport(ctx, reportId);
 		if (report.action && report.resolvedAt !== undefined) {
 			return { action: report.action, at: report.resolvedAt, changed: false };
 		}
-		if (action === "hide" && !report.itemId) {
-			throw refuse("nothing_to_hide", "This report is of no message.");
-		}
-		const at = Date.now();
-		await closeReport(ctx, report, {
-			action,
-			now: at,
+		const now = Date.now();
+		await requireOffered(ctx, report, { ...decision, now });
+		const { action } = decision;
+		const done = await closeReport(ctx, report, {
+			...decision,
+			now,
 			staffClerkUserId: ctx.identity.subject,
 		});
 		await logAct(ctx, {
-			action: action === "hide" ? "chat_report_hide" : "chat_report_dismiss",
-			at,
+			action: LOGGED[action],
+			at: now,
 			reportId: report._id,
 		});
-		return { action, at, changed: true };
+		return { action, at: now, changed: true, ...done };
 	},
 	returns: v.object({
 		action: reportActionValidator,
 		at: v.number(),
 		changed: v.boolean(),
+		/** They can't send until then: by this decision, or as the second report upheld. */
+		restrictedUntil: v.optional(v.number()),
 	}),
 });
 

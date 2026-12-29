@@ -11,8 +11,8 @@ import {
 } from "../_generated/server";
 import { requireAdult } from "../age/gate";
 import { hasBlocked } from "../chat/core/blocks";
-import { requireChat } from "../chat/live";
-import { requireNoSanction } from "../chat/policy";
+import { readerOf, requireChat } from "../chat/live";
+import { requireNoSanction, requireUnlocked } from "../chat/policy";
 import { camperName, camperTagOf } from "../lib/camperTag";
 import { requestExpiresAt, requestLapsed } from "../lib/conversationGating";
 import { queryNowArg, serverNow } from "../lib/queryClock";
@@ -72,7 +72,7 @@ export const request = internalMutation({
 			await xolacerSide(
 				ctx,
 				await getXolacerProfileByProfileId(ctx, xolacerProfileId),
-				xolacerProfileId
+				{ now, profileId: xolacerProfileId }
 			),
 			chat
 		);
@@ -81,6 +81,7 @@ export const request = internalMutation({
 		}
 		await requireAdult(ctx, { profile, user }, "ask", now);
 		if (standing.state === "can") {
+			await requireUnlocked(ctx, chat?.conversationId);
 			return await sendRequest(ctx, { ...standing, now, profileId });
 		}
 		const [code, message] = NOT_ASKED[standing.state];
@@ -246,7 +247,11 @@ async function outgoingFrom(
 export const requests = query({
 	args: { now: queryNowArg },
 	handler: async (ctx) => {
-		const { profile, user } = await requireChat(ctx);
+		const caller = await readerOf(ctx);
+		if (!caller) {
+			return { answered: [], incoming: [], outgoing: [] };
+		}
+		const { profile, user } = caller;
 		const now = serverNow();
 		return {
 			incoming: user.isXolacer ? await incomingFor(ctx, profile._id, now) : [],
@@ -366,6 +371,7 @@ export const accept = mutation({
 		const chat = await requireWaiting(ctx, found, { now, profile, user });
 		await requireAdult(ctx, { profile, user }, "allow", now);
 		await requireNoSanction(ctx, profile._id, now);
+		await requireUnlocked(ctx, chat.conversationId);
 		const theirs = await openLimitReached(ctx, "xolacer", profile._id);
 		if (theirs !== null) {
 			throw refusal(ERROR_CODES.chatXolacerFull, "You have enough chats open", {

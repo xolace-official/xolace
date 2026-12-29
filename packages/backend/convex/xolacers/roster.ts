@@ -1,7 +1,8 @@
 import { type Infer, type ObjectType, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import { type QueryCtx, query } from "../_generated/server";
-import { requireChat } from "../chat/live";
+import { chatLive, readerOf } from "../chat/live";
+import { sanctionOn } from "../chat/moderation/restrictions";
 import { requireAuth } from "../lib/auth";
 import {
 	canRate,
@@ -52,7 +53,11 @@ const askedCardValidator = v.object({ ...cardFields, ask: askValidator });
 
 function cardOf(
 	xolacer: Doc<"xolacer_profiles">,
-	{ openCount, present }: { openCount: number; present: boolean }
+	{
+		isStopped = false,
+		openCount,
+		present,
+	}: { isStopped?: boolean; openCount: number; present: boolean }
 ): Infer<typeof directoryRowValidator> {
 	return {
 		bio: xolacer.bio ?? "",
@@ -61,7 +66,8 @@ function cardOf(
 		specialties: xolacer.specialties ?? [],
 		xolacerProfileId: xolacer.emotionalProfileId,
 		...publicRating(xolacer),
-		atCapacity: isAtOpenCap(openCount, MAX_OPEN_CONVERSATIONS),
+		// One whom Xolace stopped looks full, or the two together would tell of it.
+		atCapacity: isStopped || isAtOpenCap(openCount, MAX_OPEN_CONVERSATIONS),
 		present,
 		xolacerSince: xolacer.createdAt,
 	};
@@ -109,6 +115,7 @@ export async function directoryCore(ctx: QueryCtx) {
 
 /** The most cards shown at once: each is read, and watched, for as long as the roster is open. */
 const MOST_CARDS = 100;
+const BANNED = { state: "banned" } as const;
 
 /**
  * The Xolacers this seeker can find, and whether they can be asked (`askOf`). By the server's
@@ -118,8 +125,13 @@ const MOST_CARDS = 100;
 export const directory = query({
 	args: { now: queryNowArg },
 	handler: async (ctx) => {
-		const { profile } = await requireChat(ctx);
-		const seeker = await seekerSide(ctx, profile._id, serverNow());
+		const caller = await readerOf(ctx);
+		if (!caller) {
+			return { askAnyone: BANNED, hasPlus: false, xolacers: [] };
+		}
+		const { profile } = caller;
+		const now = serverNow();
+		const seeker = await seekerSide(ctx, profile._id, now);
 		const present = await presentProfileIds(ctx);
 		const chats = new Map(
 			(
@@ -137,12 +149,13 @@ export const directory = query({
 			if (id === profile._id || seeker.blocked.has(id)) {
 				continue;
 			}
-			const them = await xolacerSide(ctx, xolacer, id);
+			const them = await xolacerSide(ctx, xolacer, { now, profileId: id });
 			if (!them.approved) {
 				continue;
 			}
 			xolacers.push({
 				...cardOf(xolacer, {
+					isStopped: them.isStopped,
 					openCount: them.openCount,
 					present: present.has(id),
 				}),
@@ -240,7 +253,13 @@ export async function profileCore(
 		specialties: xolacer.specialties ?? [],
 		xolacerProfileId: args.xolacerProfileId,
 		...publicRating(xolacer),
-		available: xolacerAvailable(xolacer, openCount),
+		available:
+			xolacerAvailable(xolacer, openCount) &&
+			// With Chat v1 off, builds on Stream are told what they always were.
+			!(
+				chatLive() &&
+				(await sanctionOn(ctx, args.xolacerProfileId, serverNow()))
+			),
 		canRate: !isSelf && conversation ? canRate(conversation, "user") : false,
 		conversation: conversation
 			? {
@@ -272,18 +291,23 @@ export const profile = query({
 		xolacerProfileId: v.string(),
 	},
 	handler: async (ctx, args) => {
-		const { profile: viewer } = await requireChat(ctx);
+		const caller = await readerOf(ctx);
+		if (!caller) {
+			return null;
+		}
+		const { profile: viewer } = caller;
 		const id = ctx.db.normalizeId("emotional_profiles", args.xolacerProfileId);
 		const page =
 			id && (await profileCore(ctx, { now: args.now, xolacerProfileId: id }));
 		if (!page || page.isSelf) {
 			return page && { ...page, ask: null, conversationId: undefined };
 		}
-		const seeker = await seekerSide(ctx, viewer._id, serverNow());
+		const now = serverNow();
+		const seeker = await seekerSide(ctx, viewer._id, now);
 		const them = await xolacerSide(
 			ctx,
 			await getXolacerProfileByProfileId(ctx, id),
-			id
+			{ now, profileId: id }
 		);
 		const { forward: chat } = await loadPairRows(ctx, viewer._id, id);
 		const standing = standingToAsk(seeker, them, chat);

@@ -29,7 +29,15 @@ export const adminTables = {
 			v.literal("chat_report_noted"),
 			v.literal("chat_report_hide"),
 			v.literal("chat_report_dismiss"),
-			v.literal("chat_pause_lifted")
+			v.literal("chat_pause_lifted"),
+			v.literal("chat_report_uphold"),
+			v.literal("chat_report_warn"),
+			v.literal("chat_report_restrict"),
+			v.literal("chat_report_ban"),
+			v.literal("chat_locked"),
+			v.literal("chat_unlocked"),
+			v.literal("chat_restriction_lifted"),
+			v.literal("chat_ban_lifted")
 		),
 		adminClerkUserId: v.string(),
 		announcementId: v.optional(v.id("chat_items")),

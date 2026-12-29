@@ -1,24 +1,38 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+	cleanup,
+	render,
+	screen,
+	waitFor,
+	within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatReportsScreen } from "./chat-reports-screen";
 
 // What can go wrong (#1316): something severe is lost among the rest or below an older page; one
-// that is overdue looks like any other; a closed one can't be found again.
+// that is overdue looks like any other; a closed one can't be found again. And (#1317): someone stopped can't be found, or can't be let go.
 
 const NOW = Date.UTC(2026, 11, 20, 15);
 const HOUR = 3_600_000;
 
 const server = vi.hoisted(() => ({
+	lift: vi.fn(),
 	loadMore: vi.fn(),
 	queues: {} as Record<string, { results: unknown[]; status: string }>,
+	restrictions: { results: [] as unknown[], status: "Exhausted" },
 }));
+const toast = vi.hoisted(() => ({ info: vi.fn(), success: vi.fn() }));
+vi.mock("sonner", () => ({ toast }));
 vi.mock("convex/react", () => ({
+	useConvex: () => ({
+		connectionState: () => ({ isWebSocketConnected: true }),
+	}),
 	useConvexAuth: () => ({ isAuthenticated: true }),
-	usePaginatedQuery: (_: never, { show }: { show: string }) => ({
-		loadMore: (count: number) => server.loadMore(show, count),
-		...server.queues[show],
+	useMutation: () => server.lift,
+	usePaginatedQuery: (_: never, args: { now?: number; show?: string }) => ({
+		loadMore: (count: number) => server.loadMore(args.show ?? args.now, count),
+		...(args.show ? server.queues[args.show] : server.restrictions),
 	}),
 }));
 
@@ -37,7 +51,7 @@ const row = (over: object = {}) => ({
 beforeEach(() => {
 	vi.useFakeTimers({ toFake: ["Date"] });
 	vi.setSystemTime(NOW);
-	server.loadMore.mockClear();
+	vi.clearAllMocks();
 	server.queues = { closed: NONE, normal: NONE, severe: NONE, xolacer: NONE };
 });
 afterEach(() => {
@@ -123,5 +137,119 @@ describe("the queue", () => {
 	it("opens on the closed ones by their address", () => {
 		open("?show=closed");
 		expect(screen.getByText("No closed reports yet")).toBeTruthy();
+	});
+});
+
+describe("the restrictions", () => {
+	const DAY = 24 * HOUR;
+	const BAN = {
+		_id: "s1",
+		about: { isDeleted: false, name: "River", role: "xolacer" },
+		by: "staff",
+		byClerkUserId: "user_ash",
+		createdAt: NOW - HOUR,
+		kind: "ban",
+		reportId: "r1",
+	};
+	const AUTO = {
+		_id: "s2",
+		about: { isDeleted: false, name: "Camper AB12", role: "seeker" },
+		by: "auto",
+		createdAt: NOW - HOUR,
+		isBannedToo: false,
+		kind: "restrict",
+		reportId: "r2",
+		until: NOW + DAY,
+	};
+	const show = (results: unknown[], status = "Exhausted") => {
+		server.restrictions = { results, status };
+		return open("?show=restrictions");
+	};
+	const lift = async (whose: string, act: string) => {
+		await userEvent.click(
+			screen.getByRole("button", { name: `Lift for ${whose}` })
+		);
+		const dialog = await screen.findByRole("alertdialog");
+		expect(server.lift).not.toHaveBeenCalled();
+		await userEvent.click(within(dialog).getByRole("button", { name: act }));
+	};
+
+	it("say who, until when, by whom, and from which report", () => {
+		show([BAN, AUTO, { ...AUTO, _id: "s3", until: NOW }]);
+		const rows = screen.getAllByRole("row").slice(1);
+		expect(rows.map((one) => one.textContent)).toEqual([
+			"River · XolacerBannedFor gooduser_ashOpen the reportLift",
+			"Camper AB12 · SeekerRestricted21 Dec 2026, 15:00 UTCAutomaticOpen the reportLift",
+		]);
+		expect(
+			screen
+				.getAllByRole("link", { name: "Open the report" })
+				.map((link) => link.getAttribute("href"))
+		).toEqual(["/chat-reports/r1", "/chat-reports/r2"]);
+	});
+
+	it("load more as of when they were opened", async () => {
+		show([BAN], "CanLoadMore");
+		vi.setSystemTime(NOW + 5 * 60_000);
+		window.dispatchEvent(new Event("focus"));
+		await userEvent.click(screen.getByRole("button", { name: "Load more" }));
+		expect(server.loadMore.mock.calls).toEqual([[NOW, 25]]);
+	});
+
+	it("say that there are none", () => {
+		show([]);
+		expect(screen.getByText("Nobody is restricted")).toBeTruthy();
+	});
+
+	it("promise nobody who is banned too that they can send again", async () => {
+		const asks = async (restriction: unknown) => {
+			show([restriction]);
+			await userEvent.click(
+				screen.getByRole("button", { name: "Lift for Camper AB12" })
+			);
+			const { textContent } = await screen.findByRole("alertdialog");
+			cleanup();
+			return textContent;
+		};
+		const canSend = "They can send messages again right away";
+		const cannot =
+			"They're also banned from chat, so they still can't send messages.";
+		const alone = await asks(AUTO);
+		expect(alone).toContain(canSend);
+		expect(alone).not.toContain(cannot);
+		const both = await asks({ ...AUTO, isBannedToo: true });
+		expect(both).toContain(cannot);
+		expect(both).not.toContain(canSend);
+		expect(both).toContain("no longer counts as a strike");
+	});
+
+	it("are lifted once it is confirmed, in words for each", async () => {
+		const { rerender } = show([BAN, AUTO]);
+		// The row goes at once, with its question still closing.
+		server.lift.mockImplementation(() => {
+			server.restrictions = { results: [AUTO], status: "Exhausted" };
+			return Promise.resolve({ changed: true });
+		});
+		await lift("River", "Lift the ban");
+		expect(server.lift.mock.calls).toEqual([[{ restrictionId: "s1" }]]);
+		await waitFor(() =>
+			expect(toast.success.mock.calls).toEqual([["Ban lifted"]])
+		);
+		rerender(
+			<NuqsTestingAdapter hasMemory searchParams="?show=restrictions">
+				<ChatReportsScreen />
+			</NuqsTestingAdapter>
+		);
+		await waitFor(() =>
+			expect(document.activeElement).toBe(
+				screen.getByText("Everyone who can't send messages", { exact: false })
+			)
+		);
+		server.lift.mockClear();
+		server.lift.mockResolvedValue({ changed: false });
+		await lift("Camper AB12", "Lift");
+		await waitFor(() =>
+			expect(toast.info.mock.calls).toEqual([["This was lifted already"]])
+		);
 	});
 });

@@ -248,9 +248,10 @@ Named `moderation_*`, not `chat_*`, so they sit outside the core's wall.
 - **`moderation_notes`**: staff notes on a report. `reportId`, `staffClerkUserId`, `text`,
   `at`. Never in the timeline.
 - **`moderation_restrictions`**: `profileId`, `kind` (`restrict | ban`), `until?` (none on
-  a ban), `reportId?`, `by` (`staff | auto`), `byClerkUserId?`, `createdAt`, `liftedAt?`.
-  Every `restrict` row is a strike, as letters count them. Index:
-  `by_profile_and_createdAt`.
+  a ban), `endsAt?` (`until`, or infinity on a ban, so that those in force are one range),
+  `reportId?`, `by` (`staff | auto`), `byClerkUserId?`, `createdAt`, `liftedAt?`.
+  Every `restrict` row is a strike, unless it was lifted. Indexes:
+  `by_profile_and_createdAt`, `by_liftedAt_and_endsAt`.
 
 ### 1.3 Widened existing tables
 
@@ -354,8 +355,9 @@ behaviour in §9.2.
   tombstone. The admin page shows a preview of how it will look before publishing.
 - `convex/admin/chatReports.ts`: `listQueue` (one priority at a time, or the closed ones),
   `get` (all but the evidence), `openReport` (the evidence; writes `chat_evidence_viewed`),
-  `addNote`, `liftPause`, `decide` (`hide | warn | lock | unlock | restrict | ban | dismiss`, with
-  `restrict`'s duration), `listRestrictions`, `liftRestriction`. Follows
+  `addNote`, `liftPause`, `decide` (`hide | uphold | warn | restrict | ban | dismiss`, with
+  `restrict`'s length, and `alsoHide` with the three before `dismiss`). `convex/admin/chatSanctions.ts`:
+  `setLock`, `listRestrictions`, `lift`. Follows
   `admin/letters.ts`'s `listQueue`/`openReview`/`decide`.
 - Campers read announcements through `api.chat.inbox`, `thread`, `items` and `react`; there
   is no camper function of their own.
@@ -588,13 +590,26 @@ quiet.
 
 ### 5.2 Locks, warnings, restrictions, bans
 
-- **Lock:** staff set `lock` on the conversation; nobody can send; the composer says why.
-- **Warning:** a private `warning` card to one member. Nothing else changes.
+- **Lock:** staff set `lock` on the conversation; nobody can send; the composer says why. It is
+  no way to close a report, and goes on and off from an open or a closed one. A resting chat that is
+  locked can't be asked for again or picked back up. Not offered once the chat ended.
+- **Warning:** a private `warning` card to one member who can still open the chat. Nothing else changes.
 - **Restriction:** no sending in any chat for 24 hours, 7 days or 30 days; reading still
-  works; the composer state explains. Each is a strike. Two confirmed reports against a
-  person within 90 days restrict them automatically for 7 days.
+  works; the composer state explains. Each is a strike, unless staff lift it. A second one has to
+  end later than the one running, and takes its place. Nobody can ask a restricted Xolacer, who stays
+  on the roster as not taking new chats.
+- **By itself:** the second thing upheld about someone within 90 days restricts them for 7 days,
+  unless they are stopped for longer already. It counts what happened, not reports: one message is one,
+  whoever reported it. A worry about someone's safety never counts, and the count starts afresh with
+  every restriction, a lifted one too. Staff see before they confirm that it will.
 - **Ban:** chat is gone from the account for good. Every conversation ends (each kind
-  ends its own: `xolacers.endForBan`), and a banned Xolacer leaves the roster.
+  ends its own: `xolacers/ban.ts` `endForBan`), and a banned Xolacer leaves the roster. To the other
+  person it is an end like any other. Every query but `status`, which says `banned`, answers that there
+  is nothing; every mutation refuses, but reporting, blocking and deleting one's own message. Lifting
+  it gives chat back, and every chat that it ended stays ended.
+- **Still being checked** when any of these lands: it never goes out (§6), and says why to its author.
+- **Nobody to act on:** no warning, restriction, ban or lock comes of a worry about someone's safety,
+  nor a sanction of someone banned or whose account is deleted.
 
 ### 5.3 Crisis
 
@@ -645,7 +660,8 @@ the thread: each goes under the newest item its own reader can see. So it never 
 one of the other person's that was held or blocked.
 
 **Private cards leave no trace.** They take the `seq` of the item they stand beside and
-move nothing: not `lastSeq`, `lastItemAt`, `revision` or unread. Neither inbox preview shows
+move nothing: not `lastSeq`, `lastItemAt`, `revision` or unread. Only a warning and a reporter's
+card mark their own reader's row, with the dot of `markUnread`: no count, no badge. Neither inbox preview shows
 one, and none can be quoted. A page of the timeline reads them apart from what everyone
 shares, so nobody else's page changes.
 
@@ -688,7 +704,9 @@ the owner before the flip.
   whose reporter has deleted their account. The Xolacer isn't told. Staff lift it with
   `unpause` (`xolacers/pause.ts`).
 - The reporter gets a private `report_outcome` card when the report closes ("We looked
-  into your report" or "We took action"), with no detail. The reported person learns only
+  into your report" or "We took action", and words of its own for a worry about someone's
+  safety), with no detail, once (`reporterToldAt`). None for a report from outside a chat, from
+  the check, or by someone who can't open the chat any more. The reported person learns only
   of an action that lands on them.
 - **The snapshot** is frozen at report time from the core's context read: the item, the 10
   messages before and the 5 after (messages everyone in it could see; no private cards), and the

@@ -19,17 +19,21 @@ import { ANSWERS_WITHIN_MS } from "./use-send";
 // What can go wrong (#1316): one look at what was said is logged twice, or not at all; what was
 // said is shown as it is now, or as a link; a decision is made twice, or fails and says it didn't;
 // a button stays off once the line is lost; staff are offered to hide what isn't there.
+// And (#1317): someone is banned by accident, or staff don't know what else a decision does; how one
+// report went shows as if it were the next one's.
 
 const NOW = Date.UTC(2026, 11, 20, 15);
 const DAY = 86_400_000;
 
 const server = vi.hoisted(() => ({
 	addNote: vi.fn(),
+	asked: [] as unknown[],
 	connected: true,
 	decide: vi.fn(),
 	liftPause: vi.fn(),
 	openReport: vi.fn(),
 	report: undefined as unknown,
+	setLock: vi.fn(),
 	signedIn: true,
 }));
 const toast = vi.hoisted(() => ({
@@ -50,14 +54,29 @@ vi.mock("convex/react", () => ({
 				| "decide"
 				| "liftPause"
 				| "openReport"
+				| "setLock"
 		],
-	useQuery: (_: never, args: unknown) =>
-		args === "skip" ? undefined : server.report,
+	useQuery: (_: never, args: unknown) => {
+		if (args === "skip") {
+			return;
+		}
+		server.asked.push(args);
+		return server.report;
+	},
 }));
 
+const ACTS = {
+	leavesRoster: true,
+	lock: {} as { lockedAt?: number } | null,
+	person: "here",
+	restrictsToo: false,
+	tells: "reviewed" as string | null,
+	warning: "can",
+};
 const REPORT = {
 	_id: "r1",
 	about: { isDeleted: false, name: "River", role: "xolacer" },
+	acts: ACTS,
 	createdAt: NOW - DAY / 2,
 	dueAt: NOW + DAY / 2,
 	history: [] as unknown[],
@@ -99,6 +118,7 @@ beforeEach(() => {
 	vi.useFakeTimers({ shouldAdvanceTime: true });
 	vi.setSystemTime(NOW);
 	vi.clearAllMocks();
+	server.asked = [];
 	server.connected = true;
 	server.signedIn = true;
 	server.report = REPORT;
@@ -106,6 +126,7 @@ beforeEach(() => {
 	server.decide.mockResolvedValue({ action: "hide", at: NOW, changed: true });
 	server.liftPause.mockResolvedValue(null);
 	server.openReport.mockResolvedValue(evidence());
+	server.setLock.mockResolvedValue(null);
 });
 afterEach(() => {
 	cleanup();
@@ -146,6 +167,14 @@ async function confirm(name: string) {
 }
 const section = (name: string) => within(screen.getByRole("region", { name }));
 const says = (text: string) => screen.getByText(text, { exact: false });
+/** Has `send` answer only once it is told to. */
+function answersLater(send: typeof server.decide) {
+	const reply = Promise.withResolvers<unknown>();
+	send.mockReturnValue(reply.promise);
+	return reply;
+}
+const waitItOut = () =>
+	act(() => vi.advanceTimersByTimeAsync(ANSWERS_WITHIN_MS));
 
 describe("opening a report", () => {
 	it("asks for what was said once a visit, however often it draws", async () => {
@@ -194,6 +223,16 @@ describe("opening a report", () => {
 		await open(null);
 		expect(screen.getByText("This report isn't here")).toBeTruthy();
 		expect(server.openReport).not.toHaveBeenCalled();
+	});
+});
+
+describe("a page left open", () => {
+	it("asks again each minute, since what can be done changes with time", async () => {
+		await open();
+		expect(server.asked.at(-1)).toEqual({ now: NOW, reportId: "r1" });
+		await act(() => vi.advanceTimersByTimeAsync(60_000));
+		expect(server.asked.at(-1)).toEqual({ now: NOW + 60_000, reportId: "r1" });
+		expect(server.openReport).toHaveBeenCalledTimes(1);
 	});
 });
 
@@ -345,9 +384,11 @@ describe("deciding", () => {
 		expect(button("Uphold")).toBeTruthy();
 		expect(screen.queryByRole("button", { name: "Hide message" })).toBeNull();
 		now({ ...REPORT, message: undefined });
-		expect(screen.queryByRole("button", { name: "Uphold" })).toBeNull();
-		expect(says("There's no message to hide here.")).toBeTruthy();
-		expect(button("Dismiss")).toBeTruthy();
+		expect(screen.queryByRole("button", { name: "Hide message" })).toBeNull();
+		await confirm("Uphold");
+		expect(server.decide.mock.calls).toEqual([
+			[{ action: "uphold", reportId: "r1" }],
+		]);
 	});
 
 	it("tells whoever comes second how it was closed", async () => {
@@ -398,14 +439,6 @@ describe("deciding", () => {
 		expect(server.decide).toHaveBeenCalledTimes(2);
 	});
 
-	/** Has `send` answer only once it is told to. */
-	function answersLater(send: typeof server.decide) {
-		const reply = Promise.withResolvers<unknown>();
-		send.mockReturnValue(reply.promise);
-		return reply;
-	}
-	const waitItOut = () =>
-		act(() => vi.advanceTimersByTimeAsync(ANSWERS_WITHIN_MS));
 	const NO_ANSWER = [
 		"No answer yet",
 		{
@@ -443,17 +476,40 @@ describe("deciding", () => {
 		await open();
 		await confirm("Hide message");
 		await waitItOut();
+		for (const other of ["Dismiss", "Warn", "Restrict", "Ban from chat"]) {
+			expect(isOff(other)).toBe(true);
+		}
 		await confirm("Hide message");
-		await waitItOut();
-		await confirm("Dismiss");
-		expect(toast.info).toHaveBeenCalledTimes(2);
+		expect(toast.info).toHaveBeenCalledTimes(1);
 		reply.resolve({ action: "hide", at: NOW, changed: true });
 		await waitFor(() =>
 			expect(toast.success.mock.calls).toEqual([["Report upheld"]])
 		);
+		expect(isOff("Dismiss")).toBe(false);
 		await waitItOut();
-		expect(toast.info).toHaveBeenCalledTimes(2);
+		expect(toast.info).toHaveBeenCalledTimes(1);
 		expect(server.decide).toHaveBeenCalledTimes(1);
+	});
+
+	it("says of an answer that comes once they have left that it isn't of this page", async () => {
+		const reply = answersLater(server.decide);
+		const { unmount } = await open();
+		await confirm("Dismiss");
+		unmount();
+		await waitItOut();
+		expect(toast.info).not.toHaveBeenCalled();
+		reply.reject(new Error("refused"));
+		await waitFor(() =>
+			expect(toast.error.mock.calls).toEqual([
+				[
+					"Couldn't close it",
+					{
+						description:
+							"On the page you were on before. Check your connection and try again.",
+					},
+				],
+			])
+		);
 	});
 
 	it("says so of a pause too", async () => {
@@ -494,6 +550,350 @@ describe("deciding", () => {
 	it("leaves the keyboard at the top of a report that was closed already", async () => {
 		await open(CLOSED);
 		expect(document.activeElement).toBe(document.body);
+	});
+});
+
+const BAN_RIVER = /Ban .River. from chat\?/;
+const OFF_ROSTER = /They leave the roster\./;
+const SAYS_7_DAYS = /they also can't send messages for 7 days/;
+const TOLD_ACTED = /told that we took action/;
+const TOLD_LOOKED = /told that we looked into it/;
+const NOT_YET = /No answer yet/;
+const UPHOLDS = /It closes as upheld/;
+const TOLD = /told that we (.*?),/;
+
+describe("doing something about the person", () => {
+	/** What is asked before it is done. */
+	const asked = async (name: string) => {
+		await press(name);
+		return within(await screen.findByRole("alertdialog"));
+	};
+	const pressable = (dialog: Awaited<ReturnType<typeof asked>>, name: string) =>
+		dialog.getByRole<HTMLButtonElement>("button", { name });
+
+	it("warns them, and hides the message with it unless that is unticked", async () => {
+		const until = NOW + 7 * DAY;
+		server.decide.mockResolvedValue({
+			action: "warn",
+			at: NOW,
+			changed: true,
+			restrictedUntil: until,
+		});
+		const { now } = await open();
+		await confirm("Warn");
+		await waitFor(() =>
+			expect(toast.success).toHaveBeenCalledWith("Warned", {
+				description:
+					"They also can't send messages until 27 Dec 2026, 15:00 UTC.",
+			})
+		);
+		const dialog = await asked("Warn");
+		await user.click(dialog.getByRole("checkbox"));
+		await user.click(pressable(dialog, "Warn"));
+		now({ ...REPORT, message: "deleted" });
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		expect((await asked("Warn")).queryByRole("checkbox")).toBeNull();
+		await answer("Warn");
+		expect(server.decide.mock.calls).toEqual([
+			[{ action: "warn", alsoHide: true, reportId: "r1" }],
+			[{ action: "warn", reportId: "r1" }],
+			[{ action: "warn", reportId: "r1" }],
+		]);
+	});
+
+	it("restricts them once a length is picked, that ends after the one running", async () => {
+		server.decide.mockResolvedValue({
+			action: "restrict",
+			at: NOW,
+			changed: true,
+			restrictedUntil: NOW + 7 * DAY,
+		});
+		await open({
+			...REPORT,
+			acts: { ...ACTS, restrictedUntil: NOW + 2 * DAY },
+		});
+		expect(
+			says("They're restricted until 22 Dec 2026, 15:00 UTC.")
+		).toBeTruthy();
+		const dialog = await asked("Restrict");
+		expect(pressable(dialog, "Restrict").disabled).toBe(true);
+		expect(pressable(dialog, "24 hours").disabled).toBe(true);
+		await user.click(pressable(dialog, "7 days"));
+		await answer("Restrict");
+		expect(server.decide.mock.calls).toEqual([
+			[{ action: "restrict", alsoHide: true, length: "week", reportId: "r1" }],
+		]);
+		await waitFor(() =>
+			expect(toast.success).toHaveBeenCalledWith(
+				"Restricted until 27 Dec 2026, 15:00 UTC"
+			)
+		);
+	});
+
+	it("bans them only once the word is typed, anew each time", async () => {
+		server.decide.mockResolvedValue({ action: "ban", at: NOW, changed: true });
+		await open();
+		const first = await asked("Ban from chat");
+		expect(first.getByText(BAN_RIVER)).toBeTruthy();
+		expect(first.getByText(OFF_ROSTER)).toBeTruthy();
+		expect(pressable(first, "Ban from chat").disabled).toBe(true);
+		await user.type(first.getByRole("textbox"), "ba");
+		expect(pressable(first, "Ban from chat").disabled).toBe(true);
+		await user.type(first.getByRole("textbox"), "n");
+		expect(pressable(first, "Ban from chat").disabled).toBe(false);
+		await answer("Cancel");
+
+		const second = await asked("Ban from chat");
+		expect(pressable(second, "Ban from chat").disabled).toBe(true);
+		await user.type(second.getByRole("textbox"), " Ban ");
+		await answer("Ban from chat");
+		expect(server.decide.mock.calls).toEqual([
+			[{ action: "ban", alsoHide: true, reportId: "r1" }],
+		]);
+		await waitFor(() =>
+			expect(toast.success).toHaveBeenCalledWith("Banned from chat")
+		);
+	});
+
+	it("says before it is confirmed what else it does, and what the reporter is told", async () => {
+		const { now } = await open({
+			...REPORT,
+			acts: { ...ACTS, restrictsToo: true },
+		});
+		for (const [name, isToo, told] of [
+			["Hide message", true, TOLD_ACTED],
+			["Warn", true, TOLD_ACTED],
+			["Restrict", false, TOLD_ACTED],
+			["Ban from chat", false, TOLD_ACTED],
+			["Dismiss", false, TOLD_LOOKED],
+		] as const) {
+			// biome-ignore lint/performance/noAwaitInLoops: one dialog can be open at a time
+			const dialog = await asked(name);
+			expect(dialog.queryByText(SAYS_7_DAYS) !== null).toBe(isToo);
+			expect(dialog.getByText(told)).toBeTruthy();
+			await answer("Cancel");
+		}
+		const told = async (over: object) => {
+			now({ ...REPORT, acts: { ...ACTS, ...over }, message: undefined });
+			const text = (await asked("Uphold")).getByText(UPHOLDS);
+			const said = text.textContent?.match(TOLD)?.[1];
+			await answer("Cancel");
+			return said;
+		};
+		expect(await told({})).toBe("looked into it");
+		// Their role in this chat has no part in it.
+		now({ ...REPORT, acts: { ...ACTS, leavesRoster: false } });
+		expect((await asked("Ban from chat")).queryByText(OFF_ROSTER)).toBeNull();
+		await answer("Cancel");
+		const about = { ...REPORT.about, role: "seeker" };
+		now({ ...REPORT, about });
+		expect((await asked("Ban from chat")).getByText(OFF_ROSTER)).toBeTruthy();
+		await answer("Cancel");
+		expect(await told({ restrictsToo: true })).toBe("took action");
+		expect(await told({ tells: "acted" })).toBe("took action");
+		expect(await told({ tells: "worry" })).toBe("read it");
+		expect(await told({ tells: null })).toBeUndefined();
+	});
+
+	it("offers only what can be done, and says why", async () => {
+		const { now } = await open();
+		const offers = () =>
+			section("Decide")
+				.getAllByRole("button")
+				.map((one) => one.textContent);
+		const all = [
+			"Hide message",
+			"Warn",
+			"Restrict",
+			"Dismiss",
+			"Ban from chat",
+		];
+		expect(offers()).toEqual(all);
+		for (const [warning, why] of [
+			["no_chat", "there's nowhere to show a warning"],
+			["not_theirs", "a warning wouldn't reach them"],
+		]) {
+			now({ ...REPORT, acts: { ...ACTS, warning } });
+			expect(offers()).toEqual(all.filter((one) => one !== "Warn"));
+			expect(says(why ?? "")).toBeTruthy();
+		}
+		for (const [person, why] of [
+			["worry", "This is about someone who may need help"],
+			["banned", "They're banned from chat already."],
+			["deleted", "there's nobody to act on"],
+		]) {
+			now({ ...REPORT, acts: { ...ACTS, person } });
+			expect(offers()).toEqual(["Hide message", "Dismiss"]);
+			expect(says(why ?? "")).toBeTruthy();
+			expect(screen.queryByText("No strikes")).toBeNull();
+		}
+	});
+
+	it("counts their strikes beside it, but no ban and none that was lifted", async () => {
+		const strike = (_id: string, over: object = {}) => ({
+			_id,
+			by: "staff",
+			createdAt: NOW - DAY,
+			kind: "restrict",
+			until: NOW,
+			...over,
+		});
+		const lifted = strike("s1", { liftedAt: NOW });
+		const { now } = await open({
+			...REPORT,
+			restrictions: [lifted, strike("s2", { kind: "ban", until: undefined })],
+		});
+		expect(says("No strikes")).toBeTruthy();
+		now({ ...REPORT, restrictions: [lifted, strike("s2")] });
+		expect(says("1 strike, 19 Dec 2026, 15:00 UTC")).toBeTruthy();
+		now({ ...REPORT, restrictions: [strike("s2"), strike("s3")] });
+		expect(says("2 strikes, the last 19 Dec 2026, 15:00 UTC")).toBeTruthy();
+	});
+
+	it("says on a closed one for how long, and that the message went too", async () => {
+		await open({
+			...CLOSED,
+			action: "restrict",
+			alsoHid: true,
+			length: "day",
+		});
+		expect(screen.getByText("Outcome").parentElement?.textContent).toBe(
+			"OutcomeRestricted for 24 hours by user_ash, 20 Dec 2026, 15:00 UTCThe message was hidden too"
+		);
+	});
+
+	it("shows what was sent while there is no answer, and nothing else can be picked", async () => {
+		const reply = answersLater(server.decide);
+		await open();
+		const first = await asked("Restrict");
+		await user.click(pressable(first, "7 days"));
+		await user.click(first.getByRole("checkbox"));
+		await answer("Restrict");
+		await waitItOut();
+
+		const again = await asked("Restrict");
+		const isHiding = () =>
+			again.getByRole("checkbox").getAttribute("aria-checked");
+		expect(again.getByText(NOT_YET)).toBeTruthy();
+		expect(isHiding()).toBe("false");
+		await user.click(again.getByRole("checkbox"));
+		expect(isHiding()).toBe("false");
+		const isPicked = (name: string) =>
+			pressable(again, name).getAttribute("aria-pressed") === "true";
+		expect(isPicked("7 days")).toBe(true);
+		expect(pressable(again, "30 days").disabled).toBe(true);
+
+		// It failed after all: they stay as they were, and can be changed.
+		await act(async () => reply.reject(new Error("refused")));
+		expect(again.queryByText(NOT_YET)).toBeNull();
+		expect(isHiding()).toBe("false");
+		expect(isPicked("7 days")).toBe(true);
+		await user.click(pressable(again, "30 days"));
+		await answer("Restrict");
+		expect(server.decide.mock.calls).toEqual([
+			[{ action: "restrict", length: "week", reportId: "r1" }],
+			[{ action: "restrict", length: "month", reportId: "r1" }],
+		]);
+	});
+
+	it("says nothing of a missing answer while it is being sent", async () => {
+		const reply = answersLater(server.decide);
+		await open();
+		const seen: string[] = [];
+		const watch = new MutationObserver(() => {
+			seen.push(document.body.textContent ?? "");
+		});
+		watch.observe(document.body, { childList: true, subtree: true });
+		await confirm("Dismiss");
+		await act(async () =>
+			reply.resolve({ action: "dismiss", at: NOW, changed: true })
+		);
+		watch.disconnect();
+		expect(seen.length).toBeGreaterThan(0);
+		expect(seen.filter((text) => NOT_YET.test(text))).toEqual([]);
+	});
+
+	it("asks for the word again when a ban failed after all", async () => {
+		const reply = answersLater(server.decide);
+		const { now } = await open();
+		const first = await asked("Ban from chat");
+		await user.type(first.getByRole("textbox"), "ban");
+		await answer("Ban from chat");
+		await waitItOut();
+		// Someone else hid it since: what was sent is still what is shown.
+		now({ ...REPORT, message: "hidden" });
+
+		const again = await asked("Ban from chat");
+		const box = again.getByRole<HTMLInputElement>("textbox");
+		expect([box.value, box.disabled]).toEqual(["ban", true]);
+		expect(again.getByRole("checkbox").getAttribute("aria-checked")).toBe(
+			"true"
+		);
+		expect(pressable(again, "Ban from chat").disabled).toBe(false);
+		await act(async () => reply.reject(new Error("refused")));
+		expect([box.value, box.disabled]).toEqual(["", false]);
+		expect(again.queryByRole("checkbox")).toBeNull();
+		expect(pressable(again, "Ban from chat").disabled).toBe(true);
+	});
+
+	it("doesn't take Unlock for an answer to a lock that has none yet", async () => {
+		const reply = answersLater(server.setLock);
+		const { now } = await open();
+		await confirm("Lock chat");
+		await waitItOut();
+		expect(isOff("Lock chat")).toBe(false);
+		now({ ...REPORT, acts: { ...ACTS, lock: { lockedAt: NOW } } });
+		expect(isOff("Unlock")).toBe(true);
+		await act(async () => reply.resolve(null));
+		expect(isOff("Unlock")).toBe(false);
+		await confirm("Unlock");
+		expect(server.setLock.mock.calls).toEqual([
+			[{ locked: true, reportId: "r1" }],
+			[{ locked: false, reportId: "r1" }],
+		]);
+	});
+
+	it("says why when the server refuses", async () => {
+		server.decide.mockRejectedValue(
+			new ConvexError({ code: "x", message: "They are restricted already." })
+		);
+		await open();
+		await confirm("Warn");
+		await waitFor(() =>
+			expect(toast.error).toHaveBeenCalledWith("Couldn't close it", {
+				description: "They are restricted already.",
+			})
+		);
+	});
+
+	it("locks the chat and lets it go on, on an open report and a closed one", async () => {
+		const { now } = await open();
+		await confirm("Lock chat");
+		await waitFor(() =>
+			expect(toast.success).toHaveBeenCalledWith("Chat locked")
+		);
+		now({ ...CLOSED, acts: { ...ACTS, lock: { lockedAt: NOW } } });
+		expect(says("Locked since 20 Dec 2026, 15:00 UTC")).toBeTruthy();
+		server.setLock.mockRejectedValueOnce(new Error("lost"));
+		await confirm("Unlock");
+		await waitFor(() =>
+			expect(toast.error).toHaveBeenCalledWith(
+				"Couldn't unlock it",
+				expect.anything()
+			)
+		);
+		await confirm("Unlock");
+		await waitFor(() =>
+			expect(toast.success).toHaveBeenCalledWith("Chat unlocked")
+		);
+		expect(server.setLock.mock.calls).toEqual([
+			[{ locked: true, reportId: "r1" }],
+			[{ locked: false, reportId: "r1" }],
+			[{ locked: false, reportId: "r1" }],
+		]);
+		expect(server.decide).not.toHaveBeenCalled();
+		now({ ...REPORT, acts: { ...ACTS, lock: null } });
+		expect(screen.queryByRole("button", { name: "Lock chat" })).toBeNull();
 	});
 });
 

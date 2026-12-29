@@ -117,7 +117,7 @@ const ASKED: [string, Given, object][] = [
 		"asked, and Xolace has since stopped the seeker",
 		async (pair) => {
 			await askFor(pair);
-			await stopped(pair.seeker);
+			await stopped(pair.seeker, "restrict");
 		},
 		WAITING,
 	],
@@ -222,10 +222,10 @@ const REFUSED: [string, Given, object, string][] = [
 		"restricted",
 	],
 	[
-		"have the seeker banned",
-		(pair) => stopped(pair.seeker),
-		{ state: "banned" },
-		"banned",
+		"have the Xolacer restricted, who couldn't say yes",
+		(pair) => stopped(pair.xolacer, "restrict"),
+		{ state: "not_taking" },
+		"not_taking",
 	],
 	[
 		"ended, whatever the seeker's own limit",
@@ -304,6 +304,45 @@ describe("`ask`, on the card and on the page, is what asking does", () => {
 		const unknown = { ...pair, seeker: await asNewUser(3, pair.root) };
 		expect((await cardOf(unknown))?.ask).toEqual({ state: "can" });
 		await expectCode(() => askFor(unknown), "age_required");
+	});
+});
+
+describe("a restricted Xolacer", () => {
+	it("looks like one who is full, on the card and on the page", async () => {
+		const pair = await strangers();
+		const seen = async () => [await cardOf(pair), await pageOf(pair)];
+		await stopped(pair.xolacer, "restrict");
+		const restricted = await seen();
+		expect(restricted).toMatchObject([
+			{ atCapacity: true },
+			{ available: false },
+		]);
+		await pair.root.run(async (ctx) => {
+			const [{ _id }] = await ctx.db.query("moderation_restrictions").collect();
+			await ctx.db.delete("moderation_restrictions", _id);
+		});
+		expect(await seen()).not.toEqual(restricted);
+		await seedWith(pair.xolacer, "xolacerProfileId", 8, {});
+		expect(await seen()).toEqual(restricted);
+	});
+
+	it("looks so to an older build too, but only once Chat v1 is on", async () => {
+		const pair = await strangers();
+		const { profileId: xolacerProfileId } = pair.xolacer;
+		const isAvailable = async () =>
+			(
+				await pair.seeker.t.query(api.xolacerChat.xolacerProfile, {
+					xolacerProfileId,
+				})
+			)?.available;
+		expect(await isAvailable()).toBe(true);
+		await stopped(pair.xolacer, "restrict");
+		expect(await isAvailable()).toBe(false);
+		vi.setSystemTime(NOW + DAY);
+		expect(await isAvailable()).toBe(true);
+		vi.setSystemTime(NOW);
+		vi.stubEnv("CHAT_V1_LIVE", "false");
+		expect(await isAvailable()).toBe(true);
 	});
 });
 

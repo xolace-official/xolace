@@ -78,18 +78,20 @@ export async function deleteMessage(
 
 /**
  * Xolace takes down a message that everyone has, its author's own copy too. One that is already
- * gone stays as it is.
+ * gone stays as it is, and it says so with false.
  */
 export async function hideMessage(
 	ctx: MutationCtx,
 	item: Item,
 	{ now, reportId }: { now: number; reportId?: Id<"moderation_reports"> }
-): Promise<void> {
-	if (item.state === "released" && !item.deletedAt && !item.hidden) {
-		await takeAway(ctx, item, {
-			now,
-			reason: "hidden",
-			tombstone: { hidden: { at: now, reportId } },
-		});
+): Promise<boolean> {
+	if (item.state !== "released" || item.deletedAt || item.hidden) {
+		return false;
 	}
+	await takeAway(ctx, item, {
+		now,
+		reason: "hidden",
+		tombstone: { hidden: { at: now, reportId } },
+	});
+	return true;
 }

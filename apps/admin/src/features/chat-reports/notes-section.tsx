@@ -9,7 +9,6 @@ import { Button } from "@xolace/ui/components/button";
 import { Textarea } from "@xolace/ui/components/textarea";
 import { useMutation } from "convex/react";
 import { type FormEvent, useState } from "react";
-import { toast } from "sonner";
 import { whyNotSent } from "@/features/announcements/why-not-sent";
 import { formatDateTime } from "@/features/credits/format";
 import { Section } from "@/features/credits/section";
@@ -27,10 +26,14 @@ export function NotesSection({
 		useMutation(api.admin.chatReports.addNote),
 		{
 			// It may land late, with another begun since.
-			onDone: (_, added) =>
-				setDraft((now) => (now.trim() === added.text ? "" : now)),
-			onFail: (error) =>
-				toast.error("Couldn't add it", { description: whyNotSent(error) }),
+			onDone: (_, added) => {
+				setDraft((now) => (now.trim() === added.text ? "" : now));
+			},
+			onFail: (error) => ({
+				description: whyNotSent(error),
+				kind: "error",
+				title: "Couldn't add it",
+			}),
 		}
 	);
 	const text = draft.trim();

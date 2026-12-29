@@ -16,6 +16,7 @@ import { requireAdult, seekerWhenUnknown } from "./age/gate";
 import { blockedBetween, hasBlocked, takeAccess } from "./chat/core/blocks";
 import { lastItemAtOf } from "./chat/core/lifecycle";
 import { chatLive } from "./chat/live";
+import { sanctionOn } from "./chat/moderation/restrictions";
 import {
 	createXolacerChannel,
 	deleteStreamUser,
@@ -47,7 +48,7 @@ import {
 	presenceDisclosed,
 } from "./lib/conversationGating";
 import { chatMoved, streamGone } from "./lib/oldChat";
-import { clientNow, queryNowArg } from "./lib/queryClock";
+import { clientNow, queryNowArg, serverNow } from "./lib/queryClock";
 import { specialtyValidator } from "./lib/specialties";
 import {
 	XOLACE_BROADCAST_CHANNEL_TYPE,
@@ -261,6 +262,12 @@ async function specialtyCandidates(
 	callerId: Id<"emotional_profiles">,
 	specialty: Infer<typeof specialtyValidator>
 ) {
+	const now = serverNow();
+	const canTakePart = async (profileId: Id<"emotional_profiles">) =>
+		(await sanctionOn(ctx, profileId, now)) === null;
+	if (chatLive() && !(await canTakePart(callerId))) {
+		return [];
+	}
 	// `specialties` is an array field, so it can't be indexed — the specialty
 	// filter has to run in memory, which means the scan feeding it must not be
 	// truncated first.
@@ -313,8 +320,15 @@ async function specialtyCandidates(
 		if (!xolacerAvailable(xolacer, openCount)) {
 			continue;
 		}
-		// Chat v1 has no page for one: builds on Stream are told what they always were.
-		if (chatLive() && !(await isXolacerNow(ctx, xolacer.emotionalProfileId))) {
+		// Chat v1 has no page for one, or they can't say yes: builds on Stream are told what they
+		// always were.
+		if (
+			chatLive() &&
+			!(
+				(await isXolacerNow(ctx, xolacer.emotionalProfileId)) &&
+				(await canTakePart(xolacer.emotionalProfileId))
+			)
+		) {
 			continue;
 		}
 		candidates.push({

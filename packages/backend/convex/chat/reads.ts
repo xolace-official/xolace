@@ -47,10 +47,12 @@ import {
 import {
 	chatLive,
 	chatNotFound,
+	readerOf,
 	requireChat,
 	requireMembership,
 	requireReading,
 } from "./live";
+import { isBanned } from "./moderation/restrictions";
 import {
 	canReactToAnnouncements,
 	composerOf,
@@ -69,6 +71,8 @@ import { itemView, itemViewValidator } from "./view";
 const INBOX_LIMIT = 200;
 /** The most the Archived row counts. It stands for this many or more. */
 const MOST_ARCHIVED = 100;
+/** For someone banned, who has nothing to page through. */
+const NO_PAGE = { continueCursor: "", isDone: true, page: [] };
 
 const counterpartValidator = v.object({
 	avatarUrl: v.optional(v.string()),
@@ -87,10 +91,29 @@ async function counterpartView(
 	);
 }
 
+/** For anyone, signed in or not. */
 export const status = query({
 	args: {},
-	handler: () => ({ live: chatLive() }),
-	returns: v.object({ live: v.boolean() }),
+	handler: async (ctx) => {
+		const live = chatLive();
+		const identity = live ? await ctx.auth.getUserIdentity() : null;
+		const user =
+			identity &&
+			(await ctx.db
+				.query("users")
+				.withIndex("by_token", (q) =>
+					q.eq("tokenIdentifier", identity.tokenIdentifier)
+				)
+				.unique());
+		return user && (await isBanned(ctx, user.emotionalProfileId))
+			? { banned: true, live }
+			: { live };
+	},
+	returns: v.object({
+		/** Xolace took chat off this account: every query here says that there is nothing. */
+		banned: v.optional(v.boolean()),
+		live: v.boolean(),
+	}),
 });
 
 const headerFields = {
@@ -225,7 +248,11 @@ async function announcementsRow(
 export const inbox = query({
 	args: {},
 	handler: async (ctx) => {
-		const { profile } = await requireChat(ctx);
+		const caller = await readerOf(ctx);
+		if (!caller) {
+			return [];
+		}
+		const { profile } = caller;
 		const archived = await archivedIdsOf(ctx, profile._id);
 		return [
 			...(await announcementsRow(ctx, profile._id)),
@@ -243,7 +270,11 @@ export const inbox = query({
 export const archived = query({
 	args: { paginationOpts: paginationOptsValidator },
 	handler: async (ctx, { paginationOpts }) => {
-		const { profile } = await requireChat(ctx);
+		const caller = await readerOf(ctx);
+		if (!caller) {
+			return NO_PAGE;
+		}
+		const { profile } = caller;
 		const result = await archivedPageFor(ctx, profile._id, paginationOpts);
 		return { ...result, page: await rowsOf(ctx, profile._id, result.page) };
 	},
@@ -254,7 +285,11 @@ export const archived = query({
 export const archivedCount = query({
 	args: {},
 	handler: async (ctx) => {
-		const { profile } = await requireChat(ctx);
+		const caller = await readerOf(ctx);
+		if (!caller) {
+			return { count: 0 };
+		}
+		const { profile } = caller;
 		return { count: await countArchived(ctx, profile._id, MOST_ARCHIVED) };
 	},
 	returns: v.object({ count: v.number() }),
@@ -267,7 +302,11 @@ export const archivedCount = query({
 export const badge = query({
 	args: { except: v.optional(v.id("chat_conversations")) },
 	handler: async (ctx, { except }) => {
-		const { profile } = await requireChat(ctx);
+		const caller = await readerOf(ctx);
+		if (!caller) {
+			return { unread: 0 };
+		}
+		const { profile } = caller;
 		return {
 			unread:
 				(await unreadAnnouncements(ctx, profile._id, except)) +
@@ -328,7 +367,11 @@ const announcementsThread = async (
 export const thread = query({
 	args: { conversationId: v.string(), now: queryNowArg },
 	handler: async (ctx, args): Promise<ThreadView | null> => {
-		const { profile } = await requireChat(ctx);
+		const caller = await readerOf(ctx);
+		if (!caller) {
+			return null;
+		}
+		const { profile } = caller;
 		const conversationId = conversationIdIn(ctx, args.conversationId);
 		if (!conversationId) {
 			return null;
@@ -395,6 +438,9 @@ export const items = query({
 	},
 	handler: async (ctx, { conversationId, paginationOpts }) => {
 		const membership = await requireReading(ctx, conversationId);
+		if (!membership) {
+			return NO_PAGE;
+		}
 		const result = await pageFor(ctx, membership, paginationOpts);
 		return { ...result, page: await viewsOf(ctx, membership, result.page) };
 	},
@@ -412,7 +458,7 @@ export const around = query({
 	},
 	handler: async (ctx, { conversationId, itemId }) => {
 		const membership = await requireReading(ctx, conversationId);
-		const item = await itemFor(ctx, membership, itemId);
+		const item = membership && (await itemFor(ctx, membership, itemId));
 		if (!item) {
 			return null;
 		}
