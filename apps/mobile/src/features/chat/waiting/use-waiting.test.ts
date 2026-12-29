@@ -234,6 +234,30 @@ describe("a request's sheet", () => {
 		]);
 	});
 
+	it("is what says so, and the chats beneath don't say it again", async () => {
+		const app = await launch(ME);
+		const list = await openList(app);
+		covers(list, true);
+		phone.covered = false;
+		const sheet = await app.openWaiting(AMARA.requestId);
+		phone.covered = true;
+		const answer = { ...EXPIRED, name: "Amara", requestId: AMARA.requestId };
+		server.fromMe = { answered: [answer], outgoing: [] };
+		list.rerender(null);
+		covers(sheet, false);
+		expect(phone.announce).toHaveBeenCalledOnce();
+		sheet.unmount();
+		covers(list, false);
+		expect(phone.announce).toHaveBeenCalledOnce();
+
+		// Asked again, it is the same request, and its next answer is news.
+		server.fromMe = { answered: [], outgoing: [AMARA] };
+		list.rerender(null);
+		server.fromMe = { answered: [answer], outgoing: [] };
+		list.rerender(null);
+		expect(phone.announce).toHaveBeenCalledTimes(2);
+	});
+
 	it("closes once they accept, for the chat is in the list", async () => {
 		const sheet = await open(AMARA.requestId);
 		server.fromMe = { answered: [], outgoing: [] };
@@ -253,6 +277,20 @@ describe("a request's sheet", () => {
 		const sheet = await open(AMARA.requestId);
 		expect(sheet.result().state.phase).toBe("loading");
 		expect(phone.went).toEqual([]);
+	});
+
+	it("waits for it too when an older answer, from before this request, is all there is", async () => {
+		const app = await launch(ME);
+		await openList(app);
+		server.fromMe = { answered: [], outgoing: [AMARA, ASH] };
+		server.online = false;
+		server.statusHeld = true;
+		phone.minute += 60_000;
+		const sheet = await app.openWaiting(ASH.requestId);
+		expect(says(sheet)).toBe("loading");
+		expect(phone.went).toEqual([]);
+		await app.comesBack(sheet);
+		expect(says(sheet)).toBe("Ash has your request");
 	});
 
 	it("says what the strip does when it opens once Xolace can't be reached", async () => {

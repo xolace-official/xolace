@@ -2,6 +2,7 @@ import { api } from "@xolace/backend/api";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useEffect, useState } from "react";
+import { useConnected } from "@/lib/connection/use-connection";
 import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
 import { useServerNow } from "../use-server-now";
@@ -17,7 +18,8 @@ let kept: { answer: Answer; mine: number } | undefined;
 /**
  * The requests to them as a Xolacer and from them, with the server's time, which says how long
  * each has left. Only once the server has answered, and never while chat is off. Asked for again
- * each minute, so that one goes as it lapses; the last answer stays until then.
+ * each minute, so that one goes as it lapses; the last answer stays until then. `fresh`: the server
+ * has answered since this screen opened. Until then a request that isn't in it may only be newer.
  */
 export function useRequests(live: boolean | undefined) {
 	const minute = useQueryNow(MINUTE_MS);
@@ -26,6 +28,11 @@ export function useRequests(live: boolean | undefined) {
 		api.xolacers.requests.requests,
 		live ? { now: minute } : "skip"
 	);
+	const connected = useConnected();
+	const [fresh, setFresh] = useState(false);
+	if (answer && connected && !fresh) {
+		setFresh(true);
+	}
 	const mine = useChatGeneration();
 	const [last, setLast] = useState(() =>
 		kept?.mine === mine && ownerOf(mine) ? kept.answer : undefined
@@ -43,7 +50,7 @@ export function useRequests(live: boolean | undefined) {
 		}
 	}, [answer, mine]);
 	const known = answer ?? last;
-	return live && known ? { ...known, now } : undefined;
+	return live && known ? { ...known, fresh, now } : undefined;
 }
 
 export type Requests = NonNullable<ReturnType<typeof useRequests>>;
