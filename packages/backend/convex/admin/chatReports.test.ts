@@ -428,6 +428,24 @@ describe("opening a report", () => {
 		expect((await open(root, reportId)).copies).toMatchObject([{ items: [] }]);
 	});
 
+	it("makes up no name for that seeker once their account is deleted", async () => {
+		const { requestId, root, seeker, xolacer } = await requestedPair();
+		const reportId = await made(root, () =>
+			xolacer.t.action(api.xolacers.beforeChat.reportAsker, {
+				alsoBlock: false,
+				clientId: key(),
+				reason: "harassment",
+				requestId,
+			})
+		);
+		await xolacer.t.mutation(api.xolacers.requests.accept, { requestId });
+		await deleteAccounts(seeker);
+		expect((await get(root, reportId)).about).toEqual({
+			isDeleted: true,
+			role: "seeker",
+		});
+	});
+
 	it("gives every copy the check made, the oldest first, and says when there are more", async () => {
 		const { profileId, root } = await asNewUser(1);
 		const reportId = await bare(root, profileId);
