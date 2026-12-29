@@ -341,6 +341,37 @@ describe("a picked question", () => {
 		expect(app.called).toEqual([SHOWN]);
 	});
 
+	it.each(["rest", ""])(
+		"is marked shown as a held answer to it goes (%o)",
+		async (text) => {
+			await open({});
+			act(() => hook.result().actions.togglePick("hollow"));
+			if (text) {
+				write(text);
+			}
+			await send();
+			expect(app.called).toEqual([]);
+			await answer({ [ACTIVE]: null });
+			expect(app.called.filter(([name]) => name === SHOWN[0])).toEqual([SHOWN]);
+			expect(app.called).toContainEqual([
+				"sessions:initiate",
+				expect.objectContaining({
+					opening: expect.objectContaining({ ref: "q1" }),
+				}),
+			]);
+		}
+	);
+
+	it("isn't marked by a held answer that stays a draft", async () => {
+		await open({});
+		write("rest");
+		await send();
+		await answer({ [ACTIVE]: MIRROR, [BY_ID]: MIRROR });
+		await land();
+		expect(state().stage).toBe("mirror");
+		expect(app.called).toEqual([]);
+	});
+
 	it("isn't used up by a session being picked up again", async () => {
 		await open({ [ACTIVE]: MIRROR });
 		await answer({ [BY_ID]: MIRROR });
