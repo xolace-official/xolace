@@ -185,13 +185,24 @@ describe("the opening a draft was written under", () => {
 		expect(mount(over(DEFAULT, "old")).result()).toEqual(DEFAULT);
 	});
 
-	it("goes when the words do", () => {
-		leaveDraft(LINE);
-		const hook = mount(props(DEFAULT, "still do"));
-		hook.rerender(props(DEFAULT, ""));
-		expect(hook.result()).toEqual(DEFAULT);
-		hook.rerender(props(DEFAULT, "something new"));
-		expect(hook.result()).toEqual(DEFAULT);
+	it("stays on screen when the words are cleared, whatever arrived over them", () => {
+		leaveDraft(ASKED);
+		const hook = mount(props(NEXT, "still do"));
+		hook.rerender(props(NEXT, ""));
+		expect(hook.result()).toEqual(ASKED);
+		hook.rerender(props(NEXT, "something new"));
+		expect(hook.result()).toEqual(ASKED);
+		hook.rerender(over(NEXT, "something new"));
+		hook.rerender(over(NEXT, ""));
+		expect(hook.result()).toEqual(ASKED);
+	});
+
+	it("gives way, once the words are cleared, to a line brought after", () => {
+		leaveDraft(ASKED);
+		const hook = mount(props(NEXT, "still do"));
+		hook.rerender(props(NEXT, ""));
+		hook.rerender(over(NEXT, ""));
+		expect(hook.result()).toEqual(LINE);
 	});
 
 	it("loads a draft an older app saved, under what Reflect shows now", async () => {

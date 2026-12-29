@@ -412,12 +412,12 @@ const XOLACE_CHOSE: ReadonlySet<Opening["source"]> = new Set([
  * question arriving late, never does.
  */
 export function stillSeen(seen: Opening | null, current: Opening): Opening {
-	const same =
-		seen?.source === current.source &&
-		seen.text === current.text &&
-		seen.ref === current.ref;
-	return seen && (same || XOLACE_CHOSE.has(current.source)) ? seen : current;
+	const keep = XOLACE_CHOSE.has(current.source) || sameOpening(seen, current);
+	return seen && keep ? seen : current;
 }
+
+export const sameOpening = (a: Opening | null, b: Opening): boolean =>
+	a?.source === b.source && a.text === b.text && a.ref === b.ref;
 
 export interface ResourceRow {
 	a11y: string;

@@ -5,13 +5,23 @@ import {
 	readReflectDraft,
 	usePersistReflectDraft,
 } from "../reflect-draft";
-import { type Opening, stillSeen } from "../reflect-model";
+import { type Opening, sameOpening, stillSeen } from "../reflect-model";
+
+interface Stored {
+	held: HeldOpening | null;
+	/** What Reflect would have shown over their words. Clearing them doesn't bring it up. */
+	passed: Opening | null;
+	/** What is on screen. */
+	seen: Opening | null;
+	userId: string | null | undefined;
+}
+const NOTHING = { held: null, passed: null, seen: null };
 
 /**
  * The opening their words are written under. It stays with the words, and in the
- * saved draft, until they are sent or cleared: only a question they chose to
- * answer since replaces it. With nothing written it is what they are looking at:
- * `current` as the write screen came up, or what they have brought since.
+ * saved draft, until they are sent: only a question they chose to answer since
+ * replaces it. With nothing written, or their words cleared, it is what they are
+ * looking at, until they bring something else.
  */
 export function useHeldOpening({
 	asked,
@@ -41,28 +51,37 @@ export function useHeldOpening({
 			: { opening: asked, pickedAt };
 	};
 	const writing = text.trim().length > 0;
-	const [stored, setStored] = useState(() => ({
+	const [stored, setStored] = useState<Stored>(() => ({
+		...NOTHING,
 		held: writing ? restore() : null,
-		seen: null as Opening | null,
 		userId,
 	}));
 	const switched = stored.userId !== userId;
-	const seen = looking
-		? stillSeen(switched ? null : stored.seen, current)
-		: null;
-	let { held } = stored;
-	if (!writing) {
+	let { held, passed, seen } = switched ? NOTHING : stored;
+	if (writing) {
+		held = switched
+			? restore()
+			: (held ?? { opening: seen ?? current, pickedAt });
+		if (pickedAt !== undefined && pickedAt !== held.pickedAt) {
+			held = { opening: asked, pickedAt };
+		}
+		seen = held.opening;
+		passed = sameOpening(passed, current) ? passed : current;
+	} else {
 		held = null;
-	} else if (switched) {
-		held = restore();
-	} else if (!held) {
-		held = { opening: seen ?? current, pickedAt };
+		passed = sameOpening(passed, current) ? passed : null;
+		seen = seen && passed ? seen : stillSeen(seen, current);
 	}
-	if (held && pickedAt !== undefined && pickedAt !== held.pickedAt) {
-		held = { opening: asked, pickedAt };
+	if (!looking) {
+		seen = null;
 	}
-	if (held !== stored.held || seen !== stored.seen || switched) {
-		setStored({ held, seen, userId });
+	if (
+		held !== stored.held ||
+		passed !== stored.passed ||
+		seen !== stored.seen ||
+		switched
+	) {
+		setStored({ held, passed, seen, userId });
 	}
 	usePersistReflectDraft(userId, text, held, unsent);
 	return held?.opening ?? seen ?? current;
