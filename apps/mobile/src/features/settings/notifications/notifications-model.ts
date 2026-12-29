@@ -1,9 +1,11 @@
 import type { Doc } from "@xolace/backend/dataModel";
 import {
 	NOTIFY_COPY as C,
+	type ChatPreviews,
 	REACH,
 	type Reach,
 } from "@/features/settings/notifications/copy";
+import { CHAT_PREVIEWS_OFFERED } from "@/features/settings/notifications/previews/offered";
 
 export type NotificationPrefs = Doc<"preferences">["notifications"];
 
@@ -12,6 +14,11 @@ export const gentleRemindersOn = (prefs: NotificationPrefs | undefined) =>
 
 export const chatChoice = (prefs: NotificationPrefs | undefined) =>
 	prefs?.chat !== false;
+
+export const chatPreviewsOf = (
+	prefs: NotificationPrefs | undefined
+): ChatPreviews | null =>
+	CHAT_PREVIEWS_OFFERED ? (prefs?.chatPreviews ?? "name_and_message") : null;
 
 export const gentleChoice = (prefs: NotificationPrefs | undefined) =>
 	prefs?.gentleReturn ?? false;

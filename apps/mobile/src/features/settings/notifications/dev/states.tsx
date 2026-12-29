@@ -9,6 +9,7 @@ import {
 	NOTIFY_HELD,
 	NOTIFY_LETTERS_OFF,
 	NOTIFY_LOADING,
+	NOTIFY_PREVIEWS,
 	NOTIFY_QUIET_OFF,
 	NOTIFY_QUIET_VOICE,
 	NOTIFY_REACH_PUSH,
@@ -43,6 +44,12 @@ export const devStates: readonly DevState[] = [
 		options: OPTIONS,
 		Screen: () => <FixtureNotifications state={NOTIFY_LETTERS_OFF} />,
 		title: "Notifications: letters' pushes off (Letters, S20)",
+	},
+	{
+		id: "notifications-previews",
+		options: OPTIONS,
+		Screen: () => <FixtureNotifications state={NOTIFY_PREVIEWS} />,
+		title: "Notifications: Message previews (Chat v1, #1322)",
 	},
 	{
 		id: "notifications-direct-10pm",

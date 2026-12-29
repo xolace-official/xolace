@@ -1,0 +1,106 @@
+/** Message previews, through the screen's data hook (#1322). */
+import { act } from "react";
+import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
+import { renderHook } from "@/lib/test/mount-hook";
+
+const phone = vi.hoisted(() => ({
+	capture: vi.fn(),
+	notifications: {} as Record<string, unknown>,
+	offered: true,
+	toast: vi.fn(),
+	update: vi.fn(),
+}));
+vi.mock("./offered", () => ({
+	get CHAT_PREVIEWS_OFFERED() {
+		return phone.offered;
+	},
+}));
+vi.mock("convex/react", () => ({
+	useMutation: () => vi.fn(),
+	useQuery: () => ({ notifications: phone.notifications }),
+}));
+vi.mock("expo-router", () => ({ router: { push: vi.fn() } }));
+vi.mock("posthog-react-native", () => ({
+	usePostHog: () => ({ capture: phone.capture }),
+}));
+vi.mock("react-native", () => ({
+	AppState: { addEventListener: () => ({ remove: () => undefined }) },
+	Linking: { openSettings: vi.fn() },
+}));
+vi.mock("@sentry/react-native", () => ({ captureException: vi.fn() }));
+vi.mock("@/components/shared/toast", () => ({ toast: phone.toast }));
+vi.mock("@/lib/push-delivery", () => ({
+	deviceTimezone: () => undefined,
+	preparePushDelivery: vi.fn(),
+}));
+vi.mock("@/lib/push-token", () => ({
+	getGrantedPushToken: () => Promise.resolve(null),
+	getPushPermissionState: () => Promise.resolve("granted"),
+	PUSH_BUILD: {},
+}));
+vi.mock("@/lib/use-preference-mutation", () => ({
+	usePreferenceMutation: () => phone.update,
+}));
+
+async function screen() {
+	const { useNotifications } = await import("../use-notifications");
+	const off = { on: false, set: vi.fn() };
+	const hook = renderHook(
+		() => useNotifications(null, { gifts: off, letters: off, pieces: off }),
+		null
+	);
+	onTestFinished(hook.unmount);
+	await act(() => Promise.resolve());
+	return hook;
+}
+
+beforeEach(() => {
+	vi.resetAllMocks();
+	phone.update.mockResolvedValue(null);
+	phone.notifications = { chat: true, enabled: true };
+	phone.offered = true;
+});
+
+it("shows what they chose, and the name and message until they do", async () => {
+	expect((await screen()).result().state.chatPreviews).toBe("name_and_message");
+	phone.notifications.chatPreviews = "none";
+	expect((await screen()).result().state.chatPreviews).toBe("none");
+});
+
+it("isn't there before it is offered, nor while chat's pushes are off", async () => {
+	phone.notifications.chat = false;
+	expect((await screen()).result().state.chatPreviews).toBeNull();
+	phone.notifications.chat = true;
+	phone.offered = false;
+	expect((await screen()).result().state.chatPreviews).toBeNull();
+});
+
+it("saves the choice alone, so no switch changes with it, and tells PostHog which", async () => {
+	const { actions } = (await screen()).result();
+	await act(async () => actions.setChatPreviews("name_only"));
+	expect(phone.update.mock.calls).toEqual([
+		[{ notificationChatPreviews: "name_only" }],
+	]);
+	expect(phone.capture.mock.calls).toEqual([
+		["chat_preview_setting_changed", { value: "name_only" }],
+	]);
+	expect(phone.toast).not.toHaveBeenCalled();
+});
+
+it("says so when it couldn't be saved", async () => {
+	phone.update.mockRejectedValue(new Error("Server Error"));
+	const { actions } = (await screen()).result();
+	await act(async () => actions.setChatPreviews("none"));
+	expect(phone.toast).toHaveBeenCalledOnce();
+});
+
+it("never tells PostHog more than the choice", async () => {
+	const { trackChatPreviews } = await import("./previews-analytics");
+	trackChatPreviews({ capture: phone.capture }, {
+		name: "River",
+		value: "River said hi",
+	} as never);
+	expect(phone.capture.mock.calls).toEqual([
+		["chat_preview_setting_changed", {}],
+	]);
+});

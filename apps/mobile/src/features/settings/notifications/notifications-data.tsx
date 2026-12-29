@@ -1,5 +1,8 @@
 import { createContext, type ReactNode, use } from "react";
-import type { Reach } from "@/features/settings/notifications/copy";
+import type {
+	ChatPreviews,
+	Reach,
+} from "@/features/settings/notifications/copy";
 import type {
 	DailyQuote,
 	DailyQuoteSlot,
@@ -16,6 +19,7 @@ export interface Notifications {
 	actions: {
 		setReminders: (on: boolean) => void;
 		setChat: (on: boolean) => void;
+		setChatPreviews: (previews: ChatPreviews) => void;
 		setDailyQuote: (on: boolean) => void;
 		setDailyQuoteSlot: (slot: DailyQuoteSlot) => void;
 		setGifts: (on: boolean) => void;
@@ -33,6 +37,8 @@ export interface Notifications {
 		blocked: boolean;
 		reminders: boolean;
 		chat: boolean;
+		/** Null where there is nothing to choose: they aren't offered, or chat's pushes are off. */
+		chatPreviews: ChatPreviews | null;
 		dailyQuote: DailyQuote;
 		gifts: boolean | null;
 		letters: boolean | null;
