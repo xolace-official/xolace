@@ -45,13 +45,20 @@ export async function heldFor(
 		const last = await reportsOf(ctx, profileId, status);
 		over = Math.max(over, last?.resolvedAt ?? 0);
 	}
+	let restricted = 0;
+	let banned = Number.POSITIVE_INFINITY;
 	// A person has a handful of these at most: each was a moderator's decision.
 	for await (const row of ctx.db
 		.query("moderation_restrictions")
 		.withIndex("by_profile_and_createdAt", (q) =>
 			q.eq("profileId", profileId)
 		)) {
-		over = Math.max(over, overAt(row));
+		restricted = Math.max(restricted, overAt(row));
+		if (row.kind === "ban" && row.liftedAt === undefined) {
+			banned = Math.min(banned, row.createdAt);
+		}
 	}
+	// Under a ban a restriction stops nothing more, so it holds nothing for longer either.
+	over = Math.max(over, Math.min(restricted, banned));
 	return over > now ? "running" : over + KEPT_MS;
 }

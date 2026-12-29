@@ -198,6 +198,41 @@ describe("words that were removed", () => {
 		expect(await heldIn(root)).toEqual([]);
 	});
 
+	it.each([
+		["a ban made while they were restricted", {}, 31],
+		// The restriction stops them again, so it is what counts.
+		[
+			"the restriction, where the ban was lifted",
+			{ liftedAt: NOW + 3 * DAY },
+			60,
+		],
+	])("stay 30 days after %s", async (_, lifted, days) => {
+		const chat = await openChat();
+		const { root, seeker } = chat;
+		await remove(seeker, await say(seeker, chat, "Deleted"));
+		await root.run(async (ctx) => {
+			const { profileId } = seeker;
+			const by = "staff" as const;
+			await ctx.db.insert("moderation_restrictions", {
+				by,
+				createdAt: NOW,
+				profileId,
+				...until(30),
+			});
+			await ctx.db.insert("moderation_restrictions", {
+				by,
+				createdAt: NOW + DAY,
+				profileId,
+				...ban,
+				...lifted,
+			});
+		});
+		await daysOn(root, days - 1);
+		expect(await heldIn(root)).toEqual(["Deleted"]);
+		await daysOn(root, 1);
+		expect(await heldIn(root)).toEqual([]);
+	});
+
 	it("stay held between two runs, one that is late and one that never came too", async () => {
 		const chat = await openChat();
 		const { root, seeker, xolacer } = chat;

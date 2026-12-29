@@ -34,8 +34,10 @@ import { heldFor } from "./hold";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const YEAR_MS = 365 * DAY_MS;
 /**
- * Held words are looked at this long before they are due, so that a hold never lapses in between:
- * not with a run that is late, nor with one that never came.
+ * Held words are looked at this long before they are due, so that what a report or a restriction
+ * holds doesn't lapse in between: not with a run that is late, nor with one that never came. Where
+ * the first report of someone is made in the hours after their words came due, before the next run,
+ * its copy of the chat is without them. That run then holds them on.
  */
 const AHEAD_MS = 3 * DAY_MS;
 /** While nobody knows how long a hold is, it goes on this far, and is looked at again before. */
