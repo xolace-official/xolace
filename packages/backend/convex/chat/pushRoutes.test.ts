@@ -599,7 +599,11 @@ describe("a reply marks the chat read", () => {
 		const itemId = await said(chat);
 		await said(chat, "And another");
 		h.check = letsThrough;
-		await reply(chat, { itemId });
+		// With the number for the app's icon now, which nothing else tells a closed app.
+		expect((await reply(chat, { itemId })).answer).toEqual({
+			badge: 1,
+			result: "sent",
+		});
 		expect(await unreadOf(chat)).toBe(1);
 	});
 
