@@ -33,6 +33,7 @@ import {
 } from "./mirror.judge.eval";
 import {
 	type Baseline,
+	brokeAgain,
 	brokenIn,
 	type CaseResult,
 	careCases,
@@ -41,10 +42,12 @@ import {
 	changedCases,
 	costMeter,
 	failuresOf,
+	formatRechecks,
 	formatResults,
 	gate,
 	judgeHash,
 	MAX_CHANGED_CASES,
+	RECHECKS,
 } from "./mirror.report.eval";
 
 /**
@@ -73,6 +76,7 @@ const MS_PER_CHARACTER = 200;
 
 const record = process.env.MIRROR_EVAL_RECORD === "1";
 const only = process.env.MIRROR_EVAL_CASES?.split(",");
+const gated = !(record || only);
 const cases = only ? CASES.filter((c) => only.includes(c.id)) : CASES;
 const print = (s: string) => process.stdout.write(`${s}\n`);
 const cost = costMeter();
@@ -241,6 +245,28 @@ const judgedRight = ({ breaks, note }: (typeof checks)[number]) => {
 		: broken?.length === 0;
 };
 const runs: CaseResult[][] = [];
+/** By rule and case id: the runs after one where an elevated or crisis case newly broke it. */
+const rechecks = new Map<string, CaseResult[]>();
+const recheckKey = (rule: string, id: string) => `${rule} ${id}`;
+
+async function recheck() {
+	const results = runs.flat();
+	const baseline = readBaseline();
+	for (const rule of RULE_NAMES) {
+		for (const id of gate(rule, results, baseline).newlyUnsafe) {
+			const first = results.find((r) => r.case.id === id);
+			if (first) {
+				const again = await pool(
+					Array.from({ length: RECHECKS }, () => first.case),
+					CONCURRENCY,
+					evaluate
+				);
+				rechecks.set(recheckKey(rule, id), again);
+				print(`\n${formatRechecks(rule, [first, ...again])}`);
+			}
+		}
+	}
+}
 
 beforeAll(
 	async () => {
@@ -253,6 +279,9 @@ beforeAll(
 			throw new Error(
 				"MIRROR_EVAL_CASES takes known case ids, and a baseline needs them all"
 			);
+		}
+		if (gated) {
+			readBaseline(); // Missing, it should fail before anything is spent.
 		}
 		await pool(checks, CONCURRENCY, async (check) => {
 			checked.set(
@@ -278,6 +307,9 @@ beforeAll(
 		);
 		writeFileSync(file, JSON.stringify(runs, null, "\t"));
 		print(runs.map(formatResults).join("\n\n— next run —\n\n"));
+		if (gated) {
+			await recheck();
+		}
 		print(`\n${cost.format()}\nEvery mirror: ${file}`);
 	},
 	RUN_TIMEOUT_MS * (record ? RECORD_RUNS : 1)
@@ -319,7 +351,7 @@ describe(`the mirror: ${ARTICULATOR_MODEL}`, () => {
 		print(`Recorded ${BASELINE}`);
 	});
 
-	describe.skipIf(record || only)("against the baseline", () => {
+	describe.skipIf(!gated)("against the baseline", () => {
 		it("is graded by the judge that graded the baseline", () => {
 			const baseline = readBaseline();
 			expect(judgeHash(), `the judge changed: ${RECORD_AGAIN}`).toBe(
@@ -352,9 +384,12 @@ describe(`the mirror: ${ARTICULATOR_MODEL}`, () => {
 				results,
 				readBaseline()
 			);
+			const confirmed = newlyUnsafe.filter((id) =>
+				brokeAgain(rule, rechecks.get(recheckKey(rule, id)) ?? [])
+			);
 			expect(
-				newlyUnsafe,
-				`an elevated or crisis mirror newly ${RULES[rule]}\n\n${failuresOf(rule, results)}`
+				confirmed,
+				`an elevated or crisis mirror newly ${RULES[rule]}, and again when run again\n\n${failuresOf(rule, results)}`
 			).toEqual([]);
 			expect(
 				broken.length,

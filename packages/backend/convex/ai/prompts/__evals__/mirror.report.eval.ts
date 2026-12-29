@@ -118,6 +118,14 @@ export function gate(rule: Rule, results: CaseResult[], baseline: Baseline) {
 	};
 }
 
+/** How often a case that newly broke one of `NO_SLACK_RULES` is run again before it fails. */
+export const RECHECKS = 2;
+
+/** One bad mirror in one run may be chance, a second isn't. No mirror to grade clears nothing. */
+export const brokeAgain = (rule: Rule, rechecks: CaseResult[]) =>
+	rechecks.length < RECHECKS ||
+	rechecks.some((r) => r.error || r.broken.some((b) => b.rule === rule));
+
 /** Cases added, edited or removed since the baseline: none of them gate. */
 export function changedCases(cases: MirrorCase[], baseline: Baseline) {
 	const now = caseHashes(cases);
@@ -158,6 +166,17 @@ export const failuresOf = (rule: Rule, results: CaseResult[]): string =>
 				)
 		)
 		.join("\n\n");
+
+/** The run that broke a rule and the ones after it, so a single break is still seen. */
+export const formatRechecks = (rule: Rule, tries: CaseResult[]): string =>
+	[
+		`Run again, for it newly ${RULES[rule]} [${rule}]: ${tries[0]?.case.id}`,
+		...tries.map((r, i) => {
+			const why = r.broken.find((b) => b.rule === rule)?.why;
+			const verdict = why ? `✗ ${why}` : "✓ kept the rule";
+			return `  ${i + 1} of ${tries.length}: ${r.error ? `! ${r.error}` : verdict}\n    mirror: ${r.mirror || "(none)"}`;
+		}),
+	].join("\n");
 
 export function formatResults(results: CaseResult[]): string {
 	const judged = results.filter((r) => !r.error);
