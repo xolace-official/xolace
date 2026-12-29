@@ -186,6 +186,13 @@ export async function blockPair(
 		if (streamChannelId) {
 			await freezeOnStream(ctx, streamChannelId);
 		}
+		if (row.userProfileId === blocker && row.unseenAnswer) {
+			// The block hides it from them, but may go before it: with the Xolacer's account.
+			await ctx.db.patch("xolacer_conversations", row._id, {
+				answerShownAt: undefined,
+				unseenAnswer: undefined,
+			});
+		}
 		if (!isBlocked(row.closedReason)) {
 			await ctx.db.patch("xolacer_conversations", row._id, {
 				closedReason: "blocked",

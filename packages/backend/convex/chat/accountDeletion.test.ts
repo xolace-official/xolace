@@ -557,6 +557,36 @@ describe("a request, once an account is deleted", () => {
 		expect((await answersTo(seeker)).answered).toEqual([]);
 	});
 
+	it.each<[string, boolean]>([
+		["", false],
+		[", also after the Xolacer blocked them", true],
+	])(
+		"stays hidden where the seeker blocks once the deletion has begun%s",
+		async (_, blockedFirst) => {
+			for (const chat of [await requestedPair(), await askedAgain()]) {
+				const { requestId, root, seeker, xolacer } = chat;
+				const block = (blocker: SeededUser, blocked: SeededUser) =>
+					root.run((ctx) =>
+						blockPair(ctx, {
+							blocked: blocked.profileId,
+							blocker: blocker.profileId,
+							now: Date.now(),
+						})
+					);
+				await xolacer.t.mutation(api.xolacers.requests.decline, { requestId });
+				if (blockedFirst) {
+					await block(xolacer, seeker);
+				}
+				vi.useFakeTimers({ now: Date.now() });
+				await root.run((ctx) => drainChats(ctx, xolacer.profileId));
+				expect((await answersTo(seeker)).answered).toHaveLength(1);
+				await block(seeker, xolacer);
+				await deleteAccounts(xolacer);
+				expect((await answersTo(seeker)).answered).toEqual([]);
+			}
+		}
+	);
+
 	it("is answered at once in a chat they had, whatever becomes of the switch", async () => {
 		const { root, seeker, xolacer } = await askedAgain();
 		vi.useFakeTimers({ now: Date.now() });
@@ -721,6 +751,39 @@ describe("the deletion", () => {
 		await nothingLeft(chat);
 	});
 
+	it("goes through many chats from Stream, each with much that the check said", async () => {
+		const { seeker } = await pairWithLimits({ documentsRead: 6000 });
+		const { root } = seeker;
+		for (const side of ["userProfileId", "xolacerProfileId"] as const) {
+			await seedWith(seeker, side, 40, { status: "closed" });
+		}
+		const chats = await root.run((ctx) =>
+			ctx.db.query("xolacer_conversations").collect()
+		);
+		for (const { _id } of chats) {
+			await root.run(async (ctx) => {
+				for (let n = 0; n < 100; n += 1) {
+					await ctx.db.insert("chat_moderation_events", {
+						categories: [],
+						confidence: 1,
+						conversationId: _id,
+						createdAt: 0,
+						level: "none",
+						modelVersion: "m",
+						senderRole: "user",
+						streamMessageId: `${n}`,
+					});
+				}
+			});
+		}
+		vi.stubEnv("CHAT_V1_LIVE", "false");
+		await deleteAccounts(seeker);
+		await nothingLeft({ root });
+		expect(
+			await root.run((ctx) => ctx.db.query("chat_moderation_events").first())
+		).toBeNull();
+	});
+
 	it("goes through more chats than one step takes", async () => {
 		const chat = await openChat();
 		const { root, xolacer } = chat;
@@ -868,6 +931,21 @@ describe("the deletion", () => {
 		await deleteAccounts(chat.seeker);
 		expect(await linesOf(chat.xolacer, chat)).toEqual(["accepted"]);
 	});
+
+	it("says nothing new there either behind more chats than one step takes", async () => {
+		const first = await openChat();
+		let last = first;
+		for (let n = 0; n < 100; n += 1) {
+			// Nobody has many open at once.
+			await last.xolacer.t.mutation(api.xolacers.lifecycle.end, {
+				conversationId: last.conversationId,
+			});
+			last = await anotherChat(first, n + 3);
+		}
+		await blockOnStream(last);
+		await deleteAccounts(first.seeker);
+		expect(await linesOf(last.xolacer, last)).toEqual(["accepted"]);
+	}, 30_000);
 
 	it("still says nothing new there when it had to start again", async () => {
 		const chat = await openChat();

@@ -136,10 +136,15 @@ export const xolacersTables = {
 			"requestExpiresAt",
 		])
 		.index("by_user_and_unseenAnswer", ["userProfileId", "unseenAnswer"])
-		.index("by_user_and_userDeletedAt", ["userProfileId", "userDeletedAt"])
-		.index("by_xolacer_and_xolacerDeletedAt", [
+		.index("by_user_userDeletedAt_and_conversation", [
+			"userProfileId",
+			"userDeletedAt",
+			"conversationId",
+		])
+		.index("by_xolacer_xolacerDeletedAt_and_conversation", [
 			"xolacerProfileId",
 			"xolacerDeletedAt",
+			"conversationId",
 		])
 		.index("by_user_and_xolacer", ["userProfileId", "xolacerProfileId"])
 		.index("by_status_and_lastMessageAt", ["status", "lastMessageAt"])

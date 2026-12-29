@@ -35,52 +35,73 @@ type ProfileId = Id<"emotional_profiles">;
 
 const BATCH = 100;
 
+/** Rows from Stream alone that one call takes, each with up to 100 rows of what the check said. */
+const FROM_STREAM = 25;
+
+/** Some of the rows this hasn't come to: those with a chat in the core, or those with none. */
+async function rowsLeft(
+	ctx: MutationCtx,
+	profileId: ProfileId,
+	{ inCore, most }: { inCore: boolean; most: number }
+): Promise<Row[]> {
+	const asSeeker = await ctx.db
+		.query("xolacer_conversations")
+		.withIndex("by_user_userDeletedAt_and_conversation", (q) => {
+			const left = q
+				.eq("userProfileId", profileId)
+				.eq("userDeletedAt", undefined);
+			return inCore
+				? left.gt("conversationId", undefined)
+				: left.eq("conversationId", undefined);
+		})
+		.take(most);
+	const asXolacer = await ctx.db
+		.query("xolacer_conversations")
+		.withIndex("by_xolacer_xolacerDeletedAt_and_conversation", (q) => {
+			const left = q
+				.eq("xolacerProfileId", profileId)
+				.eq("xolacerDeletedAt", undefined);
+			return inCore
+				? left.gt("conversationId", undefined)
+				: left.eq("conversationId", undefined);
+		})
+		.take(most);
+	return [
+		...asSeeker,
+		...asXolacer.filter(({ userProfileId }) => userProfileId !== profileId),
+	].slice(0, most);
+}
+
 /**
- * A step of the account's deletion (`jobs/accountDeletion.ts`). True while more remain. The blocks
- * on them and by them go after the last chat, for until then they say what its seeker is told.
+ * A step of the account's deletion (`jobs/accountDeletion.ts`). True while more may remain. Chats
+ * in the core come first: a row with none may be what says that the pair's other one is over. The
+ * blocks on them and by them go last, for until then they say what a seeker is told.
  */
 export async function drainChats(
 	ctx: MutationCtx,
 	profileId: ProfileId
 ): Promise<boolean> {
-	const asSeeker = await ctx.db
-		.query("xolacer_conversations")
-		.withIndex("by_user_and_userDeletedAt", (q) =>
-			q.eq("userProfileId", profileId).eq("userDeletedAt", undefined)
-		)
-		.take(BATCH);
-	const asXolacer = await ctx.db
-		.query("xolacer_conversations")
-		.withIndex("by_xolacer_and_xolacerDeletedAt", (q) =>
-			q.eq("xolacerProfileId", profileId).eq("xolacerDeletedAt", undefined)
-		)
-		.take(BATCH);
-	const rows = [
-		...asSeeker,
-		...asXolacer.filter(({ userProfileId }) => userProfileId !== profileId),
-	];
-	const chats = rows.filter(({ conversationId }) => conversationId);
-	// A chat that goes whole can take all that one call may read and delete.
-	const now = chatLive() ? chats : chats.slice(0, 1);
-	let more =
-		now.length < chats.length ||
-		[asSeeker, asXolacer].some((side) => side.length === BATCH);
-	// Those that are kept first: a row that goes may be what says that the pair's other one is over.
-	for (const row of [
-		...now,
-		...rows.filter(({ conversationId }) => !conversationId),
-	]) {
-		more = !(await leaveOne(ctx, row, profileId)) || more;
+	const chats = await rowsLeft(ctx, profileId, {
+		inCore: true,
+		// One that goes whole can take all that one call may read and delete.
+		most: chatLive() ? BATCH : 1,
+	});
+	const rows =
+		chats.length > 0
+			? chats
+			: await rowsLeft(ctx, profileId, { inCore: false, most: FROM_STREAM });
+	for (const row of rows) {
+		await leaveOne(ctx, row, profileId);
 	}
-	return more || (await drainChatBlocks(ctx, profileId));
+	return rows.length > 0 || (await drainChatBlocks(ctx, profileId));
 }
 
-/** False: it has more to it than one call takes. */
+/** Where it has more to it than one call takes, the row is still there for the next. */
 async function leaveOne(
 	ctx: MutationCtx,
 	row: Row,
 	profileId: ProfileId
-): Promise<boolean> {
+): Promise<void> {
 	const now = Date.now();
 	const isXolacer = row.xolacerProfileId === profileId;
 	if (chatLive() && row.conversationId) {
@@ -97,12 +118,12 @@ async function leaveOne(
 			chatId: row._id,
 			profileId,
 		});
-		return true;
+		return;
 	}
 	if (chatLive() && isXolacer && (await keepAnswer(ctx, row, now))) {
-		return true;
+		return;
 	}
-	return await deleteConversationRow(ctx, row._id);
+	await deleteConversationRow(ctx, row._id);
 }
 
 /**
