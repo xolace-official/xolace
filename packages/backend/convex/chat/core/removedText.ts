@@ -1,3 +1,4 @@
+import type { PaginationResult } from "convex/server";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 
@@ -66,10 +67,63 @@ export async function* heldText(
 		.query("chat_removed_text")
 		.withIndex("by_item_and_removedAt", (q) => q.eq("itemId", itemId))
 		.order("desc")) {
-		// The sweep may not have come for it yet. Any older ones went before it.
+		// The sweep may not have come for it yet. Any older ones go with it (`dropText`).
 		if (held.purgeAfter <= now) {
 			return;
 		}
 		yield held;
 	}
+}
+
+/** What may be purged by then, the first due first. */
+export async function textDueBy(
+	ctx: QueryCtx,
+	by: number,
+	page: { cursor: string | null; numItems: number }
+): Promise<PaginationResult<Id<"chat_removed_text">>> {
+	const due = await ctx.db
+		.query("chat_removed_text")
+		.withIndex("by_purgeAfter", (q) => q.lte("purgeAfter", by))
+		.paginate(page);
+	return { ...due, page: due.page.map(({ _id }) => _id) };
+}
+
+export const removedTextById = (
+	ctx: QueryCtx,
+	id: Id<"chat_removed_text">
+): Promise<Doc<"chat_removed_text"> | null> =>
+	ctx.db.get("chat_removed_text", id);
+
+/** Holds words for longer. Never for less time than they had. */
+export async function holdTextUntil(
+	ctx: MutationCtx,
+	{ _id, purgeAfter }: Doc<"chat_removed_text">,
+	until: number
+): Promise<void> {
+	if (until > purgeAfter) {
+		await ctx.db.patch("chat_removed_text", _id, { purgeAfter: until });
+	}
+}
+
+/** More versions than are held of one message by then, at up to 100,000 bytes each. */
+const MOST_OLDER = 50;
+
+/**
+ * Deletes words that were held, and what the message said before them: the newest of what is held
+ * passes for the last it said (`heldText`).
+ */
+export async function dropText(
+	ctx: MutationCtx,
+	{ _id, itemId, removedAt }: Doc<"chat_removed_text">
+): Promise<void> {
+	const older = await ctx.db
+		.query("chat_removed_text")
+		.withIndex("by_item_and_removedAt", (q) =>
+			q.eq("itemId", itemId).lt("removedAt", removedAt)
+		)
+		.take(MOST_OLDER);
+	for (const held of older) {
+		await ctx.db.delete("chat_removed_text", held._id);
+	}
+	await ctx.db.delete("chat_removed_text", _id);
 }

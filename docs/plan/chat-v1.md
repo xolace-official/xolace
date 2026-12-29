@@ -235,10 +235,13 @@ Named `moderation_*`, not `chat_*`, so they sit outside the core's wall.
   `status` (`open | actioned | dismissed`), `action?`, `createdAt`, `resolvedAt?`,
   `resolvedByClerkUserId?`, `reporterToldAt?`, `countedFrom?` (the seeker, where it counts towards
   a pause), `raisedAt?` (when it last told staff of a worry), `alertedAt?` (when staff were sent
-  an email about it). Indexes:
+  an email about it), `purgeAfter?` (when the next of what a closed one keeps goes),
+  `heardIn?` (§5.6), `incident?` (what keeps a deleted reporter's reports of one person
+  counting as one). Indexes:
   `by_status_priority_and_createdAt`, `by_subject_and_createdAt`, `by_reporter_and_clientId`,
   `by_item_source_and_reason`, `by_reporter_status_and_said`,
-  `by_reporter_subject_conversation_and_raisedAt`, `by_subject_status_countedFrom_and_createdAt`.
+  `by_reporter_subject_conversation_and_raisedAt`, `by_subject_status_countedFrom_and_createdAt`,
+  `by_purgeAfter`.
   Whatever a new report looks up is found by one of these: reports are never read through, so
   that no number of them stops the next.
 - **`moderation_snapshots`**: the evidence snapshot. `reportId`, `editId?` (the edit a late check
@@ -761,8 +764,11 @@ those of §5.2 and §5.4 with them. This is the record of that approval; the sou
 - **Announcements** are kept indefinitely.
 - **Removed text** (`chat_removed_text`) is purged at `purgeAfter` by a daily sweep in
   `chat/moderation/` that first extends the hold while the author has an open report or
-  restriction (until resolved, plus 30 days), then asks the core to purge.
-- **A snapshot** is purged 30 days after its report resolves.
+  restriction (until resolved, plus 30 days; a ban has no end, so it counts from its day), then
+  asks the core to purge. An announcement has no author, so nothing extends it.
+- **A closed report** loses its snapshots and `otherText` together 30 days on, and its staff
+  notes a year on. Its row stays, with which words the check heard (`heardIn`).
+- **The same sweep** ends what a ban in force left open, while the switch is on.
 - **Account deletion** (switch on): the other person keeps the conversation and their own
   messages. The deleted person's messages move to `chat_removed_text` as
   `account_deleted` and show as tombstones; an `ended` timeline event is written;

@@ -25,12 +25,13 @@ const heardOf = (
 		)
 		.collect();
 
-/** Whether a report shows these words: the message's own, or an edit's. */
+/** Whether a report shows these words, or did: the message's own, or an edit's. */
 const shows = async (
 	ctx: MutationCtx,
-	{ _id }: Report,
+	{ _id, heardIn = [] }: Report,
 	{ editId }: Checked["key"]
 ): Promise<boolean> =>
+	heardIn.includes(editId ?? null) ||
 	(await ctx.db
 		.query("moderation_snapshots")
 		.withIndex("by_report_and_edit", (q) =>

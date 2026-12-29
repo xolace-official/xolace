@@ -344,6 +344,16 @@ describe("what was said", () => {
 		expect(section("Their page").getByText("Sleep")).toBeTruthy();
 		expect(section("What they wrote").getByText("They were rude")).toBeTruthy();
 	});
+
+	it("says that what the reporter wrote was deleted, only where they wrote something", async () => {
+		const deleted = "Deleted 30 days after this report was closed.";
+		server.openReport.mockResolvedValue(evidence({ copies: [] }));
+		const old = { ...CLOSED, resolvedAt: NOW - 30 * DAY };
+		const { now } = await open({ ...old, reason: "something_else" });
+		expect(section("What they wrote").getByText(deleted)).toBeTruthy();
+		now(old);
+		expect(screen.queryByText("What they wrote")).toBeNull();
+	});
 });
 
 describe("deciding", () => {
@@ -356,7 +366,7 @@ describe("deciding", () => {
 		expect(server.decide).not.toHaveBeenCalled();
 		await confirm("Hide message");
 		expect(server.decide.mock.calls).toEqual([
-			[{ action: "hide", reportId: "r1" }],
+			[{ action: "hide", reportId: "r1", restrictsToo: false }],
 		]);
 		await waitFor(() =>
 			expect(toast.success).toHaveBeenCalledWith("Report upheld")
@@ -387,7 +397,15 @@ describe("deciding", () => {
 		expect(screen.queryByRole("button", { name: "Hide message" })).toBeNull();
 		await confirm("Uphold");
 		expect(server.decide.mock.calls).toEqual([
-			[{ action: "uphold", reportId: "r1" }],
+			[{ action: "uphold", reportId: "r1", restrictsToo: false }],
+		]);
+	});
+
+	it("sends what it said would come with it, for the server to go by", async () => {
+		await open({ ...REPORT, acts: { ...ACTS, restrictsToo: true } });
+		await confirm("Hide message");
+		expect(server.decide.mock.calls).toEqual([
+			[{ action: "hide", reportId: "r1", restrictsToo: true }],
 		]);
 	});
 
@@ -595,9 +613,9 @@ describe("doing something about the person", () => {
 		expect((await asked("Warn")).queryByRole("checkbox")).toBeNull();
 		await answer("Warn");
 		expect(server.decide.mock.calls).toEqual([
-			[{ action: "warn", alsoHide: true, reportId: "r1" }],
-			[{ action: "warn", reportId: "r1" }],
-			[{ action: "warn", reportId: "r1" }],
+			[{ action: "warn", alsoHide: true, reportId: "r1", restrictsToo: false }],
+			[{ action: "warn", reportId: "r1", restrictsToo: false }],
+			[{ action: "warn", reportId: "r1", restrictsToo: false }],
 		]);
 	});
 

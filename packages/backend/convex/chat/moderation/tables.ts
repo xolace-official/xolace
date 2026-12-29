@@ -16,7 +16,10 @@ import {
  */
 
 export const chatModerationTables = {
-	/** What staff write on a report for each other. Never changed, and nobody else is shown it. */
+	/**
+	 * What staff write on a report for each other. Never changed, and nobody else is shown it. Kept
+	 * for a year after its report was closed (`retention.ts`).
+	 */
 	moderation_notes: defineTable({
 		at: v.number(),
 		reportId: v.id("moderation_reports"),
@@ -39,13 +42,23 @@ export const chatModerationTables = {
 		/** The seeker who made it, where it counts towards a pause (`xolacers/pause.ts`). */
 		countedFrom: v.optional(v.id("emotional_profiles")),
 		createdAt: v.number(),
+		/**
+		 * On the check's, once its evidence is deleted: which words that showed, by the edit that brought
+		 * them, or null as they were sent. Heard again, they open no other report (`late.ts`).
+		 */
+		heardIn: v.optional(v.array(v.union(v.null(), v.id("chat_edits")))),
+		/**
+		 * On one with nothing in the chat to go by: the same on all this reporter made of this person, so
+		 * that they still count as one once `reporterProfileId` is gone (`sanctions.ts`).
+		 */
+		incident: v.optional(v.string()),
 		/** The message reported. Absent on a report of a person. */
 		itemId: v.optional(v.id("chat_items")),
 		/** On a report of a person: the latest message there was, if any. */
 		latestItemId: v.optional(v.id("chat_items")),
 		/** Of the restriction it was closed with. That one may end sooner, for another. */
 		length: v.optional(restrictionLengthValidator),
-		/** What they wrote under `something_else`. */
+		/** What they wrote under `something_else`. It goes with the evidence. */
 		otherText: v.optional(v.string()),
 		/** The order of the queue: a `severe` result of the check, a report of a Xolacer, the rest. */
 		priority: v.union(
@@ -53,6 +66,11 @@ export const chatModerationTables = {
 			v.literal("xolacer"),
 			v.literal("normal")
 		),
+		/**
+		 * On a closed one: when the next of what it keeps goes (`retention.ts`), the evidence and
+		 * `otherText` first, then the notes. None once nothing is left.
+		 */
+		purgeAfter: v.optional(v.number()),
 		/** When it last told staff that someone may not be safe. */
 		raisedAt: v.optional(v.number()),
 		reason: reportReasonValidator,
@@ -91,6 +109,7 @@ export const chatModerationTables = {
 			"latestItemId",
 			"reason",
 		])
+		.index("by_purgeAfter", ["purgeAfter"])
 		.index("by_resolvedAt", ["resolvedAt"])
 		.index("by_status_priority_and_createdAt", [
 			"status",
@@ -184,6 +203,7 @@ export const chatModerationTables = {
 		purgeAfter: v.optional(v.number()),
 		reportId: v.id("moderation_reports"),
 	})
+		.index("by_purgeAfter", ["purgeAfter"])
 		.index("by_report_and_edit", ["reportId", "editId"])
 		.index("by_report_and_purgeAfter", ["reportId", "purgeAfter"]),
 

@@ -114,11 +114,17 @@ export const isInForce = (
 const incidentOf = ({
 	_id,
 	conversationId,
+	incident,
 	itemId,
 	latestItemId,
 	reporterProfileId,
 }: Report): string =>
-	itemId ?? latestItemId ?? conversationId ?? reporterProfileId ?? _id;
+	itemId ??
+	latestItemId ??
+	conversationId ??
+	reporterProfileId ??
+	incident ??
+	_id;
 
 /**
  * Until when upholding this report stops them by itself, as the second thing upheld about them in
@@ -140,7 +146,7 @@ export async function autoRestrictionBy(
 		return null;
 	}
 	const countsFrom = (await newestOf(ctx, subjectProfileId).first())?.createdAt;
-	const upheld = await ctx.db
+	const upheld = ctx.db
 		.query("moderation_reports")
 		.withIndex("by_subject_status_and_resolvedAt", (q) =>
 			q
@@ -148,15 +154,20 @@ export async function autoRestrictionBy(
 				.eq("status", "actioned")
 				.gt("resolvedAt", now - WITHIN_MS)
 		)
-		.order("desc")
-		.take(MOST_UPHELD);
+		.order("desc");
 	const counted = new Set<string>();
 	const before = new Set<string>();
-	for (const one of upheld) {
-		if (one.reason !== "safety_concern" && one._id !== report._id) {
-			const isAfter =
-				countsFrom === undefined || (one.resolvedAt ?? 0) > countsFrom;
-			(isAfter ? counted : before).add(incidentOf(one));
+	let looked = 0;
+	for await (const one of upheld) {
+		if (one.reason === "safety_concern" || one._id === report._id) {
+			continue;
+		}
+		const isAfter =
+			countsFrom === undefined || (one.resolvedAt ?? 0) > countsFrom;
+		(isAfter ? counted : before).add(incidentOf(one));
+		looked += 1;
+		if (looked === MOST_UPHELD) {
+			break;
 		}
 	}
 	const incident = incidentOf(report);

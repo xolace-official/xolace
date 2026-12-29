@@ -6,7 +6,11 @@ import { v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { requireShortKey } from "../chat/limits";
-import { closeReport, type Decision } from "../chat/moderation/closing";
+import {
+	closeReport,
+	type Decision,
+	KEPT_MS,
+} from "../chat/moderation/closing";
 import { LENGTH_MS } from "../chat/moderation/sanctions";
 import { chatModerationTables } from "../chat/moderation/tables";
 import {
@@ -105,7 +109,11 @@ export const openReport = adminMutation({
 	args: { openId: v.string(), reportId: v.string() },
 	handler: async (ctx, { openId, reportId: text }) => {
 		requireShortKey(openId);
-		const { _id: reportId, otherText } = await requireReport(ctx, text);
+		const {
+			_id: reportId,
+			otherText,
+			resolvedAt = Number.POSITIVE_INFINITY,
+		} = await requireReport(ctx, text);
 		const now = Date.now();
 		const opened = await ctx.db
 			.query("admin_audit_log")
@@ -125,16 +133,20 @@ export const openReport = adminMutation({
 				reportId,
 			});
 		}
-		const newest = await ctx.db
-			.query("moderation_snapshots")
-			.withIndex("by_report_and_purgeAfter", (q) => q.eq("reportId", reportId))
-			.order("desc")
-			.take(MOST_COPIES + 1);
+		// All of it at once, even if the sweep hasn't come by.
+		const isDue = resolvedAt + KEPT_MS <= now;
+		const newest = isDue
+			? []
+			: await ctx.db
+					.query("moderation_snapshots")
+					.withIndex("by_report_and_purgeAfter", (q) =>
+						q.eq("reportId", reportId)
+					)
+					.order("desc")
+					.take(MOST_COPIES + 1);
 		return {
 			copies: newest
 				.slice(0, MOST_COPIES)
-				// It may be due to go before the sweep comes by.
-				.filter(({ purgeAfter = Number.POSITIVE_INFINITY }) => purgeAfter > now)
 				.reverse()
 				.map((copy) => ({
 					frozenAt: copy.frozenAt,
@@ -145,7 +157,7 @@ export const openReport = adminMutation({
 					},
 				})),
 			hasOlder: newest.length > MOST_COPIES,
-			otherText,
+			otherText: isDue ? undefined : otherText,
 		};
 	},
 	returns: v.object({
@@ -160,7 +172,8 @@ export const openReport = adminMutation({
 export const addNote = adminMutation({
 	args: { reportId: v.string(), text: v.string() },
 	handler: async (ctx, { reportId: id, text }) => {
-		const { _id: reportId } = await requireReport(ctx, id);
+		const report = await requireReport(ctx, id);
+		const { _id: reportId, purgeAfter, resolvedAt } = report;
 		if (!hasVisibleText(text)) {
 			throw refuse(ERROR_CODES.chatEmpty, "There's nothing in this note.");
 		}
@@ -174,6 +187,12 @@ export const addNote = adminMutation({
 			staffClerkUserId: ctx.identity.subject,
 			text: text.trim(),
 		});
+		if (resolvedAt !== undefined && purgeAfter === undefined) {
+			// Its year is over, with the notes there were.
+			await ctx.db.patch("moderation_reports", reportId, {
+				purgeAfter: at + KEPT_MS,
+			});
+		}
 		await logAct(ctx, { action: "chat_report_noted", at, reportId });
 		return null;
 	},
@@ -189,14 +208,33 @@ const LOGGED = {
 	warn: "chat_report_warn",
 } as const satisfies Record<ReportAction, Doc<"admin_audit_log">["action"]>;
 
-/** Refuses what the page doesn't offer (`actsOf`), which a second member of staff can have changed. */
+/**
+ * Refuses what the page doesn't offer (`actsOf`), which a second member of staff can have changed,
+ * and what would restrict them as well, or no longer would, when the page said otherwise.
+ */
 async function requireOffered(
 	ctx: QueryCtx,
 	report: Doc<"moderation_reports">,
-	{ action, alsoHide, length, now }: Decision & { now: number }
+	{
+		action,
+		alsoHide,
+		length,
+		now,
+		restrictsToo,
+	}: Decision & { now: number; restrictsToo?: boolean }
 ) {
 	if (action === "hide" && !report.itemId) {
 		throw refuse("nothing_to_hide", "This report is of no message.");
+	}
+	if (
+		restrictsToo !== undefined &&
+		restrictsToo !== (await actsOf(ctx, report)).restrictsToo &&
+		(action === "hide" || action === "uphold" || action === "warn")
+	) {
+		throw refuse(
+			"changed",
+			"This report changed while you had it open. Look again, then decide."
+		);
 	}
 	if (!(action === "warn" || action === "restrict" || action === "ban")) {
 		if (alsoHide) {
@@ -233,14 +271,16 @@ export const decide = adminMutation({
 		/** With `restrict`, which needs it. */
 		length: v.optional(restrictionLengthValidator),
 		reportId: v.string(),
+		/** Whether the page said that this restricts them too (`acts.restrictsToo`). */
+		restrictsToo: v.optional(v.boolean()),
 	},
-	handler: async (ctx, { reportId, ...decision }) => {
+	handler: async (ctx, { reportId, restrictsToo, ...decision }) => {
 		const report = await requireReport(ctx, reportId);
 		if (report.action && report.resolvedAt !== undefined) {
 			return { action: report.action, at: report.resolvedAt, changed: false };
 		}
 		const now = Date.now();
-		await requireOffered(ctx, report, { ...decision, now });
+		await requireOffered(ctx, report, { ...decision, now, restrictsToo });
 		const { action } = decision;
 		const done = await closeReport(ctx, report, {
 			...decision,

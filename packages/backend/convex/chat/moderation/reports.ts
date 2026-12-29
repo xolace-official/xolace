@@ -130,9 +130,22 @@ export async function tellOfWorry(
 	await raiseReported(ctx, { conversationId, now, reportId });
 }
 
+const forgetReporter = (
+	ctx: MutationCtx,
+	{ _id }: Report,
+	incident?: string
+): Promise<void> =>
+	ctx.db.patch("moderation_reports", _id, {
+		clientId: undefined,
+		countedFrom: undefined,
+		incident,
+		reporterProfileId: undefined,
+	});
+
 /**
  * Account deletion: what they reported stays for staff to decide on, without them. A report of
- * them stays as it is. True while more remain.
+ * them stays as it is. All they made of one person with no chat to go by get a key in common, or
+ * upheld they would each count as another thing that happened. True while more remain.
  */
 export async function drainReportsMade(
 	ctx: MutationCtx,
@@ -144,12 +157,32 @@ export async function drainReportsMade(
 			q.eq("reporterProfileId", profileId)
 		)
 		.take(BATCH);
-	for (const { _id } of reports) {
-		await ctx.db.patch("moderation_reports", _id, {
-			clientId: undefined,
-			countedFrom: undefined,
-			reporterProfileId: undefined,
-		});
+	const done = new Set<string>();
+	for (const report of reports) {
+		const { _id, conversationId, itemId, latestItemId, subjectProfileId } =
+			report;
+		if (done.has(_id)) {
+			continue;
+		}
+		if (conversationId ?? itemId ?? latestItemId) {
+			await forgetReporter(ctx, report);
+			continue;
+		}
+		const incident = crypto.randomUUID();
+		// Far more than one person can make of another.
+		const alike = await ctx.db
+			.query("moderation_reports")
+			.withIndex("by_reporter_subject_conversation_and_raisedAt", (q) =>
+				q
+					.eq("reporterProfileId", profileId)
+					.eq("subjectProfileId", subjectProfileId)
+					.eq("conversationId", undefined)
+			)
+			.take(BATCH);
+		for (const one of alike) {
+			await forgetReporter(ctx, one, incident);
+			done.add(one._id);
+		}
 	}
 	return reports.length === BATCH;
 }

@@ -29,7 +29,7 @@ Decided in [Who holds the message text](https://github.com/xolace-official/xolac
 - The words of an edit that never went out are not removed text. When its author gives it up, replaces it or deletes the message, they are deleted at once, and only the safety check's verdict stays.
 - Other people see a tombstone straight away. The server keeps the original text for 30 days, admin-only, then purges it.
 - Within those 30 days, a tombstoned message can still be reported, and its evidence snapshot is taken from the held text.
-- If the author has an open report against them or a moderation restriction, the hold lasts until those are resolved, plus 30 days. Deleting an account can't erase evidence that's already in play.
+- If the author has an open report against them or a moderation restriction, the hold lasts until those are resolved, plus 30 days. Deleting an account can't erase evidence that's already in play. A ban is never over, so it holds the text for 30 days from the day it was made.
 - When one member deletes their account, the conversation stays for the other person. Their own messages stay, and an "ended" timeline event is written. Today's purge deletes the whole conversation for both people. That is a bug, and this rule replaces it.
 
 **Reports and staff access**
@@ -38,7 +38,7 @@ Decided in [Who holds the message text](https://github.com/xolace-official/xolac
   - its revisions;
   - the 10 messages before it and the 5 after.
 - Staff read chat only through evidence snapshots, never by browsing a conversation. Every view writes a `chat_evidence_viewed` row to `admin_audit_log`, kept for 365 days, as letter views are. The `admin` role is enough for v1.
-- A snapshot is kept until its report is resolved, plus 30 days. It survives both the reporter and the reported person deleting their accounts.
+- A snapshot is kept until its report is resolved, plus 30 days. What the reporter wrote goes with it, and staff notes a year after the report is resolved. It survives both the reporter and the reported person deleting their accounts.
 - What creates a report (a person, a classifier hit) and what staff can do with one belong to [Moderation policy](https://github.com/xolace-official/xolace/issues/1267).
 - Only named people can open the prod Convex dashboard, and the list of them is written down. That access is the one route to message text that the audit log can't see.
 
