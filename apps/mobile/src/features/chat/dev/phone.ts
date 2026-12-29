@@ -49,6 +49,9 @@ const phone = vi.hoisted(() => ({
 	files: new Map<string, unknown>(),
 	/** What each account on it has seen, as the app's store has it. */
 	flags: {} as Record<string, AccountFlag[]>,
+	/** The app is the one in front of them, and what hears of it. */
+	hearsFront: new Set<(status: string) => void>(),
+	inFront: true,
 	/** The file stays, though nothing has it open. */
 	keepsFiles: false,
 	/** The keyboard is up. */
@@ -822,8 +825,13 @@ vi.mock("expo-file-system", () => ({
 vi.mock("react-native", () => ({
 	Alert: { alert: phone.alert },
 	AppState: {
-		addEventListener: () => ({ remove: () => undefined }),
-		currentState: "active",
+		addEventListener: (_: string, heard: (status: string) => void) => {
+			phone.hearsFront.add(heard);
+			return { remove: () => phone.hearsFront.delete(heard) };
+		},
+		get currentState() {
+			return phone.inFront ? "active" : "background";
+		},
 	},
 	Linking: { openURL: phone.openURL },
 	Platform: {
@@ -1063,6 +1071,16 @@ export async function launch(userId: string | null | undefined) {
 		/** A Xolacer's page. */
 		openXolacer: (profileId: string, stepId?: string, writing?: string) =>
 			mounted(() => useXolacer({ profileId, stepId, writing })),
+		/** They leave Xolace for another app, or come back to it. */
+		putInFront: async (inFront: boolean) => {
+			phone.inFront = inFront;
+			act(() => {
+				for (const heard of [...phone.hearsFront]) {
+					heard(inFront ? "active" : "background");
+				}
+			});
+			await settle();
+		},
 		/** The server has taken a new session's token: the root gate mounts everything anew. */
 		reopened: async (first = "/today") => {
 			host?.unmount();
@@ -1194,6 +1212,7 @@ beforeEach(() => {
 	phone.writes = null;
 	phone.minute = 0;
 	phone.covered = false;
+	phone.inFront = true;
 	phone.locked = false;
 	phone.accept.mockImplementation(
 		mutate((args: { requestId: string }) => {

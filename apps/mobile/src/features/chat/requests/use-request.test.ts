@@ -332,6 +332,17 @@ describe("a request that goes away", () => {
 		expect(card.result().state.phase).toBe("ready");
 	});
 
+	it("isn't gone for the answer Convex still has while it connects again", async () => {
+		const app = await launch(ME);
+		server.requests = [LATER];
+		phone.notices = "not connected";
+		const card = await app.openRequest(SOON.requestId);
+		expect(card.result().state.phase).toBe("loading");
+		server.requests = [SOON, LATER];
+		await app.comesBack(card);
+		expect(card.result().state.phase).toBe("ready");
+	});
+
 	it("is gone once chat is switched off", async () => {
 		const card = await openCard();
 		server.live = false;

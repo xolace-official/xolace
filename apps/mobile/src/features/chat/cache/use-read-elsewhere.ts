@@ -4,9 +4,12 @@ import { readNotificationIds } from "@/lib/notification-suppression";
 import { clearFromTray } from "@/lib/notification-tray";
 import type { InboxRow } from "../chat-model";
 
-/** All it has, once nothing in it is unread. How far they are in one that isn't, it doesn't say. */
-const readTo = ({ lastItem, unread }: InboxRow): number =>
-	unread === 0 ? (lastItem?.ordinal ?? 0) : 0;
+/**
+ * All it has, once nothing in it is unread. How far they are in one that isn't, it doesn't say. An
+ * ended chat counts nothing: its dot says there is something they haven't read.
+ */
+const readTo = ({ lastItem, markedUnread, unread }: InboxRow): number =>
+	unread === 0 && !markedUnread ? (lastItem?.ordinal ?? 0) : 0;
 
 /** What they read on another phone goes from this one's tray, once the app is open. */
 export function useReadElsewhere(inbox: InboxRow[] | undefined) {

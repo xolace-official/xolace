@@ -1,5 +1,9 @@
 /** Chat's notifications on the phone's lock screen and tray (#1322). */
 import { beforeEach, describe, expect, it } from "vitest";
+import {
+	setActiveNotificationConversation,
+	suppressedInForeground,
+} from "@/lib/notification-suppression";
 import { launch, ME, phone, SOMEONE_ELSE, server, settle } from "./dev/phone";
 
 const message = (conversationId: string, ordinal: number) => ({
@@ -63,6 +67,37 @@ describe("a chat's notifications", () => {
 		expect(left()).toEqual(["ash1", "letter", "river3", "riverPickedUp"]);
 	});
 
+	it("go when they come back to the chat, with what came meanwhile", async () => {
+		const app = await launch(ME);
+		await app.open("river");
+		await app.putInFront(false);
+		phone.tray.river4 = message("river", 4);
+		await app.putInFront(true);
+		expect(left()).toEqual(["ash1", "letter"]);
+	});
+
+	it("go once read elsewhere only as Xolace is opened", async () => {
+		const app = await launch(ME);
+		const all = left();
+		await app.putInFront(false);
+		server.unread = { ash: 1 };
+		await app.update();
+		await settle();
+		expect(left()).toEqual(all);
+		await app.putInFront(true);
+		expect(left()).toEqual(["ash1", "letter", "river3", "riverPickedUp"]);
+	});
+
+	it("stay when the chat ended before they read them: it has no count, only a dot", async () => {
+		const app = await launch(ME);
+		const all = left();
+		server.unread = { ash: 1 };
+		server.marked = ["river"];
+		await app.update();
+		await settle();
+		expect(left()).toEqual(all);
+	});
+
 	it("go with the chats, as someone signs out or Xolace takes chat from them", async () => {
 		const app = await launch(ME);
 		await app.signedInAs(null);
@@ -75,4 +110,12 @@ describe("a chat's notifications", () => {
 		await settle();
 		expect(left()).toEqual(["letter"]);
 	});
+});
+
+it("shows none over Xolace for its own open chat, nor for a number alone", () => {
+	setActiveNotificationConversation("river");
+	expect(suppressedInForeground(message("river", 4))).toBe(true);
+	expect(suppressedInForeground(message("ash", 2))).toBe(false);
+	expect(suppressedInForeground({ type: "badge" })).toBe(true);
+	expect(suppressedInForeground({ type: "chat_request" })).toBe(false);
 });

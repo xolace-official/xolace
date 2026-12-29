@@ -246,7 +246,11 @@ describe("a request's sheet", () => {
 		list.rerender(null);
 		covers(sheet, false);
 		expect(phone.announce).toHaveBeenCalledOnce();
+		// It goes before the server has heard that they saw it, so the strip still has the answer.
+		phone.notices = "not connected";
+		sheet.rerender(null);
 		sheet.unmount();
+		expect(titles(list)).toEqual(["Your request to Amara ran out"]);
 		covers(list, false);
 		expect(phone.announce).toHaveBeenCalledOnce();
 
