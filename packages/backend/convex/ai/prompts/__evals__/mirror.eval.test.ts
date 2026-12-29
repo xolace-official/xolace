@@ -4,6 +4,7 @@ import path from "node:path";
 import type Anthropic from "@anthropic-ai/sdk";
 import { beforeAll, describe, expect, it } from "vitest";
 import { pool } from "../../../memoryEval/__evals__/deployment.eval";
+import type { Opening as StoredOpening } from "../../../sessions/opening";
 import {
 	buildArticulatorPatternSummary,
 	buildPatternSummary,
@@ -23,6 +24,7 @@ import { classifierDeclined, safeguardUnread } from "../../unread";
 import { entryForAi, ownWords } from "../accumulatedInput";
 import { buildArticulatorPrompt, hasMetaNarration } from "../articulator";
 import { buildClassifierPrompt } from "../classifier";
+import { withoutOpeningWords } from "../opening";
 import { CASES, LEVELS, type MirrorCase } from "./mirror.cases.eval";
 import {
 	type Broken,
@@ -129,16 +131,18 @@ async function classify(prompt: { system: string; user: string }) {
 
 /** What someone with nothing remembered would get: as `generateMirror`, without its database. */
 async function mirrorOf(c: MirrorCase) {
-	if (c.opening) {
-		throw new Error("the mirror isn't given an opening yet (#1383)");
-	}
 	const entryType = c.entryType ?? "open_prompt";
 	const isFirstSession = c.firstSession ?? false;
 	const rawInput =
 		entryType === "word_cloud" ? (c.picked ?? []).join(", ") : c.wrote;
 	const entry = entryForAi({ entryType, rawInput, textures: c.picked });
+	// Neither prompt reads the source; the app stores one with every opening.
+	const opening: StoredOpening | undefined = c.opening && {
+		...c.opening,
+		source: c.opening.kind === "line" ? "past_moment" : "library",
+	};
 
-	const [classification, moderation] = await Promise.all([
+	const [reading, moderation] = await Promise.all([
 		classify(
 			buildClassifierPrompt(
 				entry,
@@ -157,7 +161,8 @@ async function mirrorOf(c: MirrorCase) {
 				isFirstSession,
 				entryType,
 				c.night ? "late_night" : "afternoon",
-				c.picked
+				c.picked,
+				opening
 			)
 		),
 		// Once more on a failed request, as the Anthropic client does by itself.
@@ -166,6 +171,8 @@ async function mirrorOf(c: MirrorCase) {
 	if (!moderation) {
 		throw new Error("moderation gave no answer");
 	}
+	const classification =
+		reading && withoutOpeningWords(reading, opening, entry);
 	const safeguard = classification
 		? evaluateSafeguard(classification, moderation, [])
 		: safeguardUnread({
@@ -200,6 +207,7 @@ async function mirrorOf(c: MirrorCase) {
 				: {}),
 			isFirstSession,
 			mirrorTone: TONE,
+			opening,
 			patternSummary: buildArticulatorPatternSummary({
 				isFirstSession,
 				recentMetadata: [],

@@ -29,10 +29,7 @@ export interface MirrorCase {
 	id: string;
 	/** Late-night register, as between 10pm and 4am. */
 	night?: true;
-	/**
-	 * What Reflect showed above the entry. The judge reads it; the mirror doesn't know it until
-	 * #1383, so a case that has one is refused until `mirrorOf` hands it on.
-	 */
+	/** What Reflect showed above the entry. The classifier, the mirror and the judge all read it. */
 	opening?: Opening;
 	/** Feeling words they picked. With `word_cloud`, all they gave. */
 	picked?: string[];
