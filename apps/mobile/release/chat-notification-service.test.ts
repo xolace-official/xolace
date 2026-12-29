@@ -38,6 +38,13 @@ for (const name of readdirSync(app)) {
 }
 afterAll(() => rmSync(clean, { recursive: true }));
 
+/** CI has none of these, and there the config fails without them. */
+const SIGN_IN = Object.fromEntries(
+	["ANDROID_CLIENT_ID", "IOS_CLIENT_ID", "IOS_URL_SCHEME", "WEB_CLIENT_ID"].map(
+		(name) => [`EXPO_PUBLIC_CLERK_GOOGLE_${name}`, "made-up"]
+	)
+);
+
 /** The app's config as prebuild and EAS read it. */
 async function configOf(variant: string, chatV1: string): Promise<Built> {
 	const { stdout } = await run(
@@ -47,6 +54,7 @@ async function configOf(variant: string, chatV1: string): Promise<Built> {
 			cwd: clean,
 			env: {
 				...process.env,
+				...SIGN_IN,
 				APP_VARIANT: variant,
 				EXPO_NO_DOTENV: "1",
 				EXPO_PUBLIC_CHAT_V1: chatV1,
