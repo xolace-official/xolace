@@ -879,7 +879,8 @@ describe("the deletion", () => {
 		vi.setSystemTime(Date.now() + 3 * HOUR);
 		await root.mutation(internal.xolacers.accountDeletion.resume, {});
 		await settle();
-		expect((await rowIn(chat))?.erasingSince).toBeUndefined();
+		const row = await rowIn(chat);
+		expect([row?.erasingSince, row?.wasOver]).toEqual([undefined, undefined]);
 		expect(await linesOf(xolacer, chat)).toEqual(["accepted"]);
 	});
 

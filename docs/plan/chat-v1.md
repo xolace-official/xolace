@@ -265,7 +265,7 @@ Named `moderation_*`, not `chat_*`, so they sit outside the core's wall.
   deprecated, not removed); `requestExpiresAt?` with index `by_status_and_requestExpiresAt`;
   `blockedByProfileId?`; `closedReason` gains `account_deleted`; `userDeletedAt?` and
   `xolacerDeletedAt?` (that side's account is deleted), and `erasingSince?` while what they
-  left is being erased.
+  left is being erased, with `wasOver?` where a block on Stream had ended the chat.
 - **`xolacer_profiles`**: `moderationPausedAt?` (two reports from different seekers, §5.4),
   `pauseLiftedAt?` (staff lifted it: reports from before don't count to the next),
   `chatBannedAt?`.

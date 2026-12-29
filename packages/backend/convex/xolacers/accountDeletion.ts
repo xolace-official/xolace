@@ -85,8 +85,7 @@ async function leaveOne(
 	const isXolacer = row.xolacerProfileId === profileId;
 	if (chatLive() && row.conversationId) {
 		// Before the row closes, which is what it goes by.
-		const wasOver =
-			row.wasOver || (await blockedOnStream(ctx, row.conversationId));
+		const wasOver = await blockedOnStream(ctx, row.conversationId);
 		await ctx.db.patch("xolacer_conversations", row._id, {
 			erasingSince: now,
 			wasOver: wasOver || undefined,
