@@ -12,7 +12,7 @@ import { OUTCOME_LABEL, type Report } from "./report-model";
 import { FOCUS_ID, useFocusNext } from "./use-focus-next";
 import { useSend } from "./use-send";
 
-type Action = NonNullable<Report["action"]>;
+type Action = Extract<Report["action"], "dismiss" | "hide">;
 interface Choice {
 	ask: Question;
 	isDestructive?: boolean;

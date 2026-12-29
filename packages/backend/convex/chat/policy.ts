@@ -5,6 +5,7 @@ import { ERROR_CODES } from "../lib/shared";
 import { blockedOnStream } from "../xolacers/read";
 import { blockedWithin } from "./core/blocks";
 import type { Membership } from "./core/conversations";
+import { isLocked } from "./core/lock";
 import { sanctionOn } from "./moderation/restrictions";
 
 /**
@@ -150,6 +151,16 @@ export const canReactToAnnouncements = async (
 	profileId: Id<"emotional_profiles">,
 	now: number
 ): Promise<boolean> => (await sanctioned(ctx, profileId, now)) === null;
+
+/** Refuses to open again a chat that staff have locked: nobody could write there. */
+export async function requireUnlocked(
+	ctx: QueryCtx,
+	conversationId: Id<"chat_conversations"> | undefined
+): Promise<void> {
+	if (conversationId && (await isLocked(ctx, conversationId))) {
+		refuseUnlessCanSend(stopped(ERROR_CODES.chatLocked));
+	}
+}
 
 /** Refuses someone Xolace stopped from sending in any chat. */
 export async function requireNoSanction(

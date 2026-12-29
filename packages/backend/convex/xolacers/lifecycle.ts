@@ -8,6 +8,7 @@ import {
 import { requireAdult } from "../age/gate";
 import { endConversation } from "../chat/core/lifecycle";
 import { chatNotFound, requireMembership } from "../chat/live";
+import { sanctionOn } from "../chat/moderation/restrictions";
 import { requireResting } from "../chat/policy";
 import {
 	declineCooldownUntil,
@@ -142,7 +143,8 @@ export const block = mutation({
 		const { profile } = await requireMembership(
 			ctx,
 			conversationId,
-			clerkUserId
+			clerkUserId,
+			{ banned: true }
 		);
 		const row = await rowOf(ctx, conversationId);
 		if (!row) {
@@ -180,6 +182,7 @@ async function requireTaking(ctx: QueryCtx, row: Row, now: number) {
 	if (
 		!(
 			(await isXolacerNow(ctx, row.xolacerProfileId)) &&
+			!(await sanctionOn(ctx, row.xolacerProfileId, now)) &&
 			// Full is `requireSlots`'s to say.
 			xolacerAvailable(xolacer, 0) &&
 			(await canStillTalk(ctx, row))

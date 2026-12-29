@@ -165,6 +165,76 @@ beforeEach(() => {
 	};
 });
 
+/** What a ban doesn't stop: getting help, and taking back what they said. */
+const STILL = new Set([
+	"messages.remove",
+	"reports.reportItem",
+	"reports.reportPerson",
+]);
+
+describe("someone Xolace banned", () => {
+	it("finds nothing in any query, and is refused by all the rest but what keeps people safe", async () => {
+		const chat = await openChat();
+		const { root, t } = chat.seeker;
+		const { itemId } = await t.mutation(api.chat.messages.send, {
+			clientId: "c0",
+			conversationId: chat.conversationId,
+			text: "Hello",
+		});
+		await root.run(async (ctx) => {
+			await releaseMessage(ctx, itemId, Date.now());
+			await ctx.db.insert("moderation_restrictions", {
+				by: "staff",
+				createdAt: 0,
+				kind: "ban",
+				profileId: chat.seeker.profileId,
+			});
+		});
+		const answers: Record<string, unknown> = {};
+		for (const [name, call] of Object.entries(CALLS)) {
+			const [file, fn] = name.split(".");
+			const isQuery = Object.entries(modules).some(
+				([path, module]) =>
+					path === `./${file}.ts` &&
+					(module[fn as string] as { isQuery?: boolean }).isQuery
+			);
+			if (isQuery) {
+				answers[name] = await call(t, chat);
+			} else if (!STILL.has(name)) {
+				await expectCode(() => call(t, chat), "banned");
+			}
+		}
+		const nothing = { continueCursor: "", isDone: true, page: [] };
+		expect(answers).toEqual({
+			"reads.archived": nothing,
+			"reads.archivedCount": { count: 0 },
+			"reads.around": null,
+			"reads.badge": { unread: 0 },
+			"reads.inbox": [],
+			"reads.items": nothing,
+			"reads.thread": null,
+			"settings.get": { readReceipts: true },
+			"settings.intro": { hadOldChats: false, seen: true },
+			"states.get": null,
+			"typing.get": null,
+		});
+		for (const name of STILL) {
+			await CALLS[name]?.(t, chat);
+		}
+		expect(await t.query(api.chat.reads.status, {})).toEqual({
+			banned: true,
+			live: true,
+		});
+		// The other one has all they had.
+		expect(await chat.xolacer.t.query(api.chat.reads.inbox, {})).toHaveLength(
+			1
+		);
+		expect(await chat.xolacer.t.query(api.chat.reads.status, {})).toEqual({
+			live: true,
+		});
+	});
+});
+
 describe("the CHAT_V1_LIVE switch", () => {
 	it("is checked below for every public chat function", () => {
 		expect(publicFunctions.sort()).toEqual(

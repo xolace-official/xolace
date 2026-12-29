@@ -1,6 +1,7 @@
 // @vitest-environment edge-runtime
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
+import { stopped } from "../test/asking.helpers";
 import { becomeXolacer } from "../test/fixtures.helpers";
 import type { SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
@@ -94,6 +95,15 @@ describe("a Xolacer's kit on the shelf", () => {
 
 		expect(await kitsOf(other, maker)).toEqual([]);
 		expect(await makerShown(other, kitId)).toEqual({ type: "user" });
+	});
+
+	it("has no way to the page of one whom Xolace banned from chat, once Chat v1 is on", async () => {
+		const { kitId, maker, other } = await xolacerWithKit();
+		await stopped(maker);
+		expect(await kitsOf(other, maker)).toHaveLength(1);
+		vi.stubEnv("CHAT_V1_LIVE", "true");
+		expect(await kitsOf(other, maker)).toEqual([]);
+		expect((await makerShown(other, kitId))?.xolacer).toBeUndefined();
 	});
 
 	it.each<[string, (u: SeededUser) => Promise<unknown>]>([

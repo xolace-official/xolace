@@ -394,6 +394,12 @@ describe("picking a chat back up", () => {
 			"not_taking",
 		],
 		[
+			"the Xolacer is restricted",
+			"seeker",
+			(c) => sanction(c.xolacer, "restrict"),
+			"not_taking",
+		],
+		[
 			"the Xolacer was suspended",
 			"seeker",
 			(c) => suspend(c, c.xolacer),

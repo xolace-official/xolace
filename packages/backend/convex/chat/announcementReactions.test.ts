@@ -240,38 +240,28 @@ describe("a reaction to an announcement", () => {
 });
 
 describe("who may react to an announcement", () => {
-	it.each([
-		["ban", { kind: "ban" }, "banned"],
-		[
-			"restrict",
-			{ kind: "restrict", until: Date.UTC(2027, 0, 1) },
-			"restricted",
-		],
-	] as const)(
-		"nobody under a %s, who can't take one back either, and is told so before",
-		async (_, sanction, code) => {
-			const { all, itemId, root } = await camp();
-			const [ash] = all as [SeededUser];
-			const conversationId = await conversationOf(ash);
-			const canReact = async () =>
-				(await ash.t.query(api.chat.reads.thread, { conversationId }))
-					?.canReact;
-			await react(ash, itemId, "❤️");
-			expect(await canReact()).toBe(true);
-			await root.run((ctx) =>
-				ctx.db.insert("moderation_restrictions", {
-					...sanction,
-					by: "staff",
-					createdAt: 0,
-					profileId: ash.profileId,
-				})
-			);
-			expect(await canReact()).toBe(false);
-			await expectCode(() => react(ash, itemId, "🙏"), code);
-			await expectCode(() => react(ash, itemId, null), code);
-			expect(await shownTo(ash, itemId)).toEqual(["❤️ 1 mine"]);
-		}
-	);
+	it("nobody under a restriction, who can't take one back either, and is told so before", async () => {
+		const { all, itemId, root } = await camp();
+		const [ash] = all as [SeededUser];
+		const conversationId = await conversationOf(ash);
+		const canReact = async () =>
+			(await ash.t.query(api.chat.reads.thread, { conversationId }))?.canReact;
+		await react(ash, itemId, "❤️");
+		expect(await canReact()).toBe(true);
+		await root.run((ctx) =>
+			ctx.db.insert("moderation_restrictions", {
+				by: "staff",
+				createdAt: 0,
+				kind: "restrict",
+				profileId: ash.profileId,
+				until: Date.UTC(2027, 0, 1),
+			})
+		);
+		expect(await canReact()).toBe(false);
+		await expectCode(() => react(ash, itemId, "🙏"), "restricted");
+		await expectCode(() => react(ash, itemId, null), "restricted");
+		expect(await shownTo(ash, itemId)).toEqual(["❤️ 1 mine"]);
+	});
 
 	it("someone whose Xolacer blocked them, and whose chat is locked", async () => {
 		const chat = await openChat();

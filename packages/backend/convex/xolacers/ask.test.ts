@@ -117,7 +117,7 @@ const ASKED: [string, Given, object][] = [
 		"asked, and Xolace has since stopped the seeker",
 		async (pair) => {
 			await askFor(pair);
-			await stopped(pair.seeker);
+			await stopped(pair.seeker, "restrict");
 		},
 		WAITING,
 	],
@@ -222,10 +222,10 @@ const REFUSED: [string, Given, object, string][] = [
 		"restricted",
 	],
 	[
-		"have the seeker banned",
-		(pair) => stopped(pair.seeker),
-		{ state: "banned" },
-		"banned",
+		"have the Xolacer restricted, who couldn't say yes",
+		(pair) => stopped(pair.xolacer, "restrict"),
+		{ state: "not_taking" },
+		"not_taking",
 	],
 	[
 		"ended, whatever the seeker's own limit",

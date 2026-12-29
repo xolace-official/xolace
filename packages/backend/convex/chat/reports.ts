@@ -78,7 +78,7 @@ export async function fileReport(
 	find: (callerId: Id<"emotional_profiles">, now: number) => Promise<About>
 ): Promise<Filed> {
 	requireShortKey(clientId);
-	const { profile } = await requireChat(ctx, clerkUserId);
+	const { profile } = await requireChat(ctx, clerkUserId, { banned: true });
 	const { reason } = said;
 	const key = {
 		clientId,

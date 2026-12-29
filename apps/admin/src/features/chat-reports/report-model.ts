@@ -40,8 +40,12 @@ export const ROLE_LABEL = {
 } as const satisfies Record<NonNullable<Person["role"]>, string>;
 
 export const OUTCOME_LABEL = {
+	ban: "Banned",
 	dismiss: "Dismissed",
 	hide: "Upheld",
+	restrict: "Restricted",
+	uphold: "Upheld",
+	warn: "Warned",
 } as const satisfies Record<NonNullable<ReportRow["action"]>, string>;
 
 const COPY_KEPT_MS = CHAT_REPORT_COPY_DAYS * 24 * 60 * 60 * 1000;

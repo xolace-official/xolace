@@ -11,8 +11,7 @@ import {
 
 /**
  * Chat's moderation tables (`docs/plan/chat-v1.md` §1.2). Named `moderation_*`, not
- * `chat_*`, so they stay outside the core's wall. A restriction's `reportId` and `byClerkUserId`,
- * and a report's `reporterToldAt`, arrive with the ticket that writes them.
+ * `chat_*`, so they stay outside the core's wall.
  */
 
 export const chatModerationTables = {
@@ -30,6 +29,8 @@ export const chatModerationTables = {
 		action: v.optional(reportActionValidator),
 		/** When staff were sent an email about it. None when the hour had no room for one (`alert.ts`). */
 		alertedAt: v.optional(v.number()),
+		/** Closing it took its message down too, with a warning, a restriction or a ban. */
+		alsoHid: v.optional(v.boolean()),
 		/** The reporter's own key for sending it again. */
 		clientId: v.optional(v.string()),
 		/** Absent on one made before there was a chat: from a request, or a Xolacer's page. */
@@ -54,6 +55,8 @@ export const chatModerationTables = {
 		reason: reportReasonValidator,
 		/** Absent on the check's, and once their account is deleted. */
 		reporterProfileId: v.optional(v.id("emotional_profiles")),
+		/** When a card in the chat told them that it was closed (`outcome.ts`). */
+		reporterToldAt: v.optional(v.number()),
 		resolvedAt: v.optional(v.number()),
 		/** The Clerk id of the staff member who closed it. */
 		resolvedByClerkUserId: v.optional(v.string()),
@@ -92,6 +95,11 @@ export const chatModerationTables = {
 			"createdAt",
 		])
 		.index("by_subject_and_createdAt", ["subjectProfileId", "createdAt"])
+		.index("by_subject_status_and_resolvedAt", [
+			"subjectProfileId",
+			"status",
+			"resolvedAt",
+		])
 		.index("by_subject_status_countedFrom_and_createdAt", [
 			"subjectProfileId",
 			"status",
@@ -99,16 +107,25 @@ export const chatModerationTables = {
 			"createdAt",
 		]),
 
-	/** Every `restrict` row is a strike. */
+	/** Every `restrict` row is a strike, unless it was lifted (`sanctions.ts`). */
 	moderation_restrictions: defineTable({
+		/** `auto`: two reports of them were upheld within 90 days. */
 		by: v.union(v.literal("staff"), v.literal("auto")),
+		/** The Clerk id of the staff member. None on an automatic one. */
+		byClerkUserId: v.optional(v.string()),
 		createdAt: v.number(),
+		/** `until`, or infinity on a ban: those in force are all the ones past now. */
+		endsAt: v.optional(v.number()),
 		kind: v.union(v.literal("restrict"), v.literal("ban")),
 		liftedAt: v.optional(v.number()),
 		profileId: v.id("emotional_profiles"),
+		/** The report it came from. */
+		reportId: v.optional(v.id("moderation_reports")),
 		/** None on a ban. */
 		until: v.optional(v.number()),
-	}).index("by_profile_and_createdAt", ["profileId", "createdAt"]),
+	})
+		.index("by_liftedAt_and_endsAt", ["liftedAt", "endsAt"])
+		.index("by_profile_and_createdAt", ["profileId", "createdAt"]),
 
 	/**
 	 * What staff may read of a chat (ADR 0016): copied as it was reported, never changed after, and

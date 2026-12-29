@@ -242,38 +242,33 @@ describe("the announcements' thread", () => {
 		});
 	});
 
-	it.each([
-		{ kind: "ban" },
-		{ kind: "restrict", until: Date.UTC(2027, 0, 1) },
-	] as const)(
-		"opens the same with a $kind on them, and once they blocked their Xolacer",
-		async (sanction) => {
-			const chat = await openChat();
-			const { root, seeker, xolacer } = chat;
-			await publish(root, "One");
-			await seeker.t.mutation(api.xolacers.lifecycle.block, {
-				conversationId: chat.conversationId,
+	it("opens the same with a restriction on them, and once they blocked their Xolacer", async () => {
+		const chat = await openChat();
+		const { root, seeker, xolacer } = chat;
+		await publish(root, "One");
+		await seeker.t.mutation(api.xolacers.lifecycle.block, {
+			conversationId: chat.conversationId,
+		});
+		await root.run((ctx) =>
+			ctx.db.insert("moderation_restrictions", {
+				by: "staff",
+				createdAt: 0,
+				kind: "restrict",
+				profileId: seeker.profileId,
+				until: Date.UTC(2027, 0, 1),
+			})
+		);
+		for (const who of [seeker, xolacer]) {
+			const { conversationId } = await rowOf(who);
+			const thread = await who.t.query(api.chat.reads.thread, {
+				conversationId,
 			});
-			await root.run((ctx) =>
-				ctx.db.insert("moderation_restrictions", {
-					...sanction,
-					by: "staff",
-					createdAt: 0,
-					profileId: seeker.profileId,
-				})
-			);
-			for (const who of [seeker, xolacer]) {
-				const { conversationId } = await rowOf(who);
-				const thread = await who.t.query(api.chat.reads.thread, {
-					conversationId,
-				});
-				expect(thread?.composer.state).toBe("read_only");
-				expect(thread?.youBlocked).toBeUndefined();
-				await readAll(who);
-				expect((await rowOf(who)).unread).toBe(0);
-			}
+			expect(thread?.composer.state).toBe("read_only");
+			expect(thread?.youBlocked).toBeUndefined();
+			await readAll(who);
+			expect((await rowOf(who)).unread).toBe(0);
 		}
-	);
+	});
 
 	it("lets no camper write in it, or do anything but react that only a member can", async () => {
 		const camper = await asNewUser(1);

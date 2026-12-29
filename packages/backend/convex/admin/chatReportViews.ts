@@ -1,12 +1,23 @@
 import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { membersOf } from "../chat/core/conversations";
+import { conversationById, membersOf } from "../chat/core/conversations";
 import { messageById } from "../chat/core/delivery";
+import {
+	hasActed,
+	openTo,
+	outcomeOf,
+	reporterIn,
+} from "../chat/moderation/outcome";
+import { isBanned, sanctionOn } from "../chat/moderation/restrictions";
+import { autoRestrictionBy } from "../chat/moderation/sanctions";
 import { chatModerationTables } from "../chat/moderation/tables";
+import { standingOf } from "../chat/policy";
 import { memberRoleValidator } from "../chat/validators";
 import { camperName, camperTagOf } from "../lib/camperTag";
+import { serverNow } from "../lib/queryClock";
 import { CHAT_REPORT_DUE_HOURS } from "../lib/shared";
+import { accountDeleted } from "../outreach/router";
 import { getXolacerProfileByProfileId, loadPairRows } from "../xolacers/read";
 
 /**
@@ -19,7 +30,7 @@ type ProfileId = Id<"emotional_profiles">;
 
 const { fields } = chatModerationTables.moderation_reports.validator;
 
-const personValidator = v.object({
+export const personValidator = v.object({
 	isDeleted: v.boolean(),
 	/** As the chat names them. None once nothing does. */
 	name: v.optional(v.string()),
@@ -61,27 +72,13 @@ const HOUR_MS = 60 * 60 * 1000;
 const HISTORY = 20;
 const NOTES = 100;
 
-async function isDeleted(ctx: QueryCtx, profileId: ProfileId) {
-	const user = await ctx.db
-		.query("users")
-		.withIndex("by_emotional_profile", (q) =>
-			q.eq("emotionalProfileId", profileId)
-		)
-		.first();
-	return (
-		!user ||
-		user.accountStatus === "deleted" ||
-		user.accountStatus === "purging"
-	);
-}
-
 /** Someone as this chat names them, or as it would have, before there was one. */
-async function personIn(
+export async function personIn(
 	ctx: QueryCtx,
 	{ conversationId, priority, reporterProfileId, subjectProfileId }: Report,
 	profileId: ProfileId
 ): Promise<Person> {
-	const gone = await isDeleted(ctx, profileId);
+	const gone = await accountDeleted(ctx, profileId);
 	if (conversationId) {
 		const member = (await membersOf(ctx, conversationId)).find(
 			(one) => one.profileId === profileId
@@ -131,11 +128,100 @@ async function messageState(ctx: QueryCtx, { itemId }: Report) {
 	return item.deletedAt === undefined ? "shown" : "deleted";
 }
 
+/**
+ * The chat a report was made in, where staff can lock it or take the lock off. Null for a worry about
+ * someone's safety, which is nothing they did, and for a chat that ended, where nobody can write.
+ */
+export async function lockableOf(
+	ctx: QueryCtx,
+	{ conversationId, reason }: Report
+): Promise<Doc<"chat_conversations"> | null> {
+	const conversation =
+		conversationId && reason !== "safety_concern"
+			? await conversationById(ctx, conversationId)
+			: null;
+	return conversation && (await standingOf(ctx, conversation)) !== "closed"
+		? conversation
+		: null;
+}
+
+const actsValidator = v.object({
+	/** The chat's lock. Null where there is no chat to lock. */
+	lock: v.union(v.null(), v.object({ lockedAt: v.optional(v.number()) })),
+	/** Whether anything can be done about them, or why not. */
+	person: v.union(
+		v.literal("here"),
+		v.literal("worry"),
+		v.literal("banned"),
+		v.literal("deleted")
+	),
+	/** They can't send until then. A new restriction has to end later. */
+	restrictedUntil: v.optional(v.number()),
+	/** Upholding it also restricts them, as the second upheld in 90 days. */
+	restrictsToo: v.boolean(),
+	/** What the reporter would be told if nothing more was done. Null when nobody is told. */
+	tells: v.union(
+		v.null(),
+		v.literal("acted"),
+		v.literal("reviewed"),
+		v.literal("worry")
+	),
+	/** Whether a warning would reach them. */
+	warning: v.union(
+		v.literal("can"),
+		v.literal("no_chat"),
+		v.literal("not_theirs")
+	),
+});
+
+async function whyNot(ctx: QueryCtx, { reason, subjectProfileId }: Report) {
+	if (reason === "safety_concern") {
+		return "worry";
+	}
+	if (await accountDeleted(ctx, subjectProfileId)) {
+		return "deleted";
+	}
+	return (await isBanned(ctx, subjectProfileId)) ? "banned" : "here";
+}
+
+/** What staff can do from a report now, so that they know before they confirm. */
+export async function actsOf(
+	ctx: QueryCtx,
+	report: Report
+): Promise<Infer<typeof actsValidator>> {
+	const now = serverNow();
+	const { conversationId, subjectProfileId } = report;
+	const person = await whyNot(ctx, report);
+	const sanction = await sanctionOn(ctx, subjectProfileId, now);
+	const lockable = await lockableOf(ctx, report);
+	let warning: Infer<typeof actsValidator>["warning"] = "no_chat";
+	if (conversationId) {
+		warning = (await openTo(ctx, report, subjectProfileId))
+			? "can"
+			: "not_theirs";
+	}
+	return {
+		lock: lockable && { lockedAt: lockable.lock?.at },
+		person,
+		restrictedUntil: sanction?.kind === "restrict" ? sanction.until : undefined,
+		restrictsToo:
+			person === "here" && (await autoRestrictionBy(ctx, report, now)) !== null,
+		tells: (await reporterIn(ctx, report))
+			? outcomeOf(report, await hasActed(ctx, report))
+			: null,
+		warning,
+	};
+}
+
 const restrictionFields =
 	chatModerationTables.moderation_restrictions.validator.fields;
 
 export const detailValidator = v.object({
 	...rowValidator.fields,
+	/** What can be done from it. Only its lock and those of the person matter once it is closed. */
+	acts: actsValidator,
+	/** Closing it took its message down too. */
+	alsoHid: fields.alsoHid,
 	/** The latest there is. */
 	escalationId: v.optional(v.id("escalation_events")),
 	/** Others about them, the newest first, up to 20. */
@@ -164,12 +250,17 @@ export const detailValidator = v.object({
 	profileId: v.id("emotional_profiles"),
 	/** Absent on the check's. */
 	reporter: v.optional(personValidator),
+	/** When its reporter was told that it was closed. */
+	reporterToldAt: fields.reporterToldAt,
 	resolvedBy: v.optional(v.string()),
 	restrictions: v.array(
 		v.object({
+			_id: v.id("moderation_restrictions"),
+			by: restrictionFields.by,
 			createdAt: v.number(),
 			kind: restrictionFields.kind,
 			liftedAt: restrictionFields.liftedAt,
+			reportId: restrictionFields.reportId,
 			until: restrictionFields.until,
 		})
 	),
@@ -233,6 +324,8 @@ export async function detailOf(
 	}
 	return {
 		...(await rowOf(ctx, report)),
+		acts: await actsOf(ctx, report),
+		alsoHid: report.alsoHid,
 		escalationId: escalation?._id,
 		history: others(aboutThem),
 		message: await messageState(ctx, report),
@@ -247,13 +340,19 @@ export async function detailOf(
 		priority: report.priority,
 		profileId: subjectProfileId,
 		reporter,
+		reporterToldAt: report.reporterToldAt,
 		resolvedBy: report.resolvedByClerkUserId,
-		restrictions: restrictions.map(({ createdAt, kind, liftedAt, until }) => ({
-			createdAt,
-			kind,
-			liftedAt,
-			until,
-		})),
+		restrictions: restrictions.map(
+			({ _id, by, createdAt, kind, liftedAt, reportId: from, until }) => ({
+				_id,
+				by,
+				createdAt,
+				kind,
+				liftedAt,
+				reportId: from,
+				until,
+			})
+		),
 		sameMessage: others(sameMessage),
 	};
 }

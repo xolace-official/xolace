@@ -14,17 +14,21 @@ type Member = Doc<"chat_members">;
  */
 
 /** Why nothing more goes out here, if nothing does. */
-export const stoppedBy = ({ status }: Doc<"chat_conversations">) => {
-	if (status === "open") {
-		return null;
+export const stoppedBy = ({ lock, status }: Doc<"chat_conversations">) => {
+	if (status === "closed") {
+		return "ended";
 	}
-	return status === "closed" ? "ended" : "resting";
+	if (lock) {
+		return "locked";
+	}
+	return status === "open" ? null : "resting";
 };
 
 /**
  * Lets everyone see a pending message, and counts it as unread for the others. Its author's
  * own read position stays where it is: they may not have seen what was released before it.
- * Only while the conversation is open: one that rested or ended meanwhile keeps it its author's.
+ * Only while the conversation is open: one that was locked, rested or ended meanwhile keeps it its
+ * author's.
  */
 export async function releaseMessage(
 	ctx: MutationCtx,

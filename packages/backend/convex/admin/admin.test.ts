@@ -97,6 +97,11 @@ const SAMPLE_ARGS: Record<string, Record<string, unknown>> = {
 		show: "closed",
 	},
 	"admin/chatReports:openReport": { openId: "o", reportId: "x" },
+	"admin/chatSanctions:lift": { restrictionId: "1moderation_restrictions" },
+	"admin/chatSanctions:listRestrictions": {
+		paginationOpts: { cursor: null, numItems: 1 },
+	},
+	"admin/chatSanctions:setLock": { locked: true, reportId: "x" },
 	"admin/credits:flaggedUsers": {},
 	"admin/credits:grantGoodwill": {
 		credits: 60,

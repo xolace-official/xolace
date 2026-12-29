@@ -108,7 +108,9 @@ export const reportXolacer = action({
 export const blockAsker = mutation({
 	args: { clerkUserId, ...requestArgs },
 	handler: async (ctx, args) => {
-		const { profile } = await requireChat(ctx, args.clerkUserId);
+		const { profile } = await requireChat(ctx, args.clerkUserId, {
+			banned: true,
+		});
 		const blocked = await askerOf(ctx, args.requestId, profile._id);
 		await blockPair(ctx, { blocked, blocker: profile._id, now: Date.now() });
 		return null;
@@ -120,7 +122,9 @@ export const blockAsker = mutation({
 export const blockXolacer = mutation({
 	args: { clerkUserId, ...pageArgs },
 	handler: async (ctx, args) => {
-		const { profile } = await requireChat(ctx, args.clerkUserId);
+		const { profile } = await requireChat(ctx, args.clerkUserId, {
+			banned: true,
+		});
 		await pageOf(ctx, args.xolacerProfileId, profile._id);
 		await blockPair(ctx, {
 			blocked: args.xolacerProfileId,

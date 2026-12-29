@@ -22,6 +22,7 @@ vi.mock("../../posthog", () => posthogMock());
 type Chat = Awaited<ReturnType<typeof openChat>>;
 
 const { block, end, pickBackUp, rest } = api.xolacers.lifecycle;
+const DAY = 86_400_000;
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 beforeEach(() => {
@@ -211,6 +212,117 @@ describe.each(HOW)("in a chat that %s meanwhile", (_, how, reason, text) => {
 			await chat.root.run((ctx) => ctx.db.query("escalation_events").collect())
 		).toMatchObject([{ source: "chat", triggerType: expect.any(String) }]);
 	});
+});
+
+const sanctioned =
+	(kind: "ban" | "restrict") =>
+	({ root, seeker }: Chat): Promise<unknown> =>
+		root.run((ctx) =>
+			ctx.db.insert("moderation_restrictions", {
+				by: "staff",
+				createdAt: Date.now(),
+				kind,
+				profileId: seeker.profileId,
+				until: kind === "restrict" ? Date.now() + DAY : undefined,
+			})
+		);
+/** Someone banned reads nothing, not even their own words, until staff lift it. */
+const lifted = ({ root }: Chat) =>
+	root.run(async (ctx) => {
+		for (const { _id } of await ctx.db
+			.query("moderation_restrictions")
+			.collect()) {
+			await ctx.db.patch("moderation_restrictions", _id, { liftedAt: 0 });
+		}
+	});
+
+const STOPS = [
+	[
+		"the chat was locked",
+		({ conversationId, root }: Chat): Promise<unknown> =>
+			root.run((ctx) =>
+				ctx.db.patch("chat_conversations", conversationId, { lock: { at: 0 } })
+			),
+		"locked",
+		"Xolace stopped messages in this chat before this could be sent.",
+	],
+	[
+		"its author was restricted",
+		sanctioned("restrict"),
+		"restricted",
+		"You were stopped from sending messages before this could be sent.",
+	],
+	[
+		"its author was banned",
+		sanctioned("ban"),
+		"banned",
+		"Chat was closed on your account before this could be sent.",
+	],
+] as const;
+
+describe.each(STOPS)("once %s meanwhile", (_, stops, reason, text) => {
+	it.each(DECIDERS)("a message never arrives, though %s", async (__, set) => {
+		set();
+		const chat = await openChat();
+		await send(chat.seeker, chat, "Hold on");
+		await stops(chat);
+		const noticed = await noticedBy(chat.xolacer, chat);
+
+		await pass(NEVER);
+		expect(await noticedBy(chat.xolacer, chat)).toEqual(noticed);
+		expect(await messagesFor(chat.xolacer, chat)).toEqual([]);
+		await lifted(chat);
+		expect(await messagesFor(chat.seeker, chat)).toMatchObject([
+			{ blocked: { reason, text }, parts: [{ text: "Hold on" }] },
+		]);
+	});
+
+	it("an edit never arrives, and the message says what it said", async () => {
+		const chat = await openChat();
+		await send(chat.seeker, chat, "First");
+		await pass(NEVER);
+		await edit(chat, "Second");
+		await stops(chat);
+		const noticed = await noticedBy(chat.xolacer, chat);
+
+		await pass(NEVER);
+		expect(await noticedBy(chat.xolacer, chat)).toEqual(noticed);
+		await lifted(chat);
+		expect(await messagesFor(chat.seeker, chat)).toMatchObject([
+			{
+				edit: { blocked: { reason, text }, text: "Second" },
+				parts: [{ text: "First" }],
+			},
+		]);
+	});
+
+	it("says that the chat ended, where it did", async () => {
+		const chat = await openChat();
+		await send(chat.seeker, chat, "Hold on");
+		await stops(chat);
+		await stop(chat, end);
+		await pass(NEVER);
+		await lifted(chat);
+		expect(await messagesFor(chat.seeker, chat)).toMatchObject([
+			{ blocked: { reason: "ended" } },
+		]);
+	});
+});
+
+it("goes out when the restriction on its author ran out meanwhile, or is the other's", async () => {
+	const chat = await openChat();
+	const day = sanctioned("restrict");
+	await send(chat.seeker, chat, "Mine");
+	await day(chat);
+	await day({ ...chat, seeker: chat.xolacer });
+	await chat.root.run(async (ctx) => {
+		const [mine] = await ctx.db.query("moderation_restrictions").collect();
+		await ctx.db.patch("moderation_restrictions", mine._id, {
+			until: Date.now() + 1,
+		});
+	});
+	await pass(NEVER);
+	expect(await messagesFor(chat.xolacer, chat)).toHaveLength(1);
 });
 
 it("goes out when the chat is picked back up before it is decided on", async () => {

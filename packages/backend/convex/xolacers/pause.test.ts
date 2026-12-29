@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { drainReportsMade } from "../chat/moderation/reports";
+import { stopped } from "../test/asking.helpers";
 import {
 	allScheduledCalls,
 	becomeXolacer,
@@ -268,6 +269,38 @@ describe("a Xolacer's pause", () => {
 				xolacerProfileId: xolacer.profileId,
 			})
 		).rejects.toThrow();
+	});
+
+	it("isn't suggested either while Xolace stops them, or to anyone it stops, but is on builds on Stream", async () => {
+		const { root, xolacer } = await withThree();
+		const seeker = await newSeeker(root);
+		await root.run(async (ctx) => {
+			const page = await ctx.db.query("xolacer_profiles").first();
+			if (page) {
+				await ctx.db.patch("xolacer_profiles", page._id, {
+					specialties: ["grief"],
+				});
+			}
+		});
+		const suggested = () =>
+			seeker.t.query(api.xolacerChat.specialtySuggestion, {
+				specialty: "grief",
+			});
+		for (const who of [xolacer, seeker]) {
+			await stopped(who, "restrict");
+			expect(await suggested()).toBeNull();
+			vi.stubEnv("CHAT_V1_LIVE", "false");
+			expect(await suggested()).not.toBeNull();
+			vi.stubEnv("CHAT_V1_LIVE", "true");
+			await root.run(async (ctx) => {
+				for (const { _id } of await ctx.db
+					.query("moderation_restrictions")
+					.collect()) {
+					await ctx.db.delete("moderation_restrictions", _id);
+				}
+			});
+			expect(await suggested()).not.toBeNull();
+		}
 	});
 
 	it("is nowhere to be seen by the Xolacer", async () => {

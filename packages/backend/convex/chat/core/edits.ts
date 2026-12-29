@@ -74,7 +74,7 @@ export async function writeEdit(
  * Lets everyone see a pending edit. Of the conversation only `revision` moves, for the saved
  * copies: an edit is no new message, so it doesn't reorder a list, count as unread, bring back an
  * archived chat, or say what anyone read. False when something decided on it first, and once the
- * conversation has rested or ended, which keeps it its author's.
+ * conversation is locked, rested or ended, which keeps it its author's.
  */
 export async function releaseEdit(
 	ctx: MutationCtx,

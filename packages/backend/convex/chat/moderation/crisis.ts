@@ -31,7 +31,10 @@ import { verdictsOf } from "./verdicts";
 /** A card of a kind comes once in this time to one person in one chat, as an escalation does. */
 const REPEAT_AFTER_MS = CHANNEL_DEDUPE_MS;
 
-type HelpCard = Exclude<Card, { kind: "safety_tips" }>;
+type HelpCard = Extract<
+	Card,
+	{ kind: "crisis_resources" | "xolacer_crisis_guide" }
+>;
 
 /** What a build that doesn't know the card shows. Placeholders until #1318. */
 const FALLBACK: Record<HelpCard["kind"], string> = {
