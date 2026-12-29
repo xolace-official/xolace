@@ -388,6 +388,28 @@ const reply = (chat: Chat, more: object = {}) =>
 		...more,
 	});
 
+/** Not the fake one: this is set before any test starts it. */
+const realTimeout = setTimeout;
+/**
+ * Lets the fake time go by until this is so. Not all at once: the credential is hashed on the real
+ * clock, and a wait that begins after the time has gone by would never end.
+ */
+async function timePasses(until: () => boolean | Promise<boolean>) {
+	while (!(await until())) {
+		await vi.advanceTimersByTimeAsync(250);
+		await new Promise((resolve) => realTimeout(resolve, 1));
+	}
+}
+async function inTime<T>(answer: Promise<T>): Promise<T> {
+	let isHere = false;
+	const seen = () => {
+		isHere = true;
+	};
+	answer.then(seen, seen);
+	await timePasses(() => isHere);
+	return answer;
+}
+
 /** What the seeker wrote, the oldest first. */
 const written = ({ root, seeker }: Chat) =>
 	root.run(async (ctx) =>
@@ -411,13 +433,12 @@ describe("the reply route", () => {
 	it("waits a little for the check", async () => {
 		const chat = await openChat();
 		const answered = reply(chat);
-		await vi.advanceTimersByTimeAsync(1500);
+		await timePasses(async () => (await written(chat)).length > 0);
 		await chat.root.run(async (ctx) => {
 			const held = await ctx.db.query("chat_items").order("desc").first();
 			return held && (await releaseMessage(ctx, held._id, Date.now()));
 		});
-		await vi.advanceTimersByTimeAsync(1500);
-		expect(await answered).toEqual(SENT);
+		expect(await inTime(answered)).toEqual(SENT);
 	});
 
 	it("says when the check blocked it", async () => {
@@ -429,9 +450,7 @@ describe("the reply route", () => {
 
 	it("says when the check is still at it, and how that went to whoever asks again", async () => {
 		const chat = await openChat();
-		const first = reply(chat);
-		await vi.advanceTimersByTimeAsync(5000);
-		expect(await first).toEqual({
+		expect(await inTime(reply(chat))).toEqual({
 			answer: { result: "checking" },
 			status: 200,
 		});
@@ -463,9 +482,8 @@ describe("the reply route", () => {
 				});
 			}
 		};
-		const held = reply(chat);
-		await vi.advanceTimersByTimeAsync(5000);
-		expect((await held).answer).toEqual({ result: "checking" });
+		const { answer } = await inTime(reply(chat));
+		expect(answer).toEqual({ result: "checking" });
 	});
 
 	it("sends it once however often it is asked, even after they can send no more", async () => {
@@ -637,9 +655,7 @@ describe("a reply marks the chat read", () => {
 		h.check = blocks;
 		await reply(chat, { itemId });
 		h.check = undefined;
-		const held = reply(chat, { clientId: "r2", itemId });
-		await vi.advanceTimersByTimeAsync(5000);
-		await held;
+		await inTime(reply(chat, { clientId: "r2", itemId }));
 		expect(await unreadOf(chat)).toBe(1);
 		expect(await receipt()).toEqual(before);
 	});
