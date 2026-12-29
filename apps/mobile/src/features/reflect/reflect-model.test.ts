@@ -9,6 +9,8 @@ import {
 	resourceRows,
 	stageOf,
 	stillSeen,
+	stuckCard,
+	unreachableLine,
 	waitError,
 } from "./reflect-model";
 
@@ -140,6 +142,19 @@ describe("resourceRows", () => {
 		expect(rows[1].href).toBe("tel:0800678678");
 		expect(rows[1].sub).toBe("0800 678 678 · free, 24/7");
 		expect(rows.at(-1)?.href).toBe("https://findahelpline.com");
+	});
+});
+
+describe("a held send's wait", () => {
+	it("says the words haven't gone, never that Reflect can be closed on them", () => {
+		const { held, ...sent } = COPY.wait;
+		expect(stuckCard("reachable", true)).toBe(`${held.slow} ${held.card}`);
+		expect(stuckCard("offline", true)).toBe(held.card);
+		expect(unreachableLine("offline", true)).toBe(held.offline);
+		expect(unreachableLine("cant_reach", true)).toBe(held.cantReach);
+		expect(stuckCard("reachable", false)).toBe(sent.slow);
+		expect(stuckCard("offline", false)).toBe(sent.unreachableCard);
+		expect(unreachableLine("offline", false)).toBe(sent.offline);
 	});
 });
 

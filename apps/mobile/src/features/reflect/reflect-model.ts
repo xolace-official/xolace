@@ -494,6 +494,15 @@ export function unreachableLine(
 	return reach === "offline" ? lines.offline : lines.cantReach;
 }
 
+/** What the card under a stuck wait says. A held send hasn't gone, so it never says the words are in. */
+export function stuckCard(reach: Reach, held: boolean): string {
+	const { held: holding, slow, unreachableCard } = COPY.wait;
+	if (reach === "reachable") {
+		return held ? `${holding.slow} ${holding.card}` : slow;
+	}
+	return held ? holding.card : unreachableCard;
+}
+
 export interface WaitError {
 	body: string;
 	/** `unread`: nothing checked the words for risk, so the card offers help beside the retry. */

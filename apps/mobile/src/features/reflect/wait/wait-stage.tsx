@@ -13,7 +13,7 @@ import { FACE } from "../face-poses";
 import { LAYOUT, useBoardY } from "../layout";
 import { useReflect } from "../reflect-data";
 import { useReflectDraw } from "../reflect-draw";
-import { unreachableLine, type WaitError } from "../reflect-model";
+import { stuckCard, unreachableLine, type WaitError } from "../reflect-model";
 import { YourWords } from "../your-words";
 import { Enso } from "./enso";
 import { type CardAction, SlowCard } from "./slow-card";
@@ -84,12 +84,12 @@ export function WaitStage() {
 	} else if (unreachable === null) {
 		card = {
 			actions: [stepAway, { go: () => setKept(true), label: W.keepWaiting }],
-			body: held ? `${W.held.slow} ${W.held.card}` : W.slow,
+			body: stuckCard(reach, held),
 		};
 	} else {
 		card = {
 			actions: [stepAway],
-			body: held ? W.held.card : W.unreachableCard,
+			body: stuckCard(reach, held),
 		};
 	}
 	const line =

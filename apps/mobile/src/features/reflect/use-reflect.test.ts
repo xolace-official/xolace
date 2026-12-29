@@ -14,7 +14,7 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { ReflectDraftGuard } from "@/lib/reflect-draft";
+import { ReflectDraftGuard, wipeReflectDraft } from "@/lib/reflect-draft";
 import { noteSignedIn } from "@/lib/signed-in";
 import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 import { type RenderedHook, renderHook } from "@/lib/test/mount-hook";
@@ -316,6 +316,22 @@ describe("feeling words they picked", () => {
 		await settle();
 		expect(app.called).toContainEqual(["sessions:submitInput", SENT]);
 		expect(await zustandJSONStorage.getItem(DRAFT)).toBeNull();
+	});
+
+	it("may be missing from a draft an older app saved", async () => {
+		const old = { savedAt: Date.now(), text: "long day", userId: "user_1" };
+		await zustandJSONStorage.setItem(DRAFT, JSON.stringify(old));
+		await reopen();
+		expect(state()).toMatchObject({ picks: [], text: "long day" });
+	});
+
+	it("go with the text when the draft is wiped", async () => {
+		pick();
+		write("long day");
+		await act(() => wipeReflectDraft());
+		expect(state()).toMatchObject({ picks: [], text: "" });
+		await reopen();
+		expect(state()).toMatchObject({ picks: [], text: "" });
 	});
 
 	it("aren't another account's", async () => {
