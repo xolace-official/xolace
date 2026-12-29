@@ -39,6 +39,8 @@ export interface Notifications {
 		chat: boolean;
 		/** Null where there is nothing to choose: they aren't offered, or chat's pushes are off. */
 		chatPreviews: ChatPreviews | null;
+		/** Why they can't choose now. It greys the choices. */
+		chatPreviewsNeed?: string;
 		/** Under the choices: only for those with the app lock on. */
 		chatPreviewsNote: string | null;
 		dailyQuote: DailyQuote;

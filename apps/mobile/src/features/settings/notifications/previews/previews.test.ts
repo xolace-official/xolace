@@ -4,7 +4,10 @@ import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
 
 const phone = vi.hoisted(() => ({
+	/** The app says that Xolace can't be reached. */
+	cantReach: false,
 	capture: vi.fn(),
+	connected: true,
 	notifications: {} as Record<string, unknown>,
 	offered: true,
 	toast: vi.fn(),
@@ -29,6 +32,10 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("@sentry/react-native", () => ({ captureException: vi.fn() }));
 vi.mock("@/components/shared/toast", () => ({ toast: phone.toast }));
+vi.mock("@/lib/connection/use-connection", () => ({
+	useCantReachXolace: () => phone.cantReach,
+	useConnected: () => phone.connected,
+}));
 vi.mock("@/lib/push-delivery", () => ({
 	deviceTimezone: () => undefined,
 	preparePushDelivery: vi.fn(),
@@ -66,6 +73,8 @@ beforeEach(() => {
 	phone.update.mockResolvedValue(null);
 	phone.notifications = { chat: true, enabled: true };
 	phone.offered = true;
+	phone.cantReach = false;
+	phone.connected = true;
 });
 
 it("shows what they chose, and the name and message until they do", async () => {
@@ -99,6 +108,20 @@ it("saves the choice alone, so no switch changes with it, and tells PostHog whic
 		["chat_preview_setting_changed", { value: "name_only" }],
 	]);
 	expect(phone.toast).not.toHaveBeenCalled();
+});
+
+it("takes no choice without a connection: it would be lost as the app closes", async () => {
+	phone.connected = false;
+	const hook = await screen();
+	// The app says that it is gone only after a moment.
+	expect(hook.result().state.chatPreviewsNeed).toBeUndefined();
+	await act(async () => hook.result().actions.setChatPreviews("none"));
+	expect(phone.update).not.toHaveBeenCalled();
+	expect(phone.capture).not.toHaveBeenCalled();
+	expect(phone.toast.mock.calls).toEqual([["Needs a connection"]]);
+	phone.cantReach = true;
+	hook.rerender({ appLockOn: false });
+	expect(hook.result().state.chatPreviewsNeed).toBe("Needs a connection");
 });
 
 it("says so when it couldn't be saved", async () => {

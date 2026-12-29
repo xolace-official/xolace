@@ -1,5 +1,6 @@
 import { NOTIFY_COPY } from "@/features/settings/notifications/copy";
 import type { Notifications } from "@/features/settings/notifications/notifications-data";
+import { NEEDS_CONNECTION } from "@/lib/connection/use-needs-connection";
 
 const ignore = () => undefined;
 
@@ -42,6 +43,11 @@ export const NOTIFY_HELD: State = {
 export const NOTIFY_PREVIEWS: State = {
 	...NOTIFY_HELD,
 	chatPreviews: "name_and_message",
+};
+
+export const NOTIFY_PREVIEWS_CANT_REACH: State = {
+	...NOTIFY_PREVIEWS,
+	chatPreviewsNeed: NEEDS_CONNECTION,
 };
 
 export const NOTIFY_PREVIEWS_LOCK: State = {

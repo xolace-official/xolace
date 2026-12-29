@@ -15,7 +15,7 @@ vi.mock("convex/react", () => ({
 	}),
 }));
 
-it("shows the message previews they chose at once, and changes nothing beside them", async () => {
+it("shows a choice at once, but message previews only once the server has them", async () => {
 	const { usePreferenceMutation } = await import("./use-preference-mutation");
 	usePreferenceMutation();
 	const set = vi.fn();
@@ -25,13 +25,14 @@ it("shows the message previews they chose at once, and changes nothing beside th
 	};
 	convex.update?.({ getQuery: () => current, setQuery: set } as never, {
 		notificationChatPreviews: "none",
+		notificationReach: "direct",
 	});
 	expect(set).toHaveBeenCalledWith(
 		api.preferences.get,
 		{},
 		{
 			...current,
-			notifications: { ...current.notifications, chatPreviews: "none" },
+			notifications: { ...current.notifications, reach: "direct" },
 		}
 	);
 });

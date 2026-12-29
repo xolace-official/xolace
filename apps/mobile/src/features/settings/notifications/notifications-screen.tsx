@@ -127,8 +127,12 @@ export function NotificationsScreen({
 					</SettingsCard>
 				</Section>
 				{state.chatPreviews ? (
-					<Section note={state.chatPreviewsNote} title={C.chatPreviews}>
+					<Section
+						note={state.chatPreviewsNeed ?? state.chatPreviewsNote}
+						title={C.chatPreviews}
+					>
 						<PreviewRows
+							disabled={state.chatPreviewsNeed !== undefined}
 							onPick={actions.setChatPreviews}
 							value={state.chatPreviews}
 						/>

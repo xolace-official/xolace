@@ -10,6 +10,7 @@ import {
 	NOTIFY_LETTERS_OFF,
 	NOTIFY_LOADING,
 	NOTIFY_PREVIEWS,
+	NOTIFY_PREVIEWS_CANT_REACH,
 	NOTIFY_PREVIEWS_LOCK,
 	NOTIFY_QUIET_OFF,
 	NOTIFY_QUIET_VOICE,
@@ -51,6 +52,12 @@ export const devStates: readonly DevState[] = [
 		options: OPTIONS,
 		Screen: () => <FixtureNotifications state={NOTIFY_PREVIEWS} />,
 		title: "Notifications: Message previews (Chat v1, #1322)",
+	},
+	{
+		id: "notifications-previews-cant-reach",
+		options: OPTIONS,
+		Screen: () => <FixtureNotifications state={NOTIFY_PREVIEWS_CANT_REACH} />,
+		title: "Notifications: Message previews, while Xolace can't be reached",
 	},
 	{
 		id: "notifications-previews-lock",

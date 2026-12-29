@@ -6,6 +6,7 @@ import { router } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useState } from "react";
 import { AppState, Linking } from "react-native";
+import { toast } from "@/components/shared/toast";
 import { NOTIFY_COPY as C } from "@/features/settings/notifications/copy";
 import type {
 	Notifications,
@@ -25,6 +26,11 @@ import {
 } from "@/features/settings/notifications/notifications-model";
 import { trackChatPreviews } from "@/features/settings/notifications/previews/previews-analytics";
 import { saveFailed } from "@/features/settings/use-save-failed";
+import { useConnected } from "@/lib/connection/use-connection";
+import {
+	NEEDS_CONNECTION,
+	useNeedsConnection,
+} from "@/lib/connection/use-needs-connection";
 import type { ComposedSwitch } from "@/lib/convex/use-push-switch";
 import { deviceTimezone, preparePushDelivery } from "@/lib/push-delivery";
 import { registerPhone, unregisterPhone } from "@/lib/push-registration";
@@ -66,6 +72,8 @@ export function useNotifications(
 	const registerToken = useMutation(api.notifications.registerToken);
 	const removeToken = useMutation(api.notifications.removeToken);
 	const posthog = usePostHog();
+	const connected = useConnected();
+	const needs = useNeedsConnection();
 	const [alertOpen, setAlertOpen] = useState(false);
 	const [osBlocked, setOsBlocked] = useOsBlocked();
 
@@ -183,6 +191,11 @@ export function useNotifications(
 				);
 			},
 			setChatPreviews: (previews) => {
+				if (!connected) {
+					// Convex would hold it, and lose it as the app closes.
+					toast(NEEDS_CONNECTION);
+					return;
+				}
 				trackChatPreviews(posthog, { value: previews });
 				updatePreferences({ notificationChatPreviews: previews }).catch(
 					saveFailed
@@ -235,6 +248,7 @@ export function useNotifications(
 			blocked: osBlocked,
 			chat: chatNotifications,
 			chatPreviews: chatNotifications ? chatPreviewsOf(notifications) : null,
+			chatPreviewsNeed: needs,
 			chatPreviewsNote: appLockOn ? C.chatPreviewsNote : null,
 			dailyQuote: { ...dailyQuote, on: dailyQuoteOn },
 			gifts: switchState(switches.gifts),
