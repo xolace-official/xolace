@@ -1,4 +1,3 @@
-import type { Draft } from "@/features/reflect/reflect-draft";
 import { WRITE_SCREENS } from "@/features/reflect/reflect-model";
 import type {
 	EntryType,
@@ -7,6 +6,7 @@ import type {
 	TypingClock,
 } from "@/features/reflect/session/types";
 import { MAX_TEXTURES } from "@/features/reflect/texture-sets";
+import type { Draft } from "@/lib/reflect-draft";
 import { joinDictation } from "@/lib/speech/dictation-transcript";
 
 export const initialState: ReflectionState = {

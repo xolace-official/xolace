@@ -29,6 +29,7 @@ export function ReflectCard() {
 	const idle = mode === "idle";
 	const face = cardFace(mode);
 	const { monthPrompt, prompt } = cardWords({
+		draftWaiting: state.card.draftWaiting,
 		mode,
 		monthPrompt: state.card.monthPrompt,
 		phase: state.phase,

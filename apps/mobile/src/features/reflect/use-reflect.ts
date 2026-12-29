@@ -13,6 +13,7 @@ import { usePaywall } from "@/features/purchases/use-paywall";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { useReach } from "@/lib/connection/use-connection";
 import { playSoftPress } from "@/lib/haptics";
+import { isBegun } from "@/lib/reflect-draft";
 import { shownOpening } from "@/lib/shown-opening";
 import { useAppStore } from "@/store/store";
 import { COPY } from "./copy";
@@ -20,7 +21,6 @@ import { useMirrorAudio } from "./mirror/use-mirror-audio";
 import { useTalkSayMore } from "./mirror/use-talk-say-more";
 import { NUDGE } from "./motion";
 import type { ReflectUi, Reflect as ReflectValue } from "./reflect-data";
-import { isBegun } from "./reflect-draft";
 import {
 	holdsArrivals,
 	mirrorSentences,

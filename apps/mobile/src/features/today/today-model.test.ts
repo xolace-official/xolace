@@ -29,7 +29,11 @@ describe("todayHolds", () => {
 });
 
 describe("the words on the Reflect card", () => {
-	const idle = { mode: "idle", monthPrompt: null } as const;
+	const idle = {
+		draftWaiting: false,
+		mode: "idle",
+		monthPrompt: null,
+	} as const;
 
 	it("ask if they are ready, except at dawn and late", () => {
 		const promptAt = (phase: "dawn" | "day" | "evening" | "late") =>
@@ -45,9 +49,27 @@ describe("the words on the Reflect card", () => {
 		expect(cardWords({ ...idle, monthPrompt, phase: "day" }).monthPrompt).toBe(
 			monthPrompt
 		);
-		expect(cardWords({ mode: "ready", monthPrompt, phase: "day" })).toEqual({
+		expect(
+			cardWords({ ...idle, mode: "ready", monthPrompt, phase: "day" })
+		).toEqual({
 			monthPrompt: null,
 			prompt: "Your mirror is ready",
 		});
+	});
+
+	it("say a draft is waiting, before any question but not over an open reflection", () => {
+		const waiting = {
+			...idle,
+			draftWaiting: true,
+			monthPrompt: "Who do you call?",
+			phase: "late",
+		} as const;
+		const words = { monthPrompt: null, prompt: "Your draft is still here" };
+		expect(cardWords(waiting)).toEqual(words);
+		// Offline, the session never loads, and the draft still waits.
+		expect(cardWords({ ...waiting, mode: "loading" })).toEqual(words);
+		expect(cardWords({ ...waiting, mode: "ready" }).prompt).toBe(
+			"Your mirror is ready"
+		);
 	});
 });

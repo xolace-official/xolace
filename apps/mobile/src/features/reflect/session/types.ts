@@ -1,7 +1,7 @@
 import type { SessionErrorCode } from "@xolace/backend/shared";
 import type { SessionMode } from "@/context/session-mode-context";
-import type { Draft } from "@/features/reflect/reflect-draft";
 import type { Opening } from "@/features/reflect/reflect-model";
+import type { Draft } from "@/lib/reflect-draft";
 
 export type ReflectionStateName =
 	| "idle"

@@ -41,6 +41,8 @@ export interface Today {
 		intro: boolean;
 		ready: boolean;
 		card: {
+			/** Unsent words wait in Reflect. The card says so, and never shows them. */
+			draftWaiting: boolean;
 			monthPrompt: string | null;
 			mode: CardMode;
 			reflect: Href;

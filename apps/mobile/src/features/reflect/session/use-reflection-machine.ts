@@ -17,12 +17,6 @@ import {
 } from "react";
 import { useSessionMode } from "@/context/session-mode-context";
 import { trackOpeningAnswered } from "@/features/reflect/analytics";
-import {
-	clearReflectDraft,
-	flushReflectDraft,
-	onReflectDraftWiped,
-	readReflectDraft,
-} from "@/features/reflect/reflect-draft";
 import type { Opening } from "@/features/reflect/reflect-model";
 import {
 	extractErrorMessage,
@@ -39,6 +33,12 @@ import type {
 import { useSession } from "@/features/reflect/session/use-session";
 import { useDictation } from "@/features/reflect/write/dictation/use-dictation";
 import { trackFirstReflection } from "@/lib/intake-analytics";
+import {
+	clearReflectDraft,
+	flushReflectDraft,
+	onReflectDraftWiped,
+	readReflectDraft,
+} from "@/lib/reflect-draft";
 import { useMarkToolUsed } from "@/lib/tool-use/use-mark-tool-used";
 import { openedWith, timedReducer } from "./reflection-reducer";
 

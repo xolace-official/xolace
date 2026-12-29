@@ -1,10 +1,10 @@
 import { captureException } from "@sentry/react-native";
 import { useLocalSearchParams } from "expo-router";
 import { wipePieceWords } from "@/features/pieces/words-store";
-import { wipeReflectDraft } from "@/features/reflect/reflect-draft";
 import { DeleteSheetScreen } from "@/features/settings/privacy/delete/delete-sheet";
 import { DeleteSheetData } from "@/features/settings/privacy/delete/delete-sheet-data";
 import { sheetKind } from "@/features/settings/privacy/privacy-model";
+import { wipeReflectDraft } from "@/lib/reflect-draft";
 import { clearAccountDeviceData } from "@/lib/storage/account-device-data";
 
 /**

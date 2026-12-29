@@ -39,17 +39,25 @@ export function cardFace(mode: CardMode) {
 	return mode === "idle" || mode === "loading" ? null : COPY.card[mode];
 }
 
-/** The words on the Reflect card. A question they carried over from the month is drawn as its own. */
+/**
+ * The words on the Reflect card. A question they carried over from the month is
+ * drawn as its own. A draft comes before it, since a tap opens the draft.
+ */
 export function cardWords({
+	draftWaiting,
 	mode,
 	monthPrompt,
 	phase,
 }: {
+	draftWaiting: boolean;
 	mode: CardMode;
 	monthPrompt: string | null;
 	phase: TodayPhase;
 }): { monthPrompt: string | null; prompt: string } {
 	const face = cardFace(mode);
+	if (draftWaiting && !face) {
+		return { monthPrompt: null, prompt: COPY.card.draft };
+	}
 	return {
 		monthPrompt: face ? null : monthPrompt,
 		prompt: face?.title ?? COPY.card.prompt[phase],

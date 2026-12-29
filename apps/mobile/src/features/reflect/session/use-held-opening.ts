@@ -7,7 +7,7 @@ import {
 	isBegun,
 	readReflectDraft,
 	usePersistReflectDraft,
-} from "../reflect-draft";
+} from "@/lib/reflect-draft";
 import { type Opening, sameOpening, stillSeen } from "../reflect-model";
 
 interface Stored {

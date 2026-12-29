@@ -1,9 +1,11 @@
 import { useAuth } from "@clerk/expo";
 import { captureException } from "@sentry/react-native";
-import { useEffect } from "react";
+import type { Doc } from "@xolace/backend/dataModel";
+import { useEffect, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
-import type { Opening } from "@/features/reflect/reflect-model";
 import { zustandJSONStorage } from "@/lib/storage/unified-storage";
+
+type Opening = NonNullable<Doc<"sessions">["opening"]>;
 
 /** The opening some words are written under, and which pick was waiting by then. */
 export interface HeldOpening {
@@ -53,6 +55,43 @@ export function readReflectDraft(
 		: null;
 }
 
+const changeListeners = new Set<() => void>();
+const announceChange = () => {
+	for (const listener of changeListeners) {
+		listener();
+	}
+};
+
+/** Calls back when a draft is saved or cleared, and when the one kept grows too old. */
+function onDraftChanged(listener: () => void) {
+	let expiry: ReturnType<typeof setTimeout> | undefined;
+	const awaitExpiry = () => {
+		clearTimeout(expiry);
+		const draft = read();
+		if (draft) {
+			expiry = setTimeout(listener, draft.savedAt + MAX_AGE_MS - Date.now());
+		}
+	};
+	const changed = () => {
+		awaitExpiry();
+		listener();
+	};
+	awaitExpiry();
+	changeListeners.add(changed);
+	return () => {
+		clearTimeout(expiry);
+		changeListeners.delete(changed);
+	};
+}
+
+/** Whether this account has unsent words or feeling words waiting. Never the words. */
+export function useDraftWaiting(userId: string | null | undefined): boolean {
+	return useSyncExternalStore(onDraftChanged, () => {
+		const draft = readReflectDraft(userId);
+		return draft !== null && isBegun(draft);
+	});
+}
+
 let pendingWrite: ReturnType<typeof setTimeout> | undefined;
 let pendingSave: (() => void) | undefined;
 const wipeListeners = new Set<() => void>();
@@ -68,9 +107,11 @@ export function clearReflectDraft(): Promise<void> {
 	pendingSave = undefined;
 	// A failed remove leaves the text on disk until it expires (MAX_AGE_MS), so a
 	// wipe or a sent reflection could come back: reported, without the draft.
-	return zustandJSONStorage.removeItem(KEY).catch((error: unknown) => {
+	const cleared = zustandJSONStorage.removeItem(KEY).catch((error: unknown) => {
 		captureException(error);
 	});
+	announceChange();
+	return cleared;
 }
 
 export function wipeReflectDraft(): Promise<void> {
@@ -120,6 +161,7 @@ export function usePersistReflectDraft(
 			zustandJSONStorage.setItem(KEY, JSON.stringify(draft)).catch(() => {
 				// Best effort: an unsaved draft only loses the restore after a kill.
 			});
+			announceChange();
 		};
 		const timer = setTimeout(save, WRITE_DEBOUNCE_MS);
 		pendingWrite = timer;
