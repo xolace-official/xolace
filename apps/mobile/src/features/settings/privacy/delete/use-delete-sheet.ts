@@ -5,7 +5,6 @@ import { useMutation, useQuery } from "convex/react";
 import { router, useNavigation } from "expo-router";
 import { useEffect, useState } from "react";
 import { toast } from "@/components/shared/toast";
-import { CHAT_V1_MOUNTED } from "@/features/chat/mounted";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { DELETE_COPY, type SheetKind } from "@/features/settings/privacy/copy";
 import type { DeleteSheet } from "@/features/settings/privacy/delete/delete-sheet-data";
@@ -14,6 +13,7 @@ import {
 	kitRecord,
 	kitWaiting,
 } from "@/features/settings/privacy/privacy-model";
+import { CHAT_V1 } from "@/lib/chat-v1";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { convexErrorCode } from "@/lib/convex-error-code";
 import { useSingleFlight } from "@/lib/use-single-flight";
@@ -47,7 +47,7 @@ export function useDeleteSheet(
 	}
 	const chat = useStableQuery(
 		api.chat.reads.status,
-		CHAT_V1_MOUNTED && !locked ? {} : "skip"
+		CHAT_V1 && !locked ? {} : "skip"
 	);
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: turns the navigator's swipe-to-close off while deletion is locked.

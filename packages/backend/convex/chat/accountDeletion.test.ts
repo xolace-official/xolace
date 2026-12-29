@@ -113,9 +113,7 @@ const linesOf = async (who: SeededUser, chat: Chat) =>
 		.filter(({ card }) => !card)
 		.map(
 			({ event, parts, removed }) =>
-				event?.kind ??
-				removed ??
-				parts.map((part) => ("text" in part ? part.text : part.type)).join("")
+				event?.kind ?? removed ?? parts.map(({ text }) => text).join("")
 		);
 const rowIn = ({ requestId, root }: Pick<Chat, "requestId" | "root">) =>
 	root.run((ctx) => ctx.db.get("xolacer_conversations", requestId));
@@ -572,7 +570,7 @@ describe("the deletion", () => {
 		const pair = await pairWithLimits();
 		const chat = await openChat(pair);
 		const { conversationId, root, seeker, xolacer } = chat;
-		await manyOf(root, "chat_items", (n) => ({
+		await manyOf<"chat_items">(root, "chat_items", (n) => ({
 			author: { kind: "member", profileId: seeker.profileId },
 			authorProfileId: seeker.profileId,
 			clientId: `many-${n}`,
