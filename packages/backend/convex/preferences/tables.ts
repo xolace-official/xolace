@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { dailyQuoteSettingValidator } from "../dailyQuotes/validators";
 import {
 	chatPreferencesValidator,
+	chatPreviewsValidator,
 	dataRetentionPreferenceValidator,
 	exploreHiddenContinueValidator,
 	motionPreferenceValidator,
@@ -57,6 +58,8 @@ export const preferencesTables = {
 			achievement: v.optional(v.boolean()),
 			channelOrder: v.optional(v.array(outreachChannelValidator)),
 			chat: v.optional(v.boolean()),
+			/** How much a chat push says. Absent: the name and the message. */
+			chatPreviews: v.optional(chatPreviewsValidator),
 			dailyQuote: v.optional(dailyQuoteSettingValidator),
 			enabled: v.boolean(),
 			gentleReturn: v.boolean(),

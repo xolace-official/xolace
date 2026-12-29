@@ -97,7 +97,14 @@ export async function wakeChat(ctx: MutationCtx, row: Row, moved: Moved) {
 	});
 	if (conversationId && (await statusOf(ctx, conversationId)) === "resting") {
 		await wakeConversation(ctx, conversationId);
-		await say(ctx, conversationId, "picked_back_up", moved);
+		const itemId = await say(ctx, conversationId, "picked_back_up", moved);
+		if (moved.by && chatLive()) {
+			await ctx.scheduler.runAfter(0, internal.xolacers.push.pickedBackUp, {
+				by: moved.by,
+				conversationId,
+				itemId,
+			});
+		}
 	}
 }
 

@@ -318,6 +318,36 @@ describe("a request that goes away", () => {
 		expect(list.result().state.requests).toHaveLength(2);
 	});
 
+	it("isn't gone for an older answer that came before it, as when its push opens the card", async () => {
+		const app = await launch(ME);
+		server.requests = [LATER];
+		await app.inConnect();
+		server.requests = [SOON, LATER];
+		server.online = false;
+		server.statusHeld = true;
+		phone.minute += 60_000;
+		vi.setSystemTime(Date.now() + 60_000);
+		const card = await app.openRequest(SOON.requestId);
+		expect(card.result().state.phase).toBe("loading");
+		await app.comesBack(card);
+		expect(card.result().state.phase).toBe("ready");
+	});
+
+	it("isn't gone for the answer Convex still has, before the phone knows the connection died", async () => {
+		const app = await launch(ME);
+		server.requests = [LATER];
+		await app.inConnect();
+		server.requests = [SOON, LATER];
+		server.online = false;
+		server.statusHeld = true;
+		phone.notices = "nothing";
+		vi.setSystemTime(Date.now() + 1000);
+		const card = await app.openRequest(SOON.requestId);
+		expect(card.result().state.phase).toBe("loading");
+		await app.comesBack(card);
+		expect(card.result().state.phase).toBe("ready");
+	});
+
 	it("is gone once chat is switched off", async () => {
 		const card = await openCard();
 		server.live = false;

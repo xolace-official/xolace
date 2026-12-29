@@ -44,6 +44,7 @@ export const usePreferenceMutation = () =>
 			const hasNotificationsChange =
 				args.notifications !== undefined ||
 				args.notificationDailyQuote !== undefined ||
+				args.notificationChatPreviews !== undefined ||
 				args.notificationReach !== undefined ||
 				args.notificationQuietWindow !== undefined ||
 				args.notificationTimezone !== undefined;
@@ -52,6 +53,9 @@ export const usePreferenceMutation = () =>
 				? {
 						...current.notifications,
 						...args.notifications,
+						...(args.notificationChatPreviews !== undefined && {
+							chatPreviews: args.notificationChatPreviews,
+						}),
 						...(args.notificationReach !== undefined && {
 							reach: args.notificationReach,
 						}),

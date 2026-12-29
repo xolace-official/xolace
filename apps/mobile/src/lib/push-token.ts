@@ -2,6 +2,7 @@ import {
 	DEFAULT_CHANNEL_ID,
 	SOUND_CHANNELS,
 } from "@xolace/backend/convex/lib/notificationSounds";
+import { nativeApplicationVersion } from "expo-application";
 import Constants from "expo-constants";
 import { isDevice } from "expo-device";
 import {
@@ -12,12 +13,22 @@ import {
 	setNotificationChannelAsync,
 } from "expo-notifications";
 import { Platform } from "react-native";
+import { CHAT_V1 } from "@/lib/chat-v1";
 
 /**
  * What this build tells the server with every token it registers: it draws a
  * kit item on a check-in's next step, so its pushes may hint at one (#1252).
+ * `appVersion` is what gets it Chat v1's pushes, and none of the older chat ones (#1322), so only
+ * a build that has Chat v1 to open says it.
  */
-export const PUSH_BUILD = { canShowKitItem: true } as const;
+export const PUSH_BUILD = {
+	canShowKitItem: true as const,
+	...(CHAT_V1 && {
+		appVersion:
+			nativeApplicationVersion ?? Constants.expoConfig?.version ?? "unknown",
+		platform: Platform.OS === "ios" ? ("ios" as const) : ("android" as const),
+	}),
+};
 
 export type PushPermissionState = "granted" | "undetermined" | "blocked";
 

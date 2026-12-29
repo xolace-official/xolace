@@ -49,6 +49,9 @@ const phone = vi.hoisted(() => ({
 	files: new Map<string, unknown>(),
 	/** What each account on it has seen, as the app's store has it. */
 	flags: {} as Record<string, AccountFlag[]>,
+	/** The app is the one in front of them, and what hears of it. */
+	hearsFront: new Set<(status: string) => void>(),
+	inFront: true,
 	/** The file stays, though nothing has it open. */
 	keepsFiles: false,
 	/** The keyboard is up. */
@@ -95,6 +98,8 @@ const phone = vi.hoisted(() => ({
 	/** Tells Xolace of someone. */
 	tell: vi.fn(),
 	toast: vi.fn(),
+	/** What its lock screen and tray show: the `data` of each notification, by its id. */
+	tray: {} as Record<string, Record<string, unknown>>,
 	/** Where `dismissTo` took them. */
 	went: [] as unknown[],
 	/** Whom Clerk has signed in. */
@@ -189,7 +194,7 @@ const server = vi.hoisted(() => ({
 		| undefined,
 	/** Archiving waits here for its answer while it is set. */
 	stateAnswer: undefined as Promise<unknown> | undefined,
-	/** A screen still has `status`, so Convex gives it to one that opens offline too. */
+	/** A screen still has `status` and the requests, so Convex gives them to one that opens offline. */
 	statusHeld: false,
 	/** Asking for a chat fails. */
 	threadFails: false,
@@ -303,9 +308,17 @@ function threadNow(at: Chat | undefined, now: number | undefined) {
 	return late ? undefined : (at?.thread ?? null);
 }
 
-/** What Convex still has of an answer while the connection is down. */
-const heldOf = (name: string | undefined) =>
-	name === "status" && server.statusHeld ? statusNow() : undefined;
+/** What Convex still has of an answer while the connection is down: only to the same question. */
+function heldOf(name: string | undefined, args: unknown) {
+	if (!server.statusHeld) {
+		return;
+	}
+	const { requestsSaid: said } = server;
+	if (name === "requests" && said?.asked === JSON.stringify(args)) {
+		return said.answer;
+	}
+	return name === "status" ? statusNow() : undefined;
+}
 
 const statusNow = () =>
 	server.banned && server.live
@@ -334,7 +347,7 @@ function answer(query: unknown, args: unknown) {
 		query as FunctionReference<"query">
 	).split(":");
 	if (!server.online) {
-		return heldOf(name);
+		return heldOf(name, args);
 	}
 	if (module === "age/declarations") {
 		return { status: server.age };
@@ -820,8 +833,13 @@ vi.mock("expo-file-system", () => ({
 vi.mock("react-native", () => ({
 	Alert: { alert: phone.alert },
 	AppState: {
-		addEventListener: () => ({ remove: () => undefined }),
-		currentState: "active",
+		addEventListener: (_: string, heard: (status: string) => void) => {
+			phone.hearsFront.add(heard);
+			return { remove: () => phone.hearsFront.delete(heard) };
+		},
+		get currentState() {
+			return phone.inFront ? "active" : "background";
+		},
 	},
 	Linking: { openURL: phone.openURL },
 	Platform: {
@@ -829,6 +847,18 @@ vi.mock("react-native", () => ({
 			return phone.os;
 		},
 	},
+}));
+vi.mock("expo-notifications", () => ({
+	dismissNotificationAsync: (id: string) => {
+		delete phone.tray[id];
+		return Promise.resolve();
+	},
+	getPresentedNotificationsAsync: () =>
+		Promise.resolve(
+			Object.entries(phone.tray).map(([identifier, data]) => ({
+				request: { content: { data }, identifier },
+			}))
+		),
 }));
 vi.mock("expo-web-browser", () => ({ openBrowserAsync: vi.fn() }));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn() }));
@@ -1049,6 +1079,16 @@ export async function launch(userId: string | null | undefined) {
 		/** A Xolacer's page. */
 		openXolacer: (profileId: string, stepId?: string, writing?: string) =>
 			mounted(() => useXolacer({ profileId, stepId, writing })),
+		/** They leave Xolace for another app, or come back to it. */
+		putInFront: async (inFront: boolean) => {
+			phone.inFront = inFront;
+			act(() => {
+				for (const heard of [...phone.hearsFront]) {
+					heard(inFront ? "active" : "background");
+				}
+			});
+			await settle();
+		},
 		/** The server has taken a new session's token: the root gate mounts everything anew. */
 		reopened: async (first = "/today") => {
 			host?.unmount();
@@ -1169,6 +1209,7 @@ beforeEach(() => {
 	phone.flags = { [ME]: ["askPrimerSeen"] };
 	phone.refocus.clear();
 	phone.startedHere = false;
+	phone.tray = {};
 	phone.went = [];
 	phone.dismissed = [];
 	phone.pushed = [];
@@ -1179,6 +1220,7 @@ beforeEach(() => {
 	phone.writes = null;
 	phone.minute = 0;
 	phone.covered = false;
+	phone.inFront = true;
 	phone.locked = false;
 	phone.accept.mockImplementation(
 		mutate((args: { requestId: string }) => {

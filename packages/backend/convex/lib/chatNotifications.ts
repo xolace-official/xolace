@@ -11,18 +11,29 @@ export type ChatNotificationType =
 	| "chat_message"
 	| "xolace_message";
 
-const TYPES: ChatNotificationType[] = [
+/** Only a number for the icon, to builds with Chat v1 in them. The open app counts it itself. */
+export const BADGE_PUSH = "badge";
+
+/** What a build with Chat v1 in it is sent (`chat/push.ts`). No other gets the last two. */
+export type ChatPushType =
+	| Exclude<ChatNotificationType, "xolace_message">
+	| "chat_announcement"
+	| "chat_picked_back_up";
+
+const TYPES: (ChatNotificationType | ChatPushType)[] = [
 	"chat_request",
 	"chat_accepted",
 	"chat_declined",
 	"chat_expired",
 	"chat_message",
 	"xolace_message",
+	"chat_announcement",
+	"chat_picked_back_up",
 ];
 
 export function isChatNotificationType(
 	value: unknown
-): value is ChatNotificationType {
+): value is ChatNotificationType | ChatPushType {
 	return TYPES.includes(value as ChatNotificationType);
 }
 
@@ -41,7 +52,7 @@ export const CHAT_REQUEST_SUBTITLE =
  * no navigation at all to a screen that is already mounted.
  */
 export function chatNotificationRoute(
-	type: ChatNotificationType,
+	type: ChatNotificationType | ChatPushType,
 	conversationId: string,
 	tappedAt: number
 ) {
@@ -52,7 +63,9 @@ export function chatNotificationRoute(
 				pathname: "/connect",
 			} as const;
 		case "chat_accepted":
+		case "chat_announcement":
 		case "chat_message":
+		case "chat_picked_back_up":
 			return {
 				params: { conversationId },
 				pathname: "/chat/[conversationId]",
@@ -73,10 +86,9 @@ export function chatNotificationRoute(
 /**
  * Title and body for one event.
  *
- * The pseudonym goes in the **title**, not the body: Expo's push API exposes no
- * collapse key, Android tag, or iOS thread-id, so the title is the only field
- * that keeps two simultaneous requests apart on a lock screen. Nothing anyone
- * wrote ever reaches either field.
+ * The pseudonym goes in the **title**, not the body, so that two requests at once
+ * can be told apart on a lock screen. Nothing anyone wrote ever reaches either
+ * field.
  */
 export function chatNotificationContent(
 	type: ChatNotificationType,

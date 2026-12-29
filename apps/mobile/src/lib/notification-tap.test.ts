@@ -10,9 +10,14 @@ import {
 function response(
 	identifier: string,
 	data?: Record<string, unknown>,
-	body?: string
+	date = 1
 ): TapResponse {
-	return { notification: { request: { content: { body, data }, identifier } } };
+	return {
+		notification: {
+			date,
+			request: { content: { body: "Hi", data }, identifier },
+		},
+	};
 }
 
 function source(launch: TapResponse | null) {
@@ -60,6 +65,26 @@ describe("subscribeToNotificationTaps", () => {
 		expect(onTap).toHaveBeenCalledWith(launch);
 	});
 
+	it("delivers the launch tap once, though the listener may hear of it too", () => {
+		const onTap = vi.fn();
+		const launch = response("r1", { requestId: "r1", type: "chat_request" });
+		const src = source(launch);
+		subscribeToNotificationTaps(src, onTap);
+		src.emit(launch);
+		expect(onTap).toHaveBeenCalledOnce();
+	});
+
+	it("delivers a later one that has the launch tap's identifier, as when someone asks again", () => {
+		const onTap = vi.fn();
+		const data = { requestId: "r1", type: "chat_request" };
+		const src = source(response("r1", data, 1));
+		subscribeToNotificationTaps(src, onTap);
+		const again = response("r1", data, 2);
+		src.emit(again);
+		expect(onTap).toHaveBeenCalledTimes(2);
+		expect(onTap).toHaveBeenLastCalledWith(again);
+	});
+
 	it("delivers a tap that arrives while the app is running (warm)", () => {
 		const onTap = vi.fn();
 		const src = source(null);
@@ -74,10 +99,89 @@ describe("subscribeToNotificationTaps", () => {
 });
 
 describe("notificationTapPlan", () => {
-	it("leads to Connect from an accepted request that names no chat (Chat v1)", () => {
-		expect(
-			notificationTapPlan({ type: "chat_accepted" }, null, 1, "/today")
-		).toMatchObject({ navigation: { action: "navigate", href: "/connect" } });
+	const thread = {
+		params: { conversationId: "c1" },
+		pathname: "/chat/[conversationId]",
+	};
+	const connect = (view: string) => ({
+		params: { t: "7", view },
+		pathname: "/connect",
+	});
+	it.each<[string, Record<string, unknown>, unknown]>([
+		// Chat v1's.
+		["a message", { conversationId: "c1", type: "chat_message" }, thread],
+		[
+			"an announcement",
+			{ conversationId: "c1", type: "chat_announcement" },
+			thread,
+		],
+		[
+			"a chat picked back up",
+			{ conversationId: "c1", type: "chat_picked_back_up" },
+			thread,
+		],
+		[
+			"a yes",
+			{ conversationId: "c1", requestId: "r1", type: "chat_accepted" },
+			thread,
+		],
+		[
+			"a request",
+			{ requestId: "r1", type: "chat_request" },
+			{ params: { requestId: "r1" }, pathname: "/chat/request/[requestId]" },
+		],
+		...["chat_declined", "chat_expired"].map(
+			(type): [string, Record<string, unknown>, unknown] => [
+				type,
+				{ requestId: "r1", type },
+				{ params: { requests: "7" }, pathname: "/connect" },
+			]
+		),
+		// Those of builds from before, which name the request as the conversation.
+		[
+			"an old request",
+			{ conversationId: "c1", type: "chat_request" },
+			connect("chats"),
+		],
+		[
+			"an old no",
+			{ conversationId: "c1", type: "chat_declined" },
+			connect("xolacers"),
+		],
+		["an old yes", { conversationId: "c1", type: "chat_accepted" }, thread],
+		["an old yes that names no chat", { type: "chat_accepted" }, "/connect"],
+		[
+			"the old channel",
+			{ conversationId: "", type: "xolace_message" },
+			{ params: {}, pathname: "/xolace-channel" },
+		],
+	])("leads from %s to where it is", (_, data, href) => {
+		// Back down to Connect: another copy of the tabs would open over a sheet.
+		const isConnect = JSON.stringify(href).includes('"/connect"');
+		for (const pathname of ["/today", "/connect", "/xolacers/p1"]) {
+			expect(notificationTapPlan(data, "Hi", 7, pathname)).toEqual({
+				navigation: { action: isConnect ? "dismissTo" : "navigate", href },
+			});
+		}
+		// They chose to go, but what they are in the middle of stays beneath: a recording, a talk,
+		// Help, a chat that may have a crisis card in it.
+		for (const pathname of [
+			"/voice-vent",
+			"/talk",
+			"/crisis-resources",
+			"/chat/c2",
+			"/chat/request/r2",
+		]) {
+			expect(notificationTapPlan(data, "Hi", 7, pathname)).toEqual({
+				navigation: { action: "navigate", href },
+			});
+		}
+	});
+
+	it("goes nowhere for a message that names no chat, or a number for the icon", () => {
+		for (const type of ["chat_message", "badge"]) {
+			expect(notificationTapPlan({ type }, null, 7, "/today")).toEqual({});
+		}
 	});
 
 	it("leaves a held screen alone: a home tap there goes nowhere and keeps its banner", () => {

@@ -57,10 +57,36 @@ describe("classifyPushDevice", () => {
 		"maybe_delivered",
 		"delivered",
 	] as const)("keeps a device whose newest notification is %s", (state) => {
-		expect(classifyPushDevice({ latestStates: [state], ...recent })).toBe(
-			"keep"
-		);
+		expect(
+			classifyPushDevice({ latest: { _creationTime: NOW, state }, ...recent })
+		).toBe("keep");
 	});
+
+	it.each([
+		["failed", "DeviceNotRegistered: The recipient isn't registered.", "dead"],
+		["failed", "MessageTooBig: Too big.", "keep"],
+		["unable_to_deliver", undefined, "dead"],
+		["unable_to_deliver", "MessageRateExceeded: Slow down.", "keep"],
+	] as const)("on %s with %s: %s", (state, errorMessage, verdict) => {
+		expect(
+			classifyPushDevice({
+				latest: { _creationTime: NOW, errorMessage, state },
+				...recent,
+			})
+		).toBe(verdict);
+	});
+
+	it.each(["failed", "unable_to_deliver"] as const)(
+		"keeps a device that registered again after a push to it was %s",
+		(state) => {
+			const latest = {
+				_creationTime: recent.lastRegisteredAt - 1,
+				errorMessage: "DeviceNotRegistered: The recipient isn't registered.",
+				state,
+			};
+			expect(classifyPushDevice({ latest, ...recent })).toBe("keep");
+		}
+	);
 });
 
 describe("decidePushHistoryPrune", () => {
@@ -86,18 +112,16 @@ describe("decidePushHistoryPrune", () => {
 		});
 	});
 
-	it.each([
-		"awaiting_delivery",
-		"in_progress",
-		"needs_retry",
-		"failed",
-	] as const)("refuses while a row is %s, and forgets the watch", (state) => {
-		const rows: PushHistoryRow[] = [{ _creationTime: queued, state }];
-		expect(decideAfter(rows, NOW - 30 * DAY, NOW)).toEqual({
-			prune: false,
-			watch: undefined,
-		});
-	});
+	it.each(["awaiting_delivery", "needs_retry"] as const)(
+		"refuses while a row is %s, and forgets the watch",
+		(state) => {
+			const rows: PushHistoryRow[] = [{ _creationTime: queued, state }];
+			expect(decideAfter(rows, NOW - 30 * DAY, NOW)).toEqual({
+				prune: false,
+				watch: undefined,
+			});
+		}
+	);
 
 	it("refuses when an older row is still mid-retry", () => {
 		const rows: PushHistoryRow[] = [
@@ -107,16 +131,26 @@ describe("decidePushHistoryPrune", () => {
 		expect(decideAfter(rows, NOW - 30 * DAY, NOW).prune).toBe(false);
 	});
 
-	it("holds a maybe_delivered row to the longer grace", () => {
-		const rows: PushHistoryRow[] = [
-			{ _creationTime: queued, state: "delivered" },
-			{ _creationTime: queued - DAY, state: "maybe_delivered" },
-		];
-		expect(decideAfter(rows, NOW - PUSH_SEND_SETTLE_MS, NOW).prune).toBe(false);
-		expect(
-			decideAfter(rows, NOW - PUSH_HISTORY_PRUNE_GRACE_MS, NOW).prune
-		).toBe(true);
+	it("clears what Expo refused, which nothing sends again", () => {
+		const rows: PushHistoryRow[] = [{ _creationTime: queued, state: "failed" }];
+		expect(decideAfter(rows, NOW - PUSH_SEND_SETTLE_MS, NOW).prune).toBe(true);
 	});
+
+	it.each(["maybe_delivered", "in_progress"] as const)(
+		"holds a row that is %s to the longer grace",
+		(state) => {
+			const rows: PushHistoryRow[] = [
+				{ _creationTime: queued, state: "delivered" },
+				{ _creationTime: queued - DAY, state },
+			];
+			expect(decideAfter(rows, NOW - PUSH_SEND_SETTLE_MS, NOW).prune).toBe(
+				false
+			);
+			expect(
+				decideAfter(rows, NOW - PUSH_HISTORY_PRUNE_GRACE_MS, NOW).prune
+			).toBe(true);
+		}
+	);
 
 	it("restarts the window when a new notification appears", () => {
 		const before: PushHistoryRow[] = [
@@ -136,7 +170,7 @@ describe("decidePushHistoryPrune", () => {
 		).toBe(false);
 	});
 
-	it("restarts the window when the watchdog rewrites a row", () => {
+	it("restarts the window when a row changes", () => {
 		const before: PushHistoryRow[] = [
 			{ _creationTime: queued, state: "delivered" },
 		];

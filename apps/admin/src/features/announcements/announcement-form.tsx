@@ -41,6 +41,7 @@ export function AnnouncementForm({
 	isChanged,
 	onChange,
 	onSend,
+	options,
 	words,
 }: {
 	canSend?: boolean;
@@ -51,6 +52,8 @@ export function AnnouncementForm({
 	isChanged: boolean;
 	onChange: (change: Partial<Draft>) => void;
 	onSend: (announcement: Announcement) => Promise<void>;
+	/** What else to choose, below the text. */
+	options?: ReactNode;
 	words: FormWords;
 }) {
 	const id = useId();
@@ -109,6 +112,7 @@ export function AnnouncementForm({
 							problem={textProblem}
 							value={draft.text}
 						/>
+						{options}
 					</FieldGroup>
 				</fieldset>
 				<Button

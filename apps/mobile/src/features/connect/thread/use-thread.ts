@@ -1,8 +1,9 @@
 import type { Id } from "@xolace/backend/dataModel";
+import { useIsFocused } from "expo-router/react-navigation";
+import { useConversationTray } from "@/lib/notification-tray";
 import { useStreamConnection } from "@/lib/stream-chat/stream-chat-provider";
 import type { ReportTo, ThreadScreenData } from "./thread-data";
 import { threadState } from "./thread-model";
-import { useDismissThreadNotifications } from "./use-dismiss-thread-notifications";
 import { type FeedbackContext, useFlagMessage } from "./use-flag-message";
 import { useThreadActions } from "./use-thread-actions";
 import { useThreadChannel } from "./use-thread-channel";
@@ -14,7 +15,7 @@ export function useThread(
 	feedbackContext: FeedbackContext
 ): ThreadScreenData {
 	const conversation = useThreadConversation(conversationId);
-	useDismissThreadNotifications(conversationId);
+	useConversationTray(conversationId, useIsFocused());
 	const stream = useStreamConnection(
 		conversation !== null && conversation !== undefined
 	);

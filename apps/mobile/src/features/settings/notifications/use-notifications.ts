@@ -3,6 +3,7 @@ import { api } from "@xolace/backend/api";
 import { chatNotificationsAllowed } from "@xolace/backend/convex/lib/chatNotifications";
 import { useMutation, useQuery } from "convex/react";
 import { router } from "expo-router";
+import { usePostHog } from "posthog-react-native";
 import { useEffect, useState } from "react";
 import { AppState, Linking } from "react-native";
 import type {
@@ -11,6 +12,7 @@ import type {
 } from "@/features/settings/notifications/notifications-data";
 import {
 	chatChoice,
+	chatPreviewsOf,
 	dailyQuoteChoice,
 	dailyQuoteOf,
 	gentleChoice,
@@ -20,6 +22,7 @@ import {
 	quietWith,
 	toQuiet,
 } from "@/features/settings/notifications/notifications-model";
+import { trackChatPreviews } from "@/features/settings/notifications/previews/previews-analytics";
 import { saveFailed } from "@/features/settings/use-save-failed";
 import type { ComposedSwitch } from "@/lib/convex/use-push-switch";
 import { deviceTimezone, preparePushDelivery } from "@/lib/push-delivery";
@@ -63,6 +66,7 @@ export function useNotifications(
 	const updatePreferences = usePreferenceMutation();
 	const registerToken = useMutation(api.notifications.registerToken);
 	const removeToken = useMutation(api.notifications.removeToken);
+	const posthog = usePostHog();
 	const [alertOpen, setAlertOpen] = useState(false);
 	const [osBlocked, setOsBlocked] = useOsBlocked();
 
@@ -180,6 +184,12 @@ export function useNotifications(
 					() => undefined
 				);
 			},
+			setChatPreviews: (previews) => {
+				trackChatPreviews(posthog, { value: previews });
+				updatePreferences({ notificationChatPreviews: previews }).catch(
+					saveFailed
+				);
+			},
 			setDailyQuote: (on) => {
 				if (loading) {
 					return;
@@ -226,6 +236,7 @@ export function useNotifications(
 			alertOpen,
 			blocked: osBlocked,
 			chat: chatNotifications,
+			chatPreviews: chatNotifications ? chatPreviewsOf(notifications) : null,
 			dailyQuote: { ...dailyQuote, on: dailyQuoteOn },
 			gifts: switchState(switches.gifts),
 			letters: switchState(switches.letters),

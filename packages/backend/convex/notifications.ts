@@ -21,6 +21,7 @@ import {
 	pushNotifications,
 } from "./lib/pushNotifications";
 import { clientNow, queryNowArg } from "./lib/queryClock";
+import { pushPlatformValidator } from "./lib/validators";
 import { openMemory, readUnderstandings } from "./memory/gate";
 import { openEscalationCard } from "./outreach/escalationHold";
 import type { OutreachIntent } from "./outreach/validators";
@@ -172,6 +173,8 @@ export const schedule = internalMutation({
  */
 export const registerToken = mutation({
 	args: {
+		/** Only a build with Chat v1 in it says this: it is what its pushes go by (ADR 0019). */
+		appVersion: v.optional(v.string()),
 		/**
 		 * `false`: register this device and change no preference. Absent keeps
 		 * the first-grant auto-enable below, which shipped builds rely on.
@@ -179,6 +182,7 @@ export const registerToken = mutation({
 		autoEnable: v.optional(v.boolean()),
 		/** This build draws a `kitItem` on a check-in's next step (#1252). */
 		canShowKitItem: v.optional(v.literal(true)),
+		platform: v.optional(pushPlatformValidator),
 		pushToken: v.string(),
 	},
 	handler: async (ctx, args) => {
@@ -207,16 +211,22 @@ export const registerToken = mutation({
 		);
 		if (deviceId) {
 			await ctx.db.patch("push_devices", deviceId, {
+				appVersion: args.appVersion,
+				// The app sets its own number as it opens.
+				badge: undefined,
 				canShowKitItem: args.canShowKitItem,
 				lastRegisteredAt: now,
+				platform: args.platform,
 				retiringSince: undefined,
 			});
 		} else {
 			deviceId = await ctx.db.insert("push_devices", {
+				appVersion: args.appVersion,
 				...(args.canShowKitItem && { canShowKitItem: true as const }),
 				emotionalProfileId: profile._id,
 				expoPushToken: args.pushToken,
 				lastRegisteredAt: now,
+				platform: args.platform,
 			});
 		}
 

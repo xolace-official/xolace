@@ -21,12 +21,14 @@ import {
 	quietNote,
 	reachOf,
 } from "@/features/settings/notifications/notifications-model";
+import { PreviewRows } from "@/features/settings/notifications/previews/preview-rows";
 import {
 	type QuietEnd,
 	QuietHours,
 } from "@/features/settings/notifications/quiet/quiet-hours";
 import { ReachPills } from "@/features/settings/notifications/reach/reach-pills";
 import { SettingsSwitchRow } from "@/features/settings/settings-switch-row";
+import { CHAT_V1 } from "@/lib/chat-v1";
 
 function Section({
 	title,
@@ -114,7 +116,10 @@ export function NotificationsScreen({
 					</>
 				) : null}
 				<DailyQuoteSection />
-				<Section note={C.chatNote} title={C.conversations}>
+				<Section
+					note={CHAT_V1 ? C.chatNoteV1 : C.chatNote}
+					title={C.conversations}
+				>
 					<SettingsCard>
 						<SettingsSwitchRow
 							disabled={state.blocked}
@@ -124,6 +129,14 @@ export function NotificationsScreen({
 						/>
 					</SettingsCard>
 				</Section>
+				{state.chatPreviews ? (
+					<Section title={C.chatPreviews}>
+						<PreviewRows
+							onPick={actions.setChatPreviews}
+							value={state.chatPreviews}
+						/>
+					</Section>
+				) : null}
 				<Section note={C.lettersNote} title={C.letters}>
 					<SettingsCard>
 						<SettingsSwitchRow

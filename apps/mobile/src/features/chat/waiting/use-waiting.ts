@@ -25,11 +25,17 @@ function useRow(current: StripRow | undefined): StripRow | undefined {
 	return current ?? now;
 }
 
+/**
+ * The requests whose answer a sheet has read out, until the chats beneath it hear of them too
+ * (`use-strip.ts`): they say it only if nobody has.
+ */
+export const readOut = new Set<string>();
+
 /** Tells a screen reader that the request they are reading about was answered, or ran out. */
 function useAnswerSaid(row: StripRow | undefined) {
 	const focused = useIsFocused();
 	const heard = useRef(row?.kind);
-	const { kind, title } = row ?? {};
+	const { id, kind, title } = row ?? {};
 	// biome-ignore lint/plugin/no-unreasoned-effect: tells the screen reader (VoiceOver, TalkBack) that what it was reading has changed.
 	useEffect(() => {
 		if (!(focused && kind) || heard.current === kind) {
@@ -39,8 +45,11 @@ function useAnswerSaid(row: StripRow | undefined) {
 		heard.current = kind;
 		if (title && !first && kind !== "waiting") {
 			announce(title, { queue: true });
+			if (id) {
+				readOut.add(id);
+			}
 		}
-	}, [focused, kind, title]);
+	}, [focused, id, kind, title]);
 }
 
 /** What happens next with a request they sent, or what became of it, over their chats. */
@@ -57,7 +66,7 @@ export function useWaiting(requestId: string): WaitingScreenData {
 		requests && rowOf(requests, requestId, requests.now, needs)
 	);
 	useAnswerSaid(row);
-	const gone = live === false || !(row || requests === undefined);
+	const gone = live === false || (requests?.fresh === true && !row);
 
 	const close = () => {
 		// A second tap comes while the sheet is on its way out.

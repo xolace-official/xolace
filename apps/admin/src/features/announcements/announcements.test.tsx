@@ -16,6 +16,7 @@ import { NewAnnouncementScreen } from "./new-announcement-screen";
 // sidebar loses what was written.
 
 const server = vi.hoisted(() => ({
+	canPush: true as boolean | undefined,
 	list: { loadMore: vi.fn(), results: [] as unknown[], status: "Exhausted" },
 	publish: vi.fn(),
 	router: { push: vi.fn() },
@@ -27,6 +28,7 @@ vi.mock("convex/react", () => ({
 	useConvexAuth: () => ({ isAuthenticated: true }),
 	useMutation: () => server.publish,
 	usePaginatedQuery: () => server.list,
+	useQuery: () => server.canPush,
 }));
 
 const EDITED = /^Edited 11 Dec/;
@@ -34,6 +36,7 @@ const EDITED = /^Edited 11 Dec/;
 beforeEach(() => {
 	vi.clearAllMocks();
 	server.publish.mockResolvedValue({ itemId: "i1" });
+	server.canPush = true;
 	server.list.results = [];
 	server.list.status = "Exhausted";
 });
@@ -71,7 +74,7 @@ describe("publishing an announcement", () => {
 
 		await click("Publish");
 		expect((await dialog()).textContent).toContain(
-			"Everyone on Xolace will see it in Connect. You can edit or delete it later."
+			"Everyone on Xolace will see it in Connect and get a notification. You can edit or delete it later, but a notification can't be taken back."
 		);
 		expect(server.publish).not.toHaveBeenCalled();
 		await click("Publish to everyone");
@@ -79,12 +82,75 @@ describe("publishing an announcement", () => {
 			{
 				clientId: expect.any(String),
 				facets: [{ end: 12, start: 8, url: "https://xolace.app/lamps" }],
+				push: true,
 				text: "Bring a lamp.\n\nSee you.",
 				title: "Camp opens",
 			},
 		]);
 		expect(server.toast.success).toHaveBeenCalledWith("Announcement published");
 		expect(server.router.push).toHaveBeenCalledWith("/announcements");
+	});
+
+	const WITHOUT_PUSH =
+		"Everyone on Xolace will see it in Connect. You can edit or delete it later.";
+
+	it("sends no notification when staff turn it off", async () => {
+		openForm();
+		type("Text", "Hello");
+		await userEvent.click(
+			screen.getByRole("checkbox", { name: "Send a notification too" })
+		);
+		await click("Publish");
+		expect((await dialog()).textContent).toContain(WITHOUT_PUSH);
+		await click("Publish to everyone");
+		expect(sent()[0]).toMatchObject({ push: false });
+	});
+
+	it("says that nobody gets one while chat is off, and waits to know", async () => {
+		server.canPush = undefined;
+		const { rerender } = openForm();
+		type("Text", "Hello");
+		expect(button("Publish")).toHaveProperty("disabled", true);
+		server.canPush = false;
+		rerender(page());
+		expect(screen.queryByRole("checkbox")).toBeNull();
+		expect(
+			screen.getByText(
+				"Chat is switched off, so nobody gets a notification for this one."
+			)
+		).toBeTruthy();
+		await click("Publish");
+		expect((await dialog()).textContent).toContain(WITHOUT_PUSH);
+		await click("Publish to everyone");
+		expect(sent()[0]).toMatchObject({ push: false });
+	});
+
+	it("sends none by itself when chat is switched on after it said that nobody gets one", async () => {
+		server.canPush = false;
+		const { rerender } = openForm();
+		type("Text", "Hello");
+		await click("Publish");
+		server.canPush = true;
+		rerender(page());
+		expect((await dialog()).textContent).toContain(WITHOUT_PUSH);
+		await click("Publish to everyone");
+		expect(sent()[0]).toMatchObject({ push: false });
+	});
+
+	it("leaves it to staff then", async () => {
+		server.canPush = false;
+		const { rerender } = openForm();
+		type("Text", "Hello");
+		server.canPush = true;
+		rerender(page());
+		const choice = screen.getByRole("checkbox", {
+			name: "Send a notification too",
+		});
+		expect(choice.getAttribute("aria-checked")).toBe("false");
+		await userEvent.click(choice);
+		await click("Publish");
+		await click("Publish to everyone");
+		expect(sent()[0]).toMatchObject({ push: true });
 	});
 
 	it("publishes nothing when they go back to editing", async () => {

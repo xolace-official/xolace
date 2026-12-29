@@ -1,6 +1,14 @@
 // @vitest-environment edge-runtime
 import pushNotificationsTest from "@convex-dev/expo-push-notifications/test";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	onTestFinished,
+	vi,
+} from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
@@ -45,7 +53,8 @@ const send = (u: SeededUser) =>
 	);
 
 beforeEach(() => {
-	vi.useFakeTimers({ toFake: ["Date"] });
+	// Its timers too, or the component would call Expo.
+	vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
 	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
 });
 
@@ -62,6 +71,32 @@ describe("sendPushToProfile", () => {
 				userId: u.profileId,
 			})
 		);
+		expect(await send(u)).toBe(1);
+	});
+
+	it("reaches a phone whose app was gone, once it is back and registers again", async () => {
+		const u = await user();
+		const deviceId = await addDevice(u, Date.now());
+		await send(u);
+		const [sent] = await u.root.run((ctx) =>
+			pushNotifications.getNotificationsForUser(ctx, { userId: deviceId })
+		);
+		// What Expo said of it.
+		const history = vi
+			.spyOn(pushNotifications, "getNotificationsForUser")
+			.mockResolvedValue([
+				{
+					...(sent as NonNullable<typeof sent>),
+					errorMessage: "DeviceNotRegistered: The recipient isn't registered.",
+					state: "failed",
+				},
+			]);
+		onTestFinished(() => history.mockRestore());
+		vi.setSystemTime(Date.now() + 60_000);
+		await u.t.mutation(api.notifications.registerToken, {
+			autoEnable: false,
+			pushToken: "ExponentPushToken[device-1]",
+		});
 		expect(await send(u)).toBe(1);
 	});
 

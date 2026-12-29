@@ -9,6 +9,7 @@ import { isPieceNotice } from "@/lib/notification-suppression";
 
 export interface TapResponse {
 	notification: {
+		date: number;
 		request: {
 			identifier: string;
 			content: { body?: string | null; data?: Record<string, unknown> | null };
@@ -27,7 +28,10 @@ export function subscribeToNotificationTaps<R extends TapResponse>(
 	onTap: (response: R) => void
 ): () => void {
 	const launch = source.getLast();
-	const launchId = launch?.notification.request.identifier ?? null;
+	// By its date too: a chat push's identifier is what it is about, so a later one can have the same.
+	const isLaunch = ({ notification: { date, request } }: R) =>
+		launch?.notification.date === date &&
+		launch.notification.request.identifier === request.identifier;
 
 	// The native cache holds the most recent response, warm taps included, and is
 	// replayed to the next subscriber (every `(protected)` remount). Clear it once acted on.
@@ -37,7 +41,7 @@ export function subscribeToNotificationTaps<R extends TapResponse>(
 	};
 
 	const subscription = source.subscribe((response) => {
-		if (response.notification.request.identifier === launchId) {
+		if (isLaunch(response)) {
 			return;
 		}
 		consume(response);
@@ -63,10 +67,15 @@ type PieceNoticeParams = {
 
 export type TapNavigation =
 	| {
-			action: "navigate";
+			action: "dismissTo" | "navigate";
 			href:
 				| ReturnType<typeof chatNotificationRoute>
 				| "/connect"
+				| { params: { requests: string }; pathname: "/connect" }
+				| {
+						params: { requestId: string };
+						pathname: "/chat/request/[requestId]";
+				  }
 				| "/(protected)/achievements"
 				| "/(protected)/letters"
 				| "/(protected)/kits"
@@ -122,6 +131,43 @@ const GIFT_CLAIMED = "gift_claimed";
 
 const REFLECT = "/reflect";
 
+type Href = Extract<
+	TapNavigation,
+	{ action: "dismissTo" | "navigate" }
+>["href"];
+type ChatType = Parameters<typeof chatNotificationRoute>[0];
+
+const OPENS_CHAT: ReadonlySet<ChatType> = new Set([
+	"chat_accepted",
+	"chat_announcement",
+	"chat_message",
+	"chat_picked_back_up",
+]);
+
+/** Only Chat v1's pushes name a `requestId`. The older ones have it as `conversationId`. */
+function chatHref(
+	type: ChatType,
+	data: Record<string, unknown>,
+	tappedAt: number
+): Href | undefined {
+	const idIn = (key: string) =>
+		typeof data[key] === "string" ? data[key] : "";
+	const conversationId = idIn("conversationId");
+	const requestId = idIn("requestId");
+	if (requestId && type === "chat_request") {
+		return { params: { requestId }, pathname: "/chat/request/[requestId]" };
+	}
+	if (requestId && !OPENS_CHAT.has(type)) {
+		// What became of it is over the chats.
+		return { params: { requests: String(tappedAt) }, pathname: "/connect" };
+	}
+	if (conversationId || !OPENS_CHAT.has(type)) {
+		return chatNotificationRoute(type, conversationId, tappedAt);
+	}
+	// It names no chat: the new one is first in the list.
+	return type === "chat_accepted" ? "/connect" : undefined;
+}
+
 export function notificationTapPlan(
 	data: Record<string, unknown> | null | undefined,
 	body: string | null | undefined,
@@ -136,18 +182,17 @@ export function notificationTapPlan(
 	}
 
 	const type = data?.type;
-	if (isChatNotificationType(type)) {
-		const conversationId =
-			typeof data?.conversationId === "string" ? data.conversationId : "";
-		const opensThread = type === "chat_accepted" || type === "chat_message";
-		if (conversationId || !opensThread) {
-			plan.navigation = {
-				action: "navigate",
-				href: chatNotificationRoute(type, conversationId, tappedAt),
-			};
-		} else if (type === "chat_accepted") {
-			// From Chat v1, which has no chat to name in it yet: the chat is first in the list (#1322).
-			plan.navigation = { action: "navigate", href: "/connect" };
+	if (data && isChatNotificationType(type)) {
+		const href = chatHref(type, data, tappedAt);
+		if (href) {
+			const path = typeof href === "string" ? href : href.pathname;
+			// Connect is a tab, at the bottom of the stack: `navigate` opens a second set of tabs over a
+			// sheet. On a held screen that is what keeps the screen.
+			const action =
+				path === "/connect" && !isHeldRoute(pathname)
+					? "dismissTo"
+					: "navigate";
+			plan.navigation = { action, href };
 		}
 	} else if (data?.screen === "quotes") {
 		const quote = typeof data.quoteId === "string" ? data.quoteId : "";

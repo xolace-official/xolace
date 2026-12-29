@@ -412,11 +412,10 @@ export const accept = mutation({
 		const conversationId = await startConversation(ctx, chat, now);
 		await captureRequestAccepted(ctx, chat);
 		const xolacer = await getXolacerProfileByProfileId(ctx, profile._id);
-		// No id: a tap would open the chat by the request's, which is no conversation's (#1322).
 		await notifyConversation(
 			ctx,
 			"chat_accepted",
-			undefined,
+			chat._id,
 			chat.userProfileId,
 			xolacer?.displayName ?? "Xolacer"
 		);

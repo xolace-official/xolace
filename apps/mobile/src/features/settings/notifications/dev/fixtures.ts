@@ -7,6 +7,7 @@ export const NOTIFY_ACTIONS: Notifications["actions"] = {
 	openReachMeOn: ignore,
 	openSettings: ignore,
 	setChat: ignore,
+	setChatPreviews: ignore,
 	setDailyQuote: ignore,
 	setDailyQuoteSlot: ignore,
 	setGifts: ignore,
@@ -24,6 +25,7 @@ export const NOTIFY_HELD: State = {
 	alertOpen: false,
 	blocked: false,
 	chat: true,
+	chatPreviews: null,
 	dailyQuote: { on: true, paused: false, slot: "morning" },
 	gifts: true,
 	letters: true,
@@ -33,6 +35,11 @@ export const NOTIFY_HELD: State = {
 	reach: "warm",
 	reachMeOn: null,
 	reminders: true,
+};
+
+export const NOTIFY_PREVIEWS: State = {
+	...NOTIFY_HELD,
+	chatPreviews: "name_and_message",
 };
 
 export const NOTIFY_DIRECT_10PM: State = {

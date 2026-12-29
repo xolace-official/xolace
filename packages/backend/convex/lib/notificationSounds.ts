@@ -1,4 +1,4 @@
-import type { ChatNotificationType } from "./chatNotifications";
+import type { ChatNotificationType, ChatPushType } from "./chatNotifications";
 
 /**
  * Bundled into the binary by the `expo-notifications` config plugin, which is
@@ -64,7 +64,7 @@ export const NUDGE_NOTIFICATION_SOUND: NotificationSound = {
 };
 
 export function chatNotificationSound(
-	type: ChatNotificationType
+	type: ChatNotificationType | ChatPushType
 ): NotificationSound {
 	switch (type) {
 		case "chat_request":
@@ -73,6 +73,8 @@ export function chatNotificationSound(
 		case "chat_message":
 		case "chat_declined":
 		case "chat_expired":
+		case "chat_announcement":
+		case "chat_picked_back_up":
 		case "xolace_message":
 			return { channelId: MESSAGE_CHANNEL_ID, sound: MESSAGE_SOUND };
 		default:

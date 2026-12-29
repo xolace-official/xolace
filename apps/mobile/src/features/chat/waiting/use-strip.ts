@@ -8,6 +8,7 @@ import { ownerOf, useChatGeneration } from "../cache/chat-store";
 import type { InboxRow } from "../chat-model";
 import type { Requests } from "../requests/use-requests";
 import { useInFront } from "../use-in-front";
+import { readOut } from "./use-waiting";
 import { type FromMe, newsOf, type StripRow, stripOf } from "./waiting-model";
 
 /**
@@ -24,7 +25,14 @@ function useNewsSaid(requests: FromMe | undefined, chats?: InboxRow[]) {
 		}
 		const before = heard.current;
 		heard.current = requests;
-		const news = before ? newsOf(before, requests, chats) : [];
+		const waits = new Set(requests.outgoing.map((one) => one.requestId));
+		const unsaid = before && {
+			...before,
+			outgoing: before.outgoing.filter(
+				({ requestId }) => waits.has(requestId) || !readOut.delete(requestId)
+			),
+		};
+		const news = unsaid ? newsOf(unsaid, requests, chats) : [];
 		if (news.length > 0) {
 			// In one go: a second would cut off the first on Android.
 			announce(news.join(" "), { queue: true });
