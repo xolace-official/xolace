@@ -40,6 +40,10 @@ export function NewAnnouncementScreen() {
 		isAuthenticated ? {} : "skip"
 	);
 	const [wantsPush, setWantsPush] = useState(true);
+	if (canPush === false && wantsPush) {
+		// They were told that nobody gets one: chat switched on meanwhile doesn't change it for them.
+		setWantsPush(false);
+	}
 	const push = canPush === true && wantsPush;
 	const [draft, setDraft] = useState<Draft>({ text: "", title: "" });
 	// One for as long as the page is open: tried again, it is still published once.

@@ -125,6 +125,34 @@ describe("publishing an announcement", () => {
 		expect(sent()[0]).toMatchObject({ push: false });
 	});
 
+	it("sends none by itself when chat is switched on after it said that nobody gets one", async () => {
+		server.canPush = false;
+		const { rerender } = openForm();
+		type("Text", "Hello");
+		await click("Publish");
+		server.canPush = true;
+		rerender(page());
+		expect((await dialog()).textContent).toContain(WITHOUT_PUSH);
+		await click("Publish to everyone");
+		expect(sent()[0]).toMatchObject({ push: false });
+	});
+
+	it("leaves it to staff then", async () => {
+		server.canPush = false;
+		const { rerender } = openForm();
+		type("Text", "Hello");
+		server.canPush = true;
+		rerender(page());
+		const choice = screen.getByRole("checkbox", {
+			name: "Send a notification too",
+		});
+		expect(choice.getAttribute("aria-checked")).toBe("false");
+		await userEvent.click(choice);
+		await click("Publish");
+		await click("Publish to everyone");
+		expect(sent()[0]).toMatchObject({ push: true });
+	});
+
 	it("publishes nothing when they go back to editing", async () => {
 		openForm();
 		type("Text", "Hello");
