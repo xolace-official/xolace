@@ -38,6 +38,7 @@ export const runningUntil = (until: number) =>
 export function DecideDialog({
 	action,
 	isOpen,
+	isSending,
 	onAct,
 	onOpenChange,
 	report,
@@ -45,6 +46,7 @@ export function DecideDialog({
 }: {
 	action: Action;
 	isOpen: boolean;
+	isSending: boolean;
 	onAct: (terms: Terms) => void;
 	onOpenChange: (isOpen: boolean) => void;
 	report: Report;
@@ -76,7 +78,9 @@ export function DecideDialog({
 			open={isOpen}
 			question={questionOf(action, report)}
 		>
-			{isSent ? <p>No answer yet. It may still go through.</p> : null}
+			{isSent && !isSending ? (
+				<p>No answer yet. It may still go through.</p>
+			) : null}
 			{action === "restrict" ? (
 				<LengthField
 					acts={report.acts}

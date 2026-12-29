@@ -18,7 +18,11 @@ import { camperName, camperTagOf } from "../lib/camperTag";
 import { serverNow } from "../lib/queryClock";
 import { CHAT_REPORT_DUE_HOURS } from "../lib/shared";
 import { accountDeleted } from "../outreach/router";
-import { getXolacerProfileByProfileId, loadPairRows } from "../xolacers/read";
+import {
+	getXolacerProfileByProfileId,
+	isPaused,
+	loadPairRows,
+} from "../xolacers/read";
 import { isXolacerNow } from "../xolacers/standing";
 
 /**
@@ -206,7 +210,10 @@ export async function actsOf(
 	const xolacer = await getXolacerProfileByProfileId(ctx, subjectProfileId);
 	return {
 		leavesRoster:
-			xolacer?.complete === true && (await isXolacerNow(ctx, subjectProfileId)),
+			xolacer?.complete === true &&
+			xolacer.active &&
+			!isPaused(xolacer) &&
+			(await isXolacerNow(ctx, subjectProfileId)),
 		lock: lockable && { lockedAt: lockable.lock?.at },
 		person,
 		restrictedUntil: sanction?.kind === "restrict" ? sanction.until : undefined,

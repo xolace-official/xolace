@@ -796,6 +796,23 @@ describe("doing something about the person", () => {
 		]);
 	});
 
+	it("says nothing of a missing answer while it is being sent", async () => {
+		const reply = answersLater(server.decide);
+		await open();
+		const seen: string[] = [];
+		const watch = new MutationObserver(() => {
+			seen.push(document.body.textContent ?? "");
+		});
+		watch.observe(document.body, { childList: true, subtree: true });
+		await confirm("Dismiss");
+		await act(async () =>
+			reply.resolve({ action: "dismiss", at: NOW, changed: true })
+		);
+		watch.disconnect();
+		expect(seen.length).toBeGreaterThan(0);
+		expect(seen.filter((text) => NOT_YET.test(text))).toEqual([]);
+	});
+
 	it("asks for the word again when a ban failed after all", async () => {
 		const reply = answersLater(server.decide);
 		const { now } = await open();

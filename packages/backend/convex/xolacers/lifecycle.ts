@@ -182,8 +182,7 @@ async function requireTaking(ctx: QueryCtx, row: Row, now: number) {
 	if (
 		!(
 			(await isXolacerNow(ctx, row.xolacerProfileId)) &&
-			!(await sanctionOn(ctx, row.xolacerProfileId, now)) &&
-			// Full is `requireSlots`'s to say.
+			// Full is `requireSlots`'s to say, and so is restricted.
 			xolacerAvailable(xolacer, 0) &&
 			(await canStillTalk(ctx, row))
 		)
@@ -196,11 +195,14 @@ async function requireTaking(ctx: QueryCtx, row: Row, now: number) {
 	}
 }
 
-/** Room for one more open chat on both sides, counted now: the caller's own side first. */
+/**
+ * Room for one more open chat on both sides, counted now: the caller's own side first. A restricted
+ * Xolacer has none, as their page says, or the two together would tell of it.
+ */
 async function requireSlots(
 	ctx: QueryCtx,
 	row: Row,
-	profile: Doc<"emotional_profiles">
+	{ now, profile }: { now: number; profile: Doc<"emotional_profiles"> }
 ) {
 	const seeker = { party: "seeker", profileId: row.userProfileId } as const;
 	const xolacer = {
@@ -210,12 +212,18 @@ async function requireSlots(
 	const isSeeker = seeker.profileId === profile._id;
 	for (const side of isSeeker ? [seeker, xolacer] : [xolacer, seeker]) {
 		const max = await openLimitReached(ctx, side.party, side.profileId);
-		if (max === null) {
-			continue;
-		}
 		const { code, yours } = LIMIT[side.party];
 		if (side.profileId !== profile._id) {
-			throw refusal(code, THEIR_LIMIT);
+			if (
+				max !== null ||
+				(isSeeker && (await sanctionOn(ctx, side.profileId, now)))
+			) {
+				throw refusal(code, THEIR_LIMIT);
+			}
+			continue;
+		}
+		if (max === null) {
+			continue;
 		}
 		throw refusal(
 			code,
@@ -263,7 +271,7 @@ export const pickBackUp = mutation({
 				status: "resting",
 			});
 		}
-		await requireSlots(ctx, row, profile);
+		await requireSlots(ctx, row, { now, profile });
 		await wakeChat(ctx, row, { by: profile._id, now });
 		return null;
 	},

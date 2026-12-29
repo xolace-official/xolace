@@ -325,6 +325,25 @@ describe("a restricted Xolacer", () => {
 		await seedWith(pair.xolacer, "xolacerProfileId", 8, {});
 		expect(await seen()).toEqual(restricted);
 	});
+
+	it("looks so to an older build too, but only once Chat v1 is on", async () => {
+		const pair = await strangers();
+		const { profileId: xolacerProfileId } = pair.xolacer;
+		const isAvailable = async () =>
+			(
+				await pair.seeker.t.query(api.xolacerChat.xolacerProfile, {
+					xolacerProfileId,
+				})
+			)?.available;
+		expect(await isAvailable()).toBe(true);
+		await stopped(pair.xolacer, "restrict");
+		expect(await isAvailable()).toBe(false);
+		vi.setSystemTime(NOW + DAY);
+		expect(await isAvailable()).toBe(true);
+		vi.setSystemTime(NOW);
+		vi.stubEnv("CHAT_V1_LIVE", "false");
+		expect(await isAvailable()).toBe(true);
+	});
 });
 
 describe("the page", () => {
