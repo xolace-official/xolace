@@ -252,6 +252,14 @@ describe("an ask that goes wrong", () => {
 		expect(works()).toBe(true);
 	});
 
+	it("doesn't wait where Android can't read what is kept, which it never will again", async () => {
+		phone.os = "android";
+		await started();
+		phone.secureLocked = true;
+		await started();
+		expect(asks()).toBe(2);
+	});
+
 	it("waits for the phone to be unlocked", async () => {
 		phone.secureLocked = true;
 		await started();

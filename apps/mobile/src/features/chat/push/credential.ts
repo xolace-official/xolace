@@ -48,9 +48,18 @@ function next(step: () => Promise<void>): Promise<void> {
 	return done;
 }
 
-/** Rejects while the key store gives nothing out, as before an iPhone is first unlocked. */
+/** Rejects before an iPhone is first unlocked after a restart: what is kept is still good. */
 export async function keptCredential(): Promise<Kept | null> {
-	const saved = await getItemAsync(NAME, where());
+	let saved: string | null;
+	try {
+		saved = await getItemAsync(NAME, where());
+	} catch (error) {
+		// Android can't run the app that early: there it is lost, and another takes its place.
+		if (Platform.OS === "ios") {
+			throw error;
+		}
+		return null;
+	}
 	try {
 		const kept: unknown = JSON.parse(saved ?? "null");
 		return isKept(kept) ? kept : null;
