@@ -307,6 +307,26 @@ describe("`ask`, on the card and on the page, is what asking does", () => {
 	});
 });
 
+describe("a restricted Xolacer", () => {
+	it("looks like one who is full, on the card and on the page", async () => {
+		const pair = await strangers();
+		const seen = async () => [await cardOf(pair), await pageOf(pair)];
+		await stopped(pair.xolacer, "restrict");
+		const restricted = await seen();
+		expect(restricted).toMatchObject([
+			{ atCapacity: true },
+			{ available: false },
+		]);
+		await pair.root.run(async (ctx) => {
+			const [{ _id }] = await ctx.db.query("moderation_restrictions").collect();
+			await ctx.db.delete("moderation_restrictions", _id);
+		});
+		expect(await seen()).not.toEqual(restricted);
+		await seedWith(pair.xolacer, "xolacerProfileId", 8, {});
+		expect(await seen()).toEqual(restricted);
+	});
+});
+
 describe("the page", () => {
 	it("leads to the chat: open, or resting", async () => {
 		const pair = await strangers();

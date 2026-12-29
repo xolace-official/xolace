@@ -6,6 +6,7 @@ import {
 	findingsFields,
 	reportActionValidator,
 	reportReasonValidator,
+	restrictionLengthValidator,
 	verdictSourceValidator,
 } from "./validators";
 
@@ -42,6 +43,8 @@ export const chatModerationTables = {
 		itemId: v.optional(v.id("chat_items")),
 		/** On a report of a person: the latest message there was, if any. */
 		latestItemId: v.optional(v.id("chat_items")),
+		/** Of the restriction it was closed with. That one may end sooner, for another. */
+		length: v.optional(restrictionLengthValidator),
 		/** What they wrote under `something_else`. */
 		otherText: v.optional(v.string()),
 		/** The order of the queue: a `severe` result of the check, a report of a Xolacer, the rest. */

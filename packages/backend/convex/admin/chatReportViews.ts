@@ -19,6 +19,7 @@ import { serverNow } from "../lib/queryClock";
 import { CHAT_REPORT_DUE_HOURS } from "../lib/shared";
 import { accountDeleted } from "../outreach/router";
 import { getXolacerProfileByProfileId, loadPairRows } from "../xolacers/read";
+import { isXolacerNow } from "../xolacers/standing";
 
 /**
  * What staff see of a report without opening its evidence: never a word of what was said, of what
@@ -146,6 +147,8 @@ export async function lockableOf(
 }
 
 const actsValidator = v.object({
+	/** A ban takes them off the roster too. They can be a seeker in this chat all the same. */
+	leavesRoster: v.boolean(),
 	/** The chat's lock. Null where there is no chat to lock. */
 	lock: v.union(v.null(), v.object({ lockedAt: v.optional(v.number()) })),
 	/** Whether anything can be done about them, or why not. */
@@ -200,7 +203,10 @@ export async function actsOf(
 			? "can"
 			: "not_theirs";
 	}
+	const xolacer = await getXolacerProfileByProfileId(ctx, subjectProfileId);
 	return {
+		leavesRoster:
+			xolacer?.complete === true && (await isXolacerNow(ctx, subjectProfileId)),
 		lock: lockable && { lockedAt: lockable.lock?.at },
 		person,
 		restrictedUntil: sanction?.kind === "restrict" ? sanction.until : undefined,
@@ -226,6 +232,8 @@ export const detailValidator = v.object({
 	escalationId: v.optional(v.id("escalation_events")),
 	/** Others about them, the newest first, up to 20. */
 	history: v.array(summaryValidator),
+	/** Of the restriction it was closed with. */
+	length: fields.length,
 	/** Absent on a report of a person. */
 	message: v.optional(
 		v.union(
@@ -328,6 +336,7 @@ export async function detailOf(
 		alsoHid: report.alsoHid,
 		escalationId: escalation?._id,
 		history: others(aboutThem),
+		length: report.length,
 		message: await messageState(ctx, report),
 		notes: notes.reverse().map(({ _id, at, staffClerkUserId, text }) => ({
 			_id,

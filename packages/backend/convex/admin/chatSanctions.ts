@@ -6,6 +6,7 @@ import { type Infer, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { lock, unlock } from "../chat/core/lock";
+import { isBanned } from "../chat/moderation/restrictions";
 import { isInForce } from "../chat/moderation/sanctions";
 import { chatModerationTables } from "../chat/moderation/tables";
 import { adminMutation, adminQuery } from "../lib/adminAuth";
@@ -54,6 +55,8 @@ const restrictionValidator = v.object({
 	by: fields.by,
 	byClerkUserId: fields.byClerkUserId,
 	createdAt: v.number(),
+	/** On a restriction: lifting it won't let them send. */
+	isBannedToo: v.boolean(),
 	kind: fields.kind,
 	/** Absent for one from before restrictions said so. */
 	reportId: fields.reportId,
@@ -82,6 +85,7 @@ async function viewOf(
 		by,
 		byClerkUserId,
 		createdAt,
+		isBannedToo: kind === "restrict" && (await isBanned(ctx, profileId)),
 		kind,
 		reportId,
 		until,

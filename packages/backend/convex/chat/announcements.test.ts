@@ -270,6 +270,30 @@ describe("the announcements' thread", () => {
 		}
 	});
 
+	it("goes with a ban, and is back once that is lifted", async () => {
+		const camper = await asNewUser(1);
+		const { root, t } = camper;
+		await publish(root, "One");
+		const before = await rowOf(camper);
+		const { conversationId } = before;
+		const ban = await root.run((ctx) =>
+			ctx.db.insert("moderation_restrictions", {
+				by: "staff",
+				createdAt: 0,
+				kind: "ban",
+				profileId: camper.profileId,
+			})
+		);
+		expect(await inboxOf(camper)).toEqual([]);
+		expect(await badgeOf(camper)).toBe(0);
+		expect(await t.query(api.chat.reads.thread, { conversationId })).toBeNull();
+		await root.run((ctx) =>
+			ctx.db.patch("moderation_restrictions", ban, { liftedAt: 1 })
+		);
+		expect(await rowOf(camper)).toEqual(before);
+		expect(await itemsOf(camper)).toHaveLength(1);
+	});
+
 	it("lets no camper write in it, or do anything but react that only a member can", async () => {
 		const camper = await asNewUser(1);
 		const { root, t } = camper;

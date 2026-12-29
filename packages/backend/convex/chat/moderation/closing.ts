@@ -85,6 +85,7 @@ export async function closeReport(
 	await ctx.db.patch("moderation_reports", reportId, {
 		action,
 		...(hid && action !== "hide" && { alsoHid: true }),
+		...(action === "restrict" && { length }),
 		...(told && { reporterToldAt: now }),
 		resolvedAt: now,
 		resolvedByClerkUserId: staffClerkUserId,

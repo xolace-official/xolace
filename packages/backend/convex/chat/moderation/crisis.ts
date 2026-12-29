@@ -18,6 +18,7 @@ import { recentPrivateCard } from "../core/privateCards";
 import { givePrivateCard, lastItemFor } from "../core/timeline";
 import type { Card } from "../validators";
 import { FAIL_OPEN_AFTER_MS } from "./ask";
+import { isBanned } from "./restrictions";
 import { hearsSelfHarm, signalIn } from "./rules";
 import { checkedFields } from "./validators";
 import { verdictsOf } from "./verdicts";
@@ -154,7 +155,8 @@ const besideFor = async (
 /**
  * The author's card, and the guide if they are the `inDanger` one: after an insult or a
  * question it would mislead their Xolacer. Returns the lines on the author's card: this
- * one, or the one they already have. Null with no card, once the chat isn't theirs to open.
+ * one, or the one they already have. Null with no card, once the chat isn't theirs to open: staff
+ * then know to follow up with them.
  */
 async function giveCards(
 	ctx: MutationCtx,
@@ -164,7 +166,7 @@ async function giveCards(
 ): Promise<Resource[] | null> {
 	const { conversationId } = checked.item;
 	const membership = await membershipOf(ctx, conversationId, authorId);
-	if (!membership) {
+	if (!membership || (await isBanned(ctx, authorId))) {
 		return null;
 	}
 	const card = await giveOnce(ctx, checked, membership, {
