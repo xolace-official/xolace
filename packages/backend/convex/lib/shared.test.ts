@@ -138,6 +138,11 @@ describe("lib/shared, the values every client bundles", () => {
 			    "something_else": "Something else",
 			  },
 			  "CHAT_REPORT_TEXT_MAX_CHARS": 1000,
+			  "CHAT_RESTRICTION_DAYS": {
+			    "day": 1,
+			    "month": 30,
+			    "week": 7,
+			  },
 			  "COMPANION_FALLBACK_NAME": "Ember",
 			  "CREDIT_PACKS": {
 			    "xolace_credits_1200": 1200,

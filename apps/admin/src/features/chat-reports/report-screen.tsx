@@ -8,6 +8,7 @@ import { KitHeader } from "@/features/kits/kit-header";
 import { Reading } from "@/features/kits/queue/reading";
 import { DecideSection } from "./decide-section";
 import { EvidenceSection } from "./evidence-section";
+import { LockCard } from "./lock-card";
 import { NotesSection } from "./notes-section";
 import { OtherReports, Restrictions } from "./other-reports";
 import { PauseCard } from "./pause-card";
@@ -47,6 +48,7 @@ export function ReportScreen({ reportId }: { reportId: string }) {
 					<div className="flex min-w-0 flex-col gap-8">
 						<ReportFacts report={report} />
 						<DecideSection report={report} />
+						<LockCard report={report} />
 						<PauseCard report={report} />
 						<NotesSection report={report} />
 						{report.sameMessage.length > 0 ? (

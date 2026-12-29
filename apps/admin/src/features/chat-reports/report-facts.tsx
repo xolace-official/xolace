@@ -3,9 +3,10 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { formatDateTime } from "@/features/credits/format";
 import { useMinuteNow } from "@/features/credits/use-minute-now";
+import { outcomeOf } from "./outcomes";
 import { PersonName } from "./person-name";
 import { TimeLeft } from "./queue-list";
-import { OUTCOME_LABEL, type Report, SOURCE_LABEL } from "./report-model";
+import { type Report, SOURCE_LABEL } from "./report-model";
 import { FOCUS_ID } from "./use-focus-next";
 
 /** Who and when, and where a worry about someone's safety is followed up. */
@@ -45,9 +46,10 @@ export function ReportFacts({ report }: { report: Report }) {
 					{action && resolvedAt !== undefined ? (
 						<Fact id={FOCUS_ID.outcome} label="Outcome">
 							<span>
-								{OUTCOME_LABEL[action]} by <code>{report.resolvedBy}</code>,{" "}
+								{outcomeOf(report)} by <code>{report.resolvedBy}</code>,{" "}
 								{formatDateTime(resolvedAt)}
 							</span>
+							{report.alsoHid ? <span>The message was hidden too</span> : null}
 						</Fact>
 					) : (
 						<Fact label="Time left">

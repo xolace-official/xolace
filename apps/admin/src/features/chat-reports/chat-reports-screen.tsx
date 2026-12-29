@@ -19,8 +19,9 @@ import {
 	PageHeaderTitle,
 } from "@/features/shell/page-header";
 import { type Queue, QueueList, useQueue } from "./queue-list";
+import { RestrictionsTab } from "./restrictions-tab";
 
-const SHOWN = ["open", "closed"] as const;
+const SHOWN = ["open", "closed", "restrictions"] as const;
 
 /** `/chat-reports`: what people and the safety check reported in chats (#1316). */
 export function ChatReportsScreen() {
@@ -47,12 +48,16 @@ export function ChatReportsScreen() {
 				<TabsList aria-label="Chat reports">
 					<TabsTrigger value="open">Open</TabsTrigger>
 					<TabsTrigger value="closed">Closed</TabsTrigger>
+					<TabsTrigger value="restrictions">Restrictions</TabsTrigger>
 				</TabsList>
 				<TabsContent className="pt-4" value="open">
 					<OpenReports />
 				</TabsContent>
 				<TabsContent className="pt-4" value="closed">
 					<ClosedReports />
+				</TabsContent>
+				<TabsContent className="pt-4" value="restrictions">
+					<RestrictionsTab />
 				</TabsContent>
 			</Tabs>
 		</>

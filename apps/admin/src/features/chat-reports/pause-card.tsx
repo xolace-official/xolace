@@ -4,9 +4,9 @@ import { api } from "@xolace/backend/api";
 import { Button } from "@xolace/ui/components/button";
 import { useMutation } from "convex/react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { AskDialog, type Question } from "@/features/announcements/ask-dialog";
 import { formatDateTime } from "@/features/credits/format";
+import { notDone } from "./outcomes";
 import type { Report } from "./report-model";
 import { FOCUS_ID, useFocusNext } from "./use-focus-next";
 import { useSend } from "./use-send";
@@ -28,11 +28,8 @@ export function PauseCard({
 	const { isSending, send } = useSend(
 		useMutation(api.admin.chatReports.liftPause),
 		{
-			onDone: () => toast.success("Pause lifted"),
-			onFail: () =>
-				toast.error("Couldn't lift it", {
-					description: "Check your connection and try again.",
-				}),
+			onDone: () => ({ kind: "success", title: "Pause lifted" }),
+			onFail: (error) => notDone("Couldn't lift it", error),
 		}
 	);
 	useFocusNext(pausedAt !== undefined, FOCUS_ID.about);

@@ -2,6 +2,7 @@ import type { Infer } from "convex/values";
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { CHAT_RESTRICTION_DAYS as DAYS } from "../../lib/shared";
 import { sanctionOn } from "./restrictions";
 import type { restrictionLengthValidator } from "./validators";
 
@@ -17,7 +18,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const LENGTH_MS: Record<
 	Infer<typeof restrictionLengthValidator>,
 	number
-> = { day: DAY_MS, month: 30 * DAY_MS, week: 7 * DAY_MS };
+> = {
+	day: DAYS.day * DAY_MS,
+	month: DAYS.month * DAY_MS,
+	week: DAYS.week * DAY_MS,
+};
 const AUTO_MS = LENGTH_MS.week;
 const WITHIN_MS = 90 * DAY_MS;
 /** More than staff uphold about one person in 90 days. */
