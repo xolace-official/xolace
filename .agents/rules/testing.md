@@ -61,7 +61,7 @@ under a minute; it prints its own cost. `MIRROR_EVAL_CASES=<id>,<id>` is a cheap
   or crisis mirror newly gives advice or confirms a harsh self-judgement, that case runs
   twice more, and the gate fails if either run breaks one of those two rules. It prints all three,
   so read a break that didn't repeat too: this mirror can still say it. Runs of one
-  prompt vary (`invented` broke in 5 to 10 cases over eight runs), so a single gate run can
+  prompt vary (`invented` broke in 10 to 14 of 48 cases over three runs), so a single gate run can
   miss a moderate rise in `invented`: read the failures it prints, not only the result.
 - **A refused entry:** the classifier sometimes refuses a crisis entry, and the app then
   shows help and a fixed line. The eval checks that it still reaches crisis and judges no
