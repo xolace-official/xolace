@@ -48,8 +48,8 @@ export const COPY = {
 		},
 		prompt: {
 			dawn: "What are you waking up with?",
-			day: "What's sitting with you right now?",
-			evening: "What's sitting with you right now?",
+			day: "Ready to reflect?",
+			evening: "Ready to reflect?",
 			late: "What's carrying over?",
 		} satisfies Record<TodayPhase, string>,
 		ready: {

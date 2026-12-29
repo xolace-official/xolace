@@ -39,6 +39,23 @@ export function cardFace(mode: CardMode) {
 	return mode === "idle" || mode === "loading" ? null : COPY.card[mode];
 }
 
+/** The words on the Reflect card. A question they carried over from the month is drawn as its own. */
+export function cardWords({
+	mode,
+	monthPrompt,
+	phase,
+}: {
+	mode: CardMode;
+	monthPrompt: string | null;
+	phase: TodayPhase;
+}): { monthPrompt: string | null; prompt: string } {
+	const face = cardFace(mode);
+	return {
+		monthPrompt: face ? null : monthPrompt,
+		prompt: face?.title ?? COPY.card.prompt[phase],
+	};
+}
+
 export function cardA11yHint(mode: CardMode, doorsHint: string): string {
 	const face = cardFace(mode);
 	if (face) {

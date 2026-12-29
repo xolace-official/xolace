@@ -10,7 +10,7 @@ import { COPY } from "../copy";
 import { PILL_SLOT } from "../header/today-header";
 import { useToday } from "../today-data";
 import { useOnScreen, useShown, useTodayFrame } from "../today-frame";
-import { cardA11yHint, cardFace } from "../today-model";
+import { cardA11yHint, cardFace, cardWords } from "../today-model";
 import { CardA11y, type Frame, sameFrame } from "./card-a11y";
 import { CardBody } from "./card-body";
 import { CardLight } from "./card-light";
@@ -28,8 +28,11 @@ export function ReflectCard() {
 	const { mode, reflect } = state.card;
 	const idle = mode === "idle";
 	const face = cardFace(mode);
-	const prompt = face?.title ?? COPY.card.prompt[state.phase];
-	const monthPrompt = face ? null : state.card.monthPrompt;
+	const { monthPrompt, prompt } = cardWords({
+		mode,
+		monthPrompt: state.card.monthPrompt,
+		phase: state.phase,
+	});
 	const doors = doorsCopy(DOORS);
 	const hold = useHold(reduced, idle);
 	const focused = useIsFocused();
