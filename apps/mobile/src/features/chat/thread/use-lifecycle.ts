@@ -11,7 +11,7 @@ import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { convexErrorCode } from "@/lib/convex-error-code";
 import { type Act, isDanger } from "../acts/acts";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
-import { closedOf, nameOf, type Thread } from "../chat-model";
+import { closedIn, nameOf, type Thread } from "../chat-model";
 import { COPY } from "../copy";
 import type { AskSure } from "./ask-sure";
 
@@ -126,10 +126,9 @@ export function useLifecycle(
 	/** From the answer until the server has it, so that a second tap asks nothing. */
 	const doing = useRef<Act | null>(null);
 	const question = (chat: Thread) => {
-		const { composer, role } = chat;
 		const name = nameOf(chat);
-		const ended = closedOf(composer)?.ended === true;
-		const isXolacer = role === "xolacer";
+		const ended = closedIn(chat)?.ended === true;
+		const isXolacer = chat.role === "xolacer";
 		const does = COPY.block.body(name, {
 			ended,
 			role: isXolacer ? "xolacer" : "seeker",

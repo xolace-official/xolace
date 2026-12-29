@@ -79,6 +79,7 @@ export interface ThreadScreenData {
 		openHelp: () => void;
 		/** Opens what a link in an announcement leads to, or says why it can't. */
 		openLink: (link: AnnouncementLink) => void;
+		openPolicy: () => void;
 		/** Opens a resting chat again. A refusal takes the composer's place, with the reason. */
 		pickUp: () => void;
 		/** Opens the phone's calls, or a text ready to send, for a line on a card. */

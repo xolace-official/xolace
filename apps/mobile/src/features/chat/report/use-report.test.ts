@@ -480,7 +480,8 @@ describe("blocking them too", () => {
 		expect(await body(PERSON)).toBe(
 			"The chat ends for good, and you can't start another. You can both still read it. River isn't told you blocked them."
 		);
-		riverIs({ composer: { state: "ended" } });
+		// Whatever else stops them there.
+		riverIs({ composer: { state: "restricted" }, status: "closed" });
 		expect(await body(PERSON)).toBe(
 			"This is for good, and you can't start another chat. You can both still read this one. River isn't told you blocked them."
 		);

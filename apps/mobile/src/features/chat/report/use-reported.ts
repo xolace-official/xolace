@@ -3,7 +3,7 @@ import { useQuery } from "convex/react";
 import { useState } from "react";
 import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
-import { canBlockIn, closedOf, nameOf } from "../chat-model";
+import { canBlockIn, closedIn, nameOf } from "../chat-model";
 import type { ReportRoute } from "../paths";
 import { useRequests } from "../requests/use-requests";
 import { useItems } from "../thread/use-items";
@@ -30,7 +30,7 @@ function useInChat(conversationId: string | undefined): Known {
 		isXolacer: role === "seeker",
 		name: nameOf(thread),
 		place: {
-			ended: closedOf(thread.composer)?.ended === true,
+			ended: closedIn(thread)?.ended === true,
 			in: "chat",
 			role,
 		},

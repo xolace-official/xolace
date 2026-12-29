@@ -14,10 +14,16 @@ const said = (what: string) => ({
 });
 
 /** For someone in a chat, or one that has just been taken from them. */
-const NEED_HELP: Tip = {
+const NEED_HELP = {
 	spoken: "Need help now? Tap the Get help now button at the top, any time.",
 	text: "Need help now? Tap the red lifebuoy at the top, any time.",
-};
+} satisfies Tip;
+
+/** What they can still do, then where help is. */
+const andHelp = (still: string) => ({
+	spoken: `${still} ${NEED_HELP.spoken}`,
+	text: `${still} ${NEED_HELP.text}`,
+});
 
 export const COPY = {
 	/** What someone does with a chat. */
@@ -141,6 +147,38 @@ export const COPY = {
 			],
 			title: "They may be in crisis",
 		},
+		/** To the person who reported, once Xolace has closed it. Never what was decided. */
+		outcome: {
+			acted: {
+				steps: [
+					{
+						text: "Thank you for telling us. A person at Xolace read your report and acted on it. We can't share what we did.",
+					},
+				],
+				title: "We took action",
+			},
+			reviewed: {
+				steps: [
+					{
+						text: "Thank you for telling us. A person at Xolace read it. We can't share what we decided.",
+					},
+				],
+				title: "We looked into your report",
+			},
+			/** They told us they were worried about someone, however it closed. */
+			worry: {
+				steps: [
+					{
+						text: "Thank you for looking out for them. We can't share what happens next. If they're in danger now, ask them to call their local emergency number.",
+					},
+				],
+				title: "We read what you told us",
+			},
+		},
+		/** Under the first two, while they can still do either. */
+		outcomeGoesOn: {
+			text: "If it goes on, you can report it again or block them.",
+		},
 		private: "From Xolace. Only you can see this.",
 		resources: {
 			body: "What you wrote sounds heavy. If you might be in danger, reach someone now.",
@@ -158,6 +196,15 @@ export const COPY = {
 			],
 			title: "Before you start",
 		},
+		/** Never says who reported them, or that anyone did. */
+		warning: {
+			body: { text: "Something you sent in this chat broke our chat rules." },
+			/** While they can still write there. */
+			goOn: {
+				text: "You can keep talking here. If it happens again, we may stop you sending messages for a while.",
+			},
+			title: "A warning from Xolace",
+		},
 	},
 	composer: {
 		/** The same, to the one who blocked the other. Only they are told. */
@@ -174,6 +221,13 @@ export const COPY = {
 		/** Beside it. "Delete" alone could be read as the chat. */
 		endedDraftDelete: "Delete draft",
 		field: "Message",
+		/** In its place while Xolace has locked the chat: the same for both people. */
+		locked: {
+			title: "Xolace has stopped messages in this chat",
+			...andHelp(
+				"You can both still read it. Your other chats aren't affected."
+			),
+		},
 		/** Why it can't be picked back up, until they say when they were born. */
 		needsBirthDate: "Add your date of birth to pick this back up.",
 		/** Over the server's reason, when it refuses to pick the chat back up. */
@@ -185,6 +239,16 @@ export const COPY = {
 		resting: {
 			text: "Either of you can pick it back up.",
 			title: "This chat is resting",
+		},
+		/** In its place while Xolace has stopped them from sending. Nobody else is told. */
+		restricted: {
+			title: (when?: string) =>
+				when
+					? `You can't send messages until ${when}`
+					: "You can't send messages right now",
+			...andHelp(
+				"This is for breaking our chat rules and applies to every chat. You can still read them."
+			),
 		},
 		send: "Send",
 	},

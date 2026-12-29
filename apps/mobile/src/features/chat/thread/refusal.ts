@@ -38,15 +38,30 @@ const untilOf = (data: unknown): number | undefined =>
 		? data.until
 		: undefined;
 
-/** As it stands now: the chat rested then, and has been picked back up or has ended since. */
+/** What can be over by the time they look. */
+const PASSING: ReadonlySet<NotSentReason> = new Set([
+	ERROR_CODES.chatLocked,
+	ERROR_CODES.chatResting,
+	ERROR_CODES.chatRestricted,
+]);
+
+/**
+ * As it stands now: the chat rested then, say, and has been picked back up, was locked or has
+ * ended since.
+ */
 export function asOfNow(refusal: Refusal, closed: Closed | undefined): Refusal {
-	if (refusal.reason !== ERROR_CODES.chatResting || closed?.canPickUp) {
+	if (!PASSING.has(refusal.reason)) {
 		return refusal;
 	}
-	if (closed?.ended) {
+	if (!closed) {
+		return { reason: "other" };
+	}
+	if (closed.ended) {
 		return { reason: ERROR_CODES.chatEnded };
 	}
-	return closed ? refusal : { reason: "other" };
+	return closed.canPickUp
+		? { reason: ERROR_CODES.chatResting }
+		: (closed.stops ?? refusal);
 }
 
 /** Nothing says it can't be sent, so they can try. */
@@ -62,8 +77,7 @@ export function refusalOf(error: unknown): Refusal {
 	};
 }
 
-/** In place of the composer, and under a message refused for the same reason. */
-export const restrictedUntil = (until: number) =>
+const restrictedUntil = (until: number) =>
 	COPY.restrictedUntil(dateAndTime(until));
 
 export const reasonText = ({ reason, until }: Refusal): string =>

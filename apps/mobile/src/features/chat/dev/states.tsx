@@ -187,6 +187,7 @@ const thread =
 					loadOlder: noop,
 					openHelp: noop,
 					openLink: noop,
+					openPolicy: noop,
 					pickUp: noop,
 					reach: noop,
 					react: noop,

@@ -21,6 +21,7 @@ import {
 	threadState,
 } from "../chat-model";
 import { COPY } from "../copy";
+import { openChatPolicy } from "../intro/use-intro";
 import {
 	changeDraft,
 	deleteUnsent,
@@ -229,6 +230,7 @@ export function useThread(
 			loadOlder: jump.loadOlder,
 			openHelp: () => router.push(pathsIn(saved).help),
 			openLink,
+			openPolicy: openChatPolicy,
 			pickUp: lifecycle.pickUp,
 			reach: async (line) => {
 				try {

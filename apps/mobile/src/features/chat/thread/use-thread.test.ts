@@ -176,6 +176,7 @@ vi.mock("react-native", () => ({
 		},
 	},
 }));
+vi.mock("expo-web-browser", () => ({ openBrowserAsync: vi.fn() }));
 vi.mock("expo-clipboard", () => ({ setStringAsync: phone.copy }));
 vi.mock("expo-router/react-navigation", () => ({
 	useIsFocused: () => phone.focused,
@@ -456,6 +457,9 @@ describe("a refused message", () => {
 		["a code from a later server", {}, "tap to send"],
 	])("%s: stays in the thread with the reason", async (code, more, reason) => {
 		phone.send.mockRejectedValue(refusal(code, more));
+		if (code === "restricted") {
+			server.composer = { state: code, ...more };
+		}
 		const thread = open();
 		await send(thread, "Hi");
 		expect(rowsOf(thread).at(-1)).toMatchObject({
@@ -1259,7 +1263,7 @@ describe("the composer", () => {
 	it("says until when a restriction runs, on this phone's clock", () => {
 		expect(
 			closedFor({ state: "restricted", text: "Not now.", until: at(0, 23, 15) })
-		).toEqual({ text: expect.stringMatching(UNTIL) });
+		).toMatchObject({ title: expect.stringMatching(UNTIL) });
 	});
 });
 
@@ -1473,6 +1477,61 @@ describe("a chat that rests or ends while they have it open", () => {
 			"You can write here again",
 			"This chat has ended",
 		]);
+	});
+
+	it("tells them once of a restriction, and again only as it is over or another comes", () => {
+		const until = at(0, 23, 15);
+		const thread = open();
+		change(thread, { state: "restricted", until });
+		change(thread, { state: "restricted", text: "Not now.", until });
+		change(thread, { state: "restricted", until: until + 86_400_000 });
+		change(thread, { state: "locked" });
+		change(thread, { state: "can_send" });
+		const heard = phone.announce.mock.calls.map(([text]) => text);
+		expect(heard).toHaveLength(4);
+		expect(heard[0]).toMatch(UNTIL);
+		expect(heard[1]).toMatch(UNTIL);
+		expect(heard[1]).not.toBe(heard[0]);
+		expect(heard.slice(2)).toEqual([
+			"Xolace has stopped messages in this chat",
+			"You can write here again",
+		]);
+	});
+
+	it("says nothing of a restriction in a chat that has ended already", () => {
+		server.threadStatus = "closed";
+		server.composer = { state: "ended" };
+		const thread = open();
+		change(thread, { state: "restricted", until: at(0, 23, 15) });
+		expect(closedIn(thread)?.title).toBe("This chat has ended");
+		expect(phone.announce).not.toHaveBeenCalled();
+	});
+
+	it("asks of a chat that has ended as one, whatever else stops them", async () => {
+		server.threadStatus = "closed";
+		server.role = "xolacer";
+		server.composer = { state: "restricted", until: at(0, 23, 15) };
+		await choose(open(), "block");
+		const [, body] = phone.alert.mock.lastCall ?? [];
+		expect(body).toContain("This is for good, and you can't start another");
+		expect(body).not.toContain("End this chat");
+	});
+
+	it.each([
+		["locked", { state: "locked" }],
+		["restricted", { state: "restricted", until: at(0, 23, 15) }],
+	])("keeps what they were writing while %s", async (_, stopped) => {
+		const thread = open();
+		await start(() =>
+			thread
+				.result()
+				.actions.changeDraft((draft) => ({ ...draft, own: "I was going to" }))
+		);
+		change(thread, stopped);
+		expect(closedIn(thread)).toBeDefined();
+		change(thread, { state: "can_send" });
+		expect(closedIn(thread)).toBeUndefined();
+		expect(thread.result().actions.draft().own).toBe("I was going to");
 	});
 
 	it("keeps what they were writing", async () => {
