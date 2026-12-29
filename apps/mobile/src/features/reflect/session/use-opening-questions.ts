@@ -10,7 +10,7 @@ import {
 	queryNow,
 	useQueryNow,
 } from "@/lib/convex/use-query-now";
-import type { Opening } from "../reflect-model";
+import { dayPartAt, type Opening } from "../reflect-model";
 import { reportFailure } from "./report-failure";
 
 const { markShown, waiting } = api.openingQuestions.pick;
@@ -34,6 +34,11 @@ export function useOpeningQuestions():
 		questions: { args: { now, timeOfDay }, query: waiting },
 	});
 	return questions instanceof Error ? undefined : questions;
+}
+
+/** Which part of which day it is, kept current. */
+export function useDayPart(late: boolean): string {
+	return dayPartAt(new Date(useQueryNow(QUARTER_MS)), late);
 }
 
 /** Keeps the questions on the phone while the app is open, so Reflect has one as it opens. */

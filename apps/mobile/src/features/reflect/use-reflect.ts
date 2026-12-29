@@ -36,6 +36,7 @@ import { useHeldOpening } from "./session/use-held-opening";
 import { useLanding } from "./session/use-landing";
 import { useMirrorVersions } from "./session/use-mirror-versions";
 import {
+	useDayPart,
 	useMarkShown,
 	useOpeningQuestions,
 } from "./session/use-opening-questions";
@@ -130,6 +131,7 @@ export function useReflectData(): ReflectValue {
 	const waiting = useOpeningQuestions();
 	// A session being picked up again passes through "write" before its own screen.
 	const looking = stage === "write" && !m.sessionId;
+	const part = useDayPart(late);
 	const opening = useHeldOpening({
 		asked: openingFor({ chosen, late, line: null }),
 		current: openingFor({
@@ -139,7 +141,9 @@ export function useReflectData(): ReflectValue {
 			picked: waiting?.[0],
 		}),
 		looking,
+		part,
 		pickedAt: chosen?.pickedAt,
+		picking: s.selectedTextures.length > 0,
 		text: s.entryText,
 		unsent: s.unsent || s.heldSend !== null || WRITE_SCREENS.has(s.screen),
 	});

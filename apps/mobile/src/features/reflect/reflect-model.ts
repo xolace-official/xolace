@@ -1,6 +1,10 @@
 import type { Resource } from "@xolace/backend/convex/lib/crisisResources";
 import type { Doc } from "@xolace/backend/dataModel";
-import { ERROR_CODES, type SessionErrorCode } from "@xolace/backend/shared";
+import {
+	ERROR_CODES,
+	openingTimeAt,
+	type SessionErrorCode,
+} from "@xolace/backend/shared";
 import type { PlusStatus } from "@/features/purchases/plus-status";
 import type { Reach } from "@/lib/connection/connection-model";
 import type { OpeningLine, PendingEventPrompt } from "@/store/store";
@@ -398,6 +402,17 @@ export function openingFor({
 				text: picked.text,
 			}
 		: { kind: "question", source: "default", text: COPY.write.prompt.evening };
+}
+
+/** Until then a night still belongs to the day before it, as `openingTimeAt` has it. */
+const DAY_STARTS_AT = 4;
+
+/** Tells one part of a day from another, and from the same part of another day. */
+export function dayPartAt(at: Date, late: boolean): string {
+	const day = new Date(at);
+	day.setHours(at.getHours() - DAY_STARTS_AT);
+	const part = late ? "late" : openingTimeAt(at.getHours());
+	return `${day.toDateString()} ${part}`;
 }
 
 const XOLACE_CHOSE: ReadonlySet<Opening["source"]> = new Set([

@@ -4,6 +4,7 @@ import { shownOpening } from "@/lib/shown-opening";
 import { COPY } from "./copy";
 import { BUSY_MESSAGE, LIMIT_MESSAGE, RESOURCES } from "./dev/fixtures";
 import {
+	dayPartAt,
 	openingFor,
 	resourceRows,
 	stageOf,
@@ -93,6 +94,22 @@ describe("openingFor", () => {
 		});
 		expect(opening.text).toBe(`${"a".repeat(88)}…`);
 		expect(shownOpening(opening)).toBe(`You wrote: “${opening.text}”`);
+	});
+});
+
+describe("dayPartAt", () => {
+	const at = (day: number, hour: number) => new Date(2026, 5, day, hour);
+	const NIGHT = dayPartAt(at(10, 23), false);
+
+	it("changes with the part of the day, late night, and the day", () => {
+		const parts = [9, 13, 18].map((hour) => dayPartAt(at(10, hour), false));
+		expect(new Set([...parts, dayPartAt(at(10, 23), true)]).size).toBe(4);
+		expect(dayPartAt(at(11, 9), false)).not.toBe(parts[0]);
+	});
+
+	it("counts the hours after midnight as the night before", () => {
+		expect(dayPartAt(at(11, 3), false)).toBe(NIGHT);
+		expect(dayPartAt(at(11, 4), false)).not.toBe(NIGHT);
 	});
 });
 

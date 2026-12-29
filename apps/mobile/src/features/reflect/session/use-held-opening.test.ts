@@ -3,6 +3,7 @@
  * written under their own line, comes back under the default question, and the
  * mirror is told Xolace asked that.
  */
+import { act } from "react";
 import {
 	afterAll,
 	afterEach,
@@ -24,10 +25,18 @@ afterAll(() => {
 });
 
 const who = vi.hoisted(() => ({ userId: "user_1" }));
+const phone = vi.hoisted(() => ({
+	listeners: new Set<(state: string) => void>(),
+}));
 vi.mock("@clerk/expo", () => ({ useAuth: () => ({ userId: who.userId }) }));
 vi.mock("@sentry/react-native", () => ({ captureException: vi.fn() }));
 vi.mock("react-native", () => ({
-	AppState: { addEventListener: () => ({ remove: () => undefined }) },
+	AppState: {
+		addEventListener: (_: string, listener: (state: string) => void) => {
+			phone.listeners.add(listener);
+			return { remove: () => phone.listeners.delete(listener) };
+		},
+	},
 	Platform: { OS: "ios" },
 }));
 
@@ -55,7 +64,9 @@ const props = (current: Opening, text: string, pickedAt?: number) => ({
 	asked: current,
 	current,
 	looking: true,
+	part: "morning",
 	pickedAt,
+	picking: false,
 	text,
 });
 /** A line arriving over the question Reflect would ask without it. */
@@ -121,6 +132,56 @@ describe("the question while someone looks at it", () => {
 		who.userId = "user_2";
 		hook.rerender(props(DEFAULT, ""));
 		expect(hook.result()).toEqual(DEFAULT);
+	});
+});
+
+describe("coming back to a question left open", () => {
+	type Hook = ReturnType<typeof mount>;
+	/** The app's state and the new part of the day reach the hook in one render. */
+	const go = (
+		hook: Hook,
+		states: string[],
+		next: Parameters<typeof mount>[0]
+	) =>
+		act(() => {
+			for (const state of states) {
+				for (const listener of phone.listeners) {
+					listener(state);
+				}
+			}
+			hook.rerender(next);
+		});
+	const AWAY = ["inactive", "background", "active"];
+	const evening = (text = "") => ({ ...props(NEXT, text), part: "evening" });
+
+	it("asks anew in another part of the day, and not before they left", () => {
+		const hook = mount(props(ASKED, ""));
+		hook.rerender(evening());
+		expect(hook.result()).toEqual(ASKED);
+		go(hook, AWAY, evening());
+		expect(hook.result()).toEqual(NEXT);
+		hook.rerender({ ...evening(), current: DEFAULT });
+		expect(hook.result()).toEqual(NEXT);
+	});
+
+	it("holds still in the same part of the day, or for a glance at Control Center", () => {
+		const hook = mount(props(ASKED, ""));
+		go(hook, AWAY, props(NEXT, ""));
+		expect(hook.result()).toEqual(ASKED);
+		go(hook, ["inactive", "active"], evening());
+		expect(hook.result()).toEqual(ASKED);
+	});
+
+	it("never changes once they have written or picked a word", () => {
+		const hook = mount(props(ASKED, ""));
+		hook.rerender(props(ASKED, "a lot"));
+		go(hook, AWAY, evening("a lot"));
+		expect(hook.result()).toEqual(ASKED);
+		hook.rerender(evening());
+		expect(hook.result()).toEqual(ASKED);
+		const picked = mount({ ...props(ASKED, ""), picking: true });
+		go(picked, AWAY, { ...evening(), picking: true });
+		expect(picked.result()).toEqual(ASKED);
 	});
 });
 
