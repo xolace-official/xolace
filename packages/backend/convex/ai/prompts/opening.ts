@@ -20,13 +20,24 @@ const standsFor = ({ kind }: Opening): string =>
 export const openingForClassifier = (opening: Opening): string =>
 	`[Background, not part of the input. ${openingFact(opening)}. ${whose(opening)} Use it only to understand what a short answer is about: when the input answers it, score specificity for the whole sentence the answer stands for (${standsFor(opening)}). That changes specificity alone. If the input is about something else, ignore this. Every other field comes from the input between the --- lines, scored as if nothing had been shown: a heavy question is not a heavy answer, so take no emotion, intensity, risk, follow-up, support need or userLanguageTags from it. 'my sister, she cracked me up today' is joy, whatever was asked.]`;
 
+/** An opening makes a short answer clear enough to mirror, and the rest of the story tempting to fill in. */
+const ONLY_THEIRS = [
+	"Never quote it or say they were asked or shown anything.",
+	"It may assume something about them. Answering is not agreeing: unless their own words say it too, leave it out, in its words or in any others, and stay with what they did give you (the person, the time, the doubt in how they put it).",
+	"Take the mood from their words alone: a heavy question can get a light answer, and then the mirror is light too.",
+	"What you add is how this feels to them, never more of the story. Anything that happened, how it came about or changed, when, how long, who did or didn't do what, and how the rest of their life goes: if they didn't say it, it isn't in the mirror, not even with a 'probably'.",
+	"Say of other people only what they told you: never what someone thinks, feels, meant or will do, even when it seems kind or obvious.",
+	"Someone is dead, gone or out of reach only if their own words say so: otherwise don't hint at it, and don't speak of them in the past tense. A loss or a danger is theirs only on the same terms.",
+	"When they said little, say little: one or two sentences are enough.",
+].join(" ");
+
 /** A faint mirror (reaching, holding) names only tonight's words, opening or not. */
 export const openingForMirror = (opening: Opening, isFaint: boolean): string =>
 	`[Background, not something they said now. ${openingFact(opening)}. ${whose(opening)} ${
 		isFaint
 			? "Use it only to understand their words below. What you name still comes from those words alone."
 			: "If their words below answer it, even in two words, read them as that answer: you know what they are about, so name that in your own words rather than saying it is unclear or asking."
-	} If they wrote about something else, their words win: ignore this completely and don't mention it. Never quote it or say they were asked or shown anything, and never claim they said or feel anything only this says: a loss, a death or a danger is theirs only if their own words say so. Answer in the language of their words, whatever language this is in.]`;
+	} If they wrote about something else, their words win: ignore this completely and don't mention it. ${ONLY_THEIRS} Answer in the language of their words, whatever language this is in.]`;
 
 export const openingForMemory = (opening: Opening): string =>
 	`(background, never something to record: ${openingFact(opening)})`;
