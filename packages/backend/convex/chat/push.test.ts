@@ -86,6 +86,11 @@ const setNotifications = ({ t }: SeededUser, change: object) =>
 		},
 	});
 
+const previews = (
+	{ t }: SeededUser,
+	notificationChatPreviews: "name_only" | "none"
+) => t.mutation(api.preferences.update, { notificationChatPreviews });
+
 const markRead = (
 	who: SeededUser,
 	{ conversationId }: Chat,
@@ -293,15 +298,16 @@ describe("a message push", () => {
 
 	it("names nobody for someone who chose no name or message", async () => {
 		const chat = await openChat();
-		await setNotifications(chat.seeker, { chatPreviews: "name_only" });
+		await previews(chat.seeker, "name_only");
 		await say(chat.xolacer, chat);
 		expect(await pushesOf(chat)).toMatchObject([
 			{ body: "Sent you a message", title: "River" },
 		]);
 		later(3 * MINUTE);
-		await setNotifications(chat.seeker, { chatPreviews: "none" });
-		// An old build of theirs saves its switches, and knows nothing of this one.
+		await previews(chat.seeker, "none");
+		// An older build of theirs saves its switches, without this one or with all it once got.
 		await setNotifications(chat.seeker, {});
+		await setNotifications(chat.seeker, { chatPreviews: "name_and_message" });
 		await say(chat.xolacer, chat);
 		const pushes = await pushesOf(chat);
 		expect(pushes).toMatchObject([

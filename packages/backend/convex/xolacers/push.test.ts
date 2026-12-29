@@ -62,13 +62,7 @@ const pushesTo = async ({ root }: Pair, phone: string) => {
 
 const wantsNoName = ({ t }: SeededUser) =>
 	t.mutation(api.preferences.update, {
-		notifications: {
-			chatPreviews: "none",
-			enabled: true,
-			gentleReturn: true,
-			milestone: true,
-			patternNudge: true,
-		},
+		notificationChatPreviews: "none",
 	});
 
 /** Asked and accepted, with those pushes out of the way. */

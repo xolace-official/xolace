@@ -130,13 +130,7 @@ describe("the push of an announcement", () => {
 		expect(long?.body).toMatch(CUT);
 
 		await who.t.mutation(api.preferences.update, {
-			notifications: {
-				chatPreviews: "none",
-				enabled: true,
-				gentleReturn: true,
-				milestone: true,
-				patternNudge: true,
-			},
+			notificationChatPreviews: "none",
 		});
 		await publish(who.root, { title: "Tonight" });
 		expect(await pushesTo(who.root, "1")).toMatchObject([
