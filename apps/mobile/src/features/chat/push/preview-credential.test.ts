@@ -271,8 +271,10 @@ describe("an ask that goes wrong", () => {
 });
 
 describe("an app that starts with notifications off, so it doesn't register", () => {
-	const takesBack = async () =>
-		(await import("@/lib/push-registration")).registeredToken();
+	const takesBack = async () => {
+		const lib = await import("@/lib/push-registration");
+		return lib.registeredToken() ?? lib.earlierToken();
+	};
 
 	it("still knows what to take the phone back by as they sign out", async () => {
 		await started();

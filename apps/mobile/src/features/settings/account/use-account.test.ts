@@ -13,6 +13,7 @@ import { renderHook } from "@/lib/test/mount-hook";
 import { ACCOUNT_COPY as C } from "./copy";
 
 const phone = vi.hoisted(() => ({
+	granted: () => Promise.resolve<string | null>(null),
 	mutate: vi.fn(),
 	needs: undefined as string | undefined,
 	signOut: vi.fn(),
@@ -58,7 +59,7 @@ vi.mock("@/lib/convex/use-stable-query", () => ({
 	useStableQuery: () => undefined,
 }));
 vi.mock("@/lib/push-token", () => ({
-	getGrantedPushToken: () => Promise.resolve(null),
+	getGrantedPushToken: () => phone.granted(),
 	PUSH_BUILD: {},
 }));
 vi.mock("@/lib/use-preference-mutation", () => ({
@@ -99,6 +100,7 @@ beforeAll(() => {
 });
 beforeEach(() => {
 	vi.useFakeTimers();
+	phone.granted = () => Promise.resolve(null);
 	phone.mutate.mockReset();
 	phone.needs = undefined;
 	phone.v1 = false;
@@ -145,6 +147,73 @@ it.each([
 		await logsOut();
 		expect(phone.mutate.mock.calls).toEqual(taken);
 		expect(phone.signOut).toHaveBeenCalled();
+	}
+);
+
+const fails = () => Promise.reject(new Error("It broke"));
+const never = () => new Promise<never>(() => undefined);
+it.each<{
+	build?: "today's app";
+	granted: () => Promise<string | null>;
+	refuses?: string;
+	registers?: string;
+	taken: string[];
+	when: string;
+}>([
+	{
+		granted: () => Promise.resolve("T2"),
+		taken: ["T1", "T2"],
+		when: "it has another push token by now",
+	},
+	{
+		granted: () => Promise.resolve("T1"),
+		taken: ["T1"],
+		when: "it still has the same one",
+	},
+	{ granted: fails, taken: ["T1"], when: "its token can't be asked for" },
+	{ granted: never, taken: ["T1"], when: "its token never comes" },
+	{
+		granted: () => Promise.resolve("T2"),
+		refuses: "T1",
+		taken: ["T1", "T2"],
+		when: "taking back the first one fails",
+	},
+	{
+		granted: () => Promise.resolve("T2"),
+		registers: "T3",
+		taken: ["T3"],
+		when: "this run has registered it",
+	},
+	{
+		build: "today's app",
+		granted: () => Promise.resolve("T2"),
+		taken: ["T2"],
+		when: "the app has no Chat v1",
+	},
+])(
+	"takes back $taken, where an earlier run kept T1 and $when",
+	async ({ build, granted, refuses, registers, taken }) => {
+		vi.resetModules();
+		phone.v1 = !build;
+		phone.granted = granted;
+		phone.mutate.mockImplementation(({ pushToken }) =>
+			pushToken === refuses ? fails() : Promise.resolve(null)
+		);
+		const lib = await import("@/lib/push-registration");
+		lib.wasRegisteredUnder("T1");
+		if (registers) {
+			await lib.registerPhone(
+				vi.fn() as unknown as Parameters<typeof lib.registerPhone>[0],
+				{ pushToken: registers }
+			);
+		}
+		const { logsOut } = await account();
+		await logsOut();
+		await pass(2500);
+		expect(phone.mutate.mock.calls.map(([args]) => args.pushToken)).toEqual(
+			taken
+		);
+		expect(phone.signOut).toHaveBeenCalledOnce();
 	}
 );
 
