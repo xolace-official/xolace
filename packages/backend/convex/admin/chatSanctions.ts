@@ -136,17 +136,16 @@ export const lift = adminMutation({
 			return { changed: false };
 		}
 		if (restriction.kind === "ban") {
-			await liftBan(ctx, restriction, at);
-		} else {
-			await ctx.db.patch("moderation_restrictions", restrictionId, {
-				liftedAt: at,
-			});
+			for (const { reportId } of await liftBan(ctx, restriction, at)) {
+				await logAct(ctx, { action: "chat_ban_lifted", at, reportId });
+			}
+			return { changed: true };
 		}
+		await ctx.db.patch("moderation_restrictions", restrictionId, {
+			liftedAt: at,
+		});
 		await logAct(ctx, {
-			action:
-				restriction.kind === "ban"
-					? "chat_ban_lifted"
-					: "chat_restriction_lifted",
+			action: "chat_restriction_lifted",
 			at,
 			reportId: restriction.reportId,
 		});

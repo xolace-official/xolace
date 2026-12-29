@@ -24,6 +24,8 @@ const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 /** How long chat waits, on a new account, for Clerk to say who this is. */
 const WAIT_MS = 24 * HOUR_MS;
+/** How long until a new account is first asked about again, and then twice as long each time. */
+const AGAIN_MS = 2 * MINUTE_MS;
 
 const checkOn = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
 	ctx.db
@@ -62,9 +64,12 @@ async function ask(
 			waitsUntil,
 		});
 	}
-	await ctx.scheduler.runAfter(0, internal.chat.moderation.returning.check, {
-		userId,
-	});
+	const { check: checking, askAgain: again } =
+		internal.chat.moderation.returning;
+	await ctx.scheduler.runAfter(0, checking, { userId });
+	if (!last && waitsUntil !== undefined) {
+		await ctx.scheduler.runAfter(AGAIN_MS, again, { userId });
+	}
 }
 
 /** On an account that was just made: chat waits for the answer. */
@@ -86,18 +91,21 @@ export const check = internalAction({
 		const { tokenIdentifier } = signIn;
 		const found = await codesOf({ tokenIdentifier, userId });
 		// A new account that Clerk doesn't know yet is one it can't speak for.
-		await (found.kind === "later" || found.kind === "missing"
-			? ctx.runMutation(returning.askAgain, { userId })
-			: ctx.runMutation(returning.settle, {
-					codes: found.kind === "read" ? found.codes : [],
-					userId,
-				}));
+		if (found.kind !== "later" && found.kind !== "missing") {
+			await ctx.runMutation(returning.settle, {
+				codes: found.kind === "read" ? found.codes : [],
+				userId,
+			});
+		}
 		return null;
 	},
 	returns: v.null(),
 });
 
-/** Clerk didn't answer. Only where chat waits for it: any other is asked about when next in chat. */
+/**
+ * While chat waits for an answer on a new account: asks for it again, until the day is over, and then
+ * opens chat. It calls itself, since `check` is an action, and one that is lost isn't run again.
+ */
 export const askAgain = internalMutation({
 	args: { userId: v.id("users") },
 	handler: async (ctx, { userId }) => {
@@ -115,9 +123,15 @@ export const askAgain = internalMutation({
 		}
 		const tries = (row.tries ?? 0) + 1;
 		await ctx.db.patch("moderation_sign_in_checks", row._id, { tries });
-		await ctx.scheduler.runAfter(
-			Math.min(HOUR_MS, MINUTE_MS * 2 ** tries),
-			internal.chat.moderation.returning.check,
+		const { check: checking, askAgain: again } =
+			internal.chat.moderation.returning;
+		await ctx.scheduler.runAfter(0, checking, { userId });
+		await ctx.scheduler.runAt(
+			Math.min(
+				row.waitsUntil,
+				Date.now() + Math.min(HOUR_MS, AGAIN_MS * 2 ** tries)
+			),
+			again,
 			{ userId }
 		);
 		return null;

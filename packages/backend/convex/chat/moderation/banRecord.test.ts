@@ -42,6 +42,7 @@ const NOW = Date.UTC(2026, 11, 29, 12);
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const YEAR = 365 * DAY;
+const MINUTE = 60_000;
 const CODE = /^[0-9a-f]{64}$/;
 
 let clerk: ReturnType<typeof fakeClerk>;
@@ -555,6 +556,52 @@ describe("lifting it", () => {
 		}
 	);
 
+	/** Banned on two accounts with nothing in common, and back on one that has the sign-ins of both. */
+	async function goneTwice() {
+		const { root } = await goneWith(GOOGLE);
+		const other = await comesBack(2, root, { apple: "a-2" });
+		await banned(other);
+		await deleteAccount(other);
+		return {
+			back: await comesBack(3, root, { ...GOOGLE, apple: "a-2" }),
+			root,
+		};
+	}
+	const actsOf = (root: Root) =>
+		root.run((ctx) => ctx.db.query("admin_audit_log").collect());
+
+	it.each([0, 1, 2, 3])(
+		"opens chat for someone who had two, whichever is lifted (%i)",
+		async (which) => {
+			const { back, root } = await goneTwice();
+			const bans = await bansIn(root);
+			expect(bans).toHaveLength(4);
+			await lift(root, must(bans[which])._id);
+			expect(await statusOf(back)).toEqual(OPEN);
+			expect(await listed(root)).toEqual([]);
+			expect(await codesIn(root)).toEqual([]);
+			expect(await actsOf(root)).toHaveLength(2);
+		}
+	);
+
+	it("opens it too once the account that had both is gone", async () => {
+		const { back, root } = await goneTwice();
+		await deleteAccount(back);
+		const [first] = await bansIn(root);
+		await lift(root, must(first)._id);
+		expect(await listed(root)).toEqual([]);
+		const again = await comesBack(4, root, { ...GOOGLE, apple: "a-2" });
+		expect(await statusOf(again)).toEqual(OPEN);
+	});
+
+	it("leaves the ban of anybody else", async () => {
+		const { banId, root } = await goneWith(GOOGLE);
+		const other = await comesBack(2, root, { apple: "a-2" });
+		await banned(other);
+		await lift(root, banId);
+		expect(await statusOf(other)).toEqual(BANNED);
+	});
+
 	it("shows staff both, each with its end, and nothing of how they sign in", async () => {
 		const { root } = await goneWith(GOOGLE);
 		await comesBack(2, root, GOOGLE);
@@ -612,7 +659,7 @@ describe("a sign-in that is added later", () => {
 
 	it("closes it at the next sign-in", async () => {
 		const { root, seeker } = await chatting();
-		later(2 * 60_000);
+		later(2 * MINUTE);
 		await seeker.t.mutation(api.users.getOrCreate, { authProvider: "google" });
 		await settle(root);
 		expect(await statusOf(seeker)).toEqual(BANNED);
@@ -653,6 +700,16 @@ describe("a new account that Clerk can't speak for yet", () => {
 		return await comesBack(2, root, signIns);
 	}
 
+	const askedOf = async ({ profileId, root }: SeededUser) =>
+		must(
+			await root.run((ctx) =>
+				ctx.db
+					.query("moderation_sign_in_checks")
+					.withIndex("by_profile", (q) => q.eq("profileId", profileId))
+					.unique()
+			)
+		);
+
 	it("has the app, and no chat until it does", async () => {
 		const who = await unknown({ emails: ["wren@x.com"] });
 		expect(await statusOf(who)).toEqual({ live: false });
@@ -665,7 +722,7 @@ describe("a new account that Clerk can't speak for yet", () => {
 			accountStatus: "active",
 		});
 		clerk.state.isDown = false;
-		await vi.advanceTimersByTimeAsync(3 * 60_000);
+		await vi.advanceTimersByTimeAsync(3 * MINUTE);
 		await settle(who.root);
 		expect(await statusOf(who)).toEqual(OPEN);
 	});
@@ -690,23 +747,35 @@ describe("a new account that Clerk can't speak for yet", () => {
 		const who = await unknown(GOOGLE);
 		expect(await statusOf(who)).toEqual({ live: false });
 		clerk.state.isDown = false;
-		await vi.advanceTimersByTimeAsync(3 * 60_000);
+		await vi.advanceTimersByTimeAsync(3 * MINUTE);
 		await settle(who.root);
 		expect(await statusOf(who)).toEqual(BANNED);
 	});
 
 	it("has chat after a day all the same, and the log says so", async () => {
 		const who = await unknown({ emails: ["wren@x.com"] });
-		vi.setSystemTime(NOW + DAY - HOUR);
+		await vi.advanceTimersByTimeAsync(DAY - MINUTE);
 		expect(await statusOf(who)).toEqual({ live: false });
-		later(2 * HOUR);
+		// To the minute, and with a write: it is what an open screen hears of.
+		await vi.advanceTimersByTimeAsync(2 * MINUTE);
 		expect(await statusOf(who)).toEqual(OPEN);
-		await who.root.mutation(internal.chat.moderation.returning.askAgain, {
-			userId: who.userId,
-		});
 		expect(logged.at(-1)).toBe(
 			`[ban record] ${who.userId} has chat, though unchecked`
 		);
+		expect(await askedOf(who)).not.toHaveProperty("waitsUntil");
+	});
+
+	it("is asked about again where the first time was lost half way", async () => {
+		const { root } = await goneWith(GOOGLE);
+		const lost = vi
+			.spyOn(crypto.subtle, "sign")
+			.mockRejectedValue(new Error("gone"));
+		const who = await comesBack(2, root, { emails: ["wren@x.com"] });
+		expect(await statusOf(who)).toEqual({ live: false });
+		lost.mockRestore();
+		await vi.advanceTimersByTimeAsync(3 * MINUTE);
+		await settle(root);
+		expect(await statusOf(who)).toEqual(OPEN);
 	});
 
 	it("has chat at once where there is no key to tell with", async () => {

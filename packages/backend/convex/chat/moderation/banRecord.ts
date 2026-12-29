@@ -240,24 +240,62 @@ async function dropReturned(
 	}
 }
 
-/** Lifts a ban, whichever of its accounts it is lifted for: on all of them, and with its record. */
+/** The bans on this account that nobody lifted, each as the one it came from. */
+async function bansOn(ctx: QueryCtx, profileId: ProfileId) {
+	const rows = await ctx.db
+		.query("moderation_restrictions")
+		.withIndex("by_profile_and_createdAt", (q) => q.eq("profileId", profileId))
+		.collect();
+	return rows
+		.filter(({ kind, liftedAt }) => kind === "ban" && liftedAt === undefined)
+		.map(({ _id, returnOf }) => returnOf ?? _id);
+}
+
+/**
+ * Lifts a ban for the person, not for the account: on all that it came to, with its record, and with
+ * any other ban that an account or a sign-in of theirs ties to it. Staff are told that this gives
+ * chat back on every account. Answers what it lifted.
+ */
 export async function liftBan(
 	ctx: MutationCtx,
 	{ _id, returnOf }: Ban,
 	at: number
-): Promise<void> {
-	const root = await ctx.db.get("moderation_restrictions", returnOf ?? _id);
-	if (root && root.liftedAt === undefined) {
-		await ctx.db.patch("moderation_restrictions", root._id, { liftedAt: at });
+): Promise<Ban[]> {
+	const lifted: Ban[] = [];
+	// Grows as others are found.
+	const theirs = new Set([returnOf ?? _id]);
+	for (const banId of theirs) {
+		const root = await ctx.db.get("moderation_restrictions", banId);
+		const profiles = root ? [root.profileId] : [];
+		const returned = await ctx.db
+			.query("moderation_restrictions")
+			.withIndex("by_returnOf", (q) => q.eq("returnOf", banId))
+			.collect();
+		profiles.push(...returned.map(({ profileId }) => profileId));
+		for (const profileId of profiles) {
+			for (const other of await bansOn(ctx, profileId)) {
+				theirs.add(other);
+			}
+		}
+		const codes = await ctx.db
+			.query("moderation_ban_codes")
+			.withIndex("by_ban", (q) => q.eq("banId", banId))
+			.collect();
+		for (const { _id: codeId, code } of codes) {
+			for await (const same of ctx.db
+				.query("moderation_ban_codes")
+				.withIndex("by_code_and_ban", (q) => q.eq("code", code))) {
+				theirs.add(same.banId);
+			}
+			await ctx.db.delete("moderation_ban_codes", codeId);
+		}
+		if (root) {
+			await ctx.db.patch("moderation_restrictions", banId, { liftedAt: at });
+			lifted.push(root);
+		}
+		await dropReturned(ctx, banId);
 	}
-	const codes = await ctx.db
-		.query("moderation_ban_codes")
-		.withIndex("by_ban", (q) => q.eq("banId", returnOf ?? _id))
-		.collect();
-	for (const code of codes) {
-		await ctx.db.delete("moderation_ban_codes", code._id);
-	}
-	await dropReturned(ctx, returnOf ?? _id);
+	return lifted;
 }
 
 /** The daily sweep's: records whose year is over, with the bans that came of them. */

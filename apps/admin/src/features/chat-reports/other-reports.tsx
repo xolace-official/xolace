@@ -48,9 +48,9 @@ export function Restrictions({
 		<Section title="Restrictions">
 			{restrictions.length === 0 ? <None /> : null}
 			<ul className="flex flex-col gap-1 empty:hidden">
-				{restrictions.map(({ createdAt, liftedAt, until }) => (
+				{restrictions.map(({ createdAt, kind, liftedAt, until }) => (
 					<li key={createdAt}>
-						{until === undefined
+						{kind === "ban" || until === undefined
 							? "Banned"
 							: `Restricted until ${formatDateTime(until)}`}
 						{liftedAt === undefined
