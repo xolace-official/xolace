@@ -145,7 +145,8 @@ wait 72 hours in admin's **Chat reports** and send nothing.
 
 - **How many:** one per report, however many edits the check adds to it, and one an hour
   about the same person for each of the two kinds. Past that the reports are in the queue
-  without an email of their own, so nobody can flood the inbox.
+  without an email of their own, so nobody can flood the inbox. One that had none and then
+  turns severe gets it then.
 - **A worry about someone's safety** sends the [escalation alert](#escalation-alerts), and
   none of these.
 - `chat/moderation/alert.ts` sends it, on the same terms as an escalation alert. One that

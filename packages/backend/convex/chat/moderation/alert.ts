@@ -50,6 +50,9 @@ export async function scheduleReportAlert(
 		key: `${priority}:${subjectProfileId}`,
 	});
 	if (ok) {
+		await ctx.db.patch("moderation_reports", reportId, {
+			alertedAt: Date.now(),
+		});
 		await ctx.scheduler.runAfter(0, internal.chat.moderation.alert.send, {
 			reportId,
 		});

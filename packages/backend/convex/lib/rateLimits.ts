@@ -44,7 +44,7 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
 	chatReport: { kind: "fixed window", period: HOUR, rate: 10 },
 
 	/** Emails to staff about reports of one person, of each kind (`chat/moderation/alert.ts`). */
-	chatReportAlert: { kind: "fixed window", period: HOUR, rate: 1 },
+	chatReportAlert: { capacity: 1, kind: "token bucket", period: HOUR, rate: 1 },
 
 	/** One person's messages, in all their conversations together. */
 	chatSend: { capacity: 20, kind: "token bucket", period: MINUTE, rate: 60 },

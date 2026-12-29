@@ -194,6 +194,21 @@ describe("the alert about a chat report", () => {
 		expect(await alerted(root)).toHaveLength(2);
 	});
 
+	it("goes out when a Xolacer's turns severe, if the hour had no room for its first one", async () => {
+		const chat = await opened();
+		const { root, seeker, xolacer } = chat;
+		await reportsThem(chat, seeker);
+		const theirs = await said(chat, xolacer);
+		await heard(theirs, { doubt: "threat" });
+		expect(await alerted(root)).toHaveLength(1);
+		await heard(theirs, { reason: "threat" });
+		await sendAll(root);
+		expect(h.emails.map(({ subject }) => subject)).toEqual([
+			"Chat report: about a Xolacer, harassment or bullying",
+			"Chat report: severe, threat",
+		]);
+	});
+
 	it("doesn't go out for the rest, or for a safety worry, which has its own", async () => {
 		const chat = await opened();
 		const { root, seeker, xolacer } = chat;
@@ -232,7 +247,13 @@ describe("the alert about a chat report", () => {
 			);
 		await about(other.profileId);
 		expect(await alerted(root)).toHaveLength(3);
-		vi.setSystemTime(NOW + HOUR);
+		// Whenever the hour began, and not by the clock's.
+		for (const minutes of [10, 20, 30, 40, 50, 59]) {
+			vi.setSystemTime(NOW + minutes * 60_000);
+			await about(xolacer.profileId);
+			expect(await alerted(root)).toHaveLength(3);
+		}
+		vi.setSystemTime(NOW + HOUR + 1);
 		await about(xolacer.profileId);
 		expect(await alerted(root)).toHaveLength(4);
 	});

@@ -102,6 +102,13 @@ async function isReportedEnough(
 	return true;
 }
 
+/** When staff last lifted a pause. What was reported by then counts towards no other. */
+export const lastLiftedAt = async (
+	ctx: MutationCtx,
+	profileId: ProfileId
+): Promise<number | undefined> =>
+	(await getXolacerProfileByProfileId(ctx, profileId))?.pauseLiftedAt;
+
 /** Call it after each report that counts. */
 export async function pauseIfReported(
 	ctx: MutationCtx,

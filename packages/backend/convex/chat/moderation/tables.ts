@@ -28,6 +28,8 @@ export const chatModerationTables = {
 	moderation_reports: defineTable({
 		/** Set with `resolvedAt` and `resolvedByClerkUserId`, once it is closed. */
 		action: v.optional(reportActionValidator),
+		/** When staff were sent an email about it. None when the hour had no room for one (`alert.ts`). */
+		alertedAt: v.optional(v.number()),
 		/** The reporter's own key for sending it again. */
 		clientId: v.optional(v.string()),
 		/** Absent on one made before there was a chat: from a request, or a Xolacer's page. */

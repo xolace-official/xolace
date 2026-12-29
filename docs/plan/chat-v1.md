@@ -234,7 +234,8 @@ Named `moderation_*`, not `chat_*`, so they sit outside the core's wall.
   classifier category), `otherText?`, `priority` (`severe | xolacer | normal`),
   `status` (`open | actioned | dismissed`), `action?`, `createdAt`, `resolvedAt?`,
   `resolvedByClerkUserId?`, `reporterToldAt?`, `countedFrom?` (the seeker, where it counts towards
-  a pause), `raisedAt?` (when it last told staff of a worry). Indexes:
+  a pause), `raisedAt?` (when it last told staff of a worry), `alertedAt?` (when staff were sent
+  an email about it). Indexes:
   `by_status_priority_and_createdAt`, `by_subject_and_createdAt`, `by_reporter_and_clientId`,
   `by_item_source_and_reason`, `by_reporter_status_and_said`,
   `by_reporter_subject_conversation_and_raisedAt`, `by_subject_status_countedFrom_and_createdAt`.

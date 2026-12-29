@@ -59,8 +59,8 @@ async function reportOf(
 	if (open) {
 		if (priority === "severe" && open.priority !== "severe") {
 			await ctx.db.patch("moderation_reports", open._id, { priority });
-			if (open.priority === "normal") {
-				// Staff had an email about any other as it was made.
+			// One of a Xolacer may have had its email as it was made.
+			if (open.alertedAt === undefined) {
 				await scheduleReportAlert(ctx, { ...open, priority });
 			}
 		}

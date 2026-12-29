@@ -32,7 +32,7 @@ export async function reportSentAs(
 	return sent?.reason === reason && sent.otherText === otherText ? sent : null;
 }
 
-/** Their report that says just this, of the same message or person, if it is still open. */
+/** Their report that says just this, of the same message or person, if it is still open and was made after `after`. */
 export async function openReportOf(
 	ctx: MutationCtx,
 	{
@@ -43,7 +43,8 @@ export async function openReportOf(
 		reason,
 		reporterProfileId,
 		subjectProfileId,
-	}: NewReport
+	}: NewReport,
+	after = 0
 ): Promise<Report | null> {
 	const like = await ctx.db
 		.query("moderation_reports")
@@ -59,7 +60,11 @@ export async function openReportOf(
 		)
 		.order("desc")
 		.take(MOST_COMPARED);
-	return like.find((report) => report.otherText === otherText) ?? null;
+	return (
+		like.find(
+			(report) => report.otherText === otherText && report.createdAt > after
+		) ?? null
+	);
 }
 
 /** Opens a report, with what staff may see of the chat, or with nothing, and emails them if it can't wait. */

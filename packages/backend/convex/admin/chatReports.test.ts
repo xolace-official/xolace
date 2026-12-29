@@ -883,7 +883,15 @@ describe("a paused Xolacer", () => {
 		await reported(three.seeker, three);
 		expect((await get(root, reportId)).pausedAt).toBeUndefined();
 		later(1000);
-		await reported(one.seeker, one, undefined, { reason: "money" });
+		// In the very words of the one they made before, which is still open.
+		await reported(one.seeker, one);
 		expect((await get(root, reportId)).pausedAt).toBe(Date.now());
+		// But the same again after the lift is the one report.
+		const reports = () =>
+			root.run((ctx) => ctx.db.query("moderation_reports").collect());
+		expect(await reports()).toHaveLength(4);
+		await expect(reported(one.seeker, one)).rejects.toThrow(
+			"No report was made"
+		);
 	});
 });
