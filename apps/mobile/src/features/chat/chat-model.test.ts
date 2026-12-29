@@ -4,6 +4,7 @@ import {
 } from "@xolace/backend/convex/lib/crisisResources";
 import { describe, expect, it } from "vitest";
 import {
+	type Closed,
 	canBlockIn,
 	closedIn,
 	closedOf,
@@ -27,7 +28,7 @@ import {
 	TIPS,
 } from "./dev/fixtures";
 import { itemText, type TimelineItem } from "./item-text";
-import type { TimelineRow } from "./thread/timeline/rows";
+import { type TimelineRow, timelineRows } from "./thread/timeline/rows";
 
 const LIVE = { live: true };
 const UNTIL = /^You can't send messages until .*15[^.]*$/;
@@ -228,6 +229,36 @@ describe("the thread", () => {
 			]);
 		}
 	);
+
+	it("offers in a card only what they can still do", () => {
+		const told = (closed?: Closed) =>
+			timelineRows({
+				closed,
+				hasNewer: false,
+				items: [
+					card(ACCEPTED, { canGoOn: true, kind: "warning" }),
+					card(ACCEPTED, {
+						canGoOn: true,
+						kind: "report_outcome",
+						outcome: "acted",
+					}),
+				],
+				now: NOW,
+				offline: false,
+				otherName: "River",
+				outgoing: [],
+			}).flatMap((row) => ("canGoOn" in row ? [[row.kind, row.canGoOn]] : []));
+		const says = (warning: boolean, outcome: boolean) =>
+			expect.arrayContaining([
+				["warning", warning],
+				["report_outcome", outcome],
+			]);
+		expect(told()).toEqual(says(true, true));
+		// Locked, resting or restricted: they can still report or block.
+		expect(told({ text: "" })).toEqual(says(false, true));
+		// Over, or they have blocked the other.
+		expect(told({ ended: true, text: "" })).toEqual(says(false, false));
+	});
 
 	it("shows an outcome this build doesn't know as its fallback text", () => {
 		const later = {

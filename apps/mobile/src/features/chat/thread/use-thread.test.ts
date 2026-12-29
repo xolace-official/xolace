@@ -38,6 +38,8 @@ const phone = vi.hoisted(() => ({
 	focused: true,
 	locked: false,
 	markRead: vi.fn(),
+	/** What the clock of the screens that tick by the minute says. */
+	minute: 0,
 	offline: false,
 	openURL: vi.fn(),
 	os: "ios",
@@ -213,7 +215,7 @@ vi.mock("@/lib/connection/use-connection", () => ({
 vi.mock("@/lib/convex/use-query-now", () => ({
 	HOUR_MS: 3_600_000,
 	MINUTE_MS: 60_000,
-	useQueryNow: () => 0,
+	useQueryNow: () => phone.minute,
 }));
 vi.mock("@/lib/keyboard/use-keyboard-shown", () => ({
 	useKeyboardShown: () => false,
@@ -320,6 +322,7 @@ beforeEach(async () => {
 	phone.focused = true;
 	phone.refocus.clear();
 	phone.locked = false;
+	phone.minute = 0;
 	phone.markRead.mockResolvedValue(null);
 	phone.cantReach = false;
 	phone.offline = false;
@@ -1513,6 +1516,47 @@ describe("a chat that rests or ends while they have it open", () => {
 		expect(closedIn(thread)).toBeDefined();
 	});
 
+	it("stays open as the phone comes back, until the server has answered anew", () => {
+		const thread = open();
+		change(thread, { state: "restricted", until: 0 });
+		phone.offline = true;
+		thread.rerender("conversation");
+		phone.announce.mockClear();
+		// Connected, with the answer from before still there.
+		phone.offline = false;
+		thread.rerender("conversation");
+		expect(closedIn(thread)).toBeUndefined();
+		change(thread, { state: "can_send" });
+		expect(closedIn(thread)).toBeUndefined();
+		expect(phone.announce).not.toHaveBeenCalled();
+	});
+
+	it("goes by the server again once it has answered, whatever the phone's clock said", () => {
+		const thread = open();
+		change(thread, { state: "restricted", until: 0 });
+		phone.offline = true;
+		thread.rerender("conversation");
+		phone.offline = false;
+		thread.rerender("conversation");
+		expect(closedIn(thread)).toBeUndefined();
+		server.revision += 1;
+		thread.rerender("conversation");
+		expect(closedIn(thread)?.title).toBeDefined();
+	});
+
+	it("is still resting offline, once a restriction in it has run out", () => {
+		server.threadStatus = "resting";
+		const thread = open();
+		change(thread, { state: "restricted", until: 0 });
+		expect(closedIn(thread)?.stops).toBeDefined();
+		phone.offline = true;
+		thread.rerender("conversation");
+		expect(closedIn(thread)).toMatchObject({
+			canPickUp: true,
+			title: "This chat is resting",
+		});
+	});
+
 	it("says nothing of a restriction in a chat that has ended already", () => {
 		server.threadStatus = "closed";
 		server.composer = { state: "ended" };
@@ -1976,6 +2020,55 @@ describe("reading", () => {
 		server.items = [message(5, false, "Hello"), ...server.items];
 		thread.rerender("conversation");
 		expect(readThrough()).toEqual(["item-3", "item-5"]);
+	});
+
+	it("says so again for a card that comes in front of them, which has marked the chat", () => {
+		const thread = open();
+		const [beside] = server.items as TimelineItem[];
+		const warning = card(
+			beside as TimelineItem,
+			{ canGoOn: true, kind: "warning" },
+			NOW.getTime()
+		);
+		server.items = [warning, ...server.items];
+		thread.rerender("conversation");
+		expect(readThrough()).toEqual(["item-3", "item-3"]);
+		thread.rerender("conversation");
+		expect(readThrough()).toHaveLength(2);
+	});
+
+	it("leaves a card that comes while they read further up, until they are down at it", () => {
+		const thread = open();
+		const list = listOf(thread, false);
+		const [beside] = server.items as TimelineItem[];
+		const warning = card(
+			beside as TimelineItem,
+			{ canGoOn: true, kind: "warning" },
+			NOW.getTime()
+		);
+		server.items = [warning, ...server.items];
+		thread.rerender("conversation");
+		expect(readThrough()).toEqual(["item-3"]);
+		list.moveTo(true);
+		expect(readThrough()).toEqual(["item-3", "item-3"]);
+	});
+
+	it("isn't said again for an older card that a page further up brings", () => {
+		const [first] = server.items as TimelineItem[];
+		const about = (createdAt: number, itemId: string) => ({
+			...card(
+				first as TimelineItem,
+				{ canGoOn: true, kind: "warning" },
+				createdAt
+			),
+			itemId,
+		});
+		server.items = [about(NOW.getTime(), "new"), ...server.items];
+		const thread = open();
+		expect(readThrough()).toEqual(["item-3"]);
+		server.items = [...server.items, about(NOW.getTime() - 1, "old")];
+		thread.rerender("conversation");
+		expect(readThrough()).toEqual(["item-3"]);
 	});
 
 	it("reads through the last one released, which need not be the last one written", () => {
@@ -2550,10 +2643,28 @@ describe("what they sent, changed or taken back", () => {
 		expect(last(thread)).toMatchObject({
 			unsentEdit: { reason: expect.stringMatching(UNTIL) },
 		});
+		// Its time is up too, but they still can't write.
+		phone.minute = SENT.createdAt + 15 * 60_000;
+		thread.rerender("conversation");
+		expect(last(thread)).toMatchObject({
+			unsentEdit: { reason: expect.stringMatching(UNTIL) },
+		});
+		phone.minute = 0;
 		server.composer = { state: "can_send" };
 		thread.rerender("conversation");
 		expect(last(thread)).toMatchObject({
 			unsentEdit: { reason: "Something went wrong. Try again." },
+		});
+		// By now there is nothing left to try.
+		phone.minute = SENT.createdAt + 15 * 60_000 - 1;
+		thread.rerender("conversation");
+		expect(last(thread)).toMatchObject({
+			unsentEdit: { reason: "Something went wrong. Try again." },
+		});
+		phone.minute += 1;
+		thread.rerender("conversation");
+		expect(last(thread)).toMatchObject({
+			unsentEdit: { reason: "A message can only be edited for 15 minutes." },
 		});
 	});
 

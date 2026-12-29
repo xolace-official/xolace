@@ -67,6 +67,18 @@ export function asOfNow<R extends EditRefusal>(
 		: (closed.stops ?? refusal);
 }
 
+/** The same for an edit. `isLate`: its time is up, so they aren't told to try again. */
+export function editAsOfNow(
+	refusal: EditRefusal,
+	closed: Closed | undefined,
+	isLate: boolean
+): EditRefusal {
+	const now = asOfNow(refusal, closed);
+	return isLate && now.reason === "other"
+		? { reason: ERROR_CODES.chatEditTooLate }
+		: now;
+}
+
 /** Nothing says it can't be sent, so they can try. */
 export const canSendAgain = ({ reason }: Refusal) =>
 	reason === "expired" || reason === "other";

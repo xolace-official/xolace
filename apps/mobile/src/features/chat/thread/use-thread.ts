@@ -20,7 +20,6 @@ import {
 	readThrough,
 	type Thread,
 	threadState,
-	withoutOver,
 } from "../chat-model";
 import { COPY } from "../copy";
 import { openChatPolicy } from "../intro/use-intro";
@@ -48,6 +47,7 @@ import type { ThreadScreenData } from "./thread-data";
 import type { Reach } from "./timeline/card-row";
 import { useAnswer } from "./use-answer";
 import { useArrivals } from "./use-arrivals";
+import { useAsOf } from "./use-as-of";
 import type { MountedList } from "./use-at-newest";
 import { useEdits, withEdits } from "./use-edits";
 import { isTaken, onItsWay, stillChecked, useGone } from "./use-gone";
@@ -73,13 +73,6 @@ function urlFor({ how, number, word }: Reach): string {
 /** Nobody types in what Xolace tells everyone. */
 const typingIn = (live: Thread | undefined) =>
 	live && !isAnnouncements(live) ? [live.conversationId] : [];
-
-/** While the server can't say that a restriction is over, its clock does. */
-const asOf = (
-	thread: Thread | null | undefined,
-	connected: boolean,
-	minute: number
-) => (thread && !connected ? withoutOver(thread, serverTime(minute)) : thread);
 
 const closedNow = (thread: Thread | null | undefined) =>
 	thread ? closedIn(thread) : undefined;
@@ -125,7 +118,7 @@ export function useThread(
 	// With what they wrote here before: it comes from the phone too, and sooner.
 	const opening = useChatsOpening();
 	const known = answer === undefined ? cached?.thread : answer;
-	const thread = opening ? undefined : asOf(known, connected, minute);
+	const thread = useAsOf(opening ? undefined : known, connected, minute);
 	const outbox = useOutboxMessages();
 	const writingIn = thread?.conversationId ?? "";
 	const newest = shown?.[0]?.place;
@@ -157,7 +150,7 @@ export function useThread(
 	const left = useGone(linkId, thread, checking);
 	const [said] = useState(saidTracker);
 	const official = thread ? isAnnouncements(thread) : false;
-	const { through, unseen } = useArrivals(
+	const { card, through, unseen } = useArrivals(
 		{ items, loading, official, outgoing, sentEdits },
 		list,
 		part,
@@ -174,6 +167,7 @@ export function useThread(
 	const read = items || !cantReach ? through : last;
 	useReadMarks(
 		{
+			card,
 			conversationId: thread?.conversationId,
 			itemId: read,
 			ordinal: shown?.find(({ itemId }) => itemId === read)?.ordinal,
@@ -276,11 +270,10 @@ export function useThread(
 			...threadState(
 				status,
 				thread,
-				withEdits(
-					withAsked(showing.items, asked, official),
-					sentEdits,
-					closedNow(thread)
-				),
+				withEdits(withAsked(showing.items, asked, official), sentEdits, {
+					closed: closedNow(thread),
+					now: serverTime(minute),
+				}),
 				showing.outgoing,
 				now,
 				{

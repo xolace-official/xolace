@@ -1,3 +1,4 @@
+import type { Closed } from "../../chat-model";
 import { COPY } from "../../copy";
 import type { TimelineItem } from "../../item-text";
 
@@ -63,8 +64,14 @@ export type CardRow = { id: string } & (
 	| { kind: "xolacer_crisis_guide" }
 );
 
-/** Undefined for a card this build doesn't know. */
-export function cardRow({ card, itemId }: TimelineItem): CardRow | undefined {
+/**
+ * Undefined for a card this build doesn't know. The server said what they can still do as it gave
+ * the card, so `closed` says what has changed since. Whoever has blocked the other sees an end.
+ */
+export function cardRow(
+	{ card, itemId }: TimelineItem,
+	closed: Closed | undefined
+): CardRow | undefined {
 	switch (card?.kind) {
 		case "crisis_resources":
 			return {
@@ -76,14 +83,18 @@ export function cardRow({ card, itemId }: TimelineItem): CardRow | undefined {
 		case "report_outcome":
 			return Object.hasOwn(COPY.card.outcome, card.outcome)
 				? {
-						canGoOn: card.canGoOn,
+						canGoOn: card.canGoOn && !closed?.ended,
 						id: itemId,
 						kind: card.kind,
 						outcome: card.outcome,
 					}
 				: undefined;
 		case "warning":
-			return { canGoOn: card.canGoOn, id: itemId, kind: card.kind };
+			return {
+				canGoOn: card.canGoOn && !closed,
+				id: itemId,
+				kind: card.kind,
+			};
 		case "safety_tips":
 		case "xolacer_crisis_guide":
 			return { id: itemId, kind: card.kind };

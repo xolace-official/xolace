@@ -208,11 +208,17 @@ export function closedIn(thread: Thread, refused?: string): Closed | undefined {
 		: closedOf(thread.composer, refused);
 }
 
-/** The same chat, open again if what stopped them has run out by `now`. */
+/** The same chat, as it was before what stopped them, if that has run out by `now`. */
 export const withoutOver = (thread: Thread, now: number): Thread =>
 	thread.composer.state === ERROR_CODES.chatRestricted &&
 	(thread.composer.until ?? now + 1) <= now
-		? { ...thread, composer: { state: "can_send" } }
+		? {
+				...thread,
+				composer: {
+					state:
+						thread.status === "resting" ? ERROR_CODES.chatResting : "can_send",
+				},
+			}
 		: thread;
 
 /** Either person can block the other, wherever the chat stands, and once. */
