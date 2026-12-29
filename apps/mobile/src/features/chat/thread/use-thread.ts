@@ -118,8 +118,8 @@ export function useThread(
 	);
 	// With what they wrote here before: it comes from the phone too, and sooner.
 	const opening = useChatsOpening();
-	const known = answer === undefined ? cached?.thread : answer;
-	const thread = useAsOf(opening ? undefined : known, connected, minute);
+	const asOfNow = useAsOf({ answer, copy: cached?.thread }, connected, minute);
+	const thread = opening ? undefined : asOfNow;
 	const outbox = useOutboxMessages();
 	const writingIn = thread?.conversationId ?? "";
 	const newest = shown?.[0]?.place;
