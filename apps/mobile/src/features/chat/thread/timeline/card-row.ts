@@ -1,3 +1,5 @@
+import type { Closed } from "../../chat-model";
+import { COPY } from "../../copy";
 import type { TimelineItem } from "../../item-text";
 
 type Resource = Extract<
@@ -49,15 +51,27 @@ function lineOf({ description, label, type, value }: Resource): CrisisLine[] {
 	];
 }
 
+type Outcome = keyof typeof COPY.card.outcome;
+
 /** A card from Xolace that only its reader sees. */
 export type CardRow = { id: string } & (
 	| { kind: "crisis_resources"; lines: CrisisLine[] }
+	/** To whoever reported it. `canGoOn`: they can still report again, or block. */
+	| { canGoOn: boolean; kind: "report_outcome"; outcome: Outcome }
 	| { kind: "safety_tips" }
+	/** `canGoOn`: they can still write here. */
+	| { canGoOn: boolean; kind: "warning" }
 	| { kind: "xolacer_crisis_guide" }
 );
 
-/** Undefined for a card this build doesn't know. */
-export function cardRow({ card, itemId }: TimelineItem): CardRow | undefined {
+/**
+ * Undefined for a card this build doesn't know. The server said what they can still do as it gave
+ * the card, so `closed` says what has changed since. Whoever has blocked the other sees an end.
+ */
+export function cardRow(
+	{ card, itemId }: TimelineItem,
+	closed: Closed | undefined
+): CardRow | undefined {
 	switch (card?.kind) {
 		case "crisis_resources":
 			return {
@@ -65,6 +79,21 @@ export function cardRow({ card, itemId }: TimelineItem): CardRow | undefined {
 				kind: card.kind,
 				// Get help now has every other way to reach someone, and the lines elsewhere.
 				lines: card.resources.flatMap(lineOf),
+			};
+		case "report_outcome":
+			return Object.hasOwn(COPY.card.outcome, card.outcome)
+				? {
+						canGoOn: card.canGoOn && !closed?.ended,
+						id: itemId,
+						kind: card.kind,
+						outcome: card.outcome,
+					}
+				: undefined;
+		case "warning":
+			return {
+				canGoOn: card.canGoOn && !closed,
+				id: itemId,
+				kind: card.kind,
 			};
 		case "safety_tips":
 		case "xolacer_crisis_guide":

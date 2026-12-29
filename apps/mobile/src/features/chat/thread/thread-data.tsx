@@ -76,9 +76,12 @@ export interface ThreadScreenData {
 		/** For a part of the chat with newer messages below it. */
 		loadNewer: () => void;
 		loadOlder: () => void;
+		/** About a ban they think is a mistake. */
+		emailSupport: () => void;
 		openHelp: () => void;
 		/** Opens what a link in an announcement leads to, or says why it can't. */
 		openLink: (link: AnnouncementLink) => void;
+		openPolicy: () => void;
 		/** Opens a resting chat again. A refusal takes the composer's place, with the reason. */
 		pickUp: () => void;
 		/** Opens the phone's calls, or a text ready to send, for a line on a card. */
@@ -123,18 +126,23 @@ export function ThreadProvider({
 export function ThreadData({
 	conversationId,
 	covered,
+	reopened,
 	saved,
 	children,
 }: {
 	conversationId: string;
 	/** The launch cover is up, so nobody can read this yet. */
 	covered: boolean;
+	/** They had it open in their saved chats, until they were signed in. */
+	reopened?: boolean;
 	/** Only what this phone has, from an offline cold start. */
 	saved?: boolean;
 	children: ReactNode;
 }) {
 	return (
-		<ThreadProvider value={useThread(conversationId, { covered, saved })}>
+		<ThreadProvider
+			value={useThread(conversationId, { covered, reopened, saved })}
+		>
 			{children}
 		</ThreadProvider>
 	);

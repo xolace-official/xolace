@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { cachedNow } from "../cache/chat-cache";
-import { chatPart, ownerOf } from "../cache/chat-store";
+import { type ChatPart, chatPart, ownerOf } from "../cache/chat-store";
 import type { Thread } from "../chat-model";
 import type { TimelineItem } from "../item-text";
 import { placed } from "../thread/place";
@@ -32,7 +32,7 @@ export interface OnlyHere extends Unsent {
 	introSeen: boolean;
 	/**
 	 * By chat that was taken from them, what they hadn't sent there, for the screen it is open on:
-	 * that can hear of it later than `forgetChat`. In memory only.
+	 * that can hear of it later than `forgetChat`, or a ban. In memory only.
 	 */
 	taken: ReadonlyMap<string, string>;
 }
@@ -59,14 +59,22 @@ export interface ReadPoint {
 	queued: boolean;
 }
 
-const unsent = chatPart<OnlyHere>({
-	empty: {
-		drafts: new Map(),
-		introSeen: false,
-		outbox: new Map(),
-		reads: new Map(),
-		taken: new Map(),
-	},
+const NOTHING: OnlyHere = {
+	drafts: new Map(),
+	introSeen: false,
+	outbox: new Map(),
+	reads: new Map(),
+	taken: new Map(),
+};
+
+const unsent: ChatPart<OnlyHere> = chatPart<OnlyHere>({
+	closing: (kept) => ({
+		...NOTHING,
+		taken: new Map(
+			[...kept.taken.keys(), ...writtenIn(kept)].map((id) => [id, unsentIn(id)])
+		),
+	}),
+	empty: NOTHING,
 	read: readUnsent,
 	write: writeUnsent,
 });
@@ -234,16 +242,17 @@ export const changeDraft = (
 		return { ...kept, drafts };
 	});
 
-/** The ids of the chats that this phone keeps words of theirs for, as one text. */
+/** The ids of the chats that this phone keeps words of theirs for. */
+const writtenIn = ({ drafts, outbox }: Unsent) => [
+	...new Set([
+		...drafts.keys(),
+		...[...outbox.values()].map(({ conversationId }) => conversationId),
+	]),
+];
+
+/** The same, as one text. */
 export const useChatsWrittenIn = () =>
-	unsent.use(({ drafts, outbox }) =>
-		[
-			...new Set([
-				...drafts.keys(),
-				...[...outbox.values()].map(({ conversationId }) => conversationId),
-			]),
-		].join(" ")
-	);
+	unsent.use((kept) => writtenIn(kept).join(" "));
 
 /** Every word of theirs that the chat doesn't have: messages, edits, then what they are writing. */
 const wordsIn = (id: string) =>

@@ -5,6 +5,7 @@ import {
 	isMuted,
 	type LiveRow,
 	nameOf,
+	offOf,
 	type Status,
 	type Unread,
 	type Waiting,
@@ -148,8 +149,9 @@ export function chatListState({
 	typing = NOBODY,
 	unsent = NOTHING,
 }: ChatListInput): ChatListState {
-	if (status && !status.live) {
-		return { phase: "holding" };
+	const off = offOf(status);
+	if (off) {
+		return off;
 	}
 	if (intro) {
 		return intro;

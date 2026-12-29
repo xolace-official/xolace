@@ -7,8 +7,9 @@ import { COPY } from "./copy";
 import type { TimelineItem } from "./item-text";
 import type { Can } from "./thread/menu/offers";
 import type { Outgoing } from "./thread/outgoing";
-import { restrictedUntil } from "./thread/refusal";
+import type { Refusal } from "./thread/refusal";
 import { type TimelineRow, timelineRows } from "./thread/timeline/rows";
+import { dateAndTime } from "./times";
 
 type Reads = typeof api.chat.reads;
 export type Status = FunctionReturnType<Reads["status"]>;
@@ -25,10 +26,35 @@ export interface Unread {
 	spoken: string;
 }
 
-export type Waiting =
-	| { phase: "loading" }
+export type Waiting = { phase: "loading" } | Off;
+
+/** What is in the place of all of chat, whatever they opened. */
+export type Off =
 	/** Chat v1 isn't live yet: the holding screen. */
-	| { phase: "holding" };
+	| { phase: "holding" }
+	/** Xolace took chat off their account. */
+	| {
+			/** What they hadn't sent in the chat they had open, if anything. */
+			left?: string;
+			phase: "banned";
+	  };
+
+export function offOf(status: Status | undefined): Off | undefined {
+	if (!status || isOn(status)) {
+		return;
+	}
+	return { phase: status.live ? "banned" : "holding" };
+}
+
+/** The same, of what a screen has to show. */
+export const offIn = (state: Off | { phase: string }): Off | undefined =>
+	state.phase === "holding" || state.phase === "banned"
+		? (state as Off)
+		: undefined;
+
+/** There is chat for them. Undefined until the server says. */
+export const isOn = (status: Status | undefined): boolean | undefined =>
+	status?.live && !status.banned;
 
 /** What stands where the composer would be. */
 export interface Closed {
@@ -38,6 +64,10 @@ export interface Closed {
 	ended?: boolean;
 	/** Nobody but Xolace writes here. */
 	locked?: boolean;
+	/** What a screen reader says for `text`, where that is of something only seen. */
+	spoken?: string;
+	/** Xolace stops them, for now: what a message would be refused for. */
+	stops?: Refusal;
 	/** Empty where the title says it all. */
 	text: string;
 	title?: string;
@@ -123,6 +153,8 @@ export function readThrough(
 	return last?.itemId;
 }
 
+const ENDED = { ended: true, ...COPY.composer.ended };
+
 /**
  * A state this build doesn't know is closed too, in the server's words. `refused`: why the chat
  * can't be picked back up yet. A block looks like any other end.
@@ -143,31 +175,51 @@ export function closedOf(
 			};
 		case ERROR_CODES.chatEnded:
 		case ERROR_CODES.chatBlocked:
-			return { ended: true, ...COPY.composer.ended };
-		default:
+			return ENDED;
+		case ERROR_CODES.chatLocked:
+			return { ...COPY.composer.locked, stops: { reason: state } };
+		case ERROR_CODES.chatRestricted: {
+			const { title, ...words } = COPY.composer.restricted;
 			return {
-				text: until ? restrictedUntil(until) : (text ?? COPY.composer.closed),
+				...words,
+				stops: { reason: state, until },
+				title: title(until ? dateAndTime(until) : undefined),
 			};
+		}
+		default:
+			return { text: text ?? COPY.composer.closed };
 	}
 }
 
 /**
- * The same of a whole chat: only the one who blocked the other is told of a block. It is for good,
- * so it comes before whatever Xolace stops them with, which the server says first.
+ * The same of a whole chat: only the one who blocked the other is told of a block. An end is for
+ * good, so it comes before whatever Xolace stops them with, which the server says first.
  */
 export function closedIn(thread: Thread, refused?: string): Closed | undefined {
 	if (isAnnouncements(thread)) {
 		const { closed, closedReacts } = COPY.announcements;
 		return { locked: true, text: thread.canReact ? closedReacts : closed };
 	}
-	return thread.youBlocked
-		? {
-				ended: true,
-				...COPY.composer.ended,
-				title: COPY.composer.blocked(nameOf(thread)),
-			}
+	if (thread.youBlocked) {
+		return { ...ENDED, title: COPY.composer.blocked(nameOf(thread)) };
+	}
+	return thread.status === "closed"
+		? ENDED
 		: closedOf(thread.composer, refused);
 }
+
+/** The same chat, as it was before what stopped them, if that has run out by `now`. */
+export const withoutOver = (thread: Thread, now: number): Thread =>
+	thread.composer.state === ERROR_CODES.chatRestricted &&
+	(thread.composer.until ?? now + 1) <= now
+		? {
+				...thread,
+				composer: {
+					state:
+						thread.status === "resting" ? ERROR_CODES.chatResting : "can_send",
+				},
+			}
+		: thread;
 
 /** Either person can block the other, wherever the chat stands, and once. */
 export const canBlockIn = ({ kind, youBlocked }: Thread) =>
@@ -208,11 +260,13 @@ export function threadState(
 		refused?: string;
 	} = {}
 ): ThreadState {
-	if (status && !status.live) {
-		return { phase: "holding" };
+	const off = offOf(status);
+	const unsent = left !== undefined && { left };
+	if (off) {
+		return off.phase === "banned" ? { ...off, ...unsent } : off;
 	}
 	if (thread === null) {
-		return { phase: "gone", ...(left !== undefined && { left }) };
+		return { phase: "gone", ...unsent };
 	}
 	if (!(thread && items)) {
 		return { phase: "loading" };

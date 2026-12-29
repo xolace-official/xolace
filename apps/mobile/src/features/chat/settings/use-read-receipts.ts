@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 import { toast } from "@/components/shared/toast";
 import { useNeedsConnection } from "@/lib/connection/use-needs-connection";
+import { isOn } from "../chat-model";
 import { COPY } from "../copy";
 import { CHAT_V1_MOUNTED } from "../mounted";
 
@@ -15,7 +16,7 @@ export function useReadReceipts() {
 	const status = useQuery(api.chat.reads.status, CHAT_V1_MOUNTED ? {} : "skip");
 	const settings = useQuery(
 		api.chat.settings.get,
-		CHAT_V1_MOUNTED && status?.live ? {} : "skip"
+		CHAT_V1_MOUNTED && isOn(status) ? {} : "skip"
 	);
 	const save = useMutation(api.chat.settings.setReadReceipts);
 	const needs = useNeedsConnection();

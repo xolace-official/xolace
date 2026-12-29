@@ -2,7 +2,7 @@ import { useFocusEffect, usePathname } from "expo-router";
 import { useCallback, useEffect } from "react";
 import { LANDING } from "@/lib/landing";
 import { sendRoute } from "@/lib/navigation-gate";
-import { ownerOf, useChatGeneration } from "../cache/chat-store";
+import { isStillHere, useChatGeneration } from "../cache/chat-store";
 import { pathsIn } from "../paths";
 
 /**
@@ -37,7 +37,8 @@ function takePlace() {
 /**
  * For the signed-in app: opens what was open, if it was this person's, after any app lock. It waits
  * for Today, because the first screen's `dismissTo` takes away anything opened before it. Someone a
- * link took elsewhere stays there.
+ * link took elsewhere stays there. After a ban found meanwhile the same chat says so, with what
+ * they hadn't sent in it.
  */
 export function useReopen() {
 	const pathname = usePathname();
@@ -47,7 +48,7 @@ export function useReopen() {
 			return;
 		}
 		const last = takePlace();
-		if (!(last && ownerOf(last.mine)) || pathname !== LANDING) {
+		if (!(last && isStillHere(last.mine)) || pathname !== LANDING) {
 			return;
 		}
 		sendRoute(
@@ -55,7 +56,7 @@ export function useReopen() {
 				? {
 						action: "push",
 						href: {
-							params: { conversationId: last.conversationId },
+							params: { conversationId: last.conversationId, reopened: "1" },
 							pathname: pathsIn(false).thread,
 						},
 					}

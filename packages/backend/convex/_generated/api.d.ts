@@ -230,6 +230,7 @@ import type * as chat_moderation_latency from "../chat/moderation/latency.js";
 import type * as chat_moderation_outcome from "../chat/moderation/outcome.js";
 import type * as chat_moderation_recheck from "../chat/moderation/recheck.js";
 import type * as chat_moderation_reports from "../chat/moderation/reports.js";
+import type * as chat_moderation_restrictionOver from "../chat/moderation/restrictionOver.js";
 import type * as chat_moderation_restrictions from "../chat/moderation/restrictions.js";
 import type * as chat_moderation_rules from "../chat/moderation/rules.js";
 import type * as chat_moderation_sanctions from "../chat/moderation/sanctions.js";
@@ -972,6 +973,7 @@ declare const fullApi: ApiFromModules<{
   "chat/moderation/outcome": typeof chat_moderation_outcome;
   "chat/moderation/recheck": typeof chat_moderation_recheck;
   "chat/moderation/reports": typeof chat_moderation_reports;
+  "chat/moderation/restrictionOver": typeof chat_moderation_restrictionOver;
   "chat/moderation/restrictions": typeof chat_moderation_restrictions;
   "chat/moderation/rules": typeof chat_moderation_rules;
   "chat/moderation/sanctions": typeof chat_moderation_sanctions;

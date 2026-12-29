@@ -5,6 +5,7 @@ import { Card } from "@/components/shared/card";
 import { CareRow } from "@/components/shared/care-row";
 import { GlassButton } from "@/components/shared/glass-button";
 import { Icon, type IconName } from "@/components/shared/icon";
+import { PressScale } from "@/components/shared/press-scale";
 import { cn } from "@/lib/cn";
 import { useTokenColor } from "@/lib/use-token-color";
 import { COPY, type Tip } from "../../copy";
@@ -12,6 +13,8 @@ import { useThreadScreen } from "../thread-data";
 import type { CardRow, CrisisLine } from "./card-row";
 
 const LIFEBUOY: IconName = { android: "support", ios: "lifepreserver" };
+const FLAG: IconName = { android: "flag", ios: "flag" };
+const NOTICE: IconName = { android: "error", ios: "exclamationmark.circle" };
 const SHIELD: IconName = { android: "verified_user", ios: "checkmark.shield" };
 
 export function PrivateCard({
@@ -33,6 +36,10 @@ export function PrivateCard({
 					title={COPY.card.tips.title}
 				/>
 			);
+		case "report_outcome":
+			return <ReportOutcome {...row} />;
+		case "warning":
+			return <Warning canGoOn={row.canGoOn} />;
 		default:
 			// For a Xolacer: how to respond. It never says what the seeker was shown.
 			return <Steps {...COPY.card.guide} testID="card-crisis-guide" />;
@@ -85,10 +92,57 @@ function Line({ line: { reach, sub, title } }: { line: CrisisLine }) {
 	);
 }
 
+function ReportOutcome({
+	canGoOn,
+	outcome,
+}: Extract<CardRow, { kind: "report_outcome" }>) {
+	const { steps, title } = COPY.card.outcome[outcome];
+	return (
+		<Steps
+			icon={FLAG}
+			steps={
+				canGoOn && outcome !== "worry"
+					? [...steps, COPY.card.outcomeGoesOn]
+					: steps
+			}
+			testID="card-report-outcome"
+			title={title}
+		/>
+	);
+}
+
+function Warning({ canGoOn }: { canGoOn: boolean }) {
+	const { actions } = useThreadScreen();
+	const { body, goOn, title } = COPY.card.warning;
+	return (
+		<Steps
+			icon={NOTICE}
+			steps={canGoOn ? [body, goOn] : [body]}
+			testID="card-warning"
+			title={title}
+		>
+			<PressScale
+				accessibilityRole="link"
+				className="self-start"
+				hitSlop={12}
+				onPress={actions.openPolicy}
+				testID="card-policy"
+			>
+				<AppText color="accentInk" variant="callout" weight="semibold">
+					{COPY.intro.policy.link}
+				</AppText>
+			</PressScale>
+		</Steps>
+	);
+}
+
 function Steps({
+	children,
 	steps,
 	...frame
 }: {
+	/** Under them. */
+	children?: ReactNode;
 	icon?: IconName;
 	steps: readonly Tip[];
 	testID: string;
@@ -101,6 +155,7 @@ function Steps({
 					{text}
 				</AppText>
 			))}
+			{children}
 		</Frame>
 	);
 }

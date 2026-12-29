@@ -324,6 +324,7 @@ describe("a message the server refuses", () => {
 	it.each([
 		["rate_limited", { retryAfter: 40_000 }, 40_000],
 		["not_live", {}, 30_000],
+		["banned", {}, 30_000],
 		["wrong_account", {}, 30_000],
 		["not_authenticated", {}, 30_000],
 	])("%s: waits, and those behind it too", async (code, more, wait) => {

@@ -7,8 +7,9 @@ import { Loading } from "@/components/shared/loading";
 import { useClaimOfflineMessage } from "@/lib/connection/use-offline-claim";
 import { useTokenColor } from "@/lib/use-token-color";
 import { Against } from "../against";
+import { offIn } from "../chat-model";
 import { COPY } from "../copy";
-import { Holding } from "../holding";
+import { OffPage } from "../off-page";
 import { ASKING } from "./copy";
 import { Face } from "./face";
 import { PageFooter } from "./page-footer";
@@ -31,6 +32,7 @@ export function XolacerScreen({ Kits }: { Kits?: Kits }) {
 	// The title says when Xolace can't be reached, in place of the app's banner.
 	useClaimOfflineMessage();
 	const ready = state.phase === "ready" ? state : undefined;
+	const off = offIn(state);
 	return (
 		<>
 			<SheetHeader
@@ -38,8 +40,12 @@ export function XolacerScreen({ Kits }: { Kits?: Kits }) {
 				onHelp={actions.openHelp}
 				title={ready?.needs ? COPY.connecting : ""}
 			/>
-			{state.phase === "holding" ? (
-				<Holding onHelp={actions.openHelp} />
+			{off ? (
+				<OffPage
+					off={off}
+					onEmail={actions.emailSupport}
+					onHelp={actions.openHelp}
+				/>
 			) : (
 				<View className="flex-1 bg-background">
 					<ScrollView

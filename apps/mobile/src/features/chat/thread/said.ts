@@ -19,13 +19,10 @@ export interface Standing {
 	thread: Thread | null | undefined;
 }
 
-/** Whether they can write. They can block in a chat that has ended, which changes only `says`. */
+/** Whether they can write. Its words, since a restriction can be followed by a longer one. */
 function fieldOf(thread: Thread) {
 	const closed = closedIn(thread);
-	return {
-		is: thread.youBlocked ? "you_blocked" : thread.composer.state,
-		says: closed ? (closed.title ?? closed.text) : COPY.composer.open,
-	};
+	return closed ? (closed.title ?? closed.text) : COPY.composer.open;
 }
 
 /**
@@ -88,10 +85,10 @@ export function saidTracker() {
 		);
 	};
 	const fromField = (thread: Thread): Line[] => {
-		const { is, says } = fieldOf(thread);
-		const changed = field !== undefined && field !== is;
-		field = is;
-		return changed ? [[says, { queue: true }]] : [];
+		const now = fieldOf(thread);
+		const changed = field !== undefined && field !== now;
+		field = now;
+		return changed ? [[now, { queue: true }]] : [];
 	};
 
 	return {

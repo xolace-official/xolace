@@ -127,6 +127,8 @@ const server = vi.hoisted(() => ({
 	/** The chats archived, by id. */
 	archived: [] as string[],
 	asked: [] as string[],
+	/** Xolace took chat off their account. */
+	banned: false,
 	/** They have blocked who they reported. */
 	blockedThem: false,
 	/** The edits it took of messages they have. */
@@ -179,6 +181,8 @@ const server = vi.hoisted(() => ({
 	reports: [] as Told[],
 	/** To them as a Xolacer. */
 	requests: [] as Incoming[],
+	/** It is still to say what waits. */
+	requestsLate: false,
 	/** What it last said of them: like Convex, it looks again only at other rows or arguments. */
 	requestsSaid: undefined as
 		| { answer: Requests; asked: string; from: FromMe; rows: Incoming[] }
@@ -301,7 +305,25 @@ function threadNow(at: Chat | undefined, now: number | undefined) {
 
 /** What Convex still has of an answer while the connection is down. */
 const heldOf = (name: string | undefined) =>
-	name === "status" && server.statusHeld ? { live: server.live } : undefined;
+	name === "status" && server.statusHeld ? statusNow() : undefined;
+
+const statusNow = () =>
+	server.banned && server.live
+		? { banned: true, live: true }
+		: { live: server.live };
+
+/** What it says to someone banned: that there is nothing. */
+const TO_BANNED: Partial<Record<string, unknown>> = {
+	archived: { isDone: true, page: [] },
+	archivedCount: { count: 0 },
+	inbox: [],
+	intro: { hadOldChats: false, seen: true },
+	items: { isDone: true, page: [] },
+	mine: null,
+	profile: null,
+	requests: { answered: [], incoming: [], outgoing: [] },
+	thread: null,
+};
 
 /** What the server says now; it throws at anything but `status` while chat is off. */
 function answer(query: unknown, args: unknown) {
@@ -318,8 +340,14 @@ function answer(query: unknown, args: unknown) {
 		return { status: server.age };
 	}
 	if (name === "status") {
-		return { live: server.live };
+		return statusNow();
 	}
+	return server.live && server.banned
+		? TO_BANNED[name ?? ""]
+		: answerLive(name, args);
+}
+
+function answerLive(name: string | undefined, args: unknown) {
 	if (!server.live) {
 		throw new Error(`${name} was asked while chat is off`);
 	}
@@ -362,7 +390,7 @@ function answer(query: unknown, args: unknown) {
 		case "profile":
 			return server.xolacers[xolacerProfileId] ?? null;
 		case "requests":
-			return requestsNow(args);
+			return server.requestsLate ? undefined : requestsNow(args);
 		case "thread":
 			return threadNow(chat, now);
 		default:
@@ -924,6 +952,7 @@ export async function launch(userId: string | null | undefined) {
 	const { useReport } = await import("../report/use-report");
 	const { usePrimer } = await import("../asking/use-primer");
 	const { useXolacer } = await import("../asking/use-xolacer");
+	const { useRoster } = await import("../asking/use-roster");
 	const { useThread } = await import("../thread/use-thread");
 	const { useOnlyHere } = await import("../outbox/use-only-here");
 	const { useSavedChats, useSavedChatsOpen, useSavedHost } = await import(
@@ -985,18 +1014,26 @@ export async function launch(userId: string | null | undefined) {
 			await settle();
 		},
 		connect: async () => (await mounted(() => useChatList())).result().state,
+		/** The app moves on by itself to this path. */
+		goes: async (pathname: string) => {
+			phone.pathname = pathname;
+			host?.rerender(null);
+			await settle();
+		},
 		/** The archived chats, for as long as they stay there. */
 		inArchived: () => mounted(useArchived),
 		/** Connect, for as long as they stay there. */
 		inConnect: () => mounted(() => useChatList()),
+		/** The Xolacers they could ask. */
+		inRoster: () => mounted(() => useRoster({})),
 		/** The intro, opened again from the list's menu. */
 		inWhatsNew: () => mounted(useWhatsNew),
 		/** Whether the routes of the saved chats are open. */
 		linksOpen: async () => (await mounted(useSavedChatsOpen)).result(),
 		/** What the question before a sign-out goes by. */
 		onlyHere: async () => (await mounted(useOnlyHere)).result(),
-		open: (id: string, covered = false) =>
-			mounted(() => useThread(id, { covered })),
+		open: (id: string, how: { covered?: boolean; reopened?: boolean } = {}) =>
+			mounted(() => useThread(id, how)),
 		/** What they read before their first ask, over a Xolacer's page. */
 		openPrimer: (profileId: string, stepId?: string) =>
 			mounted(() => usePrimer({ profileId, stepId })),
@@ -1163,6 +1200,7 @@ beforeEach(() => {
 	phone.send.mockImplementation(mutate(take));
 	server.age = "adult";
 	server.archived = [];
+	server.banned = false;
 	server.clockAhead = 0;
 	server.changed = [];
 	server.refuseAnswer = undefined;
@@ -1176,6 +1214,7 @@ beforeEach(() => {
 	phone.keyboard = false;
 	server.xolacers = { ash: ASH };
 	server.requests = [];
+	server.requestsLate = false;
 	server.requestsSaid = undefined;
 	server.fromMe = { answered: [], outgoing: [] };
 	server.refuseEdit = undefined;

@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, use } from "react";
+import type { Waiting } from "../chat-model";
 import type { Footer, Way } from "./ask-model";
 import type { PageView } from "./page-model";
 import { useXolacer, type XolacerRoute } from "./use-xolacer";
@@ -11,6 +12,7 @@ export interface XolacerScreenData {
 		block: () => void;
 		close: () => void;
 		edit: () => void;
+		emailSupport: () => void;
 		openChat: () => void;
 		openHelp: () => void;
 		report: () => void;
@@ -18,7 +20,8 @@ export interface XolacerScreenData {
 		take: (way: Way) => void;
 	};
 	state:
-		| { phase: "gone" | "holding" | "loading" }
+		| Waiting
+		| { phase: "gone" }
 		| {
 				/** They are being blocked. */
 				blocking?: boolean;

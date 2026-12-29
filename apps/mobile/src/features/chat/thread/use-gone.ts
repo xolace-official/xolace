@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Thread } from "../chat-model";
+import { offOf, type Status, type Thread } from "../chat-model";
 import { itemText, type ServerItem } from "../item-text";
 import type { Draft } from "../outbox/drafts";
 import { unsentIn } from "../outbox/unsent";
@@ -49,14 +49,15 @@ export const onItsWay = (
  * A chat taken from them while it is on the screen. Returns what they hadn't sent in it, for as
  * long as they stay: this phone keeps it no longer (`forgetGone`). Undefined for a chat they
  * still have, and one that was never theirs. `checking` is `stillChecked`, while the server's
- * items are here.
+ * items are here. `reopened`: they had it open just before, on another screen.
  */
 export function useGone(
 	linkId: string,
 	thread: Thread | null | undefined,
-	checking: string | undefined
+	checking: string | undefined,
+	reopened: boolean
 ): string | undefined {
-	const [had, setHad] = useState(false);
+	const [had, setHad] = useState(reopened);
 	const [checked, setChecked] = useState("");
 	const [left, setLeft] = useState<string | null>(null);
 	if (thread && !had) {
@@ -70,3 +71,9 @@ export function useGone(
 	}
 	return thread === null && left !== null ? left : undefined;
 }
+
+/** This one chat was, which a screen reader is told. A ban's own page says what it says. */
+export const isTaken = (
+	left: string | undefined,
+	status: Status | undefined
+): boolean => left !== undefined && !offOf(status);

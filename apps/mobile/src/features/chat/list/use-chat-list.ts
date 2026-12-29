@@ -8,7 +8,7 @@ import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { rosterHref, xolacerHref } from "@/lib/xolacer-paths";
 import { useActs } from "../acts/use-acts";
 import { useCachedInbox } from "../cache/chat-cache";
-import { isAnnouncements } from "../chat-model";
+import { isAnnouncements, isOn } from "../chat-model";
 import { COPY } from "../copy";
 import { openChatPolicy, useFirstVisit } from "../intro/use-intro";
 import {
@@ -19,6 +19,7 @@ import {
 import { pathsIn } from "../paths";
 import { requestsWaiting } from "../requests/requests-model";
 import { useRequests } from "../requests/use-requests";
+import { emailSupport } from "../use-support";
 import { useTyping } from "../use-typing";
 import { useStrip } from "../waiting/use-strip";
 import type { ChatListScreenData } from "./chat-list-data";
@@ -30,7 +31,8 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 	const status = useQuery(api.chat.reads.status, saved ? "skip" : {});
 	const paths = pathsIn(saved);
 	const needs = useNeedsConnection();
-	const whenLive = status?.live ? {} : "skip";
+	const on = isOn(status);
+	const whenLive = on ? {} : "skip";
 	const inbox = useQuery(api.chat.reads.inbox, whenLive);
 	const xolacer = useQuery(api.xolacers.myProfile.standing, whenLive);
 	const archived = useQuery(api.chat.reads.archivedCount, whenLive)?.count;
@@ -48,7 +50,7 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 	const typing = useTyping(open.map((row) => row.conversationId));
 	// Each minute: the times move on, and a mute runs out.
 	const now = useQueryNow(MINUTE_MS);
-	const requests = useRequests(status?.live);
+	const requests = useRequests(on);
 	const strip = useStrip(requests, inbox, needs);
 	const unsent = {
 		drafts: useDraftsWhile(useIsFocused()),
@@ -60,6 +62,7 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 			act,
 			continueIntro: goOn,
 			editProfile: () => router.push("/xolacer-edit"),
+			emailSupport,
 			findXolacer: () => router.push(rosterHref()),
 			open: (conversationId) =>
 				router.push({

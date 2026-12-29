@@ -343,7 +343,7 @@ export function timelineRows({
 							text: edit.text,
 						},
 					}
-				: (cardRow(item) ?? { id: item.itemId, kind: "note", text });
+				: (cardRow(item, closed) ?? { id: item.itemId, kind: "note", text });
 		if (!opensDay(down, index)) {
 			return [row];
 		}

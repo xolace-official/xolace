@@ -64,7 +64,7 @@ export async function restrict(
 			});
 		}
 	}
-	await ctx.db.insert("moderation_restrictions", {
+	const restrictionId = await ctx.db.insert("moderation_restrictions", {
 		by: staffClerkUserId ? "staff" : "auto",
 		byClerkUserId: staffClerkUserId,
 		createdAt: now,
@@ -74,6 +74,11 @@ export async function restrict(
 		reportId,
 		until,
 	});
+	await ctx.scheduler.runAt(
+		until,
+		internal.chat.moderation.restrictionOver.mark,
+		{ restrictionId }
+	);
 }
 
 /** Takes chat off their account for good, and ends every chat they have (`xolacers/ban.ts`). */

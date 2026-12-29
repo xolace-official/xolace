@@ -1,6 +1,6 @@
 import { type ComponentProps, type ReactElement, useState } from "react";
-import { Holding } from "../holding";
 import { Intro } from "../intro/intro";
+import { OffPage } from "../off-page";
 import { useChatListScreen } from "./chat-list-data";
 import { Chats } from "./chats";
 import { ListHeader } from "./list-header";
@@ -42,8 +42,14 @@ export function ChatListScreen({
 
 function Body(list: ComponentProps<typeof Chats>) {
 	const { actions, state } = useChatListScreen();
-	if (state.phase === "holding") {
-		return <Holding onHelp={actions.openHelp} />;
+	if (state.phase === "holding" || state.phase === "banned") {
+		return (
+			<OffPage
+				off={state}
+				onEmail={actions.emailSupport}
+				onHelp={actions.openHelp}
+			/>
+		);
 	}
 	if (state.phase === "intro") {
 		return (

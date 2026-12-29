@@ -11,13 +11,16 @@ const NONE = {};
 /**
  * How many messages wait, for the app icon and Connect's tab. One chat's number, never both
  * added up: Chat v1's where this build mounts it and it is live, else the Stream chat's.
- * Null while it isn't known, which leaves what already shows.
+ * None for someone Xolace took chat from. Null while it isn't known, which leaves what already shows.
  */
 export function useChatBadge(): number | null {
 	const stream = useUnreadBadge();
 	const status = useQuery(api.chat.reads.status, CHAT_V1_MOUNTED ? {} : "skip");
 	const live = CHAT_V1_MOUNTED && status?.live === true;
 	const badge: unknown = useQueries(live ? BADGE : NONE).badge;
+	if (live && status.banned) {
+		return 0;
+	}
 	if (live) {
 		return badge === undefined || badge instanceof Error
 			? null

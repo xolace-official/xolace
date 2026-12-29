@@ -13,7 +13,7 @@ import {
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { convexErrorCode } from "@/lib/convex-error-code";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
-import { nameOf } from "../chat-model";
+import { isOn, nameOf } from "../chat-model";
 import { leave } from "../leave";
 import { RATING } from "./copy";
 import type { RatingScreenData } from "./rating-data";
@@ -32,7 +32,7 @@ export function useRating(
 	const mine = useChatGeneration();
 	const connected = useConnected();
 	const needs = useNeedsConnection();
-	const live = useQuery(api.chat.reads.status, {})?.live;
+	const live = isOn(useQuery(api.chat.reads.status, {}));
 	const thread = useStableQuery(
 		api.chat.reads.thread,
 		live ? { conversationId: linkId } : "skip"
@@ -64,8 +64,16 @@ export function useRating(
 		}
 	};
 
+	const settled = () => {
+		busy.current = false;
+		setSending(null);
+	};
+
 	const sent = () => {
-		if (ownerOf(mine) !== null) {
+		if (ownerOf(mine) === null) {
+			// A ban came before the answer. Once it is lifted the stars are there again, to use.
+			settled();
+		} else {
 			// Something may have opened over the sheet, which has nothing left to ask once they are back.
 			onceInFront(navigation, () => leave(router));
 			toast(changes ? RATING.updated : RATING.sent);
@@ -88,8 +96,7 @@ export function useRating(
 			await rateNow({ clerkUserId, conversationId, rating: stars });
 			sent();
 		} catch (error) {
-			busy.current = false;
-			setSending(null);
+			settled();
 			if (convexErrorCode(error) === ERROR_CODES.chatNotRateable) {
 				setRefused(true);
 			} else if (ownerOf(mine) !== null) {
