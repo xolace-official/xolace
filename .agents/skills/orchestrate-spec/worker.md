@@ -23,6 +23,9 @@ build on, what to leave for later, and the owner's latest decisions.
   the tests of what calls them.
 - Iterate with `bun run check:changed`; the last run before you report is without
   `--quick`.
+- Before a live run, confirm that no paid service the test doesn't need is set on the
+  deployment (speech, music, talk agents), set a spending cap, and stop when it is
+  reached (`.agents/rules/testing.md`).
 - Run the code review the implement skill calls for, and fix what it finds.
 - Commit on your branch: Conventional Commits, one logical change each. Keep the
   branch local until the orchestrator relays the owner's go-ahead for the PR.

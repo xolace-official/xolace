@@ -41,6 +41,9 @@ export const CREATED_DEPLOYMENT_FILE = `${STATE_DIR}/convex-deployment`;
  */
 export const EXCLUDED_ENV = ["TELEGRAM_BOT_TOKEN", "EMAIL_TEST_MODE"] as const;
 
+/** Paid speech, music and talk: a full reflection makes real audio when these are set. */
+const VOICE_ENV_PREFIX = "ELEVENLABS_";
+
 export type ConvexRequest = { kind: "new" } | { kind: "select"; ref: string };
 
 /** What `.env.local` says after the Convex CLI selects a deployment. */
@@ -155,6 +158,19 @@ export const parseNames = (output: string): string[] =>
 
 const escapeRegExp = (text: string): string =>
 	text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Which env var names `--convex-env-from` copies, and which it leaves out and why. */
+export const splitEnvNames = (names: readonly string[], withVoice: boolean) => {
+	const isExcluded = (name: string) =>
+		(EXCLUDED_ENV as readonly string[]).includes(name);
+	const isVoice = (name: string) =>
+		!withVoice && name.startsWith(VOICE_ENV_PREFIX);
+	return {
+		copied: names.filter((name) => !(isExcluded(name) || isVoice(name))),
+		excluded: names.filter(isExcluded),
+		voice: names.filter(isVoice),
+	};
+};
 
 /** A value the CLI writes across lines: `'...` with no closing quote yet. */
 const opensMultiLine = (value: string): boolean =>
@@ -408,6 +424,8 @@ export interface ConvexOptions {
 	envFrom?: string;
 	expiration: string;
 	request?: ConvexRequest;
+	/** Copy the ElevenLabs keys too (`--with-voice`). */
+	withVoice: boolean;
 }
 
 interface Context {
@@ -531,7 +549,8 @@ const envList = (root: string, deployment: string, flag: string): string => {
 const copyEnv = (
 	ctx: Context,
 	sourceSpec: Extract<EnvSource, { ref: string }>,
-	target: DeploymentFacts
+	target: DeploymentFacts,
+	withVoice: boolean
 ) => {
 	const decision = decideEnvCopy(
 		sourceSpec,
@@ -559,10 +578,7 @@ const copyEnv = (
 	}
 	// Names come from their own call: the values stream is never parsed for display.
 	const names = parseNames(envList(ctx.root, source.name, "--names-only"));
-	const excluded = names.filter((name) =>
-		(EXCLUDED_ENV as readonly string[]).includes(name)
-	);
-	const copied = names.filter((name) => !excluded.includes(name));
+	const { copied, excluded, voice } = splitEnvNames(names, withVoice);
 	if (copied.length === 0) {
 		log(`convex: ${source.name} has no env vars to copy`);
 		return;
@@ -574,7 +590,7 @@ const copyEnv = (
 		{
 			cwd: join(ctx.root, BACKEND_DIR),
 			encoding: "utf8",
-			input: dropEnvEntries(values, names, excluded),
+			input: dropEnvEntries(values, names, [...excluded, ...voice]),
 			timeout: CLI_TIMEOUT_MS,
 		}
 	);
@@ -589,6 +605,11 @@ const copyEnv = (
 	);
 	if (excluded.length > 0) {
 		log(`convex: not copied (per deployment): ${excluded.join(", ")}`);
+	}
+	if (voice.length > 0) {
+		log(
+			`convex: not copied (paid voice): ${voice.join(", ")}. If this work needs voice: bun run setup:worktree --skip-install --convex-env-from ${source.name} --with-voice`
+		);
 	}
 };
 
@@ -708,7 +729,7 @@ export const setupConvex = (
 			log(`convex: ${envSource.reason}`);
 		}
 	} else {
-		copyEnv(ctx, envSource, target);
+		copyEnv(ctx, envSource, target, options.withVoice);
 	}
 	pointEnvFilesAt(root, envFiles, target, Boolean(options.request));
 };

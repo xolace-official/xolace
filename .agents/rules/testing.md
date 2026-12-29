@@ -10,7 +10,12 @@
 | Web / admin E2E | `bun run test:e2e -F @xolace/web` · `-F @xolace/admin` | Playwright + `@clerk/testing` against the E2E deployment, reset and seeded first | PRs touching web, admin or backend |
 | Mobile E2E | `bun run e2e` in `apps/mobile` (`.argent/e2e`, Argent 0.35) | a dev client or the `e2e` build on a simulator, signed in through `xolace://e2e-sign-in` | locally now; PRs touching mobile or backend once CI lands |
 | Mobile E2E (exploratory) | argent agent run from the PR title/body/diff | same build; reports, never blocks | same PRs |
-| Live evals | `test:evals:*` | model behavior (intensity, talk, letters check, memory, chat check) | PRs touching what each gate's workflow lists (`intensity-gate.yml`, `letters-gate.yml`); talk and memory only on request (`talk-gate.yml`, `memory-gate.yml`); chat by hand, never in CI |
+| Live evals | `test:evals:*` | model behavior (intensity, mirror, talk, letters check, memory, chat check) | PRs touching what each gate's workflow lists (`intensity-gate.yml`, `mirror-gate.yml`, `letters-gate.yml`); talk and memory only on request (`talk-gate.yml`, `memory-gate.yml`); chat by hand, never in CI |
+
+**Before any live run** (an eval, or a script or probe that calls real models): confirm
+that no paid service the test doesn't need is set on the deployment (speech, music, talk
+agents: the `ELEVENLABS_*` keys; `bunx convex env list --names-only` in `packages/backend`
+prints names, not values), set a spending cap, and stop when it is reached.
 
 The memory eval (`test:evals:memory`, #1074) is the one live eval that needs a
 backend: it seeds synthetic people into your own dev deployment (never a shared
@@ -45,6 +50,31 @@ The talk gate (`talk-gate.yml`) runs the same way: only when a PR is given the
 `run-talk-eval` label (once per labelling) or by hand from the Actions tab,
 never without the owner asking. A PR that changes a path it lists is labelled
 once, when it is ready.
+
+The mirror eval (`test:evals:mirror`, #1389) sends about 40 made-up entries
+(`ai/prompts/__evals__/mirror.cases.eval.ts`; the owner approves each one) through the
+live mirror, and a judge says which rule a mirror broke. A run costs about $0.60 and takes
+under a minute; it prints its own cost. `MIRROR_EVAL_CASES=<id>,<id>` is a cheap ungated run.
+
+- **Bar:** a rule may break in one more case than in the worst run of
+  `mirror.baseline.json`, never in every case it applies to. When an elevated
+  or crisis mirror newly gives advice or confirms a harsh self-judgement, that case runs
+  twice more, and the gate fails if either run breaks one of those two rules. It prints all three,
+  so read a break that didn't repeat too: this mirror can still say it. Runs of one
+  prompt vary (`invented` broke in 5 to 10 cases over eight runs), so a single gate run can
+  miss a moderate rise in `invented`: read the failures it prints, not only the result.
+- **A refused entry:** the classifier sometimes refuses a crisis entry, and the app then
+  shows help and a fixed line. The eval checks that it still reaches crisis and judges no
+  mirror. A refusal of any other entry fails, and so does more than one in a run.
+- **Recording:** `MIRROR_EVAL_RECORD=1` runs it three times (about $1.80). Record again
+  when a PR improves a rule (the old tolerance would hide a slide back), or changes the
+  judge, any elevated or crisis case, or more than five cases. Fewer changed cases are
+  listed but don't gate before that.
+- **In CI** a PR is graded against the base branch's baseline, so recording its own doesn't
+  turn it green. A PR that changes the judge, any elevated or crisis case or many
+  others, or lets a rule break more often on purpose, says why in its body and gets the
+  `mirror-baseline-change` label; re-run the job after adding it, and it is graded
+  against its own.
 
 The chat check's eval (`test:evals:chat`) and its latency script (`latency:chat`, on
 staging with `--deploy-key`, by a person) spend OpenAI credits, so run them only when the
