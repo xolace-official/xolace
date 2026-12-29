@@ -21,7 +21,13 @@ import {
 import { badgeOf } from "./badge";
 import { type Membership, membershipOf, membersOf } from "./core/conversations";
 import { messageById } from "./core/delivery";
-import { isMuted, markPushed, stateFor } from "./core/unread";
+import {
+	forgetPushed,
+	isMuted,
+	isPushedRead,
+	markPushed,
+	stateFor,
+} from "./core/unread";
 import { chatLive } from "./live";
 import { isBanned } from "./moderation/restrictions";
 import { isWaiting } from "./moderation/returning";
@@ -174,7 +180,7 @@ async function pushMessage(
 		type: "chat_message",
 	});
 	if (sent > 0 && !isQuiet) {
-		await markPushed(ctx, state, now);
+		await markPushed(ctx, state, now, itemId);
 	}
 }
 
@@ -189,6 +195,28 @@ export async function openTo(
 		!(membership.conversation.lock || (await isOver(ctx, membership)))
 		? membership
 		: null;
+}
+
+/**
+ * Once they have read what last sounded here, the next message may sound though it was a moment
+ * ago. Not with two phones or more: which one they read on nobody says, and the other would sound
+ * for every message of a chat they are in.
+ */
+export async function maySoundAgain(
+	ctx: MutationCtx,
+	conversationId: Id<"chat_conversations">,
+	profileId: ProfileId,
+	throughItemId: Id<"chat_items">
+): Promise<void> {
+	const state = await stateFor(ctx, conversationId, profileId);
+	if (
+		state &&
+		messageNotificationSuppressed(state.lastPushedAt, Date.now()) &&
+		(await isPushedRead(ctx, state, throughItemId)) &&
+		(await chatV1DevicesOf(ctx, profileId)).length < 2
+	) {
+		await forgetPushed(ctx, state);
+	}
 }
 
 /** How long what someone reads gathers before their other phones hear of it. */

@@ -110,8 +110,10 @@ export const pickedBackUp = internalMutation({
 	args: {
 		by: v.id("emotional_profiles"),
 		conversationId: v.id("chat_conversations"),
+		/** The event that says so in the chat. */
+		itemId: v.id("chat_items"),
 	},
-	handler: async (ctx, { by, conversationId }) => {
+	handler: async (ctx, { by, conversationId, itemId }) => {
 		const members = await membersOf(ctx, conversationId);
 		const them = members.find(({ profileId }) => profileId === by);
 		const other = members.find(({ profileId }) => profileId !== by);
@@ -139,7 +141,7 @@ export const pickedBackUp = internalMutation({
 				type: "chat_picked_back_up",
 			}));
 		if (sent) {
-			await markPushed(ctx, state, now);
+			await markPushed(ctx, state, now, itemId);
 		}
 		return null;
 	},

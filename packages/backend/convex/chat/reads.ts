@@ -60,7 +60,7 @@ import {
 	readOnly,
 	standingOf,
 } from "./policy";
-import { tellOtherPhones } from "./push";
+import { maySoundAgain, tellOtherPhones } from "./push";
 import { receiptsFor, receiptsSince } from "./receipts";
 import {
 	conversationKindValidator,
@@ -521,6 +521,8 @@ export const markRead = mutation({
 			receiptsSince: await receiptsSince(ctx, membership, queued),
 			throughItemId,
 		});
+		// Also when it took them no further: a chat picked back up has no place of its own.
+		await maySoundAgain(ctx, conversationId, profile._id, throughItemId);
 		if (isFurther) {
 			await tellOtherPhones(ctx, profile._id);
 		}

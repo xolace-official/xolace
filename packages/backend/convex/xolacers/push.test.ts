@@ -363,6 +363,47 @@ describe("the push of a chat that is picked back up", () => {
 		}
 	});
 
+	describe("within two minutes, as the Xolacer writes", () => {
+		/** Resting, then picked back up, and the seeker's phone told of one of those. */
+		const nextAfterReading = async (event: "picked_back_up" | "rested") => {
+			const both = await openPair();
+			const conversationId = both.conversationId as never;
+			const { root, seeker, xolacer } = both;
+			await rest(both);
+			await pickBackUp(xolacer, conversationId);
+			expect(await pushesTo(both, "seeker-new")).toHaveLength(1);
+			const { page } = await seeker.t.query(api.chat.reads.items, {
+				conversationId,
+				paginationOpts: { cursor: null, numItems: 5 },
+			});
+			await seeker.t.mutation(api.chat.reads.markRead, {
+				conversationId,
+				throughItemId: page.find((item) => item.event?.kind === event)
+					?.itemId as never,
+			});
+			vi.setSystemTime(Date.now() + 30_000);
+			const { itemId } = await xolacer.t.mutation(api.chat.messages.send, {
+				clientId: "after",
+				conversationId,
+				text: "Hello again",
+			});
+			await root.mutation(internal.chat.moderation.check.failOpen, { itemId });
+			return await pushesTo(both, "seeker-new");
+		};
+
+		it("sounds for someone who has seen it in the chat", async () => {
+			expect(await nextAfterReading("picked_back_up")).toMatchObject([
+				{ body: "Sent you a message", title: "River" },
+			]);
+		});
+
+		it("changes only the number for a read from before it, told late", async () => {
+			expect(await nextAfterReading("rested")).toEqual([
+				{ badge: 1, data: { type: "badge" } },
+			]);
+		});
+	});
+
 	it("can't be made to sound again and again, nor in a muted chat", async () => {
 		const both = await openPair();
 		const { conversationId } = both;

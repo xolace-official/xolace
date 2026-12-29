@@ -286,7 +286,10 @@ export const chatTables = {
 		/** When they archived it. Absent: it is in their list (`core/archive.ts`). */
 		archivedAt: v.optional(v.number()),
 		conversationId: v.id("chat_conversations"),
+		/** When a push here last sounded. Absent: never, or they have read the chat since. */
 		lastPushedAt: v.optional(v.number()),
+		/** What it was about: a message, or the chat picked back up. */
+		lastPushedItemId: v.optional(v.id("chat_items")),
 		markedUnread: v.optional(v.boolean()),
 		mute: v.optional(v.object({ until: v.optional(v.number()) })),
 		profileId: v.id("emotional_profiles"),

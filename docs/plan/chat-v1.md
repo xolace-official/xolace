@@ -129,6 +129,7 @@ mark-read never re-runs roster reads (ADR 0015).
 | `markedUnread` | optional boolean | Set by swipe-right "unread", and as a chat ends with something unread (§4); cleared by `markRead`. Shows the row as unread with no count |
 | `unreadAtEnd` | optional number | What `unread` was as the chat ended, when that alone set `markedUnread`. The mark goes once nothing is left to read, or the chat is reopened; one the person made themselves stays |
 | `lastPushedAt` | optional number | The 2-minute push window, per person per conversation |
+| `lastPushedItemId` | optional id | What sounded: a message, or the chat picked back up. Reading it ends the window (§7.2) |
 
 Indexes: `by_conversation_and_profile`, `by_profile_and_unread` (the badge).
 
@@ -864,7 +865,10 @@ and [Chat push previews and reply on Expo 58](https://github.com/xolace-official
 
 1. The master switch, then the existing chat toggle (chats, requests, announcements).
 2. Mute on the person's state row: a badge-only push.
-3. The 2-minute window (`lastPushedAt`): a message inside it sends a badge-only push.
+3. The 2-minute window (`lastPushedAt`): a message inside it sends a badge-only push. It ends
+   early once the person has read what sounded (`lastPushedItemId`), so the next message sounds
+   at once. Someone with two or more v1 phones keeps the full 2 minutes, or the
+   phone they aren't reading on would sound for every message (the owner, 29 December 2026).
 4. The preview setting: **Name and message** (default), **Name only**, **No name or
    message**. The server sends less when the setting asks for less.
 5. Only `push_devices` rows with `appVersion` (v1 builds) get the new types. Today's six

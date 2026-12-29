@@ -292,6 +292,76 @@ describe("a message push", () => {
 		]);
 	});
 
+	describe("within two minutes of one that sounded", () => {
+		const SOON = 30_000;
+		const next = async (chat: Chat) => {
+			later(SOON);
+			await say(chat.xolacer, chat);
+			return await pushesOf(chat);
+		};
+
+		it("sounds again once they have read the chat, and what they read isn't sent again", async () => {
+			const chat = await openChat();
+			const itemId = await say(chat.xolacer, chat);
+			expect(await pushesOf(chat)).toHaveLength(1);
+			await markRead(chat.seeker, chat, itemId);
+			expect(await pushesOf(chat)).toEqual([]);
+			expect(await next(chat)).toMatchObject([{ badge: 1, title: "River" }]);
+			// That one they haven't read.
+			expect(await next(chat)).toEqual([quiet(2)]);
+		});
+
+		it("sounds for one that was released as they read the one before", async () => {
+			const chat = await openChat();
+			const itemId = await say(chat.xolacer, chat);
+			await pushesOf(chat);
+			await say(chat.xolacer, chat);
+			await markRead(chat.seeker, chat, itemId);
+			expect(await pushesOf(chat)).toMatchObject([
+				{ badge: 1, title: "River" },
+			]);
+		});
+
+		it("doesn't sound again for someone who reads on one of two phones", async () => {
+			const chat = await openChat();
+			await phoneOf(chat.seeker, "seeker-old", "2.0.0");
+			const itemId = await say(chat.xolacer, chat);
+			await pushesOf(chat);
+			await markRead(chat.seeker, chat, itemId);
+			expect(await pushesOf(chat)).toEqual([quiet(0)]);
+			expect(await next(chat)).toEqual([quiet(1)]);
+		});
+
+		it("doesn't sound again for a read that takes them no further, or not as far as that one", async () => {
+			const chat = await openChat();
+			const [first, second] = [
+				await say(chat.xolacer, chat),
+				await say(chat.xolacer, chat),
+			];
+			await markRead(chat.seeker, chat, first);
+			await pushesOf(chat);
+			later(3 * MINUTE);
+			await say(chat.xolacer, chat);
+			expect((await pushesOf(chat)).at(-1)).toMatchObject({ title: "River" });
+			// The phone tells of these late: neither is the one that sounded.
+			await markRead(chat.seeker, chat, first);
+			expect(await next(chat)).toEqual([quiet(3)]);
+			await markRead(chat.seeker, chat, second);
+			expect(await next(chat)).toEqual([quiet(3)]);
+		});
+
+		it("costs a read nothing once the two minutes are over", async () => {
+			const chat = await openChat();
+			const itemId = await say(chat.xolacer, chat);
+			await pushesOf(chat);
+			const pushed = (await stateOf(chat, chat.seeker))?.lastPushedAt;
+			expect(pushed).toBeDefined();
+			later(2 * MINUTE);
+			await markRead(chat.seeker, chat, itemId);
+			expect((await stateOf(chat, chat.seeker))?.lastPushedAt).toBe(pushed);
+		});
+	});
+
 	it("changes only the number while the chat is muted, until the mute runs out", async () => {
 		const chat = await openChat();
 		await chat.seeker.t.mutation(api.chat.states.mute, {

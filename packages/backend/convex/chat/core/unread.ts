@@ -364,12 +364,52 @@ export const isMuted = (
 	state?.mute !== undefined &&
 	(state.mute.until ?? Number.POSITIVE_INFINITY) > now;
 
-/** They were just told of something here with a push that sounds. */
+/** They were just told of this item with a push that sounds. */
 export const markPushed = (
 	ctx: MutationCtx,
 	{ _id }: Doc<"chat_states">,
-	now: number
-): Promise<void> => ctx.db.patch("chat_states", _id, { lastPushedAt: now });
+	now: number,
+	itemId: Id<"chat_items">
+): Promise<void> =>
+	ctx.db.patch("chat_states", _id, {
+		lastPushedAt: now,
+		lastPushedItemId: itemId,
+	});
+
+/**
+ * Whether someone who has read this far has read what that push was about. An event has the
+ * ordinal of the message before it: only between those two does `seq` say which came later.
+ */
+export async function isPushedRead(
+	ctx: QueryCtx,
+	{ conversationId, lastPushedItemId }: Doc<"chat_states">,
+	throughItemId: Id<"chat_items">
+): Promise<boolean> {
+	const through = await ctx.db.get("chat_items", throughItemId);
+	if (
+		through?.conversationId !== conversationId ||
+		through.ordinal === undefined
+	) {
+		return false;
+	}
+	const pushed =
+		lastPushedItemId && (await ctx.db.get("chat_items", lastPushedItemId));
+	const { ordinal = 0, seq = 0 } = pushed || {};
+	return (
+		through.ordinal > ordinal ||
+		(through.ordinal === ordinal && through.seq >= seq)
+	);
+}
+
+/** They have read what it was about, so the next may sound at once. */
+export const forgetPushed = (
+	ctx: MutationCtx,
+	{ _id }: Doc<"chat_states">
+): Promise<void> =>
+	ctx.db.patch("chat_states", _id, {
+		lastPushedAt: undefined,
+		lastPushedItemId: undefined,
+	});
 
 /** Mutes it, or with no `mute` turns it back on. It is counted as unread all the same. */
 export async function muteFor(
