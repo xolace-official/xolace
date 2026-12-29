@@ -40,11 +40,18 @@ export const REPORT = {
 		/** From a request, or a chat nobody has written in: there is nothing to see. */
 		person: notToldOfReport,
 	},
-	/** Deleted so long ago that nobody has its words any more. */
+	/** Deleted so long ago that nobody has the words any more. */
 	notHeld: {
-		body: (name: string) =>
-			`It was deleted too long ago. You can still report ${name}.`,
-		title: "This message can't be reported any more",
+		message: {
+			body: "It was deleted too long ago.",
+			title: "This message can't be reported any more",
+		},
+		person: {
+			body: "Their account was deleted too long ago.",
+			title: "This person can't be reported any more",
+		},
+		/** After the message's, where they are still there. */
+		still: (name: string) => `You can still report ${name}.`,
 	},
 	reasons: {
 		contact_details: "Asked for my contact details, or to talk somewhere else",

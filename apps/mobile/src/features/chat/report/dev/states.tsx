@@ -7,6 +7,7 @@ import {
 	askedOf,
 	blockBody,
 	leftOf,
+	notHeldOf,
 	type Reported,
 	reasonsFor,
 } from "../report-model";
@@ -144,8 +145,29 @@ export const devStates: readonly DevState[] = [
 	{
 		id: "report-not-held",
 		options: CARD,
-		Screen: sheet({ name: "Amara", phase: "not held" }),
+		Screen: sheet({
+			...notHeldOf({ name: "Amara" }, true),
+			phase: "not held",
+		}),
 		title: "A message deleted too long ago to report",
+	},
+	{
+		id: "report-not-held-deleted",
+		options: CARD,
+		Screen: sheet({
+			...notHeldOf({ deleted: true, name: "this person" }, true),
+			phase: "not held",
+		}),
+		title: "The same, from someone whose account is deleted",
+	},
+	{
+		id: "report-person-not-held",
+		options: CARD,
+		Screen: sheet({
+			...notHeldOf({ deleted: true, name: "this person" }, false),
+			phase: "not held",
+		}),
+		title: "Someone whose account was deleted too long ago to report",
 	},
 	{
 		id: "report-loading",

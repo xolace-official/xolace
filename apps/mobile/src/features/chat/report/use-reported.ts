@@ -3,7 +3,7 @@ import { useQuery } from "convex/react";
 import { useState } from "react";
 import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
-import { canBlockIn, closedIn, isOn, nameIn } from "../chat-model";
+import { canBlockIn, closedIn, isDeleted, isOn, nameIn } from "../chat-model";
 import type { ReportRoute } from "../paths";
 import { useRequests } from "../requests/use-requests";
 import { useItems } from "../thread/use-items";
@@ -27,6 +27,7 @@ function useInChat(conversationId: string | undefined): Known {
 	return {
 		blank: empty,
 		blocked: !canBlockIn(thread),
+		deleted: isDeleted(thread),
 		isXolacer: role === "seeker",
 		name: nameIn(thread, "later"),
 		place: {

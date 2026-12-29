@@ -26,6 +26,8 @@ export interface Reported {
 	blank?: boolean;
 	/** They have blocked them already. */
 	blocked?: boolean;
+	/** Their account is deleted. */
+	deleted?: boolean;
 	isXolacer: boolean;
 	name: string;
 	/** Where they were met, and what a block there does. */
@@ -95,6 +97,20 @@ export function goneFrom({ requestId, xolacerProfileId }: ReportRoute) {
 		return COPY.requests.gone;
 	}
 	return xolacerProfileId ? ASKING.page.gone : { title: COPY.gone.left.title };
+}
+
+/** Said where nobody has the words any more. `them`: who can be reported in the message's place. */
+export function notHeldOf(
+	{ deleted, name }: Pick<Reported, "deleted" | "name">,
+	ofMessage: boolean
+): { body: string; them?: string; title: string } {
+	const { message, person, still } = REPORT.notHeld;
+	if (!ofMessage) {
+		return person;
+	}
+	return deleted
+		? message
+		: { ...message, body: `${message.body} ${still(name)}`, them: name };
 }
 
 export const refusedBy = (code: string | undefined): Refused | undefined => {
