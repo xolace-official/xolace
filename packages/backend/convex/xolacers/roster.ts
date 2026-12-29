@@ -52,7 +52,11 @@ const askedCardValidator = v.object({ ...cardFields, ask: askValidator });
 
 function cardOf(
 	xolacer: Doc<"xolacer_profiles">,
-	{ openCount, present }: { openCount: number; present: boolean }
+	{
+		isStopped = false,
+		openCount,
+		present,
+	}: { isStopped?: boolean; openCount: number; present: boolean }
 ): Infer<typeof directoryRowValidator> {
 	return {
 		bio: xolacer.bio ?? "",
@@ -61,7 +65,8 @@ function cardOf(
 		specialties: xolacer.specialties ?? [],
 		xolacerProfileId: xolacer.emotionalProfileId,
 		...publicRating(xolacer),
-		atCapacity: isAtOpenCap(openCount, MAX_OPEN_CONVERSATIONS),
+		// One whom Xolace stopped looks full, or the two together would tell of it.
+		atCapacity: isStopped || isAtOpenCap(openCount, MAX_OPEN_CONVERSATIONS),
 		present,
 		xolacerSince: xolacer.createdAt,
 	};
@@ -149,6 +154,7 @@ export const directory = query({
 			}
 			xolacers.push({
 				...cardOf(xolacer, {
+					isStopped: them.isStopped,
 					openCount: them.openCount,
 					present: present.has(id),
 				}),
@@ -307,6 +313,7 @@ export const profile = query({
 		return {
 			...page,
 			ask: askOf(standing),
+			available: page.available && !them.isStopped,
 			conversationId: chat?.conversationId,
 		};
 	},

@@ -41,20 +41,25 @@ export function DecideDialog({
 	onAct,
 	onOpenChange,
 	report,
+	sent,
 }: {
 	action: Action;
 	isOpen: boolean;
 	onAct: (terms: Terms) => void;
 	onOpenChange: (isOpen: boolean) => void;
 	report: Report;
+	/** What it was sent with, while that has no answer. It may still go through, so nothing else can. */
+	sent?: Terms;
 }) {
-	const [length, setLength] = useState<Length>();
-	const [isHiding, setIsHiding] = useState(true);
+	const isSent = sent !== undefined;
+	const [length, setLength] = useState(sent?.length);
+	const [isHiding, setIsHiding] = useState(!isSent || sent.alsoHide === true);
 	const [word, setWord] = useState("");
-	const canHide = canAlsoHide(action, report);
+	const canHide = canAlsoHide(action, report) || sent?.alsoHide === true;
 	const isReady =
-		(action !== "restrict" || length !== undefined) &&
-		(action !== "ban" || word.trim().toLowerCase() === BAN_WORD);
+		isSent ||
+		((action !== "restrict" || length !== undefined) &&
+			(action !== "ban" || word.trim().toLowerCase() === BAN_WORD));
 
 	return (
 		<AskDialog
@@ -71,13 +76,23 @@ export function DecideDialog({
 			open={isOpen}
 			question={questionOf(action, report)}
 		>
+			{isSent ? <p>No answer yet. It may still go through.</p> : null}
 			{action === "restrict" ? (
-				<LengthField acts={report.acts} length={length} onPick={setLength} />
+				<LengthField
+					acts={report.acts}
+					isLocked={isSent}
+					length={length}
+					onPick={setLength}
+				/>
 			) : null}
 			{canHide ? (
 				// biome-ignore lint/a11y/noLabelWithoutControl: the checkbox inside is the control
 				<label className="type-body flex cursor-pointer items-start gap-3 text-ink">
-					<Checkbox checked={isHiding} onCheckedChange={setIsHiding} />
+					<Checkbox
+						checked={isHiding}
+						disabled={isSent}
+						onCheckedChange={setIsHiding}
+					/>
 					<span>
 						Also hide the message, for both people. It can't be put back.
 					</span>
@@ -92,9 +107,10 @@ export function DecideDialog({
 					<Input
 						autoCapitalize="none"
 						autoComplete="off"
+						disabled={isSent}
 						onChange={({ target }) => setWord(target.value)}
 						spellCheck={false}
-						value={word}
+						value={isSent ? BAN_WORD : word}
 					/>
 				</label>
 			) : null}
@@ -104,10 +120,12 @@ export function DecideDialog({
 
 function LengthField({
 	acts,
+	isLocked,
 	length,
 	onPick,
 }: {
 	acts: Report["acts"];
+	isLocked: boolean;
 	length: Length | undefined;
 	onPick: (length: Length | undefined) => void;
 }) {
@@ -125,7 +143,7 @@ function LengthField({
 			>
 				{LENGTHS.map((one) => (
 					<ToggleGroupItem
-						disabled={!endsLater(one, acts, now)}
+						disabled={isLocked || !endsLater(one, acts, now)}
 						key={one}
 						value={one}
 					>

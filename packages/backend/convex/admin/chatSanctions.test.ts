@@ -4,6 +4,7 @@ import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
 	allScheduledCalls,
+	becomeXolacer,
 	expectCode,
 	openChat,
 } from "../test/fixtures.helpers";
@@ -237,6 +238,20 @@ describe("a restriction", () => {
 		await mark();
 	});
 
+	it("keeps on its report how long it was, once another takes its place", async () => {
+		const chat = await withReport();
+		const { reportId } = chat;
+		await decide(chat, reportId, { action: "restrict", length: "day" });
+		later(HOUR);
+		await decide(chat, await reported(chat, { itemId: undefined }), {
+			action: "restrict",
+			length: "month",
+		});
+		expect(
+			await staff(chat).query(chatReports.get, { reportId })
+		).toMatchObject({ action: "restrict", length: "day" });
+	});
+
 	it("needs a length, and one that ends after the one running, whose place it takes", async () => {
 		const chat = await withReport();
 		await expectCode(
@@ -285,6 +300,36 @@ describe("with a warning, a restriction or a ban", () => {
 			}
 		}
 	);
+
+	it("hides nothing that is gone already, and doesn't say that it did", async () => {
+		const chat = await openChat();
+		const itemId = await send(chat.xolacer, chat);
+		const reportId = await reported(chat, { itemId });
+		await chat.xolacer.t.mutation(api.chat.messages.remove, {
+			conversationId: chat.conversationId,
+			itemId,
+		});
+		await decide(chat, reportId, { action: "warn", alsoHide: true });
+		const report = await staff(chat).query(chatReports.get, { reportId });
+		expect(report).toMatchObject({ action: "warn", message: "deleted" });
+		expect(report).not.toHaveProperty("alsoHid");
+	});
+
+	it.each(["dismiss", "uphold", "hide"] as const)(
+		"only: with %s it is refused, and the message and the report stay",
+		async (action) => {
+			const chat = await withReport();
+			const { reportId } = chat;
+			await expectCode(
+				() => decide(chat, reportId, { action, alsoHide: true }),
+				"not_offered"
+			);
+			expect(
+				await staff(chat).query(chatReports.get, { reportId })
+			).toMatchObject({ message: "shown", status: "open" });
+			await decide(chat, reportId, { action, alsoHide: false });
+		}
+	);
 });
 
 describe("someone nothing can be done about", () => {
@@ -311,7 +356,15 @@ describe("someone nothing can be done about", () => {
 		],
 	] as const)("%s: only its closing is left", async (person, make) => {
 		const chat = await openChat();
+		const latestItemId = await send(chat.seeker, chat);
 		const reportId = await make(chat);
+		// One more upheld, or the next would bring nothing anyway. A ban counts afresh.
+		later(HOUR);
+		await decide(
+			chat,
+			await reported(chat, { itemId: undefined, latestItemId }),
+			{ action: "uphold" }
+		);
 		const before = await restrictions(chat);
 		expect(await acts(chat, reportId)).toMatchObject({
 			person,
@@ -433,6 +486,25 @@ describe("a second report upheld within 90 days", () => {
 		expect(await restrictions(chat)).toMatchObject([{}, { by: "auto" }]);
 	});
 
+	it("takes the place of a shorter one that is running", async () => {
+		const chat = await openChat();
+		const first = await reported(chat);
+		const second = await reported(chat);
+		const last = await reported(chat);
+		await decide(chat, first, { action: "restrict", length: "day" });
+		later(HOUR);
+		await uphold(chat, second);
+		const until = Date.now() + 7 * DAY;
+		expect(await uphold(chat, last)).toMatchObject({ restrictedUntil: until });
+		expect(await active(chat)).toMatchObject([
+			{ by: "auto", reportId: last, until },
+		]);
+		expect(await restrictions(chat)).toMatchObject([
+			{ by: "staff", until: Date.now() },
+			{ by: "auto" },
+		]);
+	});
+
 	it("brings nothing shorter than what is running", async () => {
 		const chat = await openChat();
 		await decide(chat, await reported(chat, { itemId: undefined }), {
@@ -462,6 +534,44 @@ describe("a second report upheld within 90 days", () => {
 		expect(await acts(chat, next)).toMatchObject({ restrictsToo: false });
 		await uphold(chat, next);
 		expect(await restrictions(chat)).toHaveLength(1);
+	});
+});
+
+describe("whether they leave the roster with a ban", () => {
+	const leaves = async (chat: Chat, more?: Partial<Report>) =>
+		(await acts(chat, await reported(chat, more)))?.leavesRoster;
+	const NO_CHAT = { conversationId: undefined, itemId: undefined };
+
+	it("goes by what they are, not by what they are in this chat", async () => {
+		const chat = await openChat();
+		const { root, seeker, xolacer } = chat;
+		const ofSeeker = {
+			itemId: undefined,
+			reporterProfileId: xolacer.profileId,
+			subjectProfileId: seeker.profileId,
+		};
+		expect(await leaves(chat)).toBe(true);
+		expect(await leaves(chat, NO_CHAT)).toBe(true);
+		expect(await leaves(chat, ofSeeker)).toBe(false);
+		await becomeXolacer(seeker);
+		expect(await leaves(chat, ofSeeker)).toBe(true);
+		// Nobody finds one who hasn't finished their page.
+		const finished = (complete: boolean) =>
+			root.run(async (ctx) => {
+				const rows = await ctx.db.query("xolacer_profiles").collect();
+				for (const { _id, emotionalProfileId } of rows) {
+					if (emotionalProfileId === seeker.profileId) {
+						await ctx.db.patch("xolacer_profiles", _id, { complete });
+					}
+				}
+			});
+		await finished(false);
+		expect(await leaves(chat, ofSeeker)).toBe(false);
+		await finished(true);
+		await root.run((ctx) =>
+			ctx.db.patch("users", seeker.userId, { isXolacer: false })
+		);
+		expect(await leaves(chat, ofSeeker)).toBe(false);
 	});
 });
 
@@ -690,6 +800,22 @@ describe("the restrictions in force", () => {
 		later(DAY);
 		expect(await active(chat)).toMatchObject([{ kind: "ban" }]);
 		expect(JSON.stringify(await active({ root }))).not.toContain("cruel");
+	});
+
+	it("say of a restriction that they are banned too", async () => {
+		const chat = await withReport();
+		await decide(chat, chat.reportId, { action: "restrict", length: "week" });
+		expect(await active(chat)).toMatchObject([{ isBannedToo: false }]);
+		await decide(chat, await reported(chat, { itemId: undefined }), {
+			action: "ban",
+		});
+		const [ban, restriction] = await active(chat);
+		expect(ban).toMatchObject({ isBannedToo: false, kind: "ban" });
+		expect(restriction).toMatchObject({ isBannedToo: true, kind: "restrict" });
+		await staff(chat).mutation(chatSanctions.lift, {
+			restrictionId: ban?._id as Id<"moderation_restrictions">,
+		});
+		expect(await active(chat)).toMatchObject([{ isBannedToo: false }]);
 	});
 
 	it("lifts one, once, in the log, and it stays on the report as lifted", async () => {

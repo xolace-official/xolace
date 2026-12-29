@@ -79,6 +79,7 @@ export function DecideSection({ report }: { report: Report }) {
 					onAct={(terms) => send({ action: asked.action, reportId, ...terms })}
 					onOpenChange={setIsAsking}
 					report={report}
+					sent={unanswered?.action === asked.action ? unanswered : undefined}
 				/>
 			) : null}
 		</Section>

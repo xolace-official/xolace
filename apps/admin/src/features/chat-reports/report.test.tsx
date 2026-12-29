@@ -27,6 +27,7 @@ const DAY = 86_400_000;
 
 const server = vi.hoisted(() => ({
 	addNote: vi.fn(),
+	asked: [] as unknown[],
 	connected: true,
 	decide: vi.fn(),
 	liftPause: vi.fn(),
@@ -55,11 +56,17 @@ vi.mock("convex/react", () => ({
 				| "openReport"
 				| "setLock"
 		],
-	useQuery: (_: never, args: unknown) =>
-		args === "skip" ? undefined : server.report,
+	useQuery: (_: never, args: unknown) => {
+		if (args === "skip") {
+			return;
+		}
+		server.asked.push(args);
+		return server.report;
+	},
 }));
 
 const ACTS = {
+	leavesRoster: true,
 	lock: {} as { lockedAt?: number } | null,
 	person: "here",
 	restrictsToo: false,
@@ -111,6 +118,7 @@ beforeEach(() => {
 	vi.useFakeTimers({ shouldAdvanceTime: true });
 	vi.setSystemTime(NOW);
 	vi.clearAllMocks();
+	server.asked = [];
 	server.connected = true;
 	server.signedIn = true;
 	server.report = REPORT;
@@ -159,6 +167,14 @@ async function confirm(name: string) {
 }
 const section = (name: string) => within(screen.getByRole("region", { name }));
 const says = (text: string) => screen.getByText(text, { exact: false });
+/** Has `send` answer only once it is told to. */
+function answersLater(send: typeof server.decide) {
+	const reply = Promise.withResolvers<unknown>();
+	send.mockReturnValue(reply.promise);
+	return reply;
+}
+const waitItOut = () =>
+	act(() => vi.advanceTimersByTimeAsync(ANSWERS_WITHIN_MS));
 
 describe("opening a report", () => {
 	it("asks for what was said once a visit, however often it draws", async () => {
@@ -207,6 +223,16 @@ describe("opening a report", () => {
 		await open(null);
 		expect(screen.getByText("This report isn't here")).toBeTruthy();
 		expect(server.openReport).not.toHaveBeenCalled();
+	});
+});
+
+describe("a page left open", () => {
+	it("asks again each minute, since what can be done changes with time", async () => {
+		await open();
+		expect(server.asked.at(-1)).toEqual({ now: NOW, reportId: "r1" });
+		await act(() => vi.advanceTimersByTimeAsync(60_000));
+		expect(server.asked.at(-1)).toEqual({ now: NOW + 60_000, reportId: "r1" });
+		expect(server.openReport).toHaveBeenCalledTimes(1);
 	});
 });
 
@@ -413,14 +439,6 @@ describe("deciding", () => {
 		expect(server.decide).toHaveBeenCalledTimes(2);
 	});
 
-	/** Has `send` answer only once it is told to. */
-	function answersLater(send: typeof server.decide) {
-		const reply = Promise.withResolvers<unknown>();
-		send.mockReturnValue(reply.promise);
-		return reply;
-	}
-	const waitItOut = () =>
-		act(() => vi.advanceTimersByTimeAsync(ANSWERS_WITHIN_MS));
 	const NO_ANSWER = [
 		"No answer yet",
 		{
@@ -540,6 +558,7 @@ const OFF_ROSTER = /They leave the roster\./;
 const SAYS_7_DAYS = /they also can't send messages for 7 days/;
 const TOLD_ACTED = /told that we took action/;
 const TOLD_LOOKED = /told that we looked into it/;
+const NOT_YET = /No answer yet/;
 const UPHOLDS = /It closes as upheld/;
 const TOLD = /told that we (.*?),/;
 
@@ -662,6 +681,14 @@ describe("doing something about the person", () => {
 			return said;
 		};
 		expect(await told({})).toBe("looked into it");
+		// Their role in this chat has no part in it.
+		now({ ...REPORT, acts: { ...ACTS, leavesRoster: false } });
+		expect((await asked("Ban from chat")).queryByText(OFF_ROSTER)).toBeNull();
+		await answer("Cancel");
+		const about = { ...REPORT.about, role: "seeker" };
+		now({ ...REPORT, about });
+		expect((await asked("Ban from chat")).getByText(OFF_ROSTER)).toBeTruthy();
+		await answer("Cancel");
 		expect(await told({ restrictsToo: true })).toBe("took action");
 		expect(await told({ tells: "acted" })).toBe("took action");
 		expect(await told({ tells: "worry" })).toBe("read it");
@@ -728,20 +755,85 @@ describe("doing something about the person", () => {
 			...CLOSED,
 			action: "restrict",
 			alsoHid: true,
-			restrictions: [
-				{
-					_id: "s1",
-					by: "staff",
-					createdAt: NOW,
-					kind: "restrict",
-					reportId: "r1",
-					until: NOW + DAY,
-				},
-			],
+			length: "day",
 		});
 		expect(screen.getByText("Outcome").parentElement?.textContent).toBe(
 			"OutcomeRestricted for 24 hours by user_ash, 20 Dec 2026, 15:00 UTCThe message was hidden too"
 		);
+	});
+
+	it("shows what was sent while there is no answer, and nothing else can be picked", async () => {
+		const reply = answersLater(server.decide);
+		await open();
+		const first = await asked("Restrict");
+		await user.click(pressable(first, "7 days"));
+		await user.click(first.getByRole("checkbox"));
+		await answer("Restrict");
+		await waitItOut();
+
+		const again = await asked("Restrict");
+		const isHiding = () =>
+			again.getByRole("checkbox").getAttribute("aria-checked");
+		expect(again.getByText(NOT_YET)).toBeTruthy();
+		expect(isHiding()).toBe("false");
+		await user.click(again.getByRole("checkbox"));
+		expect(isHiding()).toBe("false");
+		const isPicked = (name: string) =>
+			pressable(again, name).getAttribute("aria-pressed") === "true";
+		expect(isPicked("7 days")).toBe(true);
+		expect(pressable(again, "30 days").disabled).toBe(true);
+
+		// It failed after all: they stay as they were, and can be changed.
+		await act(async () => reply.reject(new Error("refused")));
+		expect(again.queryByText(NOT_YET)).toBeNull();
+		expect(isHiding()).toBe("false");
+		expect(isPicked("7 days")).toBe(true);
+		await user.click(pressable(again, "30 days"));
+		await answer("Restrict");
+		expect(server.decide.mock.calls).toEqual([
+			[{ action: "restrict", length: "week", reportId: "r1" }],
+			[{ action: "restrict", length: "month", reportId: "r1" }],
+		]);
+	});
+
+	it("asks for the word again when a ban failed after all", async () => {
+		const reply = answersLater(server.decide);
+		const { now } = await open();
+		const first = await asked("Ban from chat");
+		await user.type(first.getByRole("textbox"), "ban");
+		await answer("Ban from chat");
+		await waitItOut();
+		// Someone else hid it since: what was sent is still what is shown.
+		now({ ...REPORT, message: "hidden" });
+
+		const again = await asked("Ban from chat");
+		const box = again.getByRole<HTMLInputElement>("textbox");
+		expect([box.value, box.disabled]).toEqual(["ban", true]);
+		expect(again.getByRole("checkbox").getAttribute("aria-checked")).toBe(
+			"true"
+		);
+		expect(pressable(again, "Ban from chat").disabled).toBe(false);
+		await act(async () => reply.reject(new Error("refused")));
+		expect([box.value, box.disabled]).toEqual(["", false]);
+		expect(again.queryByRole("checkbox")).toBeNull();
+		expect(pressable(again, "Ban from chat").disabled).toBe(true);
+	});
+
+	it("doesn't take Unlock for an answer to a lock that has none yet", async () => {
+		const reply = answersLater(server.setLock);
+		const { now } = await open();
+		await confirm("Lock chat");
+		await waitItOut();
+		expect(isOff("Lock chat")).toBe(false);
+		now({ ...REPORT, acts: { ...ACTS, lock: { lockedAt: NOW } } });
+		expect(isOff("Unlock")).toBe(true);
+		await act(async () => reply.resolve(null));
+		expect(isOff("Unlock")).toBe(false);
+		await confirm("Unlock");
+		expect(server.setLock.mock.calls).toEqual([
+			[{ locked: true, reportId: "r1" }],
+			[{ locked: false, reportId: "r1" }],
+		]);
 	});
 
 	it("says why when the server refuses", async () => {

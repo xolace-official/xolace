@@ -84,22 +84,12 @@ export function strikesOf({ restrictions }: Pick<Report, "restrictions">) {
 
 /** How it was closed, with for how long. */
 export function outcomeOf({
-	_id,
 	action,
-	restrictions,
-}: Pick<Report, "_id" | "action" | "restrictions">) {
+	length,
+}: Pick<Report, "action" | "length">) {
 	if (!action) {
 		return;
 	}
-	const given = restrictions.find(
-		({ by, reportId }) => by === "staff" && reportId === _id
-	);
-	const length =
-		action === "restrict" && given?.until !== undefined
-			? LENGTHS.find(
-					(one) => lengthMs(one) === (given.until ?? 0) - given.createdAt
-				)
-			: undefined;
 	return length
 		? `${OUTCOME_LABEL[action]} for ${LENGTH_LABEL[length]}`
 		: OUTCOME_LABEL[action];

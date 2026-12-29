@@ -15,6 +15,7 @@ import {
 	restrictionLengthValidator,
 } from "../chat/moderation/validators";
 import { adminMutation, adminQuery } from "../lib/adminAuth";
+import { queryNowArg } from "../lib/queryClock";
 import {
 	CHAT_REPORT_NOTE_MAX_CHARS,
 	ERROR_CODES,
@@ -65,9 +66,12 @@ export const listQueue = adminQuery({
 	returns: paginationResultValidator(rowValidator),
 });
 
-/** All there is to a report but its evidence. Null for an address that is none. */
+/**
+ * All there is to a report but its evidence. Null for an address that is none. By the server's
+ * clock: `now` only runs it again, as what can be done changes with time alone.
+ */
 export const get = adminQuery({
-	args: { reportId: v.string() },
+	args: { now: queryNowArg, reportId: v.string() },
 	handler: async (ctx, { reportId }) => {
 		const report = await reportIn(ctx, reportId);
 		return report && (await detailOf(ctx, report));
@@ -189,12 +193,15 @@ const LOGGED = {
 async function requireOffered(
 	ctx: QueryCtx,
 	report: Doc<"moderation_reports">,
-	{ action, length, now }: Decision & { now: number }
+	{ action, alsoHide, length, now }: Decision & { now: number }
 ) {
 	if (action === "hide" && !report.itemId) {
 		throw refuse("nothing_to_hide", "This report is of no message.");
 	}
 	if (!(action === "warn" || action === "restrict" || action === "ban")) {
+		if (alsoHide) {
+			throw refuse("not_offered", "The message can't be hidden with this.");
+		}
 		return;
 	}
 	const { person, restrictedUntil = 0, warning } = await actsOf(ctx, report);

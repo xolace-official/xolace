@@ -137,12 +137,11 @@ const nameIn = ({ about: { name } }: Report) =>
 
 export function questionOf(action: Action, report: Report): Question {
 	const { act, asks, title } = DECISIONS[action];
-	const isXolacer = report.about.role === "xolacer";
 	return {
 		act,
 		description: [
 			asks,
-			action === "ban" && isXolacer && "They leave the roster.",
+			action === "ban" && report.acts.leavesRoster && "They leave the roster.",
 			restrictsToo(action, report) &&
 				"This is the second report upheld about them in 90 days, so they also can't send messages for 7 days. That's a strike.",
 			toldOf(action, report),

@@ -156,6 +156,7 @@ describe("the restrictions", () => {
 		about: { isDeleted: false, name: "Camper AB12", role: "seeker" },
 		by: "auto",
 		createdAt: NOW - HOUR,
+		isBannedToo: false,
 		kind: "restrict",
 		reportId: "r2",
 		until: NOW + DAY,
@@ -198,6 +199,28 @@ describe("the restrictions", () => {
 	it("say that there are none", () => {
 		show([]);
 		expect(screen.getByText("Nobody is restricted")).toBeTruthy();
+	});
+
+	it("promise nobody who is banned too that they can send again", async () => {
+		const asks = async (restriction: unknown) => {
+			show([restriction]);
+			await userEvent.click(
+				screen.getByRole("button", { name: "Lift for Camper AB12" })
+			);
+			const { textContent } = await screen.findByRole("alertdialog");
+			cleanup();
+			return textContent;
+		};
+		const canSend = "They can send messages again right away";
+		const cannot =
+			"They're also banned from chat, so they still can't send messages.";
+		const alone = await asks(AUTO);
+		expect(alone).toContain(canSend);
+		expect(alone).not.toContain(cannot);
+		const both = await asks({ ...AUTO, isBannedToo: true });
+		expect(both).toContain(cannot);
+		expect(both).not.toContain(canSend);
+		expect(both).toContain("no longer counts as a strike");
 	});
 
 	it("are lifted once it is confirmed, in words for each", async () => {

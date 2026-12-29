@@ -307,6 +307,28 @@ describe.each(STOPS)("once %s meanwhile", (_, stops, reason, text) => {
 			{ blocked: { reason: "ended" } },
 		]);
 	});
+
+	it("a crisis is still heard, and staff are told whether its writer could see a card", async () => {
+		openai.decisions.answers = { crisis: 0.93, self_harm: 0.9 };
+		const chat = await openChat();
+		await send(chat.seeker, chat, "It's tonight");
+		await stops(chat);
+		const noticed = await noticedBy(chat.xolacer, chat);
+
+		await pass(NEVER);
+		expect(await noticedBy(chat.xolacer, chat)).toEqual(noticed);
+		const isShown = reason !== "banned";
+		expect(
+			await chat.root.run((ctx) => ctx.db.query("escalation_events").collect())
+		).toMatchObject([
+			{ actionTaken: isShown ? "resources_shown" : "help_card_not_shown" },
+		]);
+		await lifted(chat);
+		const cards = (await pageFor(chat.seeker, chat)).map(
+			({ card }) => card?.kind
+		);
+		expect(cards.includes("crisis_resources")).toBe(isShown);
+	});
 });
 
 it("goes out when the restriction on its author ran out meanwhile, or is the other's", async () => {
