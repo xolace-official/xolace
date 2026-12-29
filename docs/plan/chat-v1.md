@@ -141,7 +141,7 @@ Indexes: `by_conversation_and_profile`, `by_profile_and_unread` (the badge).
 | `author` | `{ kind: "member", profileId } \| { kind: "facilitator", persona } \| { kind: "xolace", staffClerkUserId? }` | The staff member is kept for audit and never returned to a camper. `XOLACE_SYSTEM_USER_ID` goes |
 | `authorProfileId` | optional id | Flat copy of a member author, for the indexes below |
 | `state` | `"pending" \| "released" \| "blocked"` | Cards and timeline events are written `released`. The validator leaves room to add `scheduled` (with `sendAt`) later |
-| `blockReason` | optional `"contact_details" \| "sexual_content" \| "threat" \| "violence" \| "minors" \| "other" \| "resting" \| "ended"` | Shown only to the author. The last two: the chat stopped while it was being checked |
+| `blockReason` | optional `"contact_details" \| "sexual_content" \| "threat" \| "violence" \| "minors" \| "other" \| "contact_unchecked" \| "resting" \| "ended" \| "locked" \| "restricted" \| "banned"` | Shown only to the author. `contact_unchecked`: it may share contact details, and the check gave no answer. The last five: the chat, or its author's place in it, stopped while it was being checked |
 | `audience` | optional profile id | Absent: everyone. Set: one member only (a crisis card, a warning), beside another item at that item's `seq` (§5.3) |
 | `parts` | array of `{ type: "text", text, facets? }` | `facets`: `{ start, end, style, url? }[]`, optional. Announcements use them in v1 (`url` only on a `link` style); chat messages don't set them yet. The union widens to `audio`, `image`, `link`, `poll`, `sticker` when each is built; clients show `fallbackText` for any part they don't know |
 | `title` | optional string | Only an announcement has one |
@@ -668,7 +668,7 @@ one, and none can be quoted. A page of the timeline reads them apart from what e
 shares, so nobody else's page changes.
 
 **The cards' words**, approved by the owner on 29 December 2026 ([#1318](https://github.com/xolace-official/xolace/issues/1318)),
-those of §5.2 and §5.4 with them. `{name}` is the other person's, as the chat shows it.
+those of §5.2 and §5.4 with them. This is the record of that approval; the source is the code. `{name}` is the other person's, as the chat shows it.
 
 | Card | Title | Words |
 |---|---|---|
