@@ -9,6 +9,7 @@ import {
 	KIT_REVIEW,
 	KIT_REVIEW_REASONS,
 	KIT_TAKEDOWN_REASONS,
+	openingTimeAt,
 	RETENTION_KEEPS_LONGER,
 	retentionShortens,
 	VOICE_SLUGS,
@@ -526,5 +527,21 @@ describe("the kit review rules", () => {
 		})) {
 			expect(reviewRules).toContain(`\`${reason}\``);
 		}
+	});
+});
+
+describe("openingTimeAt", () => {
+	it("starts the morning at 4, the afternoon at 12 and the evening at 17", () => {
+		const hours = [0, 3, 4, 11, 12, 16, 17, 23];
+		expect(hours.map(openingTimeAt)).toEqual([
+			"evening",
+			"evening",
+			"morning",
+			"morning",
+			"afternoon",
+			"afternoon",
+			"evening",
+			"evening",
+		]);
 	});
 });

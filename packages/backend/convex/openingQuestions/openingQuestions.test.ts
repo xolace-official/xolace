@@ -10,7 +10,6 @@ import {
 	revenuecatMock,
 } from "../test/mocks.helpers";
 import { FIRST_SET } from "./firstSet";
-import { REPEAT_AFTER_MS } from "./pick";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
@@ -27,6 +26,8 @@ vi.mock("../lib/pushNotifications", async (orig) => ({
 
 const NOW = Date.UTC(2026, 5, 10, 12);
 const HOUR_MS = 3_600_000;
+/** The rule itself, not the constant that keeps it: 14 days, as the ticket has it. */
+const FOURTEEN_DAYS_MS = 14 * 24 * HOUR_MS;
 const FORBIDDEN = /forbidden|Admin role required/;
 const NOT_AUTHENTICATED = /not_authenticated|Not authenticated/;
 const TOO_LONG = /at most 120 characters/;
@@ -92,19 +93,31 @@ describe("the pick", () => {
 		await add({ text: "two" });
 		await show(questionId);
 		expect(await waiting()).toEqual(["two"]);
-		vi.setSystemTime(NOW + REPEAT_AFTER_MS - HOUR_MS);
+		vi.setSystemTime(NOW + FOURTEEN_DAYS_MS - HOUR_MS);
 		expect(await waiting()).toEqual(["two"]);
-		vi.setSystemTime(NOW + REPEAT_AFTER_MS + HOUR_MS);
+		vi.setSystemTime(NOW + FOURTEEN_DAYS_MS + HOUR_MS);
 		expect((await waiting()).sort()).toEqual(["one", "two"]);
+	});
+
+	it("gives each person an order of their own, the same at every look", async () => {
+		const kofi = await asNewUser(2, user.root);
+		for (const text of ["a", "b", "c", "d", "e"]) {
+			await add({ text });
+		}
+		const mine = await waiting();
+		expect(await waiting()).toEqual(mine);
+		const theirs = await waiting("morning", kofi);
+		expect(theirs).not.toEqual(mine);
+		expect([...theirs].sort()).toEqual([...mine].sort());
 	});
 
 	it("counts from the last time it was shown, and only for who saw it", async () => {
 		const kofi = await asNewUser(2, user.root);
 		const questionId = await add();
 		await show(questionId);
-		vi.setSystemTime(NOW + REPEAT_AFTER_MS - HOUR_MS);
+		vi.setSystemTime(NOW + FOURTEEN_DAYS_MS - HOUR_MS);
 		await show(questionId);
-		vi.setSystemTime(NOW + REPEAT_AFTER_MS + HOUR_MS);
+		vi.setSystemTime(NOW + FOURTEEN_DAYS_MS + HOUR_MS);
 		expect(await waiting()).toEqual([]);
 		expect(await waiting("morning", kofi)).toEqual(["What stands out?"]);
 	});
@@ -112,7 +125,7 @@ describe("the pick", () => {
 	it("isn't fooled by a phone whose clock runs ahead", async () => {
 		await show(await add());
 		const ahead = await user.t.query(api.openingQuestions.pick.waiting, {
-			now: NOW + 2 * REPEAT_AFTER_MS,
+			now: NOW + 2 * FOURTEEN_DAYS_MS,
 			timeOfDay: "morning",
 		});
 		expect(ahead).toEqual([]);
@@ -120,7 +133,7 @@ describe("the pick", () => {
 
 	it("keeps no record of a view that no longer holds a question back", async () => {
 		await show(await add({ text: "old" }));
-		vi.setSystemTime(NOW + REPEAT_AFTER_MS + HOUR_MS);
+		vi.setSystemTime(NOW + FOURTEEN_DAYS_MS + HOUR_MS);
 		const recent = await add({ text: "new" });
 		await show(recent);
 		expect((await views()).map((v) => v.questionId)).toEqual([recent]);

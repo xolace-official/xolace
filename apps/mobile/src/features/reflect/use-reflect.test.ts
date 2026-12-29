@@ -191,6 +191,62 @@ describe("before the server has answered", () => {
 	});
 });
 
+describe("a picked question", () => {
+	const QUESTION = { questionId: "q1", text: "What is today asking of you?" };
+	const SHOWN = ["openingQuestions/pick:markShown", { questionId: "q1" }];
+	/** Reflect opened with a question already on the phone. */
+	const open = async (server: Record<string, unknown>) => {
+		hook.unmount();
+		app.called = [];
+		app.server = server;
+		app.waiting = [QUESTION];
+		hook = renderHook(() => useReflectData(), undefined);
+		await settle();
+	};
+
+	it("is asked, and marked shown", async () => {
+		await open({ [ACTIVE]: null });
+		expect(state().prompt).toBe(QUESTION.text);
+		expect(app.called).toEqual([SHOWN]);
+	});
+
+	it("isn't marked until it's known that no session takes the screen", async () => {
+		await open({});
+		expect(state().prompt).toBe(QUESTION.text);
+		expect(app.called).toEqual([]);
+		await answer({ [ACTIVE]: null });
+		expect(app.called).toEqual([SHOWN]);
+	});
+
+	it("isn't used up by a session being picked up again", async () => {
+		await open({ [ACTIVE]: MIRROR });
+		await answer({ [BY_ID]: MIRROR });
+		await land();
+		expect(state().stage).toBe("mirror");
+		expect(app.called).toEqual([]);
+	});
+
+	it("goes with their words, and only its source with the mirror", async () => {
+		await open({ [ACTIVE]: null });
+		write("rest");
+		await send();
+		const opening = {
+			kind: "question",
+			ref: "q1",
+			source: "picked",
+			text: QUESTION.text,
+		};
+		expect(app.called).toContainEqual([
+			"sessions:initiate",
+			expect.objectContaining({ opening }),
+		]);
+		await answer({ [BY_ID]: { ...MIRROR, opening, safeguardLevel: "none" } });
+		expect(
+			posthog.capture.mock.calls.filter(([name]) => name === "opening_answered")
+		).toEqual([["opening_answered", { source: "picked" }]]);
+	});
+});
+
 describe("a session found open after they began writing", () => {
 	it("takes the screen without their words in it, and gives them back after", async () => {
 		write("long day");
@@ -228,16 +284,22 @@ describe("a session found open after they began writing", () => {
 		expect(started()).toBe(0);
 	});
 
-	it("keeps them apart too while that one is still being read", async () => {
-		const reading = { ...MIRROR, mirrorText: undefined, state: "processing" };
+	it("keeps them apart too while that one is read, even with no words to show for it", async () => {
+		const reading = {
+			...MIRROR,
+			mirrorText: undefined,
+			rawInput: undefined,
+			state: "processing",
+		};
 		write("long day");
 		await send();
 		await answer({ [ACTIVE]: reading, [BY_ID]: reading });
+		expect(state().stage).toBe("wait");
 		expect(
 			state()
 				.yourWords.map(([t]) => t)
 				.join("")
-		).toBe("long week");
+		).toBe("");
 		expect(started()).toBe(0);
 	});
 

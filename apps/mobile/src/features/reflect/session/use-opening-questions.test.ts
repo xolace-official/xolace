@@ -2,7 +2,15 @@
  * Failure modes: a failed read takes the app down where the built-in question
  * should show; a question seen with no connection is asked again on reopening.
  */
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
 import type { Opening } from "../reflect-model";
 import { useMarkShown, useOpeningQuestions } from "./use-opening-questions";
@@ -15,6 +23,7 @@ afterAll(() => {
 type Update = (store: object, args: { questionId: string }) => void;
 const server = vi.hoisted(() => ({
 	answer: undefined as unknown,
+	asked: {},
 	mark: vi.fn(() => Promise.resolve(null)),
 	update: undefined as undefined | Update,
 }));
@@ -25,7 +34,10 @@ vi.mock("convex/react", () => ({
 			return server.mark;
 		},
 	}),
-	useQueries: () => ({ questions: server.answer }),
+	useQueries: (asked: { questions: { args: object } }) => {
+		server.asked = asked.questions.args;
+		return { questions: server.answer };
+	},
 }));
 // The test renderer's React is older than useEffectEvent.
 vi.mock("react", async (original) => ({
@@ -51,7 +63,27 @@ beforeEach(() => {
 	vi.clearAllMocks();
 });
 
+const { TZ } = process.env;
+afterEach(() => {
+	vi.useRealTimers();
+	if (TZ === undefined) {
+		delete process.env.TZ;
+	} else {
+		process.env.TZ = TZ;
+	}
+});
+
 describe("the questions Reflect may ask", () => {
+	it("are the ones for the time on their own clock", () => {
+		process.env.TZ = "Asia/Tokyo";
+		vi.useFakeTimers({ now: Date.UTC(2026, 5, 10, 23) });
+		renderHook(useOpeningQuestions, undefined);
+		expect(server.asked).toMatchObject({ timeOfDay: "morning" });
+		vi.setSystemTime(Date.UTC(2026, 5, 10, 9));
+		renderHook(useOpeningQuestions, undefined);
+		expect(server.asked).toMatchObject({ timeOfDay: "evening" });
+	});
+
 	it("are none, not a crash, when they can't be read", () => {
 		server.answer = new Error("server error");
 		expect(renderHook(useOpeningQuestions, undefined).result()).toBeUndefined();
