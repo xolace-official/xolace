@@ -907,10 +907,11 @@ and [Chat push previews and reply on Expo 58](https://github.com/xolace-official
 - **Reply** needs the phone unlocked (`authenticationRequired` on iOS; the Android
   equivalent). A refused or blocked reply posts a local notification: "Your message
   wasn't sent. Open the chat to see why." One the server may have taken without the phone
-  hearing how it went is never called unsent (`convex/chat/pushRoutes.ts`). It hands its `clientId` and text to the JS
-  outbox through a small shared store at next launch, where the bubble shows **Not sent**
-  or **Blocked**. Replying marks the chat read up to the notification's message, once the reply
-  is sent.
+  hearing how it went is never called unsent (`convex/chat/pushRoutes.ts`). Either hands its
+  `clientId` and text to the JS outbox through a small shared store at next launch. The outbox
+  sends it again under that `clientId`, and the bubble shows **Not sent** or **Blocked** only once
+  that says so. A reply carries the notification's `itemId`, and marks the chat read up to that
+  message once it is sent. Without one it marks nothing read.
 - **A reply that is itself a crisis message** (the owner, 29 December 2026): its writer, and only
   they, get a quiet notification on that phone, titled "Xolace": "There's something for you in
   your chat." A tap opens the chat, where their help card waits. The reply route's answer says when

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { create, type StoreApi, type UseBoundStore } from "zustand";
 import { clearChatFromTray } from "@/lib/notification-tray";
-import { forgetCredential, forgetCredentialOfOthers } from "../push/credential";
+import { forgetCredential, takeUpCredential } from "../push/credential";
 import {
 	type ChatDb,
 	deleteChatDb,
@@ -218,7 +218,7 @@ function load(userId: string, mine: number): Promise<void> {
 	});
 	save();
 	// While the key store gives nothing out, nor does it to the push code.
-	forgetCredentialOfOthers(userId).catch(() => undefined);
+	takeUpCredential(userId).catch(() => undefined);
 	return loaded;
 }
 

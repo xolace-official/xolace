@@ -270,6 +270,33 @@ describe("an ask that goes wrong", () => {
 	});
 });
 
+describe("an app that starts with notifications off, so it doesn't register", () => {
+	const takesBack = async () =>
+		(await import("@/lib/push-registration")).registeredToken();
+
+	it("still knows what to take the phone back by as they sign out", async () => {
+		await started();
+		const app = await launch(ME);
+		await settle();
+		expect(await takesBack()).toBe("token");
+		await app.unregisters();
+		expect(await takesBack()).toBeUndefined();
+	});
+
+	it("knows of none that was someone else's", async () => {
+		await started();
+		await launch(SOMEONE_ELSE);
+		await settle();
+		expect(await takesBack()).toBeUndefined();
+	});
+
+	it("goes by the new one once it registers", async () => {
+		await started();
+		await started(ME, "another");
+		expect(await takesBack()).toBe("another");
+	});
+});
+
 describe("the phone's credential goes", () => {
 	it.each<[string, (app: Awaited<ReturnType<typeof launch>>) => Promise<void>]>(
 		[

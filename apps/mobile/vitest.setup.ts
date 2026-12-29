@@ -33,7 +33,7 @@ vi.mock("@/features/chat/cache/chat-db", () => ({
 // So is the key store that the push code's credential is in. Its own test unmocks it.
 vi.mock("@/features/chat/push/credential", () => ({
 	forgetCredential: () => Promise.resolve(),
-	forgetCredentialOfOthers: () => Promise.resolve(),
+	takeUpCredential: () => Promise.resolve(),
 }));
 
 // One for every file: they share a worker's modules, so whichever loads a module

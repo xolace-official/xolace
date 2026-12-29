@@ -17,8 +17,16 @@ const useNow = create<{ is: Registration | null | undefined }>(() => ({
 	is: undefined,
 }));
 export const useRegistration = () => useNow(({ is }) => is);
-/** The token this run registered it under, so far as it knows. */
-export const registeredToken = () => useNow.getState().is?.pushToken;
+/** What an earlier run registered it under for the person here. */
+let earlier: string | undefined;
+export const wasRegisteredUnder = (pushToken: string | undefined) => {
+	earlier = pushToken;
+};
+/** The token it is registered under, so far as it knows: this run's, or else an earlier one's. */
+export const registeredToken = () => {
+	const { is } = useNow.getState();
+	return is === undefined ? earlier : is?.pushToken;
+};
 export const isRegistered = (as: Registration) => useNow.getState().is === as;
 
 /** How often it was taken back. */

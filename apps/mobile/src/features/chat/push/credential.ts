@@ -7,6 +7,7 @@ import {
 	setItemAsync,
 } from "expo-secure-store";
 import { Platform } from "react-native";
+import { wasRegisteredUnder } from "@/lib/push-registration";
 
 /**
  * What this phone's push code shows Xolace for itself (`convex/chat/pushRoutes.ts`), kept where it
@@ -88,11 +89,19 @@ export const keepCredential = (kept: Kept, isWanted: () => boolean) =>
 export const forgetCredential = () =>
 	next(() => deleteItemAsync(NAME, where()));
 
-/** One of someone whose sign-out this phone never saw. */
-export const forgetCredentialOfOthers = (owner: string) =>
-	next(async () => {
+/**
+ * As their chats open. One of someone whose sign-out this phone never saw is deleted. Theirs says
+ * what the phone is registered under: with notifications off this run doesn't register it, but
+ * signing out still has to take it back.
+ */
+export function takeUpCredential(owner: string): Promise<void> {
+	wasRegisteredUnder(undefined);
+	return next(async () => {
 		const kept = await keptCredential();
-		if (kept && kept.owner !== owner) {
+		if (kept?.owner === owner) {
+			wasRegisteredUnder(kept.pushToken);
+		} else if (kept) {
 			await deleteItemAsync(NAME, where());
 		}
 	});
+}
