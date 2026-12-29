@@ -45,7 +45,9 @@ import { isStillSignedIn } from "@/lib/signed-in";
 import { useMarkToolUsed } from "@/lib/tool-use/use-mark-tool-used";
 import { openedWith, sentText, timedReducer } from "./reflection-reducer";
 
-const MIRROR_SCREENS: ReadonlySet<ReflectionStateName> = new Set([
+/** What an open session puts on screen: with it gone, they would be stuck there. */
+const SESSION_SCREENS: ReadonlySet<ReflectionStateName> = new Set([
+	"processing",
 	"mirror",
 	"clarify",
 	"gave-up",
@@ -167,14 +169,22 @@ export function useReflectionMachine() {
 			),
 		[userId, dispatch]
 	);
-	// biome-ignore lint/plugin/no-unreasoned-effect: hears that a send made before Reflect was opened again has failed (the send store).
+	const [landed, setLanded] = useState(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: hears how a send made before Reflect was opened again ended (the send store).
 	useEffect(() => {
 		let here = true;
-		sendOnItsWay(userId)?.catch((error: unknown) => {
-			if (here) {
-				sendFailed(error);
+		sendOnItsWay(userId)?.then(
+			() => {
+				if (here) {
+					setLanded(true);
+				}
+			},
+			(error: unknown) => {
+				if (here) {
+					sendFailed(error);
+				}
 			}
-		});
+		);
 		return () => {
 			here = false;
 		};
@@ -256,23 +266,24 @@ export function useReflectionMachine() {
 	}, [serverState, mirrorText, taking]);
 
 	const resetIfGone = useEffectEvent(() => {
-		if (MIRROR_SCREENS.has(state.screen)) {
+		if (SESSION_SCREENS.has(state.screen)) {
 			clearRefs();
 			startAgain();
 		}
 	});
-	// biome-ignore lint/plugin/no-unreasoned-effect: resets the mirror when its session is gone from the server (Convex).
+	// biome-ignore lint/plugin/no-unreasoned-effect: leaves the screen of a session that is gone from the server (Convex).
 	useEffect(() => {
 		if (sessionId) {
 			shownSessionRef.current = sessionId;
 			return;
 		}
-		if (isLoading || !shownSessionRef.current) {
+		// A send can land and its session close while the app is away: this never saw it open.
+		if (isLoading || !(shownSessionRef.current || landed)) {
 			return;
 		}
 		shownSessionRef.current = null;
 		resetIfGone();
-	}, [sessionId, isLoading]);
+	}, [sessionId, isLoading, landed]);
 
 	const loseSend = useCallback(
 		(error: unknown) => {

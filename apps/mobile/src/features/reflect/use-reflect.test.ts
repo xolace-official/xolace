@@ -418,16 +418,17 @@ describe("a send on its way as the connection drops", () => {
 			expect(words()).toBe(shown);
 			await send();
 			await arrive("new");
-			await arrive(null);
-			expect(started()).toBe(1);
-			expect(submitted()).toHaveLength(1);
-			expect(await zustandJSONStorage.getItem(DRAFT)).toBeNull();
 			const reading = {
 				...MIRROR,
 				rawInput: text || "hollow",
 				state: "processing",
 			};
+			// Convex has the open session by the time it settles the send.
 			await answer({ [ACTIVE]: reading, [BY_ID]: reading });
+			await arrive(null);
+			expect(started()).toBe(1);
+			expect(submitted()).toHaveLength(1);
+			expect(await zustandJSONStorage.getItem(DRAFT)).toBeNull();
 			expect(state()).toMatchObject({ sentPicks: ["hollow"], stage: "wait" });
 			expect(words()).toBe(shown);
 		}
@@ -537,6 +538,7 @@ describe("a send on its way as the connection drops", () => {
 		it.each([
 			["never closed", CRISIS, { heavy: true }],
 			["opened again", CRISIS, { heavy: true }],
+			["opened again", { ...MIRROR, state: "processing" }, { stage: "wait" }],
 		])(
 			"leaves that on screen, and keeps the words (Reflect %s)",
 			async (reflect, session, shows) => {
@@ -584,6 +586,58 @@ describe("a send on its way as the connection drops", () => {
 			expect(state().error).not.toBeNull();
 		});
 	});
+
+	describe("once it lands, in a Reflect opened again", () => {
+		it("stays on the wait until it's known whether a session is open", async () => {
+			await sendAndClose();
+			app.server = {};
+			await open();
+			await arrive("new");
+			await arrive(null);
+			expect(state().stage).toBe("wait");
+			await answer({ [ACTIVE]: null });
+			expect(state().stage).toBe("write");
+		});
+
+		const reading = { ...MIRROR, rawInput: "long day", state: "processing" };
+
+		it.each([true, false])(
+			"goes back to writing when its session is closed (seen open: %o)",
+			async (seen) => {
+				await sendAndClose();
+				await open();
+				await arrive("new");
+				if (seen) {
+					await answer({ [ACTIVE]: reading, [BY_ID]: reading });
+				}
+				await arrive(null);
+				if (seen) {
+					expect(state().stage).toBe("wait");
+				}
+				await answer({ [ACTIVE]: null, [BY_ID]: undefined });
+				expect(state()).toMatchObject({ picks: [], stage: "write", text: "" });
+			}
+		);
+	});
+
+	it.each(["long day", ""])(
+		"still sends what was held when an earlier session is found closed (%o)",
+		async (text) => {
+			const begun = { _id: "old", state: "initiated" };
+			await answer({ [ACTIVE]: begun, [BY_ID]: begun });
+			act(() => hook.result().actions.togglePick("hollow"));
+			if (text) {
+				write(text);
+			}
+			await answer({ [ACTIVE]: undefined, [BY_ID]: undefined });
+			await send();
+			expect(state()).toMatchObject({ held: true, stage: "wait" });
+			await answer({ [ACTIVE]: null });
+			expect(started()).toBe(1);
+			expect(state()).toMatchObject({ sentPicks: ["hollow"], stage: "wait" });
+			expect(words()).toBe(text);
+		}
+	);
 
 	describe("when the account changes", () => {
 		const switchTo = (userId: string) => {
