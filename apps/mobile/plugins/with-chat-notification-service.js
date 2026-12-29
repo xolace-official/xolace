@@ -1,7 +1,8 @@
-// Chat v1's notifications on iOS (ADR 0020, docs/plan/chat-v1.md §7.4): the extension that shows a
-// message's words, and what the app needs to answer Reply. app.config.ts adds it only to builds
-// with Chat v1, so the others have no extension and nothing new to sign. The Swift is in
-// modules/chat-push/ios, where the fingerprint covers it; `Shared` goes in the app and the extension.
+// Chat v1's notifications (ADR 0020, docs/plan/chat-v1.md §7.3-7.4): on iOS the extension that shows
+// a message's words, and what the app needs to answer Reply; on Android the service and the receiver
+// that do the same. app.config.ts adds it only to builds with Chat v1, so the others have no
+// extension, nothing new to sign, and expo-notifications' own service. The code is in
+// modules/chat-push, where the fingerprint covers it; `ios/Shared` goes in the app and the extension.
 const {
 	copyFileSync,
 	mkdirSync,
@@ -11,6 +12,8 @@ const {
 } = require("node:fs");
 const path = require("node:path");
 const {
+	AndroidConfig,
+	withAndroidManifest,
 	withDangerousMod,
 	withEntitlementsPlist,
 	withInfoPlist,
@@ -219,13 +222,35 @@ const withApp = (config, { groupIdentifier }) =>
 		}
 	);
 
+const messaging = "com.google.firebase.MESSAGING_EVENT";
+
+/** Firebase gives every push to one service: this one, since expo-notifications asks to come last. */
+const withAndroid = (config) =>
+	withAndroidManifest(config, (mod) => {
+		const app = AndroidConfig.Manifest.getMainApplicationOrThrow(
+			mod.modResults
+		);
+		const put = (kind, name, more) => {
+			const others = (app[kind] ?? []).filter(
+				({ $ }) => $["android:name"] !== name
+			);
+			const own = { "android:exported": "false", "android:name": name };
+			app[kind] = [...others, { $: own, ...more }];
+		};
+		put("service", "expo.modules.chatpush.ChatMessagingService", {
+			"intent-filter": [{ action: [{ $: { "android:name": messaging } }] }],
+		});
+		put("receiver", "expo.modules.chatpush.ReplyReceiver");
+		return mod;
+	});
+
 /**
  * @param {{ bundleIdentifier: string; groupIdentifier: string; usesLocalServer: boolean }} props
  *   `groupIdentifier`: the App Group that the credential is kept in. `usesLocalServer`: the
  *   extension may reach a backend on this Mac, from the simulator.
  */
 module.exports = function withChatNotificationService(config, props) {
-	return [withEasExtension, withApp, withFiles, withTarget].reduce(
+	return [withEasExtension, withApp, withFiles, withTarget, withAndroid].reduce(
 		(next, plugin) => plugin(next, props),
 		config
 	);

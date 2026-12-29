@@ -14,12 +14,14 @@ import {
 } from "expo-notifications";
 import { Platform } from "react-native";
 import { CHAT_V1 } from "@/lib/chat-v1";
+import { showsMessages } from "@/modules/chat-push";
 
 /**
  * What this build tells the server with every token it registers: it draws a
  * kit item on a check-in's next step, so its pushes may hint at one (#1252).
  * `appVersion` is what gets it Chat v1's pushes, and none of the older chat ones (#1322), so only
- * a build that has Chat v1 to open says it.
+ * a build that has Chat v1 to open says it. `canShowMessages`: its pushes for chat messages hold only
+ * ids, and Android shows nothing of them by itself (#1325).
  */
 export const PUSH_BUILD = {
 	canShowKitItem: true as const,
@@ -27,6 +29,7 @@ export const PUSH_BUILD = {
 		appVersion:
 			nativeApplicationVersion ?? Constants.expoConfig?.version ?? "unknown",
 		platform: Platform.OS === "ios" ? ("ios" as const) : ("android" as const),
+		...(showsMessages() && { canShowMessages: true as const }),
 	}),
 };
 

@@ -1,6 +1,13 @@
 import { afterEach, expect, it, vi } from "vitest";
 
-const build = async (chatV1: boolean, os = "ios") => {
+const native = vi.hoisted(() => ({ showsMessages: false }));
+vi.mock("@/modules/chat-push", () => ({
+	setOpenChat: vi.fn(),
+	showsMessages: () => native.showsMessages,
+}));
+
+const build = async (chatV1: boolean, os = "ios", showsMessages = false) => {
+	native.showsMessages = showsMessages;
 	vi.resetModules();
 	vi.doMock("@/lib/chat-v1", () => ({ CHAT_V1: chatV1 }));
 	vi.doMock("react-native", () => ({ Platform: { OS: os } }));
@@ -24,4 +31,13 @@ it("says its version and platform only from a build with Chat v1 in it", async (
 		platform: "ios",
 	});
 	expect(await build(true, "android")).toMatchObject({ platform: "android" });
+});
+
+// Told wrongly, their messages would come without a word: such a push holds only ids.
+it("says that it shows messages itself only where its native part does", async () => {
+	expect(await build(true, "android", true)).toMatchObject({
+		canShowMessages: true,
+	});
+	expect(await build(true, "android")).not.toHaveProperty("canShowMessages");
+	expect(await build(false, "android", true)).toEqual({ canShowKitItem: true });
 });

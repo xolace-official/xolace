@@ -42,6 +42,8 @@ vi.mock("@/modules/chat-push", () => ({
 	dropReplies: () => undefined,
 	onReplyEnded: () => () => undefined,
 	repliesLeftBy: () => [],
+	setOpenChat: () => undefined,
+	showsMessages: () => false,
 	wipeReplies: () => undefined,
 }));
 

@@ -15,8 +15,8 @@ const phone = vi.hoisted(() => ({
 	toast: vi.fn(),
 	update: vi.fn(),
 }));
-vi.mock("./offered", () => ({
-	get CHAT_PREVIEWS_OFFERED() {
+vi.mock("@/lib/chat-v1", () => ({
+	get CHAT_V1() {
 		return phone.offered;
 	},
 }));

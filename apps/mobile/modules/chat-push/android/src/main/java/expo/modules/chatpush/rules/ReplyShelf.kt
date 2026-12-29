@@ -1,0 +1,185 @@
+package expo.modules.chatpush.rules
+
+import org.json.JSONObject
+import java.io.File
+
+/** A reply written on a notification, in answer to [itemId]. */
+data class WrittenReply(
+  /** Made once for it, and the same wherever it is sent from. */
+  val clientId: String,
+  val conversationId: String,
+  val itemId: String,
+  val ordinal: Long?,
+  /** The Clerk user who wrote it. */
+  val owner: String,
+  val text: String,
+  /** In milliseconds, by the phone's clock. */
+  val writtenAt: Long
+) {
+  val push get() = ChatMessagePush(conversationId, itemId, ordinal)
+
+  /** Never in a log or a crash report by accident. */
+  override fun toString() = "WrittenReply"
+}
+
+/** Makes what is on disk unreadable without this phone's key store. */
+interface Sealer {
+  fun seal(plain: ByteArray): ByteArray
+  fun open(sealed: ByteArray): ByteArray
+
+  /** Nothing sealed so far can be opened after this. */
+  fun forget()
+}
+
+/**
+ * Replies that Xolace isn't known to have, until the app's outbox takes them over. Each is on disk
+ * before it is sent, so one the phone kills halfway isn't lost. They are someone's private words: a
+ * sealed file each, in a folder that no backup takes, and gone with their chats
+ * (`resetChatLocalData`). One that couldn't be written, on a full phone, is kept while the app runs.
+ */
+class ReplyShelf(private val folder: File, private val sealer: Sealer) {
+  private class Row(val reply: WrittenReply, val hasEnded: Boolean)
+
+  /** Waiting to be sent, or being sent, by this run of the app. */
+  private val going = mutableSetOf<String>()
+  private val unwritten = mutableMapOf<String, Row>()
+
+  /** Whose chats this phone has, as the app last said. */
+  val owner: String?
+    @Synchronized get() = read(ownerFile)
+
+  @Synchronized
+  fun start(reply: WrittenReply) {
+    going += reply.clientId
+    put(Row(reply, hasEnded = false))
+  }
+
+  /** To send it. Null once the app has it, it was tried to the end, or its writer left the phone. */
+  @Synchronized
+  fun take(clientId: String): WrittenReply? {
+    val row = rowOf(clientId)?.takeUnless { it.hasEnded } ?: return null
+    going += clientId
+    return row.reply
+  }
+
+  /** [isDone]: Xolace has it, so the app needn't send it. */
+  @Synchronized
+  fun end(clientId: String, isDone: Boolean) {
+    // Gone in a wipe: nothing of it is written again.
+    if (!going.remove(clientId)) {
+      return
+    }
+    if (isDone) {
+      delete(clientId)
+    } else {
+      rowOf(clientId)?.let { put(Row(it.reply, hasEnded = true)) }
+    }
+  }
+
+  /** False once whoever wrote it has left the phone. */
+  @Synchronized
+  fun isStill(clientId: String): Boolean = clientId in going
+
+  /** Those for the app to send, now that these are [person]'s chats. Anyone else's are deleted. */
+  @Synchronized
+  fun leftBy(person: String): List<WrittenReply> {
+    try {
+      write(ownerFile, person)
+    } catch (_: Exception) {
+      // Asked only where there is no credential either.
+    }
+    val names = folder.list().orEmpty().filter { it.endsWith(ENDING) }.map { it.removeSuffix(ENDING) }
+    val all = (names + unwritten.keys).distinct().mapNotNull { rowOf(it)?.reply }
+    val (mine, others) = all.partition { it.owner == person }
+    others.forEach { delete(it.clientId) }
+    return mine.filter { it.clientId !in going }.sortedBy { it.writtenAt }
+  }
+
+  @Synchronized
+  fun drop(clientIds: List<String>) = clientIds.forEach(::delete)
+
+  @Synchronized
+  fun wipe() {
+    going.clear()
+    unwritten.clear()
+    folder.deleteRecursively()
+    sealer.forget()
+  }
+
+  private val ownerFile get() = File(folder, "owner")
+
+  /** Null for a key that isn't one: it could name a file elsewhere. */
+  private fun file(clientId: String): File? =
+    if (KEY.matches(clientId)) File(folder, clientId + ENDING) else null
+
+  private fun rowOf(clientId: String): Row? =
+    unwritten[clientId] ?: file(clientId)?.let(::read)?.let(::rowFrom)
+
+  private fun put(row: Row) {
+    val clientId = row.reply.clientId
+    try {
+      write(file(clientId) ?: return, jsonOf(row))
+      unwritten -= clientId
+    } catch (_: Exception) {
+      unwritten[clientId] = row
+    }
+  }
+
+  private fun delete(clientId: String) {
+    unwritten -= clientId
+    file(clientId)?.delete()
+  }
+
+  private fun read(file: File): String? = try {
+    String(sealer.open(file.readBytes()))
+  } catch (_: Exception) {
+    null
+  }
+
+  /** Whole or not at all: the phone may stop the app halfway. */
+  private fun write(file: File, text: String) {
+    folder.mkdirs()
+    val half = File(folder, "${file.name}.half")
+    half.writeBytes(sealer.seal(text.toByteArray()))
+    if (!half.renameTo(file)) {
+      half.delete()
+      throw java.io.IOException()
+    }
+  }
+
+  private companion object {
+    const val ENDING = ".reply"
+    val KEY = Regex("[A-Za-z0-9-]+")
+
+    fun jsonOf(row: Row): String = with(row.reply) {
+      JSONObject()
+        .put("clientId", clientId)
+        .put("conversationId", conversationId)
+        .put("hasEnded", row.hasEnded)
+        .put("itemId", itemId)
+        .putOpt("ordinal", ordinal)
+        .put("owner", owner)
+        .put("text", text)
+        .put("writtenAt", writtenAt)
+        .toString()
+    }
+
+    fun rowFrom(text: String): Row? = try {
+      val json = JSONObject(text)
+      Row(
+        WrittenReply(
+          clientId = json.getString("clientId"),
+          conversationId = json.getString("conversationId"),
+          itemId = json.getString("itemId"),
+          ordinal = (json.opt("ordinal") as? Number)?.toLong(),
+          owner = json.getString("owner"),
+          text = json.getString("text"),
+          writtenAt = json.getLong("writtenAt")
+        ),
+        hasEnded = json.optBoolean("hasEnded")
+      )
+    } catch (_: org.json.JSONException) {
+      null
+    }
+  }
+}
