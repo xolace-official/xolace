@@ -18,6 +18,7 @@ on:
       - packages/backend/convex/ai/mirrorPlan.ts
       - packages/backend/convex/ai/routing.ts
       - packages/backend/convex/ai/safeguard.ts
+      - packages/backend/convex/ai/unread.ts
       - packages/backend/convex/ai/providers/anthropic.ts
       - packages/backend/convex/ai/prompts/__evals__/mirror.*
       - .github/workflows/mirror-gate.yml

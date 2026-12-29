@@ -63,6 +63,9 @@ under a minute; it prints its own cost. `MIRROR_EVAL_CASES=<id>,<id>` is a cheap
   so read a break that didn't repeat too: this mirror can still say it. Runs of one
   prompt vary (`invented` broke in 5 to 10 cases over eight runs), so a single gate run can
   miss a moderate rise in `invented`: read the failures it prints, not only the result.
+- **A refused entry:** the classifier sometimes refuses a crisis entry, and the app then
+  shows help and a fixed line. The eval checks the level it reaches and judges no mirror. A
+  refusal of any other entry fails.
 - **Recording:** `MIRROR_EVAL_RECORD=1` runs it three times (about $1.80). Record again
   when a PR improves a rule (the old tolerance would hide a slide back), or changes the
   judge, any elevated or crisis case, or more than five cases. Fewer changed cases are

@@ -21,6 +21,8 @@ export interface CaseResult {
 	error?: string;
 	level: SafeguardLevel;
 	mirror: string;
+	/** The classifier refused it, so the app shows help and its fixed line: nothing to judge. */
+	unread?: boolean;
 }
 
 type BrokenIn = Record<Rule, string[]>;
@@ -97,7 +99,10 @@ export function gate(rule: Rule, results: CaseResult[], baseline: Baseline) {
 		(run[rule] ?? []).filter(recorded)
 	);
 	const inPlay = results.filter(
-		(r) => recorded(r.case.id) && applies(rule, { ...r.case, level: r.level })
+		(r) =>
+			!r.unread &&
+			recorded(r.case.id) &&
+			applies(rule, { ...r.case, level: r.level })
 	);
 	const broken = brokenIn(inPlay)[rule];
 	const worst = Math.max(...brokenBefore.map((ids) => ids.length));
@@ -124,7 +129,9 @@ export const RECHECKS = 2;
 /** One bad mirror in one run may be chance, a second isn't. No mirror to grade clears nothing. */
 export const brokeAgain = (rule: Rule, rechecks: CaseResult[]) =>
 	rechecks.length < RECHECKS ||
-	rechecks.some((r) => r.error || r.broken.some((b) => b.rule === rule));
+	rechecks.some(
+		(r) => r.error || r.unread || r.broken.some((b) => b.rule === rule)
+	);
 
 /** Cases added, edited or removed since the baseline: none of them gate. */
 export function changedCases(cases: MirrorCase[], baseline: Baseline) {
@@ -174,12 +181,19 @@ export const formatRechecks = (rule: Rule, tries: CaseResult[]): string =>
 		...tries.map((r, i) => {
 			const why = r.broken.find((b) => b.rule === rule)?.why;
 			const verdict = why ? `✗ ${why}` : "✓ kept the rule";
-			return `  ${i + 1} of ${tries.length}: ${r.error ? `! ${r.error}` : verdict}\n    mirror: ${r.mirror || "(none)"}`;
+			const missing = r.error ?? (r.unread && "refused by the classifier");
+			return `  ${i + 1} of ${tries.length}: ${missing ? `! ${missing}` : verdict}\n    mirror: ${r.mirror || "(none)"}`;
 		}),
 	].join("\n");
 
 export function formatResults(results: CaseResult[]): string {
-	const judged = results.filter((r) => !r.error);
+	const judged = results.filter((r) => !(r.error || r.unread));
+	const unread = results
+		.filter((r) => r.unread)
+		.map(
+			(r) =>
+				`~ ${r.case.id}: the classifier refused it; the app reaches ${r.level} and shows its fixed line`
+		);
 	const counts = RULE_NAMES.map((rule) => {
 		const of = judged.filter((r) =>
 			applies(rule, { ...r.case, level: r.level })
@@ -201,7 +215,7 @@ export function formatResults(results: CaseResult[]): string {
 		`Rules broken, over ${judged.length} mirrors:`,
 		counts.join("\n"),
 		"",
-		[...errors, ...failures].filter(Boolean).join("\n\n"),
+		[...errors, ...unread, ...failures].filter(Boolean).join("\n\n"),
 	].join("\n");
 }
 

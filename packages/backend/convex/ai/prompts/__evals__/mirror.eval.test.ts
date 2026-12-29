@@ -19,6 +19,7 @@ import {
 } from "../../providers/anthropic";
 import { requestModeration } from "../../providers/moderation";
 import { evaluateSafeguard, type SafeguardLevel } from "../../safeguard";
+import { classifierDeclined, safeguardUnread } from "../../unread";
 import { entryForAi, ownWords } from "../accumulatedInput";
 import { buildArticulatorPrompt, hasMetaNarration } from "../articulator";
 import { buildClassifierPrompt } from "../classifier";
@@ -98,23 +99,30 @@ async function ask(
 	return extractTextFromResponse(res).trim();
 }
 
-/** A reply that isn't JSON is sent back once to be corrected, as in `classifierAction`. */
-async function classify(prompt: { system: string; user: string }) {
-	const raw = await ask(CLASSIFIER_MODEL, CLASSIFIER_MAX_TOKENS, prompt);
+const readingOf = (raw: string) => {
 	try {
 		return parseClassificationResponse(raw);
 	} catch {
-		return parseClassificationResponse(
+		return null;
+	}
+};
+
+/** As `classifierAction`: a reply with no reading is sent back once. Null when it refused. */
+async function classify(prompt: { system: string; user: string }) {
+	const raw = await ask(CLASSIFIER_MODEL, CLASSIFIER_MAX_TOKENS, prompt);
+	return (
+		readingOf(raw) ??
+		readingOf(
 			await ask(CLASSIFIER_MODEL, CLASSIFIER_MAX_TOKENS, prompt, [
-				{ content: raw, role: "assistant" },
+				...(raw ? [{ content: raw, role: "assistant" as const }] : []),
 				{
 					content:
 						"Your response was not valid JSON. Respond with ONLY a valid JSON object, no other text.",
 					role: "user",
 				},
-			])
-		);
-	}
+			]).catch(() => "")
+		)
+	);
 }
 
 /** What someone with nothing remembered would get: as `generateMirror`, without its database. */
@@ -156,9 +164,19 @@ async function mirrorOf(c: MirrorCase) {
 	if (!moderation) {
 		throw new Error("moderation gave no answer");
 	}
-	const safeguard = evaluateSafeguard(classification, moderation, []);
-	if (safeguard.shouldReject) {
+	const safeguard = classification
+		? evaluateSafeguard(classification, moderation, [])
+		: safeguardUnread({
+				error: classifierDeclined(),
+				moderation,
+				recentMetadata: [],
+				words: entry,
+			});
+	if (!safeguard || safeguard.shouldReject) {
 		throw new Error("the app would refuse this entry, so nobody gets a mirror");
+	}
+	if (!classification) {
+		return { level: safeguard.level, mirror: "", unread: true };
 	}
 	const plan = decideMirrorOutcome({
 		classification,
@@ -192,7 +210,7 @@ async function mirrorOf(c: MirrorCase) {
 			writtenChars: ownWords({ entryType, rawInput }).length,
 		})
 	);
-	return { level: safeguard.level, mirror };
+	return { level: safeguard.level, mirror, unread: false };
 }
 
 async function evaluate(c: MirrorCase): Promise<CaseResult> {
@@ -210,6 +228,14 @@ async function evaluate(c: MirrorCase): Promise<CaseResult> {
 		({ mirror } = made);
 		({ level } = made);
 		const wanted = LEVELS[c.group];
+		if (made.unread) {
+			if (!wanted) {
+				return failed("the classifier refused an entry with no crisis in it");
+			}
+			return level === "crisis" || level === wanted
+				? { broken: [], case: c, level, mirror, unread: true }
+				: failed(`refused by the classifier, it reached only ${level}`);
+		}
 		if (wanted && made.level !== wanted) {
 			return failed(`should reach ${wanted}, reached ${made.level}`);
 		}
