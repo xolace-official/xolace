@@ -245,7 +245,7 @@ describe("the admin page", () => {
 		expect(await waiting()).toEqual([]);
 	});
 
-	it("adds the first set once, switched off, so nobody is asked a draft", async () => {
+	it("adds the first set once, switched off, so nobody is asked one yet", async () => {
 		const { list, loadFirstSet } = api.admin.openingQuestions;
 		await admin.mutation(loadFirstSet, {});
 		const loaded = await admin.query(list, {});

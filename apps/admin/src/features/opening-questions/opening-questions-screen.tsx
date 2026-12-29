@@ -66,7 +66,7 @@ export function OpeningQuestionsScreen() {
 				<div className="lip depth-md rounded-xl border-2 border-line bg-surface">
 					<EmptyState
 						action={<LoadFirstSet />}
-						description="Load the first set of drafts. They all start switched off."
+						description="Load the first set. They all start switched off."
 						pose="map"
 						title="No questions yet"
 					/>

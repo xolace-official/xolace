@@ -113,7 +113,7 @@ export const setActive = adminMutation({
 	returns: v.null(),
 });
 
-/** Adds the first set's drafts, all switched off. Only into an empty list, so twice adds them once. */
+/** Adds the first set, all switched off. Only into an empty list, so twice adds them once. */
 export const loadFirstSet = adminMutation({
 	args: {},
 	handler: async (ctx) => {
@@ -121,9 +121,9 @@ export const loadFirstSet = adminMutation({
 			throw new ConvexError("There are questions here already");
 		}
 		// The list is newest first, so the last one in is the first one read.
-		for (const draft of [...FIRST_SET].reverse()) {
+		for (const question of [...FIRST_SET].reverse()) {
 			await ctx.db.insert("opening_questions", {
-				...checked({ ...draft, active: false }),
+				...checked({ ...question, active: false }),
 				...stamp(ctx),
 			});
 		}
