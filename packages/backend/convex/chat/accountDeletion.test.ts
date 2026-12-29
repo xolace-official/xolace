@@ -26,6 +26,7 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
+import { drainChats } from "../xolacers/accountDeletion";
 import { carryOver } from "./backfill";
 import { releaseMessage } from "./core/delivery";
 import { givePrivateCard } from "./core/timeline";
@@ -35,7 +36,7 @@ import { givePrivateCard } from "./core/timeline";
  * `docs/plan/chat-v1.md` §5.6). `erasure.test.ts` has what goes for both.
  */
 
-const h = vi.hoisted(() => ({ failsIn: "" }));
+const h = vi.hoisted(() => ({ failsIn: "", neverLeaves: "" }));
 vi.mock("./core/departure", async (original) => {
 	const real = await original<typeof import("./core/departure")>();
 	return {
@@ -45,6 +46,12 @@ vi.mock("./core/departure", async (original) => {
 				throw new Error("This chat fails");
 			}
 			return real.eraseSome(...args);
+		},
+		removeMember: (...args: Parameters<typeof real.removeMember>) => {
+			if (args[1].profileId === h.neverLeaves) {
+				throw new Error("They can't be taken out");
+			}
+			return real.removeMember(...args);
 		},
 	};
 });
@@ -112,6 +119,11 @@ const linesOf = async (who: SeededUser, chat: Chat) =>
 		);
 const rowIn = ({ requestId, root }: Pick<Chat, "requestId" | "root">) =>
 	root.run((ctx) => ctx.db.get("xolacer_conversations", requestId));
+/** Of their one chat. A phone's saved copy of it is brought up to date once this has moved. */
+async function revisionFor({ t }: SeededUser) {
+	const [row] = await t.query(api.chat.reads.inbox, {});
+	return row?.revision ?? Number.NaN;
+}
 const heldIn = (root: Chat["root"]) =>
 	root.run((ctx) => ctx.db.query("chat_removed_text").collect());
 /** All of a table that is too long to be read at once here. */
@@ -150,6 +162,7 @@ beforeEach(() => {
 	vi.stubEnv("CHAT_V1_LIVE", "true");
 	vi.stubEnv("XOLACER_CHAT_ENABLED", "true");
 	h.failsIn = "";
+	h.neverLeaves = "";
 	return () => {
 		vi.useRealTimers();
 		vi.unstubAllEnvs();
@@ -263,7 +276,12 @@ describe.each<[Side, Side]>([
 			conversationId,
 			throughItemId: own,
 		});
+		await chat[gone].t.mutation(api.chat.typing.set, {
+			conversationId,
+			typedAt: Date.now(),
+		});
 		const { t } = chat[stays];
+		expect(await t.query(api.chat.typing.get, { conversationId })).toBeTruthy();
 		expect(await threadOf(chat[stays], chat)).toHaveProperty(
 			"theirReadOrdinal"
 		);
@@ -280,6 +298,54 @@ describe.each<[Side, Side]>([
 		expect(
 			(await threadOf(chat[stays], chat))?.theirReadOrdinal
 		).toBeUndefined();
+		// Nor is any of it kept unseen.
+		expect(
+			await chat.root.run(async (ctx) => [
+				...(await ctx.db.query("chat_reactions").collect()),
+				...(await ctx.db.query("chat_typing").collect()),
+			])
+		).toEqual([]);
+	});
+
+	it("has a saved copy with their words in it brought up to date", async () => {
+		const chat = await openChat();
+		const { conversationId, requestId, root } = chat;
+		await say(chat[gone], chat, "Hello");
+		await chat[gone].t.mutation(api.chat.messages.react, {
+			conversationId,
+			emoji: "❤️",
+			itemId: await say(chat[stays], chat, "Hi there"),
+		});
+		vi.useFakeTimers({ now: Date.now() });
+		const { profileId } = chat[gone];
+		await root.mutation(internal.xolacers.accountDeletion.leave, {
+			chatId: requestId,
+			profileId,
+		});
+		// A phone saves it here: the chat has ended, and what they wrote is still in it.
+		const saved = await revisionFor(chat[stays]);
+		expect(await linesOf(chat[stays], chat)).toContain("Hello");
+		await settle();
+		const items = await itemsOf(chat[stays], chat);
+		expect(items.some(({ removed }) => removed === "deleted")).toBe(true);
+		expect(items.flatMap(({ reactions = [] }) => reactions)).toEqual([]);
+		expect(await revisionFor(chat[stays])).toBeGreaterThan(saved);
+	});
+
+	it("has the saved copy of a chat that was over brought up to date, though they wrote nothing in it", async () => {
+		const chat = await openChat();
+		const { conversationId } = chat;
+		await chat[gone].t.mutation(api.chat.messages.react, {
+			conversationId,
+			emoji: "❤️",
+			itemId: await say(chat[stays], chat, "Hi there"),
+		});
+		await chat.xolacer.t.mutation(api.xolacers.lifecycle.end, {
+			conversationId,
+		});
+		const saved = await revisionFor(chat[stays]);
+		await deleteAccounts(chat[gone]);
+		expect(await revisionFor(chat[stays])).toBeGreaterThan(saved);
 	});
 
 	it("isn't told twice that a chat ended", async () => {
@@ -367,9 +433,14 @@ describe.each<[Side, Side]>([
 describe("what the deleted one wrote", () => {
 	it("is held for staff, as any deleted message", async () => {
 		const chat = await openChat();
-		await say(chat.seeker, chat, "Hello");
+		const itemId = await say(chat.seeker, chat, "Hello");
 		await say(chat.seeker, chat, "Held", { held: true });
 		await say(chat.xolacer, chat, "Hi there");
+		await chat.seeker.t.mutation(api.chat.messages.edit, {
+			conversationId: chat.conversationId,
+			itemId,
+			text: "Never went out",
+		});
 		await deleteAccounts(chat.seeker);
 		const held = await heldIn(chat.root);
 		expect(
@@ -384,17 +455,29 @@ describe("what the deleted one wrote", () => {
 			["Held", "account_deleted", 30],
 			["Hello", "account_deleted", 30],
 		]);
+		const { edits, waiting } = await chat.root.run(async (ctx) => ({
+			edits: await ctx.db.query("chat_edits").collect(),
+			waiting: await ctx.db
+				.query("chat_items")
+				.filter((q) => q.eq(q.field("state"), "pending"))
+				.collect(),
+		}));
+		expect(edits).toMatchObject([{ parts: [], state: "dropped" }]);
+		expect(waiting).toEqual([]);
 	});
 
-	it("leaves the cards that only they had", async () => {
+	it("takes the cards that only they had", async () => {
 		const chat = await openChat();
 		const { root, seeker, xolacer } = chat;
 		const beside = await say(seeker, chat, "Hello");
 		await root.run(async (ctx) => {
 			const item = await ctx.db.get("chat_items", beside);
-			for (const { profileId } of item ? [seeker, xolacer] : []) {
+			if (!item) {
+				throw new Error("The message is gone");
+			}
+			for (const { profileId } of [seeker, xolacer]) {
 				await givePrivateCard(ctx, {
-					beside: item as Doc<"chat_items">,
+					beside: item,
 					card: { kind: "crisis_resources", resources: [] },
 					fallbackText: "A card",
 					now: Date.now(),
@@ -453,6 +536,23 @@ describe("a request, once an account is deleted", () => {
 		expect((await answersTo(seeker)).answered).toMatchObject([
 			{ answer: "declined", deleted: true },
 		]);
+	});
+
+	it("can be made again to someone who was back in time", async () => {
+		const { seeker, xolacer } = await strangers();
+		const ask = () =>
+			seeker.t.action(api.xolacers.requests.requestNow, {
+				xolacerProfileId: xolacer.profileId,
+			});
+		await ask();
+		await seeker.root.run((ctx) => drainChats(ctx, xolacer.profileId));
+		expect((await answersTo(seeker)).answered).toMatchObject([
+			{ canOpen: false, deleted: true },
+		]);
+		vi.setSystemTime(Date.now() + 2 * DAY);
+		await ask();
+		expect((await answersTo(seeker)).outgoing).toHaveLength(1);
+		expect((await answersTo(xolacer)).incoming).toHaveLength(1);
 	});
 
 	it("from a seeker is gone, and can't be answered", async () => {
@@ -528,13 +628,18 @@ describe("the deletion", () => {
 		expect((await threadOf(xolacer, chat))?.status).toBe("closed");
 		expect(await linesOf(xolacer, chat)).toContain("Hello");
 
-		h.failsIn = "";
 		const resume = async () => {
 			await root.mutation(internal.xolacers.accountDeletion.resume, {});
 			await settle();
 		};
 		await resume();
 		// It could still be at work.
+		expect(await linesOf(xolacer, chat)).toContain("Hello");
+		vi.setSystemTime(Date.now() + 3 * HOUR);
+		await resume();
+		h.failsIn = "";
+		// It failed again, and waits its turn behind the others.
+		await resume();
 		expect(await linesOf(xolacer, chat)).toContain("Hello");
 		vi.setSystemTime(Date.now() + 3 * HOUR);
 		await resume();
@@ -556,6 +661,57 @@ describe("the deletion", () => {
 		expect(
 			await chat.root.run((ctx) => ctx.db.query("chat_items").collect())
 		).toEqual([]);
+	});
+
+	it("takes all of a chat later where the second to go fails while the first is erased", async () => {
+		const chat = await openChat();
+		const { root, seeker, xolacer } = chat;
+		await say(seeker, chat, "Hello");
+		h.neverLeaves = xolacer.profileId;
+		await deleteAccounts(seeker, xolacer);
+		h.neverLeaves = "";
+		vi.setSystemTime(Date.now() + 3 * HOUR);
+		await root.mutation(internal.xolacers.accountDeletion.resume, {});
+		await settle();
+		expect(await rowIn(chat)).toBeNull();
+		expect(
+			await root.run((ctx) => ctx.db.query("chat_members").collect())
+		).toEqual([]);
+	});
+
+	it("says still that a block ended a chat", async () => {
+		const chat = await openChat();
+		await chat.seeker.t.mutation(api.xolacers.lifecycle.block, {
+			conversationId: chat.conversationId,
+		});
+		await deleteAccounts(chat.xolacer);
+		expect((await rowIn(chat))?.closedReason).toBe("blocked");
+	});
+
+	it("lets nobody ask again, or wait for an answer, in a chat it has come to", async () => {
+		const { seeker, xolacer } = await strangers();
+		const chat = await openChat({ seeker, xolacer });
+		vi.useFakeTimers({ now: Date.now() });
+		await xolacer.t.mutation(api.xolacers.lifecycle.rest, {
+			conversationId: chat.conversationId,
+		});
+		const ask = () =>
+			seeker.t.action(api.xolacers.requests.requestNow, {
+				xolacerProfileId: xolacer.profileId,
+			});
+		const waiting = async () =>
+			(await seeker.t.query(api.xolacers.requests.requests, {})).outgoing;
+		await ask();
+		expect(await waiting()).toHaveLength(1);
+		await chat.root.run((ctx) => drainChats(ctx, xolacer.profileId));
+		expect(await waiting()).toEqual([]);
+		// As after a no that left the chat resting.
+		await chat.root.run((ctx) =>
+			ctx.db.patch("xolacer_conversations", chat.requestId, {
+				status: "resting",
+			})
+		);
+		await expectCode(ask, "xolacer_left");
 	});
 
 	it("changes nothing when it is done again", async () => {
@@ -592,10 +748,7 @@ describe("the deletion", () => {
 		const { seeker, xolacer } = await strangers();
 		const chat = await openChat({ seeker, xolacer });
 		await beginDeleting(xolacer);
-		await chat.root.mutation(internal.xolacers.accountDeletion.leave, {
-			chatId: chat.requestId,
-			profileId: xolacer.profileId,
-		});
+		await chat.root.run((ctx) => drainChats(ctx, xolacer.profileId));
 		await xolacer.t.mutation(api.users.getOrCreate, { authProvider: "google" });
 		await settle();
 		expect(await xolacer.t.query(api.chat.reads.inbox, {})).toEqual([]);
@@ -607,6 +760,12 @@ describe("the deletion", () => {
 				}),
 			"xolacer_left"
 		);
+		expect(
+			await seeker.t.query(api.xolacers.roster.profile, {
+				now: Date.now(),
+				xolacerProfileId: xolacer.profileId,
+			})
+		).toMatchObject({ conversation: null });
 	});
 });
 
@@ -636,10 +795,24 @@ describe("with Chat v1 switched", () => {
 					conversationId: chat.requestId,
 				})
 			).rejects.toThrow("Conversation not found");
+			await expect(
+				chat[stays].t.mutation(api.productFeedbackFlags.flagMessage, {
+					context: {
+						appVersion: "1",
+						platform: "ios",
+						route: "/chat/x",
+						themeName: "quiet",
+					},
+					conversationId: chat.requestId,
+					messageId: "m",
+				})
+			).rejects.toThrow("Conversation not found");
 			// Nor does bringing old chats over touch it.
 			const before = await rowIn(chat);
 			await chat.root.run(async (ctx) => {
-				await carryOver(ctx, before as Doc<"xolacer_conversations">);
+				if (before) {
+					await carryOver(ctx, before);
+				}
 			});
 			vi.stubEnv("CHAT_V1_LIVE", "true");
 			expect(await linesOf(chat[stays], chat)).toEqual([

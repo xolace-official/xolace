@@ -396,8 +396,8 @@ only whoever ended it is told that they did. Never counts as unread.
 _Avoid_: system message
 
 **ended** (a Xolacer chat):
-Over for good, because one side blocked or the Xolacer left. Still readable by both
-sides unless the seeker blocked the Xolacer.
+Over for good, because one side blocked or deleted their account, or the Xolacer left. Still
+readable by both sides unless the seeker blocked the Xolacer, or a side's account is gone.
 _Avoid_: closed (in copy), deleted
 
 **reaction**:

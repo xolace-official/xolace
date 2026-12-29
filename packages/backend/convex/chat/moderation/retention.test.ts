@@ -484,6 +484,25 @@ describe("what stopped someone whose account is deleted", () => {
 		).not.toBeNull();
 	});
 
+	it("waits for words still to be held, though nothing is yet", async () => {
+		const { root, xolacer } = await openChat();
+		await root.run((ctx) =>
+			ctx.db.insert("moderation_restrictions", {
+				by: "staff",
+				createdAt: NOW,
+				endsAt: NOW + DAY,
+				kind: "restrict",
+				profileId: xolacer.profileId,
+				until: NOW + DAY,
+			})
+		);
+		await deleteAccounts(xolacer);
+		await daysOn(root, 28);
+		expect(await restrictionsIn(root)).toHaveLength(1);
+		await daysOn(root, 3);
+		expect(await restrictionsIn(root)).toEqual([]);
+	});
+
 	it("stays on someone who signed in again before their account was gone", async () => {
 		const { root, xolacer } = await openChat();
 		await root.run((ctx) =>

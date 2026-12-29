@@ -79,8 +79,9 @@ export function standingBetween(
 		return { state: "blocked" };
 	}
 	// They ended it: for good, by this rule alone. So did the deletion of an account, also one that
-	// was signed in to again before it was all gone.
+	// was signed in to again before it was all gone, and from when the deletion comes to the chat.
 	if (
+		chat?.erasingSince !== undefined ||
 		chat?.closedReason === "xolacer_left" ||
 		chat?.closedReason === "account_deleted"
 	) {

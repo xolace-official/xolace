@@ -378,6 +378,16 @@ describe("carrying a chat over", () => {
 		}
 	);
 
+	it("makes none where the deletion of an account came to the chat", async () => {
+		const pair = await streamChat({ xolacerDeletedAt: NOW });
+		await migrate(pair.root);
+		expect(await check(pair.root)).toMatchObject({
+			leftToDo: 0,
+			skippedPersonGone: 1,
+		});
+		expect((await tables(pair.root)).conversations).toEqual([]);
+	});
+
 	it("goes on for a Xolacer who paused, was made a plain user, or whose profile is gone", async () => {
 		const pair = await streamChat();
 		await pair.root.run(async (ctx) => {
@@ -744,7 +754,7 @@ describe("a chat blocked before the switch", () => {
 	});
 });
 
-it("goes with either person's account, as it does today", async () => {
+it("goes with either person's account while Chat v1 is off", async () => {
 	const pair = await streamChat();
 	await migrate(pair.root);
 	while (await pair.root.run((ctx) => drainChats(ctx, pair.seeker.profileId))) {

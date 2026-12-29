@@ -21,6 +21,15 @@ interface Whose {
 	profileId: Id<"emotional_profiles">;
 }
 
+/** Tells the other's phone that its saved copy is behind. */
+async function moveOn(
+	ctx: MutationCtx,
+	conversationId: Whose["conversationId"]
+): Promise<void> {
+	const { _id, revision } = await loadConversation(ctx, conversationId);
+	await ctx.db.patch("chat_conversations", _id, { revision: revision + 1 });
+}
+
 /**
  * Takes them out of the conversation, and what it knows of them with their name. Nothing of theirs
  * is left to read, so whatever the other hadn't read is no longer marked. Call it once the
@@ -36,12 +45,13 @@ export async function removeMember(
 			q.eq("conversationId", conversationId).eq("profileId", profileId)
 		)
 		.unique();
-	if (member) {
+	if (member && member.state !== "account_deleted") {
 		await ctx.db.patch("chat_members", member._id, {
 			access: "none",
 			nameShown: DELETED_NAME,
 			state: "account_deleted",
 		});
+		await moveOn(ctx, conversationId);
 	}
 	const state = await stateFor(ctx, conversationId, profileId);
 	if (state) {
@@ -198,8 +208,7 @@ export async function eraseSome(
 			? await eraseReactions(ctx, whose, after)
 			: await eraseMessages(ctx, whose, { after, stage }, now);
 	if (changed) {
-		const { _id, revision } = await loadConversation(ctx, whose.conversationId);
-		await ctx.db.patch("chat_conversations", _id, { revision: revision + 1 });
+		await moveOn(ctx, whose.conversationId);
 	}
 	return next;
 }

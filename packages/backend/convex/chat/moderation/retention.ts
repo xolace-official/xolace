@@ -28,8 +28,9 @@ import { dropLeftBehind } from "./restrictions";
  * The daily sweep (ADR 0016, `docs/plan/chat-v1.md` §5.6). It deletes removed words 30 days on,
  * unless their author has a report open or a restriction (`hold.ts`), what a report keeps of the
  * chat 30 days after it was closed, staff's notes a year after, the rows of who read the evidence
- * after a year, and what stopped someone once their account is deleted and nothing they said is held. It also ends what a ban should have. Each part runs by itself, a page at a
- * time, and what fails is passed over until the next day. It never logs what it deletes.
+ * after a year, and what stopped someone once their account is deleted and nothing they said is
+ * held. It also ends what a ban should have. Each part runs by itself, a page at a time, and what
+ * fails is passed over until the next day. It never logs what it deletes.
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;

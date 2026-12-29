@@ -183,7 +183,7 @@ async function reportedMessage(
 	return item;
 }
 
-/** Their account was deleted, and nothing they said there is held for staff any more. */
+/** Their account was deleted so long ago that what they said is held only for a report or a restriction. */
 async function isLongGone(
 	ctx: QueryCtx,
 	conversationId: Id<"chat_conversations">,

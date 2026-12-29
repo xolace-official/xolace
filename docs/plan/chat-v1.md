@@ -111,7 +111,7 @@ thread is opened.
 | `access` | `"read_write" \| "read_only" \| "none"` | Projected from the kind's status by the kind. `none` and not-a-member read the same: not found |
 | `nameShown` | string | The name others see (a camper tag, a Xolacer's display name). Opaque to the core; the core never reads a real name |
 | `joinedAtSeq` | number | Lower bound of what this member sees |
-| `state` | `"active" \| "left" \| "removed"` | Kept after leaving |
+| `state` | `"active" \| "left" \| "removed" \| "account_deleted"` | Kept after leaving |
 
 Indexes: `by_conversation_and_profile`, `by_profile_and_state`, `by_conversation`.
 
@@ -252,9 +252,11 @@ Named `moderation_*`, not `chat_*`, so they sit outside the core's wall.
   `at`. Never in the timeline.
 - **`moderation_restrictions`**: `profileId`, `kind` (`restrict | ban`), `until?` (none on
   a ban), `endsAt?` (`until`, or infinity on a ban, so that those in force are one range),
-  `reportId?`, `by` (`staff | auto`), `byClerkUserId?`, `createdAt`, `liftedAt?`.
+  `reportId?`, `by` (`staff | auto`), `byClerkUserId?`, `createdAt`, `liftedAt?`,
+  `accountDeletedAt?` (their account is gone: the row stays only while it holds their words).
   Every `restrict` row is a strike, unless it was lifted. Indexes:
-  `by_profile_and_createdAt`, `by_liftedAt_and_endsAt`.
+  `by_profile_and_createdAt`, `by_liftedAt_and_endsAt`, `by_accountDeletedAt`,
+  `by_profile_and_accountDeletedAt`.
 
 ### 1.3 Widened existing tables
 
@@ -778,7 +780,8 @@ those of §5.2 and §5.4 with them. This is the record of that approval; the sou
   `xolacer_conversations` row for both people (`lib/conversationErasure.ts`), which stays
   in force while the switch is off. It is decided chat by chat, as the deletion comes to each,
   and builds on Stream aren't shown one that was kept (`xolacers/accountDeletion.ts`). What
-  stopped the person (`moderation_restrictions`) stays as long as it holds their words.
+  stopped the person (`moderation_restrictions`) stays as long as it holds their words. What the check said of a
+  message (`moderation_verdicts`, `chat_moderation_events`: no words, no name) goes with the chat.
 - **No AI but the check** (ADR 0016): chat never reaches Understanding, Memory, Xolacer
   suggestions, embeddings or model training. The boundary test enforces it: only
   `chat/core/` reads `chat_*`, and nothing under `ai/`, `memory/` or `understanding/`

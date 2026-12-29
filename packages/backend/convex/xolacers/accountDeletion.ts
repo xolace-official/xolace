@@ -204,7 +204,8 @@ export const erase = internalMutation({
 				place: next,
 				profileId,
 			});
-		} else {
+		} else if (!(row.userDeletedAt && row.xolacerDeletedAt)) {
+			// With both going, the other's part of it is still to come, and may fail.
 			await ctx.db.patch("xolacer_conversations", chatId, {
 				erasingSince: undefined,
 			});
