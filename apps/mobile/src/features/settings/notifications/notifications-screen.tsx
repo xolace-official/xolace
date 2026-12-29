@@ -132,7 +132,7 @@ export function NotificationsScreen({
 						title={C.chatPreviews}
 					>
 						<PreviewRows
-							disabled={state.chatPreviewsNeed !== undefined}
+							disabled={state.chatPreviewsLocked}
 							onPick={actions.setChatPreviews}
 							value={state.chatPreviews}
 						/>

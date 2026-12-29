@@ -28,6 +28,7 @@ export const NOTIFY_HELD: State = {
 	blocked: false,
 	chat: true,
 	chatPreviews: null,
+	chatPreviewsLocked: false,
 	chatPreviewsNote: null,
 	dailyQuote: { on: true, paused: false, slot: "morning" },
 	gifts: true,
@@ -47,6 +48,7 @@ export const NOTIFY_PREVIEWS: State = {
 
 export const NOTIFY_PREVIEWS_CANT_REACH: State = {
 	...NOTIFY_PREVIEWS,
+	chatPreviewsLocked: true,
 	chatPreviewsNeed: NEEDS_CONNECTION,
 };
 

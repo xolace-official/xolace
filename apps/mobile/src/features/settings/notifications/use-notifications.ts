@@ -28,6 +28,7 @@ import { trackChatPreviews } from "@/features/settings/notifications/previews/pr
 import {
 	isSavingPreviews,
 	savePreviews,
+	useSavingPreviews,
 } from "@/features/settings/notifications/previews/saves";
 import { saveFailed } from "@/features/settings/use-save-failed";
 import { useConnected } from "@/lib/connection/use-connection";
@@ -78,6 +79,7 @@ export function useNotifications(
 	const posthog = usePostHog();
 	const connected = useConnected();
 	const needs = useNeedsConnection();
+	const savingPreviews = useSavingPreviews();
 	const [alertOpen, setAlertOpen] = useState(false);
 	const [osBlocked, setOsBlocked] = useOsBlocked();
 
@@ -258,6 +260,7 @@ export function useNotifications(
 			blocked: osBlocked,
 			chat: chatNotifications,
 			chatPreviews: chatNotifications ? chatPreviewsOf(notifications) : null,
+			chatPreviewsLocked: needs !== undefined && !savingPreviews,
 			chatPreviewsNeed: needs,
 			chatPreviewsNote: appLockOn ? C.chatPreviewsNote : null,
 			dailyQuote: { ...dailyQuote, on: dailyQuoteOn },

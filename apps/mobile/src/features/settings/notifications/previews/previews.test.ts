@@ -48,8 +48,15 @@ vi.mock("@/components/settings-kit/parts", () => {
 	return { Rows: Children, SettingsCard: Children };
 });
 vi.mock("@/components/settings-kit/tint-press", () => ({
-	TintPress: (row: { accessibilityLabel: string; onPress: () => void }) => {
-		phone.rows.set(row.accessibilityLabel.split(",")[0] ?? "", row.onPress);
+	TintPress: (row: {
+		accessibilityLabel: string;
+		disabled?: boolean;
+		onPress: () => void;
+	}) => {
+		phone.rows.set(
+			row.accessibilityLabel.split(",")[0] ?? "",
+			row.disabled ? () => undefined : row.onPress
+		);
 		return null;
 	},
 }));
@@ -144,11 +151,12 @@ describe("a tap on a row", () => {
 	};
 
 	let tree: ReturnType<typeof renderTree>;
+	let Screen: () => ReactNode;
 	const open = async () => {
 		const { useNotifications } = await import("../use-notifications");
 		const { PreviewRows } = await import("./preview-rows");
 		const off = { on: false, set: vi.fn() };
-		const Screen = () => {
+		Screen = () => {
 			const { actions, state } = useNotifications(
 				null,
 				{ gifts: off, letters: off, pieces: off },
@@ -156,7 +164,7 @@ describe("a tap on a row", () => {
 			);
 			return state.chatPreviews
 				? createElement(PreviewRows, {
-						disabled: false,
+						disabled: state.chatPreviewsLocked,
 						onPick: actions.setChatPreviews,
 						value: state.chatPreviews,
 					})
@@ -208,8 +216,16 @@ describe("a tap on a row", () => {
 	it("goes after one still being saved as the connection drops", async () => {
 		await tapOn(NAME_AND_MESSAGE);
 		phone.connected = false;
+		phone.cantReach = true;
+		tree.rerender(createElement(Screen));
 		await tapOn(NOTHING);
 		expect(asked()).toEqual(["name_and_message", "none"]);
+		expect(phone.toast).not.toHaveBeenCalled();
+		// With nothing left to take back, there is nothing to choose until Xolace can be reached.
+		await saveEnds();
+		await saveEnds();
+		await tapOn(NAME_AND_MESSAGE);
+		expect(asked()).toHaveLength(2);
 		expect(phone.toast).not.toHaveBeenCalled();
 	});
 
