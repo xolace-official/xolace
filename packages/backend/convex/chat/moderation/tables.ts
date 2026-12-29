@@ -4,19 +4,30 @@ import { specialtyValidator } from "../../lib/specialties";
 import { memberRoleValidator, removedReasonValidator } from "../validators";
 import {
 	findingsFields,
+	reportActionValidator,
 	reportReasonValidator,
 	verdictSourceValidator,
 } from "./validators";
 
 /**
  * Chat's moderation tables (`docs/plan/chat-v1.md` §1.2). Named `moderation_*`, not
- * `chat_*`, so they stay outside the core's wall. The plan's other tables, a restriction's
- * `reportId` and `byClerkUserId`, and what closing a report leaves on it and on its snapshots
- * (`purgeAfter` among it), arrive with the tickets that write them.
+ * `chat_*`, so they stay outside the core's wall. A restriction's `reportId` and `byClerkUserId`,
+ * and a report's `reporterToldAt`, arrive with the ticket that writes them.
  */
+
 export const chatModerationTables = {
+	/** What staff write on a report for each other. Never changed, and nobody else is shown it. */
+	moderation_notes: defineTable({
+		at: v.number(),
+		reportId: v.id("moderation_reports"),
+		staffClerkUserId: v.string(),
+		text: v.string(),
+	}).index("by_report_and_at", ["reportId", "at"]),
+
 	/** One a report by a person, or by the check of a message already let through. */
 	moderation_reports: defineTable({
+		/** Set with `resolvedAt` and `resolvedByClerkUserId`, once it is closed. */
+		action: v.optional(reportActionValidator),
 		/** The reporter's own key for sending it again. */
 		clientId: v.optional(v.string()),
 		/** Absent on one made before there was a chat: from a request, or a Xolacer's page. */
@@ -41,6 +52,9 @@ export const chatModerationTables = {
 		reason: reportReasonValidator,
 		/** Absent on the check's, and once their account is deleted. */
 		reporterProfileId: v.optional(v.id("emotional_profiles")),
+		resolvedAt: v.optional(v.number()),
+		/** The Clerk id of the staff member who closed it. */
+		resolvedByClerkUserId: v.optional(v.string()),
 		source: v.union(v.literal("member"), v.literal("classifier")),
 		status: v.union(
 			v.literal("open"),
@@ -50,6 +64,7 @@ export const chatModerationTables = {
 		/** Kept past their account: deleting it can't take back what was reported (ADR 0016). */
 		subjectProfileId: v.id("emotional_profiles"),
 	})
+		.index("by_item_and_status", ["itemId", "status"])
 		.index("by_item_source_and_reason", ["itemId", "source", "reason"])
 		.index("by_reporter_and_clientId", ["reporterProfileId", "clientId"])
 		.index("by_reporter_subject_conversation_and_raisedAt", [
@@ -68,6 +83,7 @@ export const chatModerationTables = {
 			"latestItemId",
 			"reason",
 		])
+		.index("by_resolvedAt", ["resolvedAt"])
 		.index("by_status_priority_and_createdAt", [
 			"status",
 			"priority",
@@ -140,8 +156,12 @@ export const chatModerationTables = {
 				specialties: v.array(specialtyValidator),
 			})
 		),
+		/** 30 days after its report was closed. None while that is open. */
+		purgeAfter: v.optional(v.number()),
 		reportId: v.id("moderation_reports"),
-	}).index("by_report_and_edit", ["reportId", "editId"]),
+	})
+		.index("by_report_and_edit", ["reportId", "editId"])
+		.index("by_report_and_purgeAfter", ["reportId", "purgeAfter"]),
 
 	/** One row per check result, of a message or an edit of one, and one for a release no check decided. */
 	moderation_verdicts: defineTable({

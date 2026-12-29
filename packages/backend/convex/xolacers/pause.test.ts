@@ -17,7 +17,6 @@ import {
 	aggregatesMock,
 	chatCheckMock,
 	posthogMock,
-	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
 import { unpause } from "./pause";
@@ -26,7 +25,10 @@ vi.mock("../chat/moderation/check", (original) =>
 	chatCheckMock(original<typeof import("../chat/moderation/check")>)
 );
 vi.mock("../lib/aggregates", () => aggregatesMock());
-vi.mock("../lib/rateLimits", () => rateLimiterMock());
+// This file's own imports load it before the helpers are ready.
+vi.mock("../lib/rateLimits", async () =>
+	(await import("../test/mocks.helpers")).rateLimiterMock()
+);
 vi.mock("../presence", () => ({ presentProfileIds: async () => new Set() }));
 vi.mock("../posthog", () => posthogMock());
 vi.mock("../revenuecat", () => revenuecatMock());
@@ -340,7 +342,7 @@ describe("a Xolacer's pause", () => {
 		await asks(by, xolacer);
 		await reports(0);
 		await reports(1);
-		await root.run((ctx) => unpause(ctx, xolacer.profileId));
+		await root.run((ctx) => unpause(ctx, xolacer.profileId, Date.now()));
 		await root.mutation(internal.xolacers.pause.declineWaitingFor, {
 			xolacerProfileId: xolacer.profileId,
 		});
@@ -419,7 +421,7 @@ describe("a Xolacer's pause", () => {
 		const seeker = await newSeeker(root);
 		await reports(0);
 		await reports(1);
-		await root.run((ctx) => unpause(ctx, xolacer.profileId));
+		await root.run((ctx) => unpause(ctx, xolacer.profileId, Date.now()));
 		expect(await listed(seeker)).toBe(1);
 		await asks(seeker, xolacer);
 	});

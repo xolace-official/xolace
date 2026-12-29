@@ -4,8 +4,9 @@ How a Convex deployment sends email (#912, #914, #915, #916, #917). Email is the
 channel, beside push and Telegram. It goes out through the `@convex-dev/resend`
 component, from `Xolace <hello@notifications.xolaceinc.com>`. For now it carries only the
 **welcome**. Beside outreach, the same component sends the team's
-[product feedback alerts](#product-feedback-alerts) and
-[escalation alerts](#escalation-alerts).
+[product feedback alerts](#product-feedback-alerts),
+[escalation alerts](#escalation-alerts), [kit report alerts](#kit-report-alerts) and
+[chat report alerts](#chat-report-alerts).
 
 No email address is stored on a Xolace record. The adapter asks Clerk for the user's
 primary verified address each time it sends (ADR 0004,
@@ -134,6 +135,22 @@ maker, or who reported it. One email per case, however many reports it gets. The
 wait 72 hours in admin's **Reports** and send nothing. `kits/reportAlert.ts` sends it, on
 the same terms as an escalation alert.
 
+## Chat report alerts
+
+A chat report that staff look at within 24 hours emails `ESCALATION_ALERT_TO` (#1316): a
+severe result of the safety check, which took the message down, or a report of a Xolacer.
+It says the reason, who made it (a person or the check) and the time, with a link to
+`<ADMIN_APP_URL>/chat-reports/<id>`: never what was said, a name, or a person's id. The rest
+wait 72 hours in admin's **Chat reports** and send nothing.
+
+- **How many:** one per report, however many edits the check adds to it, and one an hour
+  about the same person for each of the two kinds. Past that the reports are in the queue
+  without an email of their own, so nobody can flood the inbox.
+- **A worry about someone's safety** sends the [escalation alert](#escalation-alerts), and
+  none of these.
+- `chat/moderation/alert.ts` sends it, on the same terms as an escalation alert. One that
+  fails never fails the report.
+
 ## Bounces and spam complaints
 
 Resend tells each deployment what happened to an email through a webhook at
@@ -220,7 +237,7 @@ Set per deployment in the Convex dashboard (staging, prod) or with `bunx convex 
 | `EMAIL_ALLOWLIST` | unset | yes | unset | Comma-separated staff addresses, compared case-insensitively. Unset means anyone. |
 | `CLERK_SECRET_KEY` | yes | yes | yes | Already set for account deletion; the adapter reads addresses with it. |
 | `FEEDBACK_ALERT_TO` | yes | optional | unset | The team inbox told about each product feedback item ([alerts](#product-feedback-alerts)). Unset means no alert. On staging it must also be on `EMAIL_ALLOWLIST`. |
-| `ESCALATION_ALERT_TO` | yes | optional | unset | The staff inbox told about each new escalation event ([alerts](#escalation-alerts)) and each kit a serious report took off the shelf ([alerts](#kit-report-alerts)). Unset means no alert. On staging it must also be on `EMAIL_ALLOWLIST`. |
+| `ESCALATION_ALERT_TO` | yes | optional | unset | The staff inbox told about each new escalation event ([alerts](#escalation-alerts)), each kit a serious report took off the shelf ([alerts](#kit-report-alerts)), and each chat report that can't wait ([alerts](#chat-report-alerts)). Unset means no alert. On staging it must also be on `EMAIL_ALLOWLIST`. |
 | `ADMIN_APP_URL` | yes | optional | unset | Admin's base URL for that deployment, for the alerts' links (e.g. the admin domain, no trailing path). Unset, an alert names the page instead. |
 
 ## One-time setup (product owner)

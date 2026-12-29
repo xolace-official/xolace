@@ -49,3 +49,8 @@ export const reportReasonValidator = v.union(
 	...memberReasonValidator.members,
 	...blockReasonValidator.members
 );
+/** What staff decided on a report (`closing.ts`). */
+export const reportActionValidator = v.union(
+	v.literal("hide"),
+	v.literal("dismiss")
+);

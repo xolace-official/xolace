@@ -258,6 +258,7 @@ Named `moderation_*`, not `chat_*`, so they sit outside the core's wall.
   deprecated, not removed); `requestExpiresAt?` with index `by_status_and_requestExpiresAt`;
   `blockedByProfileId?`; `closedReason` gains `account_deleted`.
 - **`xolacer_profiles`**: `moderationPausedAt?` (two reports from different seekers, §5.4),
+  `pauseLiftedAt?` (staff lifted it: reports from before don't count to the next),
   `chatBannedAt?`.
 - **`push_devices`** (`notifications/tables.ts`): `appVersion?`, `platform?`
   (`ios | android`), `previewCredentialHash?`, `previewCredentialIssuedAt?`. Only rows
@@ -265,7 +266,9 @@ Named `moderation_*`, not `chat_*`, so they sit outside the core's wall.
 - **`preferences`**: `notifications.chatPreviews?` (`name_and_message | name_only | none`,
   absent = `name_and_message`), written through `updateNotificationPrefs`;
   `chat?: { readReceipts?: boolean, introSeenAt?: number }`.
-- **`admin_audit_log.action`** gains `chat_evidence_viewed`; the row gains `reportId?`.
+- **`admin_audit_log.action`** gains `chat_evidence_viewed`, `chat_report_noted`,
+  `chat_report_hide`, `chat_report_dismiss` and `chat_pause_lifted`; the row gains `reportId?`
+  and `openId?` (one visit's key, so that a repeat leaves no second row).
   Kept 365 days, as letter views are.
 - **`escalationSourceValidator`** gains `"chat"`. Every reader that switches on `source`
   is grepped and treats an unknown value as "not session", as the letters widening did.
@@ -348,8 +351,9 @@ behaviour in §9.2.
   was written over, and is refused when someone else changed that meanwhile. Staff can edit at any time (labelled "Edited", unlike a chat message's 15
   minutes); an edit never pushes and never makes it unread again. Delete leaves no
   tombstone. The admin page shows a preview of how it will look before publishing.
-- `convex/admin/chatReports.ts`: `listQueue`, `openReport` (writes `chat_evidence_viewed`),
-  `addNote`, `decide` (`hide | warn | lock | unlock | restrict | ban | dismiss`, with
+- `convex/admin/chatReports.ts`: `listQueue` (one priority at a time, or the closed ones),
+  `get` (all but the evidence), `openReport` (the evidence; writes `chat_evidence_viewed`),
+  `addNote`, `liftPause`, `decide` (`hide | warn | lock | unlock | restrict | ban | dismiss`, with
   `restrict`'s duration), `listRestrictions`, `liftRestriction`. Follows
   `admin/letters.ts`'s `listQueue`/`openReview`/`decide`.
 - Campers read announcements through `api.chat.inbox`, `thread`, `items` and `react`; there

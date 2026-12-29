@@ -145,6 +145,8 @@ export const xolacersTables = {
 		 * nothing of it.
 		 */
 		moderationPausedAt: v.optional(v.number()),
+		/** When staff last lifted that. Reports from before it pause nobody again. */
+		pauseLiftedAt: v.optional(v.number()),
 		photoUrl: v.optional(v.string()),
 		ratingCount: v.optional(v.number()),
 

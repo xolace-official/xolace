@@ -153,6 +153,33 @@ export const CHAT_REPORT_REASONS = [
 export type ChatReportReason = (typeof CHAT_REPORT_REASONS)[number];
 /** Those words, counted as a message's are. */
 export const CHAT_REPORT_TEXT_MAX_CHARS = 1000;
+/** What staff read for each of those reasons. */
+export const CHAT_REPORT_REASON_LABELS = {
+	contact_details: "Asked for contact details, or to talk elsewhere",
+	harassment: "Harassment or bullying",
+	money: "Asked for money, or tried to sell",
+	outside_role: "Acted outside their role",
+	safety_concern: "Worried about their safety",
+	sexual_content: "Sexual content",
+	something_else: "Something else",
+} as const satisfies Record<ChatReportReason, string>;
+/** And for what the safety check found. The two share some names. */
+export const CHAT_CHECK_REASON_LABELS = {
+	contact_details: "Contact details",
+	minors: "Someone under 18",
+	other: "Other harm",
+	sexual_content: "Sexual content",
+	threat: "Threat",
+	violence: "Violence",
+} as const;
+/** How soon staff look at a report, by its place in the queue. */
+export const CHAT_REPORT_DUE_HOURS = {
+	normal: 72,
+	severe: 24,
+	xolacer: 24,
+} as const;
+/** The longest staff note on a chat report, as JavaScript counts it. */
+export const CHAT_REPORT_NOTE_MAX_CHARS = 2000;
 /** An announcement's title, counted the same way. Its text may be as long as a message. */
 export const ANNOUNCEMENT_TITLE_MAX_CHARS = 80;
 /** The most links in one announcement. */

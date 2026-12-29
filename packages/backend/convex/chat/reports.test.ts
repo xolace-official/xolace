@@ -788,7 +788,8 @@ describe("what a report does", () => {
 		const told = async () => ({
 			inbox: await xolacer.t.query(api.chat.reads.inbox, {}),
 			jobs: (await allScheduledCalls(root)).filter(
-				({ name }) => !name.includes("escalation/alert")
+				// Staff's own emails.
+				({ name }) => !name.endsWith("alert:send")
 			),
 			messages: await xolacer.t.query(api.chat.reads.items, {
 				conversationId,

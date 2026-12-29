@@ -61,9 +61,14 @@ export async function seekerCounted(
 /** Whether enough seekers have a report of them open. It goes from seeker to seeker, however many reports each made. */
 async function isReportedEnough(
 	ctx: MutationCtx,
-	xolacerProfileId: ProfileId,
+	{
+		emotionalProfileId: xolacerProfileId,
+		pauseLiftedAt = 0,
+	}: Doc<"xolacer_profiles">,
 	now: number
 ): Promise<boolean> {
+	// Staff had those from before in front of them when they lifted the last pause.
+	const after = Math.max(now - WITHIN_MS - 1, pauseLiftedAt);
 	let found = 0;
 	let last: ProfileId | undefined;
 	while (found < SEEKERS) {
@@ -87,7 +92,7 @@ async function isReportedEnough(
 					.eq("subjectProfileId", xolacerProfileId)
 					.eq("status", "open")
 					.eq("countedFrom", last)
-					.gte("createdAt", now - WITHIN_MS)
+					.gt("createdAt", after)
 			)
 			.first();
 		if (recent) {
@@ -107,7 +112,7 @@ export async function pauseIfReported(
 	if (
 		!xolacer ||
 		xolacer.moderationPausedAt !== undefined ||
-		!(await isReportedEnough(ctx, profileId, now))
+		!(await isReportedEnough(ctx, xolacer, now))
 	) {
 		return;
 	}
@@ -119,17 +124,24 @@ export async function pauseIfReported(
 	});
 }
 
-/** Staff's, once they have looked. What was declined meanwhile stays declined. */
+/**
+ * Staff's, once they have looked. What was declined meanwhile stays declined, and the reports there
+ * were don't count again. False if they weren't paused.
+ */
 export async function unpause(
 	ctx: MutationCtx,
-	profileId: ProfileId
-): Promise<void> {
+	profileId: ProfileId,
+	now: number
+): Promise<boolean> {
 	const xolacer = await getXolacerProfileByProfileId(ctx, profileId);
-	if (xolacer) {
-		await ctx.db.patch("xolacer_profiles", xolacer._id, {
-			moderationPausedAt: undefined,
-		});
+	if (!(xolacer && isPaused(xolacer))) {
+		return false;
 	}
+	await ctx.db.patch("xolacer_profiles", xolacer._id, {
+		moderationPausedAt: undefined,
+		pauseLiftedAt: now,
+	});
+	return true;
 }
 
 /** Whoever waits for an answer gets a no now, and not after two days. */

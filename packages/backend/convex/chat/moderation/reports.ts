@@ -1,6 +1,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { raiseReported } from "../../escalation/events";
+import { scheduleReportAlert } from "./alert";
 import { type Evidence, freeze, isFrozen } from "./snapshots";
 
 type Report = Doc<"moderation_reports">;
@@ -61,7 +62,7 @@ export async function openReportOf(
 	return like.find((report) => report.otherText === otherText) ?? null;
 }
 
-/** Opens a report, with what staff may see of the chat, or with nothing. */
+/** Opens a report, with what staff may see of the chat, or with nothing, and emails them if it can't wait. */
 export async function openReport(
 	ctx: MutationCtx,
 	report: NewReport,
@@ -76,6 +77,7 @@ export async function openReport(
 	if (evidence) {
 		await freeze(ctx, { ...evidence, report: { ...report, _id } });
 	}
+	await scheduleReportAlert(ctx, { ...report, _id });
 	return _id;
 }
 
