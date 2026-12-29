@@ -9,6 +9,7 @@ import { isPieceNotice } from "@/lib/notification-suppression";
 
 export interface TapResponse {
 	notification: {
+		date: number;
 		request: {
 			identifier: string;
 			content: { body?: string | null; data?: Record<string, unknown> | null };
@@ -27,7 +28,10 @@ export function subscribeToNotificationTaps<R extends TapResponse>(
 	onTap: (response: R) => void
 ): () => void {
 	const launch = source.getLast();
-	const launchId = launch?.notification.request.identifier ?? null;
+	// By its date too: a chat push's identifier is what it is about, so a later one can have the same.
+	const isLaunch = ({ notification: { date, request } }: R) =>
+		launch?.notification.date === date &&
+		launch.notification.request.identifier === request.identifier;
 
 	// The native cache holds the most recent response, warm taps included, and is
 	// replayed to the next subscriber (every `(protected)` remount). Clear it once acted on.
@@ -37,7 +41,7 @@ export function subscribeToNotificationTaps<R extends TapResponse>(
 	};
 
 	const subscription = source.subscribe((response) => {
-		if (response.notification.request.identifier === launchId) {
+		if (isLaunch(response)) {
 			return;
 		}
 		consume(response);
@@ -182,9 +186,12 @@ export function notificationTapPlan(
 		const href = chatHref(type, data, tappedAt);
 		if (href) {
 			const path = typeof href === "string" ? href : href.pathname;
-			// Connect is a tab, at the bottom of the stack: `navigate` would open a second set of tabs
-			// over the sheet or chat they are in.
-			const action = path === "/connect" ? "dismissTo" : "navigate";
+			// Connect is a tab, at the bottom of the stack: `navigate` opens a second set of tabs over a
+			// sheet. On a held screen that is what keeps the screen.
+			const action =
+				path === "/connect" && !isHeldRoute(pathname)
+					? "dismissTo"
+					: "navigate";
 			plan.navigation = { action, href };
 		}
 	} else if (data?.screen === "quotes") {

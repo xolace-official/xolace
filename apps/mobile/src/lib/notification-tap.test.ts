@@ -10,9 +10,14 @@ import {
 function response(
 	identifier: string,
 	data?: Record<string, unknown>,
-	body?: string
+	date = 1
 ): TapResponse {
-	return { notification: { request: { content: { body, data }, identifier } } };
+	return {
+		notification: {
+			date,
+			request: { content: { body: "Hi", data }, identifier },
+		},
+	};
 }
 
 function source(launch: TapResponse | null) {
@@ -58,6 +63,26 @@ describe("subscribeToNotificationTaps", () => {
 
 		expect(onTap).toHaveBeenCalledTimes(1);
 		expect(onTap).toHaveBeenCalledWith(launch);
+	});
+
+	it("delivers the launch tap once, though the listener may hear of it too", () => {
+		const onTap = vi.fn();
+		const launch = response("r1", { requestId: "r1", type: "chat_request" });
+		const src = source(launch);
+		subscribeToNotificationTaps(src, onTap);
+		src.emit(launch);
+		expect(onTap).toHaveBeenCalledOnce();
+	});
+
+	it("delivers a later one that has the launch tap's identifier, as when someone asks again", () => {
+		const onTap = vi.fn();
+		const data = { requestId: "r1", type: "chat_request" };
+		const src = source(response("r1", data, 1));
+		subscribeToNotificationTaps(src, onTap);
+		const again = response("r1", data, 2);
+		src.emit(again);
+		expect(onTap).toHaveBeenCalledTimes(2);
+		expect(onTap).toHaveBeenLastCalledWith(again);
 	});
 
 	it("delivers a tap that arrives while the app is running (warm)", () => {
@@ -131,12 +156,24 @@ describe("notificationTapPlan", () => {
 			{ params: {}, pathname: "/xolace-channel" },
 		],
 	])("leads from %s to where it is", (_, data, href) => {
-		// Also from Help, or the chat with a crisis card in it: they chose to go.
-		for (const pathname of ["/today", "/crisis-resources", "/chat/c2"]) {
-			// Back down to Connect: another copy of the tabs would open over a sheet or a chat.
-			const isConnect = JSON.stringify(href).includes('"/connect"');
+		// Back down to Connect: another copy of the tabs would open over a sheet.
+		const isConnect = JSON.stringify(href).includes('"/connect"');
+		for (const pathname of ["/today", "/connect", "/xolacers/p1"]) {
 			expect(notificationTapPlan(data, "Hi", 7, pathname)).toEqual({
 				navigation: { action: isConnect ? "dismissTo" : "navigate", href },
+			});
+		}
+		// They chose to go, but what they are in the middle of stays beneath: a recording, a talk,
+		// Help, a chat that may have a crisis card in it.
+		for (const pathname of [
+			"/voice-vent",
+			"/talk",
+			"/crisis-resources",
+			"/chat/c2",
+			"/chat/request/r2",
+		]) {
+			expect(notificationTapPlan(data, "Hi", 7, pathname)).toEqual({
+				navigation: { action: "navigate", href },
 			});
 		}
 	});
