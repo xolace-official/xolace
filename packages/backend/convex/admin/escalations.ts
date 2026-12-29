@@ -12,7 +12,7 @@ import { ESCALATION_NOTES_MAX } from "../lib/shared";
 import {
 	actionTakenValidator,
 	escalationSourceValidator,
-	triggerTypeValidator,
+	escalationTriggerValidator,
 } from "../lib/validators";
 import schema from "../schema";
 
@@ -31,7 +31,7 @@ const rowValidator = v.object({
 	review: reviewValidator,
 	source: escalationSourceValidator,
 	triggerConfidence: v.number(),
-	triggerType: triggerTypeValidator,
+	triggerType: escalationTriggerValidator,
 });
 
 const rowOf = (row: Doc<"escalation_events">) => ({
@@ -89,7 +89,9 @@ export const get = adminQuery({
 		if (!row) {
 			return null;
 		}
-		const profileId = row.emotionalProfileId;
+		const report =
+			row.reportId && (await ctx.db.get("moderation_reports", row.reportId));
+		const profileId = row.emotionalProfileId ?? report?.subjectProfileId;
 		const user =
 			profileId &&
 			(await ctx.db
@@ -98,7 +100,10 @@ export const get = adminQuery({
 					q.eq("emotionalProfileId", profileId)
 				)
 				.first());
-		return eventOf(row, user ? clerkUserIdOf(user.tokenIdentifier) : null);
+		return eventOf(
+			{ ...row, emotionalProfileId: profileId },
+			user ? clerkUserIdOf(user.tokenIdentifier) : null
+		);
 	},
 	returns: v.union(v.null(), eventValidator),
 });

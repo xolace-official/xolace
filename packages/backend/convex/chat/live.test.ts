@@ -107,6 +107,22 @@ const CALLS: Record<
 		t.mutation(api.chat.reads.markUnread, { conversationId }),
 	"reads.thread": (t, { conversationId }) =>
 		t.query(api.chat.reads.thread, { conversationId }),
+	// By the other of the two: nobody reports what they wrote.
+	"reports.reportItem": async (_, chat) =>
+		chat.xolacer.t.action(api.chat.reports.reportItem, {
+			alsoBlock: false,
+			clientId: "r1",
+			conversationId: chat.conversationId,
+			itemId: await releasedIn(chat),
+			reason: "harassment",
+		}),
+	"reports.reportPerson": (t, { conversationId }) =>
+		t.action(api.chat.reports.reportPerson, {
+			alsoBlock: false,
+			clientId: "r2",
+			conversationId,
+			reason: "harassment",
+		}),
 	"settings.get": (t) => t.query(api.chat.settings.get, {}),
 	"settings.intro": (t) => t.query(api.chat.settings.intro, {}),
 	"settings.introSeen": (t) =>

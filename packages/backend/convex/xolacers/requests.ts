@@ -30,6 +30,7 @@ import { notifyConversation } from "./notify";
 import {
 	catalogAvatar,
 	getXolacerProfileByProfileId,
+	isPaused,
 	loadPairRows,
 	xolacerOpenTo,
 } from "./read";
@@ -198,13 +199,15 @@ async function outgoingFrom(
 		) {
 			return;
 		}
+		const page = await xolacerOpenTo(ctx, userProfileId, xolacerProfileId);
 		answered.push({
 			...(await xolacerIn(ctx, row)),
 			answer,
 			canOpen:
+				page !== null &&
+				!isPaused(page) &&
 				(await isXolacerNow(ctx, xolacerProfileId)) &&
-				!(await hasBlocked(ctx, xolacerProfileId, userProfileId)) &&
-				(await xolacerOpenTo(ctx, userProfileId, xolacerProfileId)) !== null,
+				!(await hasBlocked(ctx, xolacerProfileId, userProfileId)),
 			shown: answerShownAt !== undefined,
 		});
 	};
@@ -332,6 +335,7 @@ async function requireWaiting(
 		chat.status !== "requested" ||
 		requestLapsed(chat, now) ||
 		!user.isXolacer ||
+		isPaused(await getXolacerProfileByProfileId(ctx, profile._id)) ||
 		!(await canStillTalk(ctx, chat))
 	) {
 		throw gone();

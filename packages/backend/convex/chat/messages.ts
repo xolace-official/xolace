@@ -18,7 +18,12 @@ import {
 	requireShape,
 	requireShortKey,
 } from "./limits";
-import { chatNotFound, requireChat, requireMembership } from "./live";
+import {
+	chatNotFound,
+	messageUnavailable,
+	requireChat,
+	requireMembership,
+} from "./live";
 import { startCheck } from "./moderation/check";
 import { requireCanSend, requireNoSanction } from "./policy";
 import { reactToAnnouncement } from "./reactionTotals";
@@ -62,8 +67,8 @@ export const send = mutation({
 		const key = { authorProfileId: profile._id, clientId, conversationId };
 		const sent = await messageSentAs(ctx, key);
 		if (sent) {
-			// Edited or deleted since, it no longer says what this phone sent.
-			const isAsSent = !(sent.editedAt || sent.deletedAt);
+			// Edited or removed since, it no longer says what this phone sent.
+			const isAsSent = !(sent.editedAt || sent.deletedAt || sent.hidden);
 			if (isAsSent && textOf(sent) !== text) {
 				throw new ConvexError({
 					code: ERROR_CODES.chatIdempotencyConflict,
@@ -99,12 +104,6 @@ export const send = mutation({
 	}),
 });
 
-const unavailable = () =>
-	new ConvexError({
-		code: ERROR_CODES.chatMessageUnavailable,
-		message: "This message isn't available.",
-	});
-
 const onOwnMessage = {
 	/** Who asks, by the phone (`requireMembership`). */
 	clerkUserId: v.optional(v.string()),
@@ -127,7 +126,7 @@ export const edit = mutation({
 		);
 		const item = await ownMessage(ctx, membership, itemId);
 		if (item?.state !== "released" || item.deletedAt || item.hidden) {
-			throw unavailable();
+			throw messageUnavailable();
 		}
 		if (text === textOf(item)) {
 			// Back to what the others have already: nothing to check, or to call "Edited".
@@ -180,7 +179,7 @@ export const remove = mutation({
 		);
 		const item = await ownMessage(ctx, membership, itemId);
 		if (!item) {
-			throw unavailable();
+			throw messageUnavailable();
 		}
 		await deleteMessage(ctx, item, Date.now());
 		return null;
@@ -221,7 +220,7 @@ export const react = mutation({
 		}
 		const item = await reactableFor(ctx, reading, itemId);
 		if (!item) {
-			throw unavailable();
+			throw messageUnavailable();
 		}
 		if (membership) {
 			await reactAs(ctx, membership, item, { emoji, now });

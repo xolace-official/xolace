@@ -85,6 +85,7 @@ import {
 	countOpen,
 	findRating,
 	getXolacerProfileByProfileId,
+	isPaused,
 	loadPairBlocked,
 	loadPairRows,
 	otherIn,
@@ -275,7 +276,7 @@ async function specialtyCandidates(
 		if (!xolacer.specialties?.includes(specialty)) {
 			continue;
 		}
-		if (!meetsRatingFloor(xolacer)) {
+		if (!meetsRatingFloor(xolacer) || isPaused(xolacer)) {
 			continue;
 		}
 		declaring.push(xolacer);
@@ -302,7 +303,10 @@ async function specialtyCandidates(
 			continue;
 		}
 
-		if (isPairBlocked(forward, reverse)) {
+		if (
+			isPairBlocked(forward, reverse) ||
+			(await blockedBetween(ctx, callerId, xolacer.emotionalProfileId))
+		) {
 			continue;
 		}
 		const openCount = await countOpen(ctx, xolacer.emotionalProfileId);

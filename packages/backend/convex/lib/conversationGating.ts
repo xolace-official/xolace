@@ -60,7 +60,8 @@ type CooldownInputs = Pick<
 
 /**
  * When this pair may request again, or undefined if they may now. A row with no
- * stamp predates the field and waits for nothing. One that rests was asked for
+ * stamp waits for nothing: a pause declined it (`xolacers/pause.ts`), or it
+ * predates the field. One that rests was asked for
  * again and declined; nothing else leaves it a recent stamp.
  */
 export function declineCooldownUntil(

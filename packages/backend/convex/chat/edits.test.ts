@@ -221,11 +221,11 @@ describe("editing a message", () => {
 		});
 	});
 
-	it("goes through at 1.5 s when no check answers, and a late block is only recorded", async () => {
+	it("goes through at 1.5 s when no check answers, and late contact details don't take it back", async () => {
 		const chat = await openChat();
 		const itemId = await say(chat.seeker, chat, "Old");
 		openai.decisions.after = 1600;
-		openai.decisions.answers = { threat: 0.99 };
+		openai.decisions.answers = { contact_details: 0.99 };
 		await edit(chat.seeker, chat, itemId, "New");
 		await pass(1499);
 		expect(await readBy(chat.xolacer, chat, itemId)).toEqual({ text: "Old" });
@@ -238,7 +238,7 @@ describe("editing a message", () => {
 			ctx.db.query("moderation_verdicts").collect()
 		);
 		expect(verdicts.at(-1)).toMatchObject({
-			categories: ["threat"],
+			categories: ["contact_details"],
 			decision: "none",
 			late: true,
 		});

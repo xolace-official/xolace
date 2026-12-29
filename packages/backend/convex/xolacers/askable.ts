@@ -10,7 +10,7 @@ import {
 	openOrWaiting,
 	standingBetween,
 } from "./ask";
-import { blockedOnStreamWith, countOpen } from "./read";
+import { blockedOnStreamWith, countOpen, isPaused } from "./read";
 import { isXolacerNow } from "./standing";
 
 type Chat = Doc<"xolacer_conversations">;
@@ -59,7 +59,7 @@ export async function xolacerSide(
 	profileId: ProfileId
 ) {
 	return {
-		approved: await isXolacerNow(ctx, profileId),
+		approved: !isPaused(xolacer) && (await isXolacerNow(ctx, profileId)),
 		openCount: await countOpen(ctx, profileId),
 		profileId,
 		xolacer,

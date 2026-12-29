@@ -40,10 +40,11 @@ export const editStateValidator = v.union(
 	v.literal("dropped")
 );
 
-/** Why words were removed. `edited`: an edit took their place. */
+/** Why words were removed. `edited`: an edit took their place. `hidden`: Xolace took them down. */
 export const removedReasonValidator = v.union(
 	v.literal("deleted"),
-	v.literal("edited")
+	v.literal("edited"),
+	v.literal("hidden")
 );
 
 export const blockReasonValidator = v.union(

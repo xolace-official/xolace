@@ -304,9 +304,9 @@ describe("when no check decides in time", () => {
 		]);
 	});
 
-	it("stays released when a check would have blocked it a moment later", async () => {
+	it("stays released when a check hears contact details a moment later", async () => {
 		openai.decisions.after = 1600;
-		openai.decisions.answers = HARM.decisions;
+		openai.decisions.answers = { contact_details: 0.99 };
 		const chat = await openChat();
 		await send(chat.seeker, chat);
 		await pass(1550);
@@ -316,7 +316,7 @@ describe("when no check decides in time", () => {
 		await pass(NEVER);
 		expect(await noticedBy(chat.xolacer, chat)).toEqual(released);
 		expect(await verdictsIn(chat)).toContainEqual({
-			categories: ["threat"],
+			categories: ["contact_details"],
 			decision: "none",
 			late: true,
 			source: "decisions",
@@ -478,16 +478,17 @@ describe("a message erased while it is being checked", () => {
 
 describe("whatever comes second", () => {
 	const release = { categories: [], scores: {} };
-	const harm = {
-		categories: ["threat"],
-		reason: "threat" as const,
+	// Harm to others takes back what was let through (`late.test.ts`).
+	const contact = {
+		categories: ["contact_details"],
+		reason: "contact_details" as const,
 		scores: {},
 	};
 	const report = (
 		{ root }: Chat,
 		itemId: Id<"chat_items">,
 		check: "regex" | "moderation" | "decisions",
-		findings: typeof release | typeof harm
+		findings: typeof release | typeof contact
 	) =>
 		root.mutation(internal.chat.moderation.check.settle, {
 			check,
@@ -500,7 +501,7 @@ describe("whatever comes second", () => {
 			await runBackstop(chat);
 		},
 		block: (chat: Chat, itemId: Id<"chat_items">) =>
-			report(chat, itemId, "decisions", harm),
+			report(chat, itemId, "decisions", contact),
 		checks: async (chat: Chat, itemId: Id<"chat_items">) => {
 			for (const check of ["regex", "moderation", "decisions"] as const) {
 				await report(chat, itemId, check, release);

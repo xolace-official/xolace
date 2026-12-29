@@ -26,7 +26,6 @@ import {
 	countOpen,
 	findRating,
 	getXolacerProfileByProfileId,
-	loadPairBlocked,
 	loadPairRows,
 	MAX_OPEN_CONVERSATIONS,
 	publicRating,
@@ -73,7 +72,8 @@ const published = (ctx: QueryCtx) =>
 		.query("xolacer_profiles")
 		.withIndex("by_complete_and_active", (q) =>
 			q.eq("complete", true).eq("active", true)
-		);
+		)
+		.filter((q) => q.eq(q.field("moderationPausedAt"), undefined));
 
 export const directoryValidator = v.array(directoryRowValidator);
 
@@ -93,7 +93,7 @@ export async function directoryCore(ctx: QueryCtx) {
 		if (xolacer.emotionalProfileId === profile._id) {
 			continue;
 		}
-		if (await loadPairBlocked(ctx, profile._id, xolacer.emotionalProfileId)) {
+		if (!(await xolacerOpenTo(ctx, profile._id, xolacer.emotionalProfileId))) {
 			continue;
 		}
 		const openCount = await countOpen(ctx, xolacer.emotionalProfileId);

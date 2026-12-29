@@ -1,14 +1,15 @@
+import type { WithoutSystemFields } from "convex/server";
 import type { TestConvex } from "convex-test";
 import { expect } from "vitest";
 import { api, internal } from "../_generated/api";
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Doc, Id, TableNames } from "../_generated/dataModel";
 import type { ClassificationResult } from "../ai/providers/anthropic";
 import {
 	EMPTY_CATEGORIES,
 	type ModerationResult,
 } from "../ai/providers/moderation";
 import type schema from "../schema";
-import { asNewUser, type SeededUser } from "./harness.helpers";
+import { asNewUser, asUnauthed, type SeededUser } from "./harness.helpers";
 
 type Root = TestConvex<typeof schema>;
 
@@ -203,13 +204,35 @@ async function seedRequest(seeker: SeededUser, xolacer: SeededUser) {
 	);
 }
 
-/** A seeker, the Xolacer "River", and the request waiting between them. */
-export async function requestedPair() {
-	const seeker = await asNewUser(1);
+async function newPair(root?: Root) {
+	const seeker = await asNewUser(1, root);
 	const xolacer = await asNewUser(2, seeker.root);
 	await becomeXolacer(xolacer);
+	return { seeker, xolacer };
+}
+
+/** A seeker, the Xolacer "River", and the request waiting between them. */
+export async function requestedPair() {
+	const { seeker, xolacer } = await newPair();
 	const requestId = await seedRequest(seeker, xolacer);
 	return { requestId, root: seeker.root, seeker, xolacer };
+}
+
+/** More reads than what a chat does needs, and fewer than `manyOf` leaves to read. */
+export const READS = { documentsRead: 250 };
+
+/** A new pair, where a function that reads more than `READS` fails. */
+export const pairWithLimits = () => newPair(asUnauthed(READS));
+
+/** Rows enough that a function which reads them all fails under `READS`. */
+export async function manyOf<Table extends TableNames>(
+	root: Root,
+	table: Table,
+	row: (n: number) => WithoutSystemFields<Doc<Table>>
+) {
+	for (let n = 0; n <= READS.documentsRead; n += 1) {
+		await root.run((ctx) => ctx.db.insert(table, row(n)));
+	}
 }
 
 /** An accepted Xolacer chat, between a new pair unless given one. Needs `CHAT_V1_LIVE` on. */

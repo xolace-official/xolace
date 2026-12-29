@@ -43,7 +43,7 @@ export function staffWriterOf({
 	return clerkUserId === undefined ? undefined : { at: editedAt, clerkUserId };
 }
 
-/** What a message said until an edit took its place, for the safety check alone. */
+/** What a message said until an edit took its place, or Xolace took it down: for the check alone. */
 export const replacedText = (
 	ctx: QueryCtx,
 	itemId: Id<"chat_items">,
@@ -55,3 +55,21 @@ export const replacedText = (
 			q.eq("itemId", itemId).eq("editId", editId)
 		)
 		.first();
+
+/** All that a message said before and is still held, the newest first. */
+export async function* heldText(
+	ctx: QueryCtx,
+	itemId: Id<"chat_items">,
+	now: number
+): AsyncGenerator<Doc<"chat_removed_text">> {
+	for await (const held of ctx.db
+		.query("chat_removed_text")
+		.withIndex("by_item_and_removedAt", (q) => q.eq("itemId", itemId))
+		.order("desc")) {
+		// The sweep may not have come for it yet. Any older ones went before it.
+		if (held.purgeAfter <= now) {
+			return;
+		}
+		yield held;
+	}
+}

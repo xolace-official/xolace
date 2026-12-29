@@ -183,7 +183,7 @@ read it.
 | `removedAt` | number | |
 | `purgeAfter` | number | `removedAt` + 30 days; the purge sweep (§5.6) extends holds |
 
-Indexes: `by_item_and_edit`, `by_purgeAfter`, `by_author`, `by_conversation` (erasure).
+Indexes: `by_item_and_edit`, `by_item_and_removedAt` (an item's versions, for a snapshot), `by_purgeAfter`, `by_author`, `by_conversation` (erasure).
 
 **`chat_reactions`**: one row per person per item. `itemId`, `conversationId`,
 `profileId`, `emoji` (a string holding one emoji grapheme; the long-press grid allows any),
@@ -227,15 +227,23 @@ Named `moderation_*`, not `chat_*`, so they sit outside the core's wall.
   (`release | block | none`), `failed` (gave no answer), `late` (arrived after release),
   `modelVersion`, `at`. Replaces `chat_moderation_events` for v1 (that table stays on the boundary
   allow-list until Stream is deleted).
-- **`moderation_reports`**: `conversationId`, `itemId?`, `source` (`member | classifier`),
-  `reporterProfileId?`, `subjectProfileId`, `reason` (the seven reasons in §5.4, or a
+- **`moderation_reports`**: `conversationId?` (none before there is a chat), `itemId?`,
+  `latestItemId?` (the latest message, on a report of a person), `clientId?` (the phone's key, so a retry makes no second report), `source`
+  (`member | classifier`), `reporterProfileId?` (none on the classifier's, or once they deleted
+  their account), `subjectProfileId`, `reason` (the seven reasons in §5.4, or a
   classifier category), `otherText?`, `priority` (`severe | xolacer | normal`),
   `status` (`open | actioned | dismissed`), `action?`, `createdAt`, `resolvedAt?`,
-  `resolvedByClerkUserId?`, `reporterToldAt?`. Indexes: `by_status_priority_and_createdAt`,
-  `by_subject_and_createdAt`, `by_reporter`.
-- **`moderation_snapshots`**: the evidence snapshot. `reportId`, `items` (each: `seq`,
-  type, the name shown, text, time, state flags, revisions), `frozenAt`, `purgeAfter?`
-  (set at resolve: + 30 days). It survives either party's account deletion.
+  `resolvedByClerkUserId?`, `reporterToldAt?`, `countedFrom?` (the seeker, where it counts towards
+  a pause), `raisedAt?` (when it last told staff of a worry). Indexes:
+  `by_status_priority_and_createdAt`, `by_subject_and_createdAt`, `by_reporter_and_clientId`,
+  `by_item_source_and_reason`, `by_reporter_status_and_said`,
+  `by_reporter_subject_conversation_and_raisedAt`, `by_subject_status_countedFrom_and_createdAt`.
+  Whatever a new report looks up is found by one of these: reports are never read through, so
+  that no number of them stops the next.
+- **`moderation_snapshots`**: the evidence snapshot. `reportId`, `editId?` (the edit a late check
+  heard harm in), `items` (each: `seq`, type, the name shown, text, time, state flags,
+  revisions), `page?` (the Xolacer's page, on a report made from it), `frozenAt`,
+  `purgeAfter?` (set at resolve: + 30 days). It survives either party's account deletion. A report has one, and one more for each edit the check adds to it.
 - **`moderation_notes`**: staff notes on a report. `reportId`, `staffClerkUserId`, `text`,
   `at`. Never in the timeline.
 - **`moderation_restrictions`**: `profileId`, `kind` (`restrict | ban`), `until?` (none on
@@ -292,7 +300,7 @@ Errors use stable codes; the client maps codes to copy.
 | `states.mute` | mutation | `{ conversationId, duration \| null }`: 1 hour, 8 hours, 1 week or until turned back on, by the server's clock; `null` unmutes |
 | `states.archive`, `states.unarchive` | mutations | Per person. `archive` takes `seenItemId`, the last of the other person's messages that the phone showed: with a later one released, the chat stays in the list |
 | `states.get` | query | `{ archived, mute? }` for the open chat's menu. Apart from `thread`, so that reading re-runs nothing else |
-| `reportItem`, `reportPerson` | mutations | §5.4. `{ …, reason, otherText?, alsoBlock }` |
+| `reports.reportItem`, `reports.reportPerson` | actions | §5.4. `{ conversationId, itemId (the first only), clientId, reason, otherText?, alsoBlock }` → `{ blocked }`: whether the caller has blocked them, by this or before. Actions, so that a dropped connection fails and the phone keeps what was written, where a mutation would be sent later. The report, its snapshot and the block are one mutation. A message no longer held is `message_unavailable` |
 | `settings.get`, `settings.setReadReceipts` | query, mutation | The reciprocal switch, kept on the account |
 | `introSeen` | mutation | Stamps `preferences.chat.introSeenAt` |
 
@@ -403,7 +411,7 @@ The heart of v1. ADR 0017 fixes the rules; this is the order.
    client has by then.
    **Idempotency.** Look up `(conversationId, authorProfileId, clientId)`. The same text
    returns the existing `{ createdAt, itemId, state }`; different text throws
-   `IDEMPOTENCY_CONFLICT`. Outbox retries and notification replies rely on this. It comes
+   `IDEMPOTENCY_CONFLICT`, unless the message was edited, deleted or hidden since. Outbox retries and notification replies rely on this. It comes
    before policy: a phone that lost the answer must not call a message "not sent" because
    the chat has rested since.
 2. Policy, in `chat/`: an active ban or restriction refuses (`banned`,
@@ -463,8 +471,8 @@ answered in full. So a short outage or a lost check doesn't hide a crisis, in a 
 blocked meanwhile either, or in words an edit has replaced, which the other person had read.
 A message its author has deleted isn't read again. An outage that outlasts the last try, about 17 minutes on, still
 can: nothing looks at the message after that, and staff aren't told it went unchecked. An
-answer from a recheck only leaves its verdict and brings help (§5.3): it never changes what
-was released.
+answer from a recheck leaves its verdict, brings help (§5.3) and can take the message back
+(§3.4).
 
 Self-harm and crisis signals **never** block, hide or report the author (§5.3). When
 moderation hears self-harm, its threat and violence scores don't block either: the
@@ -484,9 +492,15 @@ details in the same message still do (ADR 0017).
 
 ### 3.4 After release
 
-- **A late Decisions result:** a high-confidence harm to others hides the message
-  ("removed by Xolace") and opens a classifier report; anything lower opens a report and
-  leaves it up; crisis signals drive §5.3.
+- **A late result**, of either check and up to about 17 minutes on: a harm to others that would
+  have blocked the message hides it ("removed by Xolace") and opens a `severe` classifier
+  report. A lower one opens a report and leaves it up: 0.5 from the Decisions API, 0.3 for
+  minors (guesses that no eval has measured; moderation's own scores don't count here). So do
+  contact details that a check heard (more than 0.15), and not for want of an answer. Crisis signals drive §5.3, on a message hidden meanwhile too.
+  - Harm in an **edit** hides the whole message, not back to the words before.
+  - One open classifier report a message and cause. A surer answer makes it `severe`.
+  - Words that staff have already decided on, in a closed report for that cause, are left as
+    they are. A message its author deleted is reported from the held words.
 - **Edits** are checked the same way: the new text is written pending beside the old,
   others keep seeing the previous text until the check releases it, and a blocked edit
   leaves the previous text and tells the author. An edit never pushes and never raises
@@ -640,19 +654,44 @@ the owner before the flip.
   (snapshot anchored on the latest message).
 - Reasons: harassment or bullying; sexual content; asked for my contact details or to
   talk somewhere else; asked for money or tried to sell something; I'm worried about their
-  safety; a Xolacer acting outside their role (seekers only); something else (free text).
-- "I'm worried about their safety" raises an escalation (§5.3), never a strike.
+  safety; a Xolacer acting outside their role (seekers only); something else (free text, up to
+  1,000 characters, which it needs).
+- **Who:** either of the two, about the other person, in any state in which they can read the
+  chat. Never their own message, a card or a line of the timeline.
+- **Before there is a chat:** a Xolacer can report and block who asks them, from the request, and
+  anyone a Xolacer, from their page (`xolacers/beforeChat.ts`). Such a report has no
+  `conversationId`. Its snapshot holds no message: from a page, it holds the page.
+- **"I'm worried about their safety"** raises an escalation (§5.3), never a strike: one a day for
+  each person in each chat, counted from the last one raised, and apart from what the check
+  raises. The same worry a day later raises another, by the report still open. It is never
+  refused: the limit of 10 reports an hour isn't for it. Past 10 worries an hour of its own, one
+  about somebody staff were told of within the day is kept with no snapshot, and gets one if staff
+  are told of it later. It sends no analytics event. The escalation names the report and not the
+  person, whom outreach would otherwise hold back from. They get nothing: no help card, no
+  follow-up and no push. The email says so.
 - The sheet offers **Also block**, unticked. Reporting alone never ends the chat.
+- **The same again** (the reason, words, and message or person) while the first is open makes no
+  second report. It still blocks, if asked, and so does a retry with the same `clientId`. With
+  that key and another reason or other words, it is another report.
 - **Reports against a Xolacer** go to the top of the queue. Two open reports from
-  different seekers within 30 days pause the Xolacer (`moderationPausedAt`, off the
-  roster) pending review; their chats stay open.
+  different seekers within 30 days pause the Xolacer (`moderationPausedAt`) pending review:
+  off the roster, their page, suggestions and their kits' link, and nobody can ask them. Asks
+  already waiting are declined, and don't come back if the pause is lifted. Their chats stay
+  open, and one that rests can be picked back up, at once also where the pause declined an ask in
+  it: that no isn't the Xolacer's, and starts no 24 hours. A report from someone who had had no
+  chat with them when they made it, a worry about their safety and the check's own reports don't count, nor does one
+  whose reporter has deleted their account. The Xolacer isn't told. Staff lift it with
+  `unpause` (`xolacers/pause.ts`).
 - The reporter gets a private `report_outcome` card when the report closes ("We looked
   into your report" or "We took action"), with no detail. The reported person learns only
   of an action that lands on them.
-- **The snapshot** is frozen at report time from the core's context read: the item, its
-  revisions (from `chat_removed_text`), the 10 messages before and the 5 after (messages
-  everyone in it could see; no private cards). A tombstoned
-  item can be reported within its 30-day hold, from the held text.
+- **The snapshot** is frozen at report time from the core's context read: the item, the 10
+  messages before and the 5 after (messages everyone in it could see; no private cards), and the
+  earlier words of each (from `chat_removed_text`). A tombstoned item can be reported within its
+  30-day hold, from the held text. In a chat with no message it is empty.
+- **Its size:** 800 KB of text, under Convex's limit for a document. The reported message is kept
+  whole. The others get 16 KB each, the nearest first, and at most 50 earlier versions. It says
+  where something was cut.
 - Announcements have no report action.
 
 ### 5.5 The admin page (`apps/admin`, `/chat-reports`)
