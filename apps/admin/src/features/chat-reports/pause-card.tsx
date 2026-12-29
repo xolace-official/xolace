@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { AskDialog, type Question } from "@/features/announcements/ask-dialog";
 import { formatDateTime } from "@/features/credits/format";
 import type { Report } from "./report-model";
+import { FOCUS_ID, useFocusNext } from "./use-focus-next";
 import { useSend } from "./use-send";
 
 const ASK: Question = {
@@ -23,25 +24,20 @@ export function PauseCard({
 }: {
 	report: Pick<Report, "_id" | "pausedAt">;
 }) {
-	const lift = useSend(useMutation(api.admin.chatReports.liftPause));
 	const [isAsking, setIsAsking] = useState(false);
-	const [isSending, setIsSending] = useState(false);
+	const { isSending, send } = useSend(
+		useMutation(api.admin.chatReports.liftPause),
+		{
+			onDone: () => toast.success("Pause lifted"),
+			onFail: () =>
+				toast.error("Couldn't lift it", {
+					description: "Check your connection and try again.",
+				}),
+		}
+	);
+	useFocusNext(pausedAt !== undefined, FOCUS_ID.about);
 	if (pausedAt === undefined) {
 		return null;
-	}
-
-	async function act() {
-		setIsAsking(false);
-		setIsSending(true);
-		try {
-			await lift({ reportId });
-			toast.success("Pause lifted");
-		} catch {
-			toast.error("Couldn't lift it", {
-				description: "Check your connection and try again.",
-			});
-		}
-		setIsSending(false);
 	}
 
 	return (
@@ -55,6 +51,7 @@ export function PauseCard({
 			</p>
 			<Button
 				disabled={isSending}
+				focusableWhenDisabled
 				onClick={() => setIsAsking(true)}
 				variant="outline"
 			>
@@ -62,7 +59,7 @@ export function PauseCard({
 			</Button>
 			<AskDialog
 				cancel="Cancel"
-				onAct={act}
+				onAct={() => send({ reportId })}
 				onOpenChange={setIsAsking}
 				open={isAsking}
 				question={ASK}

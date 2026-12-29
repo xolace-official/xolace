@@ -81,6 +81,7 @@ export function QueueList({
 			{status === "CanLoadMore" || status === "LoadingMore" ? (
 				<Button
 					disabled={status === "LoadingMore"}
+					focusableWhenDisabled
 					onClick={() => loadMore(PAGE_SIZE)}
 					variant="outline"
 				>

@@ -3,11 +3,13 @@
 import { api } from "@xolace/backend/api";
 import { Button } from "@xolace/ui/components/button";
 import { useMutation } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { AskDialog, type Question } from "@/features/announcements/ask-dialog";
 import { formatDateTime } from "@/features/credits/format";
 import { OUTCOME_LABEL, type Report } from "./report-model";
+import { FOCUS_ID, useFocusNext } from "./use-focus-next";
 import { useSend } from "./use-send";
 
 type Action = NonNullable<Report["action"]>;
@@ -51,40 +53,42 @@ const DISMISS: Choice = {
 	what: "Closes this report with nothing done. A message that was already removed stays removed.",
 };
 
+function sayClosed({
+	action,
+	at,
+	changed,
+}: FunctionReturnType<typeof api.admin.chatReports.decide>) {
+	const outcome = OUTCOME_LABEL[action].toLowerCase();
+	if (changed) {
+		toast.success(`Report ${outcome}`);
+	} else {
+		toast.info("This was closed already", {
+			description: `It was ${outcome} on ${formatDateTime(at)}. Nothing changed.`,
+		});
+	}
+}
+const sayNotClosed = () =>
+	toast.error("Couldn't close it", {
+		description: "Check your connection and try again.",
+	});
+
 /** The two ways to close a report. Nothing once it is closed. */
 export function DecideSection({ report }: { report: Report }) {
-	const decide = useSend(useMutation(api.admin.chatReports.decide));
-	const [asking, setAsking] = useState<Action>();
-	const [isSending, setIsSending] = useState(false);
 	const { _id: reportId, message, status } = report;
-	if (status !== "open") {
+	const isOpen = status === "open";
+	const [asking, setAsking] = useState<Action>();
+	const { isSending, send } = useSend(
+		useMutation(api.admin.chatReports.decide),
+		{ onDone: sayClosed, onFail: sayNotClosed }
+	);
+	useFocusNext(isOpen, FOCUS_ID.outcome);
+	if (!isOpen) {
 		return null;
 	}
 	const choices = {
 		dismiss: DISMISS,
 		hide: message === "shown" ? HIDE : UPHOLD,
 	};
-
-	async function close(action: Action) {
-		setAsking(undefined);
-		setIsSending(true);
-		try {
-			const done = await decide({ action, reportId });
-			const outcome = OUTCOME_LABEL[done.action].toLowerCase();
-			if (done.changed) {
-				toast.success(`Report ${outcome}`);
-			} else {
-				toast.info("This was closed already", {
-					description: `It was ${outcome} on ${formatDateTime(done.at)}. Nothing changed.`,
-				});
-			}
-		} catch {
-			toast.error("Couldn't close it", {
-				description: "Check your connection and try again.",
-			});
-		}
-		setIsSending(false);
-	}
 
 	const button = (action: Action): ReactNode => {
 		const { isDestructive, label, what } = choices[action];
@@ -93,6 +97,7 @@ export function DecideSection({ report }: { report: Report }) {
 				<Button
 					aria-describedby={`what-${action}`}
 					disabled={isSending}
+					focusableWhenDisabled
 					onClick={() => setAsking(action)}
 					variant={isDestructive ? "destructive" : "outline"}
 				>
@@ -121,8 +126,8 @@ export function DecideSection({ report }: { report: Report }) {
 					cancel="Cancel"
 					destructive={choices[action].isDestructive}
 					key={action}
-					onAct={() => close(action)}
-					onOpenChange={(isOpen) => setAsking(isOpen ? action : undefined)}
+					onAct={() => send({ action, reportId })}
+					onOpenChange={(isAsked) => setAsking(isAsked ? action : undefined)}
 					open={asking === action}
 					question={choices[action].ask}
 				/>

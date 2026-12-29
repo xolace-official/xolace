@@ -131,6 +131,9 @@ const user = userEvent.setup({
 });
 const button = (name: string) =>
 	screen.getByRole<HTMLButtonElement>("button", { name });
+/** One that is off for now keeps the keyboard's place, so it isn't `disabled` to the browser. */
+const isOff = (name: string) =>
+	button(name).getAttribute("aria-disabled") === "true";
 const press = (name: string) => user.click(button(name));
 async function answer(name: string) {
 	const dialog = await screen.findByRole("alertdialog");
@@ -383,7 +386,7 @@ describe("deciding", () => {
 			})
 		);
 		expect(server.decide).not.toHaveBeenCalled();
-		expect(button("Dismiss").disabled).toBe(false);
+		expect(isOff("Dismiss")).toBe(false);
 
 		// One that was refused is sent anew, not answered with the old refusal.
 		server.connected = true;
@@ -395,26 +398,102 @@ describe("deciding", () => {
 		expect(server.decide).toHaveBeenCalledTimes(2);
 	});
 
-	it("stops waiting for an answer that doesn't come, and never sends it twice", async () => {
-		let reply: (value: unknown) => void = () => undefined;
-		server.decide.mockReturnValue(
-			new Promise((resolve) => {
-				reply = resolve;
-			})
-		);
+	/** Has `send` answer only once it is told to. */
+	function answersLater(send: typeof server.decide) {
+		const reply = Promise.withResolvers<unknown>();
+		send.mockReturnValue(reply.promise);
+		return reply;
+	}
+	const waitItOut = () =>
+		act(() => vi.advanceTimersByTimeAsync(ANSWERS_WITHIN_MS));
+	const NO_ANSWER = [
+		"No answer yet",
+		{
+			description: "It may still go through. Keep this page open to see.",
+		},
+	];
+
+	it("says that there is no answer yet, not that it failed, and how it went when one comes", async () => {
+		const reply = answersLater(server.decide);
 		await open();
 		await confirm("Hide message");
-		expect(button("Hide message").disabled).toBe(true);
-		await act(() => vi.advanceTimersByTimeAsync(ANSWERS_WITHIN_MS));
-		expect(toast.error).toHaveBeenCalledTimes(1);
-		expect(button("Hide message").disabled).toBe(false);
+		expect(isOff("Hide message")).toBe(true);
+		await waitItOut();
+		expect(toast.info.mock.calls).toEqual([NO_ANSWER]);
+		expect(toast.error).not.toHaveBeenCalled();
+		expect(isOff("Hide message")).toBe(false);
 
-		await confirm("Hide message");
-		reply({ action: "hide", at: NOW, changed: true });
+		reply.resolve({ action: "hide", at: NOW, changed: true });
 		await waitFor(() =>
-			expect(toast.success).toHaveBeenCalledWith("Report upheld")
+			expect(toast.success.mock.calls).toEqual([["Report upheld"]])
 		);
+	});
+
+	it("says that it failed after all, when that is the late answer", async () => {
+		const reply = answersLater(server.decide);
+		await open();
+		await confirm("Dismiss");
+		await waitItOut();
+		reply.reject(new Error("refused"));
+		await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+	});
+
+	it("sends nothing more, that or another, until the first is answered", async () => {
+		const reply = answersLater(server.decide);
+		await open();
+		await confirm("Hide message");
+		await waitItOut();
+		await confirm("Hide message");
+		await waitItOut();
+		await confirm("Dismiss");
+		expect(toast.info).toHaveBeenCalledTimes(2);
+		reply.resolve({ action: "hide", at: NOW, changed: true });
+		await waitFor(() =>
+			expect(toast.success.mock.calls).toEqual([["Report upheld"]])
+		);
+		await waitItOut();
+		expect(toast.info).toHaveBeenCalledTimes(2);
 		expect(server.decide).toHaveBeenCalledTimes(1);
+	});
+
+	it("says so of a pause too", async () => {
+		const reply = answersLater(server.liftPause);
+		await open({ ...REPORT, pausedAt: NOW });
+		await confirm("Lift the pause");
+		await waitItOut();
+		expect(toast.info.mock.calls).toEqual([NO_ANSWER]);
+		reply.resolve(null);
+		await waitFor(() =>
+			expect(toast.success.mock.calls).toEqual([["Pause lifted"]])
+		);
+	});
+
+	it("keeps the keyboard's place: on the button, then on the outcome", async () => {
+		answersLater(server.decide);
+		const { now } = await open();
+		button("Dismiss").focus();
+		await user.keyboard("{Enter}");
+		await screen.findByRole("alertdialog");
+		await user.keyboard("{Tab}{Enter}");
+		await waitFor(() => expect(document.activeElement).toBe(button("Dismiss")));
+		expect(isOff("Dismiss")).toBe(true);
+		now(CLOSED);
+		await waitFor(() =>
+			expect(document.activeElement?.firstChild?.textContent).toBe("Outcome")
+		);
+	});
+
+	it("takes nobody's place in a note when someone else closes it", async () => {
+		const { now } = await open();
+		const box = screen.getByRole("textbox", { name: "Staff notes" });
+		box.focus();
+		now(CLOSED);
+		expect(document.activeElement).toBe(box);
+	});
+
+	it("leaves the keyboard at the top of a report that was closed already", async () => {
+		await open(CLOSED);
+		expect(document.activeElement).toBe(document.body);
 	});
 });
 
@@ -476,6 +555,11 @@ describe("beside it", () => {
 		);
 		now(REPORT);
 		expect(screen.queryByRole("button", { name: "Lift the pause" })).toBeNull();
+		await waitFor(() =>
+			expect(document.activeElement?.firstChild?.textContent).toBe(
+				"Who it's about"
+			)
+		);
 	});
 });
 
@@ -494,7 +578,7 @@ describe("staff notes", () => {
 			"Asked AshBy user_fern, 20 Dec 2026, 15:00 UTC"
 		);
 		expect(says("Asked Ash").getAttribute("dir")).toBe("auto");
-		expect(button("Add note").disabled).toBe(true);
+		expect(isOff("Add note")).toBe(true);
 		type("  Second time ");
 		await press("Add note");
 		expect(server.addNote.mock.calls).toEqual([
@@ -518,10 +602,45 @@ describe("staff notes", () => {
 		expect(box().value).toBe("Kept");
 	});
 
+	it("are never saved twice when the answer is late", async () => {
+		const reply = Promise.withResolvers<null>();
+		server.addNote.mockReturnValue(reply.promise);
+		await open();
+		type("Once");
+		await press("Add note");
+		await act(() => vi.advanceTimersByTimeAsync(ANSWERS_WITHIN_MS));
+		expect(toast.info).toHaveBeenCalledWith("No answer yet", expect.anything());
+		expect(box().value).toBe("Once");
+		// Changed or not, nothing goes while the first may still land.
+		type("Once more");
+		await press("Add note");
+		type("Once ");
+		reply.resolve(null);
+		await waitFor(() => expect(box().value).toBe(""));
+		expect(server.addNote).toHaveBeenCalledTimes(1);
+	});
+
+	it("keep what was written since, when the first lands late", async () => {
+		const reply = Promise.withResolvers<null>();
+		server.addNote.mockReturnValueOnce(reply.promise);
+		await open();
+		type("First");
+		await press("Add note");
+		await act(() => vi.advanceTimersByTimeAsync(ANSWERS_WITHIN_MS));
+		type("Second");
+		await act(async () => reply.resolve(null));
+		expect(box().value).toBe("Second");
+		await press("Add note");
+		expect(server.addNote.mock.calls.map(([{ text }]) => text)).toEqual([
+			"First",
+			"Second",
+		]);
+	});
+
 	it("are 2,000 characters at most", async () => {
 		await open();
 		type("a".repeat(2001));
-		expect(button("Add note").disabled).toBe(true);
+		expect(isOff("Add note")).toBe(true);
 		expect(screen.getByRole("alert").textContent).toBe(
 			"2,000 characters at most."
 		);

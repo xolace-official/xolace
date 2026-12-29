@@ -22,22 +22,23 @@ export function NotesSection({
 }: {
 	report: Pick<Report, "_id" | "notes">;
 }) {
-	const addNote = useSend(useMutation(api.admin.chatReports.addNote));
 	const [draft, setDraft] = useState("");
-	const [isSending, setIsSending] = useState(false);
+	const { isSending, send } = useSend(
+		useMutation(api.admin.chatReports.addNote),
+		{
+			// It may land late, with another begun since.
+			onDone: (_, added) =>
+				setDraft((now) => (now.trim() === added.text ? "" : now)),
+			onFail: (error) =>
+				toast.error("Couldn't add it", { description: whyNotSent(error) }),
+		}
+	);
 	const text = draft.trim();
 	const isTooLong = text.length > CHAT_REPORT_NOTE_MAX_CHARS;
 
-	async function add(event: FormEvent) {
+	function add(event: FormEvent) {
 		event.preventDefault();
-		setIsSending(true);
-		try {
-			await addNote({ reportId, text });
-			setDraft("");
-		} catch (error) {
-			toast.error("Couldn't add it", { description: whyNotSent(error) });
-		}
-		setIsSending(false);
+		send({ reportId, text });
 	}
 
 	return (
@@ -76,6 +77,7 @@ export function NotesSection({
 				) : null}
 				<Button
 					disabled={isSending || isTooLong || !hasVisibleText(text)}
+					focusableWhenDisabled
 					type="submit"
 					variant="outline"
 				>
