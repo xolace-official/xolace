@@ -56,7 +56,6 @@ const FIXTURE_DEFAULTS: FixtureState = {
 	picks: [],
 	prompt: COPY.write.prompt.evening,
 	reach: "reachable",
-	ready: true,
 	revisedText: null,
 	rewriting: false,
 	sayMore: false,

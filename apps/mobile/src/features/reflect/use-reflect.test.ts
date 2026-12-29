@@ -1,0 +1,252 @@
+/**
+ * Reflect before the server has answered. Failure modes: nobody can write until it
+ * does; a session left open wipes or takes in what they typed; a send beside it
+ * starts a second one.
+ */
+import { getFunctionName } from "convex/server";
+import { act } from "react";
+import {
+	afterAll,
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
+import { zustandJSONStorage } from "@/lib/storage/unified-storage";
+import { type RenderedHook, renderHook } from "@/lib/test/mount-hook";
+import { useReflectData } from "./use-reflect";
+
+// Files in a worker share loaded modules, which keep the mocks they loaded with.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+	vi.resetModules();
+});
+
+const app = vi.hoisted(() => ({
+	called: [] as [string, unknown][],
+	/** What each query answers; one that isn't here has not answered. */
+	server: {} as Record<string, unknown>,
+	store: {} as Record<string, unknown>,
+	take: false,
+	toast: vi.fn(),
+	waiting: undefined as unknown,
+}));
+vi.mock("react", async (original) => {
+	const { withEffectEventShim } = await import("@/lib/test/effect-event-shim");
+	return withEffectEventShim(await original<typeof import("react")>());
+});
+vi.mock("convex/react", () => ({
+	useMutation: (ref: never) => {
+		const name = getFunctionName(ref);
+		const call = (args: unknown) => {
+			app.called.push([name, args]);
+			return Promise.resolve(name === "sessions:initiate" ? "new" : null);
+		};
+		return Object.assign(call, { withOptimisticUpdate: () => call });
+	},
+	useQueries: () => ({ questions: app.waiting }),
+	useQuery: (ref: never, args: unknown) =>
+		args === "skip" ? undefined : app.server[getFunctionName(ref)],
+}));
+const posthog = vi.hoisted(() => ({ capture: vi.fn() }));
+vi.mock("posthog-react-native", () => ({ usePostHog: () => posthog }));
+vi.mock("@clerk/expo", () => ({ useAuth: () => ({ userId: "user_1" }) }));
+vi.mock("@sentry/react-native", () => ({ captureException: vi.fn() }));
+vi.mock("expo-observe", () => ({ AppMetrics: { logEvent: vi.fn() } }));
+vi.mock("react-native", () => ({
+	AppState: { addEventListener: () => ({ remove: () => undefined }) },
+	Platform: { OS: "ios" },
+}));
+vi.mock("react-native-pulsar", () => ({ Presets: { wobble: vi.fn() } }));
+vi.mock("@/components/shared/toast", () => ({ toast: app.toast }));
+vi.mock("@/context/session-mode-context", () => ({
+	useSessionMode: () => ({ isNight: false, mode: "day" }),
+}));
+vi.mock("@/features/purchases/use-paywall", () => ({
+	usePaywall: () => vi.fn(),
+}));
+vi.mock("@/features/purchases/use-plus-entitlement", () => ({
+	usePlusEntitlement: () => ({ isPlus: false, status: "free" }),
+}));
+vi.mock("@/lib/connection/use-connection", () => ({
+	useReach: () => "reachable",
+}));
+vi.mock("@/lib/haptics", () => ({ playSoftPress: vi.fn() }));
+vi.mock("@/lib/tool-use/use-mark-tool-used", () => ({
+	useMarkToolUsed: () => vi.fn(),
+}));
+vi.mock("@/store/store", () => {
+	const useAppStore = (pick: (s: object) => unknown) => pick(app.store);
+	return {
+		useAppStore: Object.assign(useAppStore, { getState: () => app.store }),
+	};
+});
+vi.mock("./mirror/use-mirror-audio", () => ({ useMirrorAudio: () => ({}) }));
+vi.mock("./mirror/use-talk-say-more", () => ({ useTalkSayMore: () => null }));
+vi.mock("./motion", () => ({ NUDGE: { dayMs: 8000, nightMs: 8000 } }));
+vi.mock("./session/report-failure", () => ({ reportFailure: vi.fn() }));
+vi.mock("./session/use-solo-offer", () => ({ useSoloOffer: () => ({}) }));
+vi.mock("./session/use-where-next", () => ({ useWhereNext: () => ({}) }));
+vi.mock("./write/dictation/use-dictation", () => ({
+	useDictation: () => ({
+		abortRecording: vi.fn(),
+		dictationUpsell: { isOpen: false },
+		isRecording: app.take,
+		plusDictation: null,
+	}),
+}));
+
+const DRAFT = "xolace-reflect-draft";
+const ACTIVE = "sessions:getActive";
+const BY_ID = "sessions:getById";
+const MIRROR = {
+	_id: "open",
+	mirrorText: "You sound tired.",
+	rawInput: "long week",
+	state: "mirror_delivered",
+};
+
+let hook: RenderedHook<undefined, ReturnType<typeof useReflectData>>;
+const state = () => hook.result().state;
+const settle = () => act(async () => vi.advanceTimersByTimeAsync(0));
+const write = (text: string) => act(() => hook.result().actions.setText(text));
+const send = async () => {
+	act(() => {
+		hook.result().actions.send();
+	});
+	await settle();
+};
+const answer = async (server: Record<string, unknown>) => {
+	Object.assign(app.server, server);
+	hook.rerender(undefined);
+	await settle();
+};
+/** The wait, then the landing: the second starts only once the first has drawn. */
+const land = async () => {
+	await act(async () => vi.advanceTimersByTimeAsync(5000));
+	await act(async () => vi.advanceTimersByTimeAsync(5000));
+};
+const started = () =>
+	app.called.filter(([name]) => name === "sessions:initiate").length;
+
+beforeEach(async () => {
+	vi.useFakeTimers({ now: new Date(2026, 5, 10, 9) });
+	vi.clearAllMocks();
+	app.called = [];
+	app.server = {};
+	app.take = false;
+	app.waiting = undefined;
+	app.store = {
+		clearReplySeed: vi.fn(),
+		pendingEventPrompt: null,
+		replySeed: null,
+		setHomeComposing: vi.fn(),
+		setPendingEventPrompt: vi.fn(),
+		textureSetId: "flat",
+	};
+	await zustandJSONStorage.removeItem(DRAFT);
+	hook = renderHook(() => useReflectData(), undefined);
+});
+afterEach(() => {
+	hook.unmount();
+	vi.useRealTimers();
+});
+
+describe("before the server has answered", () => {
+	it("asks the built-in question and takes their words", () => {
+		expect(state()).toMatchObject({
+			prompt: "What’s sitting with you right now?",
+			stage: "write",
+		});
+		write("long day");
+		expect(state().text).toBe("long day");
+	});
+
+	it("holds a send until it knows no session is open, then sends it once", async () => {
+		write("long day");
+		await send();
+		expect(state().stage).toBe("wait");
+		expect(started()).toBe(0);
+		await answer({ [ACTIVE]: null });
+		hook.rerender(undefined);
+		await settle();
+		expect(started()).toBe(1);
+		expect(app.called).toContainEqual([
+			"sessions:submitInput",
+			expect.objectContaining({ rawText: "long day", sessionId: "new" }),
+		]);
+	});
+
+	it("holds picked words on their own the same way", async () => {
+		act(() => hook.result().actions.togglePick("hollow"));
+		await send();
+		expect(started()).toBe(0);
+		await answer({ [ACTIVE]: null });
+		expect(app.called).toContainEqual([
+			"sessions:submitInput",
+			expect.objectContaining({ rawText: "hollow" }),
+		]);
+	});
+});
+
+describe("a session found open after they began writing", () => {
+	it("takes the screen without their words in it, and gives them back after", async () => {
+		write("long day");
+		await answer({ [ACTIVE]: MIRROR, [BY_ID]: MIRROR });
+		await land();
+		expect(state().stage).toBe("mirror");
+		expect(
+			state()
+				.yourWords.map(([t]) => t)
+				.join("")
+		).toBe("long week");
+		expect(app.toast).toHaveBeenCalledWith("Draft kept on the card");
+		expect(await zustandJSONStorage.getItem(DRAFT)).toContain("long day");
+		await answer({
+			[ACTIVE]: null,
+			[BY_ID]: { ...MIRROR, state: "completed" },
+		});
+		expect(state()).toMatchObject({ stage: "write", text: "long day" });
+	});
+
+	it("is not joined by a second one when they had already pressed send", async () => {
+		write("long day");
+		await send();
+		await answer({ [ACTIVE]: MIRROR });
+		expect(started()).toBe(0);
+		await answer({ [BY_ID]: MIRROR });
+		await land();
+		expect(state().stage).toBe("mirror");
+		expect(started()).toBe(0);
+		await answer({
+			[ACTIVE]: null,
+			[BY_ID]: { ...MIRROR, state: "completed" },
+		});
+		expect(state()).toMatchObject({ stage: "write", text: "long day" });
+		expect(started()).toBe(0);
+	});
+
+	it("keeps them apart too while that one is still being read", async () => {
+		const reading = { ...MIRROR, mirrorText: undefined, state: "processing" };
+		write("long day");
+		await send();
+		await answer({ [ACTIVE]: reading, [BY_ID]: reading });
+		expect(
+			state()
+				.yourWords.map(([t]) => t)
+				.join("")
+		).toBe("long week");
+		expect(started()).toBe(0);
+	});
+
+	it("waits for a take to end", async () => {
+		app.take = true;
+		await answer({ [ACTIVE]: MIRROR, [BY_ID]: MIRROR });
+		expect(state().stage).toBe("write");
+		app.take = false;
+		await answer({});
+		expect(state().stage).not.toBe("write");
+	});
+});

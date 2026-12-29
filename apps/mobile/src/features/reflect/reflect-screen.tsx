@@ -52,7 +52,7 @@ let lowDevice = false;
 
 export function ReflectScreen() {
 	const { state } = useReflect();
-	const { stage, heavy, late, ready } = state;
+	const { stage, heavy, late } = state;
 	const reduced = useEffectiveReducedMotion();
 	const live = useLive(reduced);
 	const [firstReflect] = useState(() => !gateRan);
@@ -79,17 +79,17 @@ export function ReflectScreen() {
 	}, [dimmed, dim]);
 
 	const [stageUp, setStageUp] = useState(() => VIEW_OF[stage] === "write");
-	// biome-ignore lint/plugin/no-unreasoned-effect: raises the stage on the next frame (requestAnimationFrame) once the session is ready.
+	// biome-ignore lint/plugin/no-unreasoned-effect: raises the stage on the next frame (requestAnimationFrame).
 	useEffect(() => {
-		if (stageUp || !ready) {
+		if (stageUp) {
 			return;
 		}
 		const id = requestAnimationFrame(() => setStageUp(true));
 		return () => cancelAnimationFrame(id);
-	}, [stageUp, ready]);
+	}, [stageUp]);
 
 	const view = VIEW_OF[stage];
-	const gating = firstReflect && stageUp && ready && view === "wait" && live;
+	const gating = firstReflect && stageUp && view === "wait" && live;
 	const gateLow = useQualityGate(gating);
 	const low = lowBefore || gateLow;
 	// biome-ignore lint/plugin/no-unreasoned-effect: remembers that the quality gate ran (module state, for the app's life).
@@ -122,7 +122,7 @@ export function ReflectScreen() {
 				<ReflectSky late={late} />
 				<AmbientLight late={late} light={draw.light} />
 				<ReflectHeader />
-				{stageUp && ready ? (
+				{stageUp ? (
 					<Animated.View
 						className="absolute inset-0"
 						entering={FadeIn.duration(fade).reduceMotion(ReduceMotion.Never)}

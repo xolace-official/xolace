@@ -1,3 +1,4 @@
+import { WRITE_SCREENS } from "@/features/reflect/reflect-model";
 import type {
 	EntryType,
 	ReflectionAction,
@@ -13,12 +14,25 @@ export const initialState: ReflectionState = {
 	entryType: "typed",
 	errorCode: null,
 	errorMessage: "",
+	heldSend: null,
 	lastFeedbackType: null,
 	missReason: null,
 	screen: "idle",
 	selectedTextures: [],
 	typing: { froze: false, frozeAt: null, frozeMs: undefined, startedAt: null },
+	unsent: false,
 };
+
+/** An open session takes the screen: what they had begun is kept, as not its own. */
+function setAside(state: ReflectionState): ReflectionState {
+	const composing = state.heldSend !== null || WRITE_SCREENS.has(state.screen);
+	const begun = state.entryText !== "" || state.selectedTextures.length > 0;
+	return {
+		...state,
+		heldSend: null,
+		unsent: composing ? begun : state.unsent,
+	};
+}
 
 /** `reducer`, plus the typing clock, stamped with when the action was dispatched. */
 export function timedReducer(
@@ -71,7 +85,12 @@ export function reducer(
 			return { ...state, screen: "idle" };
 
 		case "DISCARD_DRAFT":
-			return { ...state, entryText: "" };
+			return {
+				...state,
+				entryText: "",
+				heldSend: null,
+				screen: state.heldSend ? "idle" : state.screen,
+			};
 
 		case "TEXT_CHANGE": {
 			const entryType: EntryType =
@@ -98,7 +117,12 @@ export function reducer(
 		}
 
 		case "SCAFFOLD_SUBMIT":
-			return { ...state, entryType: "scaffold", screen: "processing" };
+			return {
+				...state,
+				entryType: "scaffold",
+				heldSend: null,
+				screen: "processing",
+			};
 
 		case "PAUSE_TIMEOUT":
 			if (state.screen !== "typing") {
@@ -110,7 +134,15 @@ export function reducer(
 			return { ...state, screen: "typing" };
 
 		case "SUBMIT":
-			return { ...state, clarifyText: "", screen: "processing" };
+			return {
+				...state,
+				clarifyText: "",
+				heldSend: null,
+				screen: "processing",
+			};
+
+		case "HOLD_SEND":
+			return { ...state, heldSend: action.opening, screen: "processing" };
 
 		case "THATS_IT":
 			return { ...state, screen: "path-selection" };
@@ -142,14 +174,14 @@ export function reducer(
 
 		case "SESSION_ERROR":
 			return {
-				...state,
+				...setAside(state),
 				errorCode: action.code ?? null,
 				errorMessage: action.message,
 				screen: "error",
 			};
 
 		case "SESSION_RESUMED":
-			return { ...state, screen: action.screen };
+			return { ...setAside(state), screen: action.screen };
 
 		case "VOICE_START":
 			return { ...state, entryType: "voice", screen: "typing" };
@@ -174,7 +206,15 @@ export function reducer(
 			return { ...state, selectedTextures: [] };
 
 		case "RESET":
-			return initialState;
+			return state.unsent || state.heldSend
+				? {
+						...initialState,
+						entryText: state.entryText,
+						entryType: state.entryType,
+						selectedTextures: state.selectedTextures,
+						typing: state.typing,
+					}
+				: initialState;
 
 		case "ACCOUNT_SWITCHED":
 			return { ...initialState, entryText: action.entryText };

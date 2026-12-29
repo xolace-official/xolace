@@ -65,7 +65,7 @@ const over = (asked: Opening, text: string, pickedAt?: number) => ({
 });
 const mount = (first: ReturnType<typeof props>) =>
 	renderHook(
-		(p: ReturnType<typeof props>) => useHeldOpening({ ...p, screen: "typing" }),
+		(p: ReturnType<typeof props>) => useHeldOpening({ ...p, unsent: true }),
 		first
 	);
 /** Writes under `opening`, then leaves Reflect, which saves the draft. */

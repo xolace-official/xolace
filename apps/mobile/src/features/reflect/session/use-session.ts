@@ -60,7 +60,10 @@ export function useSession() {
 	);
 
 	const turnsCount = turns?.length ?? 0;
-	const isLoading = !sessionId && activeSession === undefined;
+	/** Not known yet whether a session is open, or how far it got. */
+	const isLoading = sessionId
+		? session === undefined
+		: activeSession === undefined;
 	const serverState = session?.state ?? null;
 	const mirrorText = session?.mirrorText ?? null;
 	const errorMessage = session?.errorMessage ?? null;

@@ -64,7 +64,6 @@ export interface Reflect {
 	state: {
 		stage: ReflectStage;
 		late: boolean;
-		ready: boolean;
 
 		text: string;
 		set: TextureSetId;

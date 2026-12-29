@@ -72,6 +72,15 @@ export function projectScreen(
 	}
 }
 
+/** An open session this far along has no screen of its own, so they may write a new one. */
+export function leavesWriting(serverState: ServerSessionState): boolean {
+	return (
+		serverState !== "completed" &&
+		serverState !== "abandoned" &&
+		projectScreen(serverState, "idle", false) === null
+	);
+}
+
 export function isMaxRefinementError(error: unknown): boolean {
 	const data = (error as { data?: { code?: string } } | null)?.data;
 	if (data?.code === "max_refinement_turns") {

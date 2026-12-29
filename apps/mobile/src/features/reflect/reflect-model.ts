@@ -47,7 +47,7 @@ export function takeCountdown(remainingMs: number | null): string | null {
 	return `0:${String(Math.ceil(remainingMs / SECOND_MS)).padStart(2, "0")}`;
 }
 
-const WRITE_SCREENS: ReadonlySet<ReflectionStateName> = new Set([
+export const WRITE_SCREENS: ReadonlySet<ReflectionStateName> = new Set([
 	"idle",
 	"typing",
 	"typing-nudge",

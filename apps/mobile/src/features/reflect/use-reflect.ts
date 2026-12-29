@@ -27,6 +27,7 @@ import {
 	pairPhrases,
 	resourceRows,
 	stageOf,
+	WRITE_SCREENS,
 	waitError,
 	waitStageOf,
 } from "./reflect-model";
@@ -113,11 +114,12 @@ export function useReflectData(): ReflectValue {
 	useReflectBridge(
 		s.screen,
 		holdsArrivals(stage),
-		s.entryText.trim().length > 0
+		s.entryText.trim().length > 0,
+		s.unsent
 	);
 
 	const scaffold = s.entryType === "scaffold";
-	const sent = m.rawInput || s.entryText;
+	const sent = m.rawInput || (s.unsent ? "" : s.entryText);
 	const first = mirrorSentences(versions.firstText);
 	const revised = versions.revisedText
 		? mirrorSentences(versions.revisedText)
@@ -127,7 +129,7 @@ export function useReflectData(): ReflectValue {
 	const chosen = pending && pending.expiresAt > Date.now() ? pending : null;
 	const waiting = useOpeningQuestions();
 	// A session being picked up again passes through "write" before its own screen.
-	const looking = stage === "write" && !m.isLoading && !m.sessionId;
+	const looking = stage === "write" && !m.sessionId;
 	const opening = useHeldOpening({
 		asked: openingFor({ chosen, late, line: null }),
 		current: openingFor({
@@ -138,10 +140,11 @@ export function useReflectData(): ReflectValue {
 		}),
 		looking,
 		pickedAt: chosen?.pickedAt,
-		screen: s.screen,
 		text: s.entryText,
+		unsent: s.unsent || s.heldSend !== null || WRITE_SCREENS.has(s.screen),
 	});
-	useMarkShown(looking ? opening : null);
+	// Until it's known that no session is open, this one may be about to give way to it.
+	useMarkShown(looking && !m.isLoading ? opening : null);
 	const nq = s.screen === "clarify" && s.lastFeedbackType === "not_quite";
 	const sayMore = s.screen === "clarify" && s.lastFeedbackType === "say_more";
 
@@ -327,14 +330,13 @@ export function useReflectData(): ReflectValue {
 			picks: s.selectedTextures,
 			prompt: shownOpening(opening),
 			reach,
-			ready: !m.isLoading,
 			resources: resourceRows(m.escalationResources),
 			rewriting: refining,
 			sayMore,
 			sayMoreHelps:
 				m.claimStrength === "reaching" || m.claimStrength === "holding",
 			sel: ui.sel,
-			sentPicks: s.selectedTextures,
+			sentPicks: s.unsent ? [] : s.selectedTextures,
 			set,
 			sheetOpen,
 			slow,

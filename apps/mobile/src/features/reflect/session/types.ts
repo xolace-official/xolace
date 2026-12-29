@@ -1,4 +1,6 @@
 import type { SessionErrorCode } from "@xolace/backend/shared";
+import type { Opening } from "@/features/reflect/reflect-model";
+
 export type ReflectionStateName =
 	| "idle"
 	| "typing"
@@ -31,6 +33,7 @@ export type ReflectionAction =
 	| { type: "PAUSE_TIMEOUT" }
 	| { type: "RESUME_TYPING" }
 	| { type: "SUBMIT" }
+	| { type: "HOLD_SEND"; opening: Opening }
 	| { type: "THATS_IT" }
 	| { type: "NOT_QUITE" }
 	| { type: "SAY_MORE" }
@@ -60,9 +63,13 @@ export interface ReflectionState {
 	entryType: EntryType;
 	errorCode: SessionErrorCode | null;
 	errorMessage: string;
+	/** The opening of a send that waits to hear whether another session is open. */
+	heldSend: Opening | null;
 	lastFeedbackType: FeedbackType | null;
 	missReason: MissReason | null;
 	screen: ReflectionStateName;
 	selectedTextures: string[];
 	typing: TypingClock;
+	/** The words and picks aren't the open session's: it was found after they began writing. */
+	unsent: boolean;
 }

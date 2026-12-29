@@ -25,6 +25,7 @@ import type { Opening } from "@/features/reflect/reflect-model";
 import {
 	extractErrorMessage,
 	isMaxRefinementError,
+	leavesWriting,
 	projectScreen,
 } from "@/features/reflect/session/session-service";
 import type {
@@ -129,8 +130,11 @@ export function useReflectionMachine() {
 		[dispatch, posthog]
 	);
 
+	// An open session waits for a take to end: stopping it would lose what they said.
+	const taking =
+		isRecording || (plusDictation !== null && plusDictation.phase !== "idle");
 	const projectServerState = useEffectEvent(() => {
-		if (!serverState || serverState === prevServerStateRef.current) {
+		if (taking || !serverState || serverState === prevServerStateRef.current) {
 			return;
 		}
 		if (serverState === "mirror_delivered" && !mirrorText) {
@@ -186,15 +190,15 @@ export function useReflectionMachine() {
 				errorMessage ?? "Something went wrong.",
 				errorCode ?? undefined
 			);
-		} else if (next && next !== state.screen) {
+		} else if (next && (next !== state.screen || state.heldSend)) {
 			dispatch({ screen: next, type: "SESSION_RESUMED" });
 		}
 	});
-	// biome-ignore lint/correctness/useExhaustiveDependencies: serverState and mirrorText are the triggers; the effect event reads the rest fresh.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: serverState, mirrorText and taking are the triggers; the effect event reads the rest fresh.
 	// biome-ignore lint/plugin/no-unreasoned-effect: moves the screen to the session's state on the server (Convex), and logs a new mirror (PostHog).
 	useEffect(() => {
 		projectServerState();
-	}, [serverState, mirrorText]);
+	}, [serverState, mirrorText, taking]);
 
 	const resetIfGone = useEffectEvent(() => {
 		if (MIRROR_SCREENS.has(state.screen)) {
@@ -218,6 +222,10 @@ export function useReflectionMachine() {
 	const submitReflection = useCallback(
 		async (opening: Opening) => {
 			if (busyRef.current) {
+				return;
+			}
+			if (isLoading) {
+				dispatch({ opening, type: "HOLD_SEND" });
 				return;
 			}
 			busyRef.current = true;
@@ -257,6 +265,7 @@ export function useReflectionMachine() {
 			state.typing,
 			state.selectedTextures,
 			initiateAndSubmit,
+			isLoading,
 			posthog,
 			dispatch,
 			dispatchError,
@@ -267,6 +276,10 @@ export function useReflectionMachine() {
 	const submitScaffold = useCallback(
 		async (opening: Opening) => {
 			if (busyRef.current) {
+				return;
+			}
+			if (isLoading) {
+				dispatch({ opening, type: "HOLD_SEND" });
 				return;
 			}
 			busyRef.current = true;
@@ -297,11 +310,34 @@ export function useReflectionMachine() {
 		[
 			state.selectedTextures,
 			initiateAndSubmit,
+			isLoading,
 			posthog,
 			dispatch,
 			dispatchError,
 		]
 	);
+
+	const { heldSend } = state;
+	const sendHeld = useEffectEvent(() => {
+		if (!heldSend) {
+			return;
+		}
+		// An open session takes the screen instead, and the words stay a draft.
+		if (serverState && !leavesWriting(serverState)) {
+			return;
+		}
+		if (state.entryText.trim()) {
+			submitReflection(heldSend);
+		} else {
+			submitScaffold(heldSend);
+		}
+	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: sends what waited to hear from the server (Convex) that no other session is open.
+	useEffect(() => {
+		if (heldSend && !isLoading) {
+			sendHeld();
+		}
+	}, [heldSend, isLoading]);
 
 	const submitClarification = useCallback(async () => {
 		if (busyRef.current) {

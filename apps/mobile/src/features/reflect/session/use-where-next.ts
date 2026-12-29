@@ -163,7 +163,11 @@ export function useWhereNext(
 		},
 		spaceNameOpen,
 		stepAway: () => {
-			toast(COPY.wait.keepsGoing);
+			if (!m.state.heldSend) {
+				toast(COPY.wait.keepsGoing);
+			} else if (m.state.entryText.trim()) {
+				toast(COPY.write.draftKept);
+			}
 			leave();
 		},
 		streak: summary?.currentStreak ?? null,

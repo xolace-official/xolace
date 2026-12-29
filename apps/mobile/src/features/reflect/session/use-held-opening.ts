@@ -6,7 +6,6 @@ import {
 	usePersistReflectDraft,
 } from "../reflect-draft";
 import { type Opening, stillSeen } from "../reflect-model";
-import type { ReflectionStateName } from "./types";
 
 /**
  * The opening their words are written under. It stays with the words, and in the
@@ -19,8 +18,8 @@ export function useHeldOpening({
 	current,
 	looking,
 	pickedAt,
-	screen,
 	text,
+	unsent,
 }: {
 	/** The question Reflect would ask now. Words already there never get a line. */
 	asked: Opening;
@@ -30,8 +29,9 @@ export function useHeldOpening({
 	looking: boolean;
 	/** Tells one pick from another. Never compared as a time: clocks move back. */
 	pickedAt: number | undefined;
-	screen: ReflectionStateName;
 	text: string;
+	/** The words are still a draft, even with an open session on screen. */
+	unsent: boolean;
 }): Opening {
 	const { userId } = useAuth();
 	const restore = (): HeldOpening => {
@@ -64,6 +64,6 @@ export function useHeldOpening({
 	if (held !== stored.held || seen !== stored.seen || switched) {
 		setStored({ held, seen, userId });
 	}
-	usePersistReflectDraft(userId, text, held, screen);
+	usePersistReflectDraft(userId, text, held, unsent);
 	return held?.opening ?? seen ?? current;
 }

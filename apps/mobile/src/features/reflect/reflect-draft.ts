@@ -3,7 +3,6 @@ import { captureException } from "@sentry/react-native";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import type { Opening } from "@/features/reflect/reflect-model";
-import type { ReflectionStateName } from "@/features/reflect/session/types";
 import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 
 /** The opening some words are written under, and which pick was waiting by then. */
@@ -22,11 +21,6 @@ interface StoredDraft extends Partial<HeldOpening> {
 const KEY = "xolace-reflect-draft";
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const WRITE_DEBOUNCE_MS = 1000;
-const COMPOSE_SCREENS: ReflectionStateName[] = [
-	"idle",
-	"typing",
-	"typing-nudge",
-];
 
 function read(): StoredDraft | null {
 	try {
@@ -81,14 +75,14 @@ export function usePersistReflectDraft(
 	userId: string | null | undefined,
 	text: string,
 	held: HeldOpening | null,
-	screen: ReflectionStateName
+	/** The words are still a draft: not sent, whatever is on screen. */
+	unsent: boolean
 ) {
-	const composing = COMPOSE_SCREENS.includes(screen);
 	// biome-ignore lint/plugin/no-unreasoned-effect: saves a draft still waiting for its write (device storage) on unmount.
 	useEffect(() => () => pendingSave?.(), []);
 	// biome-ignore lint/plugin/no-unreasoned-effect: saves the draft (device storage) after a pause, or when the app leaves the foreground (AppState).
 	useEffect(() => {
-		if (!(composing && userId)) {
+		if (!(unsent && userId)) {
 			return;
 		}
 		if (!text.trim()) {
@@ -125,7 +119,7 @@ export function usePersistReflectDraft(
 			}
 			sub.remove();
 		};
-	}, [userId, text, held, composing]);
+	}, [userId, text, held, unsent]);
 }
 
 export function ReflectDraftGuard() {
