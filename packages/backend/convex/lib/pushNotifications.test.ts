@@ -45,7 +45,8 @@ const send = (u: SeededUser) =>
 	);
 
 beforeEach(() => {
-	vi.useFakeTimers({ toFake: ["Date"] });
+	// Its timers too, or the component would call Expo.
+	vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
 	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
 });
 

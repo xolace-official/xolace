@@ -73,10 +73,9 @@ export function chatNotificationRoute(
 /**
  * Title and body for one event.
  *
- * The pseudonym goes in the **title**, not the body: Expo's push API exposes no
- * collapse key, Android tag, or iOS thread-id, so the title is the only field
- * that keeps two simultaneous requests apart on a lock screen. Nothing anyone
- * wrote ever reaches either field.
+ * The pseudonym goes in the **title**, not the body, so that two requests at once
+ * can be told apart on a lock screen. Nothing anyone wrote ever reaches either
+ * field.
  */
 export function chatNotificationContent(
 	type: ChatNotificationType,

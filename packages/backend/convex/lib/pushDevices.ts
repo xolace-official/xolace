@@ -43,17 +43,28 @@ export const PUSH_DEVICE_MAX_AGE_MS = 180 * 24 * 60 * 60 * 1000;
 
 export type PushDeviceVerdict = "keep" | "dead" | "expired";
 
+/** What Expo says of a token whose app is gone from the phone. */
+const GONE = "DeviceNotRegistered";
+/** What Expo says when one phone gets too many at once, which says nothing about the phone. */
+const TOO_MANY = "MessageRateExceeded";
+
 /**
- * `unable_to_deliver` alone means dead — it is five consecutive Expo
- * rejections, not one failure, and every other state is either mid-retry or
- * the watchdog's ambiguous bucket.
+ * Dead: Expo said that the app is gone (`failed`), or, on a row from before component 0.4, it
+ * refused five times in a row (`unable_to_deliver`). Any other `failed` is about what was sent, and
+ * the other states are mid-send or unsure.
  */
 export function classifyPushDevice(args: {
-	latestStates: PushNotificationState[];
+	/** The newest push to it. */
+	latest?: { errorMessage?: string; state: PushNotificationState };
 	lastRegisteredAt: number;
 	now: number;
 }): PushDeviceVerdict {
-	if (args.latestStates[0] === "unable_to_deliver") {
+	const { errorMessage, state } = args.latest ?? {};
+	const gone =
+		state === "failed"
+			? errorMessage?.startsWith(GONE)
+			: state === "unable_to_deliver" && !errorMessage?.startsWith(TOO_MANY);
+	if (gone) {
 		return "dead";
 	}
 	if (args.now - args.lastRegisteredAt > PUSH_DEVICE_MAX_AGE_MS) {
@@ -63,24 +74,13 @@ export function classifyPushDevice(args: {
 }
 
 /**
- * Grace period before a `maybe_delivered` row counts as settled.
- *
- * That state is where the component's 10-second watchdog parks a send whose
- * action has not reported back yet, and the action *can* still come back
- * afterwards and patch the row — from a scheduled action, so no transaction
- * covers the gap. Sized to outlast an action rather than a mutation.
+ * How long a push can still be on its way: the component tries a send five times, each with 30
+ * seconds for Expo to answer. Well past that, one still `in_progress` was being sent as component
+ * 0.4 was deployed, and nothing will finish it.
  */
 export const PUSH_HISTORY_PRUNE_GRACE_MS = 15 * 60 * 1000;
 
-/**
- * How long a genuinely finished row has to sit before it is safe to delete.
- *
- * `markNotificationState` cancels the watchdog in the same transaction that
- * writes the final state, but cancelling a job that already started is a no-op
- * — so a just-delivered row can still be the target of a watchdog mutation
- * already in flight. That job is scheduled 10s after the send; a minute clears
- * it with room to spare.
- */
+/** How long a finished row has to sit before it is deleted. */
 export const PUSH_SEND_SETTLE_MS = 60 * 1000;
 
 export interface PushHistoryRow {
@@ -89,25 +89,14 @@ export interface PushHistoryRow {
 }
 
 /**
- * How long a history in a given state has to sit *unchanged* before it is safe
- * to delete. A state absent from here can still be written by something we do
- * not control and is never prunable at any age.
- *
- * Only references that escape the transaction system can be hurt by a delete:
- * a scheduled *action* holding notification ids in its args. That is
- * `in_progress` (a sender is running right now). Everything the coordinator
- * mutation touches — `awaiting_delivery`, `needs_retry` — is safe from that
- * angle, because Convex serializes it against our delete either way.
- *
- * `failed` never persists (it is the argument written as `needs_retry`) and is
- * refused so a component version that does store it cannot quietly become
- * prunable.
+ * How long a history in a given state has to sit *unchanged* before it is deleted. A state absent
+ * from here is still waiting to be sent, and deleting its row would lose that push.
  */
 const PUSH_STATE_QUIET_MS: Partial<Record<PushNotificationState, number>> = {
 	delivered: PUSH_SEND_SETTLE_MS,
+	failed: PUSH_SEND_SETTLE_MS,
+	in_progress: PUSH_HISTORY_PRUNE_GRACE_MS,
 	maybe_delivered: PUSH_HISTORY_PRUNE_GRACE_MS,
-	// Written by the coordinator mutation, but a watchdog from the batch that
-	// failed it can still be pending and patch it back to `maybe_delivered`.
 	unable_to_deliver: PUSH_SEND_SETTLE_MS,
 };
 
@@ -126,20 +115,11 @@ function fingerprintPushHistory(rows: PushHistoryRow[]): string {
 }
 
 /**
- * The component's delete is all-or-nothing for the device, so one unfinished row
- * anywhere in the window vetoes it: deleting a row a sender or the 10-second
- * watchdog still holds makes its state patch hit a missing document and throw,
- * taking the bookkeeping for up to 99 other users in the same batch down with
- * it.
+ * The component's delete is all-or-nothing for the device, so one row anywhere in the window that
+ * is still to be sent vetoes it: deleted, that push would never go out.
  *
- * The quiet window is measured from *our previous observation*, not from
- * `_creationTime`. `_creationTime` is when a row was queued, and the write we
- * are racing is scheduled off the send: a row that waited behind a backlog, or
- * came back through `needs_retry`, enters `delivered` already older than the
- * settle window, so an age gate on it lets the delete through while that send's
- * watchdog is still pending. An unchanged fingerprint across the window is the
- * only evidence available here that nothing is still writing — the component
- * stores no per-state timestamp.
+ * The quiet window is measured from *our previous observation*, not from `_creationTime`, which is
+ * when a row was queued: one that waited behind a backlog is sent long after.
  */
 export function decidePushHistoryPrune(args: {
 	rows: PushHistoryRow[];

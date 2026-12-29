@@ -25,12 +25,16 @@ const PUSH_HISTORY_READ_LIMIT = 10;
 async function pushDeviceHistory(
 	ctx: MutationCtx,
 	deviceId: Id<"push_devices">
-): Promise<PushHistoryRow[]> {
+): Promise<(PushHistoryRow & { errorMessage?: string })[]> {
 	const rows = await pushNotifications.getNotificationsForUser(ctx, {
 		limit: PUSH_HISTORY_READ_LIMIT,
 		userId: deviceId,
 	});
-	return rows.map(({ state, _creationTime }) => ({ _creationTime, state }));
+	return rows.map(({ _creationTime, errorMessage, state }) => ({
+		_creationTime,
+		errorMessage,
+		state,
+	}));
 }
 
 /**
@@ -41,10 +45,7 @@ async function pushDeviceHistory(
  * every `PUSH_HISTORY_PRUNE_GRACE_MS`, clearing regardless after
  * `RETIRE_LIMIT_MS`. Registering again brings it back (`registerToken`).
  *
- * The clear runs through the same `decidePushHistoryPrune` veto as registration,
- * for the same reason: the component's delete takes in-flight rows with it, and
- * a sender that comes back to a missing document throws, rolling back the state
- * patches for up to 99 other users batched with it.
+ * The clear runs through the same `decidePushHistoryPrune` veto as registration.
  *
  * the component clears 1000 notifications per call and reschedules for the
  * rest, but that continuation resolves through the token row removed here, so a
@@ -180,7 +181,7 @@ async function reapDeadDevices(
 		const history = await pushDeviceHistory(ctx, device._id);
 		const verdict = classifyPushDevice({
 			lastRegisteredAt: device.lastRegisteredAt,
-			latestStates: history.map((row) => row.state),
+			latest: history[0],
 			now,
 		});
 
