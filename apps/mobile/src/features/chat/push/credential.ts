@@ -18,7 +18,7 @@ import { wasRegisteredUnder } from "@/lib/push-registration";
  * - Android: `xolace.chat-push-xolace.chat-push` in the `SecureStore` shared preferences, encrypted
  *   by the key store's `AES/GCM/NoPadding:xolace.chat-push:keystoreUnauthenticated`.
  *
- * It is the JSON of `Kept`. Native code only reads `credential` and `url`, and deletes the whole of
+ * It is the JSON of `Kept`. Native code reads `credential`, `owner` and `url`, and deletes the whole of
  * it when Xolace answers 401: the app then asks for another.
  */
 export interface Kept {

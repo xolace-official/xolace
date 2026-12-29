@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { create, type StoreApi, type UseBoundStore } from "zustand";
 import { clearChatFromTray } from "@/lib/notification-tray";
+import { wipeReplies } from "@/modules/chat-push";
 import { forgetCredential, takeUpCredential } from "../push/credential";
 import {
 	type ChatDb,
@@ -139,10 +140,12 @@ function resetChatLocalData(stays: boolean): Promise<void> {
 	useGenerations.setState({ first: stays ? first : next, now: next });
 	useOpening.setState(false, true);
 	clearChatFromTray();
+	wipeReplies();
 	for (const part of parts) {
 		part.reset(stays);
 	}
-	const credentialGone = forgetCredential();
+	// Until it is gone a reply can still be written for them, so those are deleted once more.
+	const credentialGone = forgetCredential().finally(wipeReplies);
 	credentialGone.catch(() => undefined);
 	// The last step deletes it again, and says so if it can't.
 	const forgotten = forgetChatKey().catch(() => undefined);
@@ -228,6 +231,8 @@ export interface ChatPart<T> {
 	/** What is kept, once that of earlier runs has been read. */
 	kept: () => Promise<T>;
 	now: () => T;
+	/** What the database has of it, once it is done with what was asked of it. */
+	saved: () => Promise<T>;
 	use: UseBoundStore<StoreApi<T>>;
 }
 
@@ -300,6 +305,7 @@ export function chatPart<T extends object>({
 		},
 		kept: () => settled.then(use.getState),
 		now: use.getState,
+		saved: () => settled.then(() => saved),
 		use,
 	};
 }

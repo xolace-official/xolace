@@ -72,12 +72,14 @@ export function firstOfEach(messages: UnsentMessage[]): UnsentMessage[] {
 
 export const added = (
 	outbox: Outbox,
-	message: Omit<UnsentMessage, "attempts" | "place" | "turn">
+	message: Omit<UnsentMessage, "attempts" | "place" | "turn"> & {
+		place?: number;
+	}
 ): Outbox =>
 	new Map(outbox).set(message.clientId, {
+		place: 0,
 		...message,
 		attempts: 0,
-		place: 0,
 		turn: nextTurn(outbox),
 	});
 

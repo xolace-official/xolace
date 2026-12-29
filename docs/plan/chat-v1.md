@@ -896,9 +896,11 @@ and [Chat push previews and reply on Expo 58](https://github.com/xolace-official
   declared under `extra.eas.build.experimental.ios.appExtensions`. It joins the widget's
   App Group, reads the credential from the shared keychain (`AFTER_FIRST_UNLOCK`), fetches
   `/chat/push/preview`, sets `threadIdentifier`, and returns an `INSendMessageIntent`
-  communication notification with the sender's picture. A Swift delegate wrapping
-  `expo-notifications` handles **Reply** in a background task and posts to
-  `/chat/push/reply`.
+  communication notification with the sender's picture. The intent is never donated, so iOS
+  learns of nobody they chat with. A Swift delegate wrapping `expo-notifications` handles
+  **Reply** in a background task and posts to `/chat/push/reply`. All of it is in
+  `modules/chat-push`; the plugin runs only where `EXPO_PUBLIC_CHAT_V1=1`, so other builds have no
+  extension and nothing new to sign.
 - **Android:** a Kotlin `ChatMessagingService` subclassing `ExpoFirebaseMessagingService`
   at a higher intent priority. It handles chat data-only pushes, fetches the preview, and
   posts a `MessagingStyle` conversation notification with a `Person`, a shortcut and a
@@ -907,11 +909,18 @@ and [Chat push previews and reply on Expo 58](https://github.com/xolace-official
 - **Reply** needs the phone unlocked (`authenticationRequired` on iOS; the Android
   equivalent). A refused or blocked reply posts a local notification: "Your message
   wasn't sent. Open the chat to see why." One the server may have taken without the phone
-  hearing how it went is never called unsent (`convex/chat/pushRoutes.ts`). Either hands its
-  `clientId` and text to the JS outbox through a small shared store at next launch. The outbox
-  sends it again under that `clientId`, and the bubble shows **Not sent** or **Blocked** only once
-  that says so. A reply carries the notification's `itemId`, and marks the chat read up to that
+  hearing how it went is never called unsent (`convex/chat/pushRoutes.ts`). Once the phone has
+  stopped asking, one quiet notification says so: "Xolace", "We couldn't confirm your message was
+  sent. Open the chat to check." (the owner, 29 December 2026). It goes if the reply turns out to be
+  sent. On iOS it is set to come 30 seconds after the reply was written and called off when the end
+  is known, so it comes where the app was stopped halfway too. That one and a refused
+  one hand their `clientId` and text to the JS outbox through a small shared store, as soon as the
+  app is open. The outbox sends it again under that `clientId`, and the bubble shows **Not sent** or
+  **Blocked** only once that says so. A blocked one isn't handed over: the server has it, and the
+  chat shows it. A reply carries the notification's `itemId`, and marks the chat read up to that
   message once it is sent. Without one it marks nothing read.
+  On iOS each reply is a file of its own in the app's own folder from before it is sent until the
+  outbox has it in its database (`ReplyShelf.swift`).
 - **A reply that is itself a crisis message** (the owner, 29 December 2026): its writer, and only
   they, get a quiet notification on that phone, titled "Xolace": "There's something for you in
   your chat." A tap opens the chat, where their help card waits. The reply route's answer says when

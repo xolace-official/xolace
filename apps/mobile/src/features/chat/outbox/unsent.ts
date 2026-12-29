@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { clearReplyNotices } from "@/modules/chat-push";
 import { cachedNow } from "../cache/chat-cache";
 import { type ChatPart, chatPart, ownerOf } from "../cache/chat-store";
 import type { Thread } from "../chat-model";
@@ -95,8 +96,17 @@ export const queueMessage = (
 	message: Parameters<typeof added>[1]
 ) => change(mine, (outbox) => added(outbox, message));
 
-export const deleteUnsent = (mine: number, ...clientIds: string[]) =>
+export const hasMessage = (clientId: string) =>
+	unsent.now().outbox.has(clientId);
+
+/** Whether it would still be there if the app were closed now, or has left the outbox since. */
+export const isMessageKept = async (clientId: string) =>
+	(await unsent.saved()).outbox.has(clientId) || !hasMessage(clientId);
+
+export function deleteUnsent(mine: number, ...clientIds: string[]) {
 	change(mine, (outbox) => without(outbox, clientIds));
+	clearReplyNotices(clientIds);
+}
 
 export const sendAgain = (mine: number, clientId: string) => {
 	const now = Date.now();
@@ -127,6 +137,7 @@ const isHere = (mine: number, clientId: string) =>
 export function markSent(mine: number, clientId: string, createdAt: number) {
 	const here = isHere(mine, clientId);
 	change(mine, (outbox) => sent(outbox, clientId, createdAt));
+	clearReplyNotices([clientId]);
 	return here;
 }
 

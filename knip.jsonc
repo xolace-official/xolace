@@ -36,8 +36,8 @@
         ]
       },
       // Installed globally, not a devDependency (its optional deps pull in
-      // Electron and node-pty): docs/testing/mobile-e2e.md.
-      "ignoreBinaries": ["argent"],
+      // Electron and node-pty): docs/testing/mobile-e2e.md. `swift` comes with Xcode.
+      "ignoreBinaries": ["argent", "swift"],
       "ignoreDependencies": [
         // Peer dependencies of stream-chat-react-native-core (stream-chat-expo).
         "@op-engineering/op-sqlite",

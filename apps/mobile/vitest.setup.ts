@@ -36,6 +36,15 @@ vi.mock("@/features/chat/push/credential", () => ({
 	takeUpCredential: () => Promise.resolve(),
 }));
 
+// And what native push code leaves on the phone. The fake phone has its own.
+vi.mock("@/modules/chat-push", () => ({
+	clearReplyNotices: () => undefined,
+	dropReplies: () => undefined,
+	onReplyEnded: () => () => undefined,
+	repliesLeftBy: () => [],
+	wipeReplies: () => undefined,
+}));
+
 // One for every file: they share a worker's modules, so whichever loads a module
 // that uses it first decides which mock that module keeps.
 vi.mock("expo-crypto", () => ({
