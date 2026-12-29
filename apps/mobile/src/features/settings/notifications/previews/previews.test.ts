@@ -1,7 +1,7 @@
 /** Message previews, through the screen's data hook (#1322). */
-import { act } from "react";
-import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
-import { renderHook } from "@/lib/test/mount-hook";
+import { act, createElement, type ReactNode } from "react";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { renderHook, renderTree } from "@/lib/test/mount-hook";
 
 const phone = vi.hoisted(() => ({
 	/** The app says that Xolace can't be reached. */
@@ -10,6 +10,8 @@ const phone = vi.hoisted(() => ({
 	connected: true,
 	notifications: {} as Record<string, unknown>,
 	offered: true,
+	/** The rows on the screen, by the start of what a screen reader says of each. */
+	rows: new Map<string, () => void>(),
 	toast: vi.fn(),
 	update: vi.fn(),
 }));
@@ -29,12 +31,27 @@ vi.mock("posthog-react-native", () => ({
 vi.mock("react-native", () => ({
 	AppState: { addEventListener: () => ({ remove: () => undefined }) },
 	Linking: { openSettings: vi.fn() },
+	View: "View",
 }));
 vi.mock("@sentry/react-native", () => ({ captureException: vi.fn() }));
 vi.mock("@/components/shared/toast", () => ({ toast: phone.toast }));
 vi.mock("@/lib/connection/use-connection", () => ({
 	useCantReachXolace: () => phone.cantReach,
 	useConnected: () => phone.connected,
+}));
+vi.mock("@/lib/haptics", () => ({ tap: vi.fn() }));
+vi.mock("@/lib/use-token-color", () => ({ useTokenColors: () => ["accent"] }));
+vi.mock("@/components/shared/app-text", () => ({ AppText: () => null }));
+vi.mock("@/components/shared/icon", () => ({ Icon: () => null }));
+vi.mock("@/components/settings-kit/parts", () => {
+	const Children = ({ children }: { children: ReactNode }) => children;
+	return { Rows: Children, SettingsCard: Children };
+});
+vi.mock("@/components/settings-kit/tint-press", () => ({
+	TintPress: (row: { accessibilityLabel: string; onPress: () => void }) => {
+		phone.rows.set(row.accessibilityLabel.split(",")[0] ?? "", row.onPress);
+		return null;
+	},
 }));
 vi.mock("@/lib/push-delivery", () => ({
 	deviceTimezone: () => undefined,
@@ -108,6 +125,98 @@ it("saves the choice alone, so no switch changes with it, and tells PostHog whic
 		["chat_preview_setting_changed", { value: "name_only" }],
 	]);
 	expect(phone.toast).not.toHaveBeenCalled();
+});
+
+describe("a tap on a row", () => {
+	const NAME_AND_MESSAGE = "Name and message";
+	const NOTHING = "No name or message";
+	/** Saves wait here, in the order Convex sends them. */
+	let saves: Array<() => void>;
+	const tapOn = (row: string) => act(async () => phone.rows.get(row)?.());
+	const asked = () =>
+		phone.update.mock.calls.map(
+			([args]) => args.notificationChatPreviews as string
+		);
+	/** The first save still under way ends: the server has it. */
+	const saveEnds = async () => {
+		phone.notifications.chatPreviews = asked()[asked().length - saves.length];
+		await act(async () => saves.shift()?.());
+	};
+
+	let tree: ReturnType<typeof renderTree>;
+	const open = async () => {
+		const { useNotifications } = await import("../use-notifications");
+		const { PreviewRows } = await import("./preview-rows");
+		const off = { on: false, set: vi.fn() };
+		const Screen = () => {
+			const { actions, state } = useNotifications(
+				null,
+				{ gifts: off, letters: off, pieces: off },
+				false
+			);
+			return state.chatPreviews
+				? createElement(PreviewRows, {
+						disabled: false,
+						onPick: actions.setChatPreviews,
+						value: state.chatPreviews,
+					})
+				: null;
+		};
+		tree = renderTree(createElement(Screen));
+		onTestFinished(tree.unmount);
+		await act(() => Promise.resolve());
+	};
+
+	beforeEach(async () => {
+		saves = [];
+		phone.rows.clear();
+		phone.notifications.chatPreviews = "none";
+		phone.update.mockImplementation(
+			() => new Promise((resolve) => saves.push(() => resolve(null)))
+		);
+		await open();
+	});
+
+	it("takes back one still being saved, though its row still looks chosen", async () => {
+		await tapOn(NAME_AND_MESSAGE);
+		await tapOn(NOTHING);
+		expect(asked()).toEqual(["name_and_message", "none"]);
+		await saveEnds();
+		await saveEnds();
+		expect(phone.notifications.chatPreviews).toBe("none");
+	});
+
+	it("wins however often they change their mind", async () => {
+		await tapOn(NAME_AND_MESSAGE);
+		await tapOn(NOTHING);
+		// This row looks chosen now, but the other is on its way.
+		await saveEnds();
+		await tapOn(NAME_AND_MESSAGE);
+		await saveEnds();
+		await saveEnds();
+		expect(phone.notifications.chatPreviews).toBe("name_and_message");
+	});
+
+	it("takes it back too once they have left the screen and come back", async () => {
+		await tapOn(NAME_AND_MESSAGE);
+		tree.unmount();
+		await open();
+		await tapOn(NOTHING);
+		expect(asked()).toEqual(["name_and_message", "none"]);
+	});
+
+	it("goes after one still being saved as the connection drops", async () => {
+		await tapOn(NAME_AND_MESSAGE);
+		phone.connected = false;
+		await tapOn(NOTHING);
+		expect(asked()).toEqual(["name_and_message", "none"]);
+		expect(phone.toast).not.toHaveBeenCalled();
+	});
+
+	it("does nothing where it is what they have already", async () => {
+		await tapOn(NOTHING);
+		expect(asked()).toEqual([]);
+	});
 });
 
 it("takes no choice without a connection: it would be lost as the app closes", async () => {

@@ -25,6 +25,10 @@ import {
 	toQuiet,
 } from "@/features/settings/notifications/notifications-model";
 import { trackChatPreviews } from "@/features/settings/notifications/previews/previews-analytics";
+import {
+	isSavingPreviews,
+	savePreviews,
+} from "@/features/settings/notifications/previews/saves";
 import { saveFailed } from "@/features/settings/use-save-failed";
 import { useConnected } from "@/lib/connection/use-connection";
 import {
@@ -191,15 +195,21 @@ export function useNotifications(
 				);
 			},
 			setChatPreviews: (previews) => {
-				if (!connected) {
-					// Convex would hold it, and lose it as the app closes.
-					toast(NEEDS_CONNECTION);
-					return;
+				// One that takes back another still being saved always goes after it, or that one stands.
+				if (!isSavingPreviews()) {
+					if (previews === chatPreviewsOf(notifications)) {
+						return;
+					}
+					if (!connected) {
+						// Convex would hold it, and lose it as the app closes.
+						toast(NEEDS_CONNECTION);
+						return;
+					}
 				}
 				trackChatPreviews(posthog, { value: previews });
-				updatePreferences({ notificationChatPreviews: previews }).catch(
-					saveFailed
-				);
+				savePreviews(() =>
+					updatePreferences({ notificationChatPreviews: previews })
+				).catch(saveFailed);
 			},
 			setDailyQuote: (on) => {
 				if (loading) {

@@ -44,9 +44,7 @@ export function PreviewRows({
 								disabled={disabled}
 								key={id}
 								onPress={() => {
-									if (on) {
-										return;
-									}
+									// Also on the one that looks chosen: they may be taking back another still being saved.
 									tap();
 									onPick(id);
 								}}
