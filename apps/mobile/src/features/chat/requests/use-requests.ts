@@ -2,7 +2,6 @@ import { api } from "@xolace/backend/api";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useEffect, useState } from "react";
-import { useConnected } from "@/lib/connection/use-connection";
 import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
 import { useServerNow } from "../use-server-now";
@@ -20,17 +19,18 @@ let kept: { answer: Answer; mine: number } | undefined;
  * each has left. Only once the server has answered, and never while chat is off. Asked for again
  * each minute, so that one goes as it lapses; the last answer stays until then. `fresh`: the server
  * has answered since this screen opened. Until then a request that isn't in it may only be newer.
+ * The screen's first question is its own, or Convex would give it the answer to an older one.
  */
 export function useRequests(live: boolean | undefined) {
 	const minute = useQueryNow(MINUTE_MS);
+	const [first] = useState(() => ({ at: Date.now(), minute }));
 	const now = useServerNow(MINUTE_MS, live === true);
 	const answer = useQuery(
 		api.xolacers.requests.requests,
-		live ? { now: minute } : "skip"
+		live ? { now: minute === first.minute ? first.at : minute } : "skip"
 	);
-	const connected = useConnected();
 	const [fresh, setFresh] = useState(false);
-	if (answer && connected && !fresh) {
+	if (answer && !fresh) {
 		setFresh(true);
 	}
 	const mine = useChatGeneration();

@@ -326,19 +326,24 @@ describe("a request that goes away", () => {
 		server.online = false;
 		server.statusHeld = true;
 		phone.minute += 60_000;
+		vi.setSystemTime(Date.now() + 60_000);
 		const card = await app.openRequest(SOON.requestId);
 		expect(card.result().state.phase).toBe("loading");
 		await app.comesBack(card);
 		expect(card.result().state.phase).toBe("ready");
 	});
 
-	it("isn't gone for the answer Convex still has while it connects again", async () => {
+	it("isn't gone for the answer Convex still has, before the phone knows the connection died", async () => {
 		const app = await launch(ME);
 		server.requests = [LATER];
-		phone.notices = "not connected";
+		await app.inConnect();
+		server.requests = [SOON, LATER];
+		server.online = false;
+		server.statusHeld = true;
+		phone.notices = "nothing";
+		vi.setSystemTime(Date.now() + 1000);
 		const card = await app.openRequest(SOON.requestId);
 		expect(card.result().state.phase).toBe("loading");
-		server.requests = [SOON, LATER];
 		await app.comesBack(card);
 		expect(card.result().state.phase).toBe("ready");
 	});

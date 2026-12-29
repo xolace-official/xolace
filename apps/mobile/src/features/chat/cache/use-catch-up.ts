@@ -6,6 +6,7 @@ import {
 	useQuery,
 } from "convex/react";
 import { useEffect } from "react";
+import { clearChatFromTray } from "@/lib/notification-tray";
 import { type InboxRow, isOn } from "../chat-model";
 import { CHAT_V1_MOUNTED } from "../mounted";
 import { isBehind, WINDOW } from "./cached";
@@ -41,10 +42,11 @@ export function useCatchUp() {
 	const known = live && !(inbox instanceof Error) ? inbox : undefined;
 	useForgetGone(known);
 	useReadElsewhere(known);
-	// biome-ignore lint/plugin/no-unreasoned-effect: writes the server's answers to the chat database, and asks for the chats that are behind.
+	// biome-ignore lint/plugin/no-unreasoned-effect: writes the server's answers to the chat database and the phone's tray, and asks for the chats that are behind.
 	useEffect(() => {
 		if (live === false) {
 			emptyChatCache(mine);
+			clearChatFromTray();
 		}
 		if (!live || inbox === undefined || inbox instanceof Error) {
 			return;

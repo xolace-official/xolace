@@ -194,7 +194,7 @@ const server = vi.hoisted(() => ({
 		| undefined,
 	/** Archiving waits here for its answer while it is set. */
 	stateAnswer: undefined as Promise<unknown> | undefined,
-	/** A screen still has `status`, so Convex gives it to one that opens offline too. */
+	/** A screen still has `status` and the requests, so Convex gives them to one that opens offline. */
 	statusHeld: false,
 	/** Asking for a chat fails. */
 	threadFails: false,
@@ -308,9 +308,17 @@ function threadNow(at: Chat | undefined, now: number | undefined) {
 	return late ? undefined : (at?.thread ?? null);
 }
 
-/** What Convex still has of an answer while the connection is down. */
-const heldOf = (name: string | undefined) =>
-	name === "status" && server.statusHeld ? statusNow() : undefined;
+/** What Convex still has of an answer while the connection is down: only to the same question. */
+function heldOf(name: string | undefined, args: unknown) {
+	if (!server.statusHeld) {
+		return;
+	}
+	const { requestsSaid: said } = server;
+	if (name === "requests" && said?.asked === JSON.stringify(args)) {
+		return said.answer;
+	}
+	return name === "status" ? statusNow() : undefined;
+}
 
 const statusNow = () =>
 	server.banned && server.live
@@ -339,7 +347,7 @@ function answer(query: unknown, args: unknown) {
 		query as FunctionReference<"query">
 	).split(":");
 	if (!server.online) {
-		return heldOf(name);
+		return heldOf(name, args);
 	}
 	if (module === "age/declarations") {
 		return { status: server.age };

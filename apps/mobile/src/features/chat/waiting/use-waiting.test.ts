@@ -290,6 +290,7 @@ describe("a request's sheet", () => {
 		server.online = false;
 		server.statusHeld = true;
 		phone.minute += 60_000;
+		vi.setSystemTime(Date.now() + 60_000);
 		const sheet = await app.openWaiting(ASH.requestId);
 		expect(says(sheet)).toBe("loading");
 		expect(phone.went).toEqual([]);

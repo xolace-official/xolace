@@ -98,6 +98,14 @@ describe("a chat's notifications", () => {
 		expect(left()).toEqual(all);
 	});
 
+	it("go once chat is switched off, for none can be opened", async () => {
+		const app = await launch(ME);
+		server.live = false;
+		await app.update();
+		await settle();
+		expect(left()).toEqual(["letter"]);
+	});
+
 	it("go with the chats, as someone signs out or Xolace takes chat from them", async () => {
 		const app = await launch(ME);
 		await app.signedInAs(null);
