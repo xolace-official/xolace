@@ -1,7 +1,8 @@
 import { type Infer, type ObjectType, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import { type QueryCtx, query } from "../_generated/server";
-import { readerOf } from "../chat/live";
+import { chatLive, readerOf } from "../chat/live";
+import { sanctionOn } from "../chat/moderation/restrictions";
 import { requireAuth } from "../lib/auth";
 import {
 	canRate,
@@ -252,7 +253,13 @@ export async function profileCore(
 		specialties: xolacer.specialties ?? [],
 		xolacerProfileId: args.xolacerProfileId,
 		...publicRating(xolacer),
-		available: xolacerAvailable(xolacer, openCount),
+		available:
+			xolacerAvailable(xolacer, openCount) &&
+			// With Chat v1 off, builds on Stream are told what they always were.
+			!(
+				chatLive() &&
+				(await sanctionOn(ctx, args.xolacerProfileId, serverNow()))
+			),
 		canRate: !isSelf && conversation ? canRate(conversation, "user") : false,
 		conversation: conversation
 			? {
@@ -313,7 +320,6 @@ export const profile = query({
 		return {
 			...page,
 			ask: askOf(standing),
-			available: page.available && !them.isStopped,
 			conversationId: chat?.conversationId,
 		};
 	},

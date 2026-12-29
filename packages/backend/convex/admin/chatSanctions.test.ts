@@ -521,19 +521,26 @@ describe("whether they leave the roster with a ban", () => {
 		expect(await leaves(chat, ofSeeker)).toBe(false);
 		await becomeXolacer(seeker);
 		expect(await leaves(chat, ofSeeker)).toBe(true);
-		// Nobody finds one who hasn't finished their page.
-		const finished = (complete: boolean) =>
+		// These are off it already.
+		const change = (fields: Partial<Doc<"xolacer_profiles">>) =>
 			root.run(async (ctx) => {
 				const rows = await ctx.db.query("xolacer_profiles").collect();
 				for (const { _id, emotionalProfileId } of rows) {
 					if (emotionalProfileId === seeker.profileId) {
-						await ctx.db.patch("xolacer_profiles", _id, { complete });
+						await ctx.db.patch("xolacer_profiles", _id, fields);
 					}
 				}
 			});
-		await finished(false);
-		expect(await leaves(chat, ofSeeker)).toBe(false);
-		await finished(true);
+		for (const [off, on] of [
+			[{ complete: false }, { complete: true }],
+			[{ active: false }, { active: true }],
+			[{ moderationPausedAt: NOW }, { moderationPausedAt: undefined }],
+		]) {
+			await change(off);
+			expect(await leaves(chat, ofSeeker)).toBe(false);
+			await change(on);
+			expect(await leaves(chat, ofSeeker)).toBe(true);
+		}
 		await root.run((ctx) =>
 			ctx.db.patch("users", seeker.userId, { isXolacer: false })
 		);
