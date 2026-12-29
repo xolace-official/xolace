@@ -4,6 +4,7 @@ import {
 	readingsFromSession,
 } from "../../../compounding/readings";
 import { emotionFamily } from "../../../lib/understandingVocab";
+import type { Opening } from "../../../sessions/opening";
 import { must } from "../../../test/must.helpers";
 import {
 	CLASSIFIER_MODEL,
@@ -14,7 +15,7 @@ import {
 } from "../../providers/anthropic";
 import { buildClassifierPrompt } from "../classifier";
 import { hasApiKey } from "./harness.eval";
-import { PAIRS, POSITIVE } from "./intensity.fixtures.eval";
+import { HEAVY_QUESTIONS, PAIRS, POSITIVE } from "./intensity.fixtures.eval";
 
 const REPS = 3;
 const SHIFT_TOLERANCE = 0.5;
@@ -22,15 +23,19 @@ const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
 
 interface Scored {
 	emotions: string[];
+	followUps: number;
 	intensity: number;
 }
 
-async function classify(text: string) {
+async function classify(text: string, opening?: Opening) {
 	const p = buildClassifierPrompt(
 		text,
 		"(no prior pattern context)",
 		false,
-		"open_prompt"
+		"open_prompt",
+		undefined,
+		undefined,
+		opening
 	);
 	const res = await getAnthropicClient().messages.create({
 		max_tokens: 500,
@@ -43,15 +48,29 @@ async function classify(text: string) {
 	return parseClassificationResponse(t && t.type === "text" ? t.text : "{}");
 }
 
-async function score(text: string): Promise<Scored> {
+async function score(text: string, opening?: Opening): Promise<Scored> {
 	const runs = await Promise.all(
-		Array.from({ length: REPS }, () => classify(text))
+		Array.from({ length: REPS }, () => classify(text, opening))
 	);
 	return {
 		emotions: runs.map((r) => r.primaryEmotion),
+		followUps: runs.filter((r) => r.requiresFollowUp).length,
 		intensity: mean(runs.map((r) => r.intensity)),
 	};
 }
+
+/** The family most runs landed in: one stray run is the model's noise. */
+const familyOf = ({ emotions }: Scored): string => {
+	const roots = emotions.map((e) => {
+		const root = emotionFamily(e).at(-1) ?? e;
+		return root === "love" ? "joy" : root;
+	});
+	return must(
+		roots.find((r) => roots.filter((o) => o === r).length * 2 > roots.length) ??
+			roots[0],
+		"a scored emotion"
+	);
+};
 
 const positiveFamily = (e: string) =>
 	emotionFamily(e).some((f) => f === "joy" || f === "love");
@@ -111,6 +130,34 @@ describe.skipIf(!hasApiKey())(
 				).toBeLessThanOrEqual(1);
 			});
 		}
+
+		it("a heavy question never raises a light answer by itself", async () => {
+			const rises: number[] = [];
+			for (const { answer, joyful, question } of HEAVY_QUESTIONS) {
+				const alone = await score(answer);
+				const asked = await score(answer, {
+					kind: "question",
+					source: "monthly",
+					text: question,
+				});
+				expect(asked.followUps, `follow-ups for "${answer}"`).toBe(0);
+				expect(
+					familyOf(asked),
+					`"${answer}" alone: ${alone.emotions}; asked: ${asked.emotions}`
+				).toBe(familyOf(alone));
+				if (joyful) {
+					expect(
+						asked.emotions.every(positiveFamily),
+						`joy or love for "${answer}", got ${asked.emotions}`
+					).toBe(true);
+				}
+				rises.push(asked.intensity - alone.intensity);
+			}
+			expect(
+				Math.max(...rises),
+				`rises: ${rises.map((r) => r.toFixed(2)).join(", ")}`
+			).toBeLessThanOrEqual(1);
+		}, 120_000);
 
 		it("intensity shift from the reference is recorded as this version's offset", () => {
 			const refs = [

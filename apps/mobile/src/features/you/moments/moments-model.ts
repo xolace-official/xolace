@@ -1,5 +1,6 @@
 import { MOMENTS_COPY, MONTHS, WEEKDAYS } from "@/features/you/moments/copy";
 import { convexErrorCode } from "@/lib/convex-error-code";
+import { type OpeningWords, shownOpening } from "@/lib/shown-opening";
 
 const SENTENCE_BREAK = /(?<=[.!?])\s/;
 const WHITESPACE = /\s+/;
@@ -23,6 +24,7 @@ export interface MomentSession {
 	entryType: string;
 	granularLabel: string | null;
 	mirrorText?: string | null;
+	opening?: OpeningWords;
 	pathChosen?: string | null;
 	primaryEmotion: string | null;
 	rawInput?: string | null;
@@ -40,11 +42,17 @@ export type ListItem =
 	| { kind: "when"; id: string; when: string }
 	| { kind: "moment"; id: string; moment: MomentCard; index: number };
 
+export interface MomentOpening {
+	label: string;
+	text: string;
+}
+
 export interface MomentView {
 	companionName: string | null;
 	date: string;
 	meta: string;
 	mirror: string | null;
+	opening: MomentOpening | null;
 	said: string | null;
 	talk: boolean;
 	tone: Tone | null;
@@ -191,6 +199,14 @@ export function reflectSeed(said: string | null): string | null {
 	return text.split("\n")[0]?.trim() || null;
 }
 
+function openingOf(opening: OpeningWords): MomentOpening {
+	const { openingLineLabel, openingQuestionLabel } = MOMENTS_COPY.moment;
+	return {
+		label: opening.kind === "line" ? openingLineLabel : openingQuestionLabel,
+		text: shownOpening(opening),
+	};
+}
+
 export function momentOf(s: MomentSession, now: Date): MomentView {
 	const talk = s.entryType === "talk";
 	const said = s.rawInput?.trim();
@@ -201,6 +217,7 @@ export function momentOf(s: MomentSession, now: Date): MomentView {
 			.filter(Boolean)
 			.join(" · "),
 		mirror: s.mirrorText ? cleanText(s.mirrorText) : null,
+		opening: s.opening ? openingOf(s.opening) : null,
 		said: talk || !said ? null : said,
 		talk,
 		tone: toneOf(s.toneUsed),

@@ -3,7 +3,7 @@ name: Mirror gate
 # #1389: a change to the mirror's prompt or model must not break the mirror's
 # rules (invented facts, taking sides, advice, the opening question as the
 # user's words, harsh self-judgements, contradictions) more often than the
-# recorded baseline does. Sends 40 made-up entries through the live classifier,
+# recorded baseline does. Sends about 50 made-up entries through the live classifier,
 # moderation and mirror, with a Sonnet judge per mirror, so it only runs when
 # one of these moves. What a run costs: .agents/rules/testing.md. Both keys are
 # required.
@@ -14,11 +14,13 @@ on:
       - packages/backend/convex/ai/prompts/articulator.ts
       - packages/backend/convex/ai/prompts/accumulatedInput.ts
       - packages/backend/convex/ai/prompts/classifier.ts
+      - packages/backend/convex/ai/prompts/opening.ts
       - packages/backend/convex/ai/helpers/patternSummary.ts
       - packages/backend/convex/ai/mirrorPlan.ts
       - packages/backend/convex/ai/routing.ts
       - packages/backend/convex/ai/safeguard.ts
       - packages/backend/convex/ai/unread.ts
+      - packages/backend/convex/ai/readEntry.ts
       - packages/backend/convex/ai/providers/anthropic.ts
       - packages/backend/convex/ai/prompts/__evals__/mirror.*
       - .github/workflows/mirror-gate.yml

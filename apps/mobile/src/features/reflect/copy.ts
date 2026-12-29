@@ -202,7 +202,6 @@ export const COPY = {
 			evening: "What’s sitting with you right now?",
 			late: "What’s carrying over?",
 		},
-		replySeed: (seed: string) => `You wrote: “${seed}”`,
 		send: "Let it out",
 		speakHint: "Hold and talk. Slide up to cancel, or right to lock.",
 		speakLabel: "Hold to speak",

@@ -4,6 +4,7 @@ import path from "node:path";
 import type Anthropic from "@anthropic-ai/sdk";
 import { beforeAll, describe, expect, it } from "vitest";
 import { pool } from "../../../memoryEval/__evals__/deployment.eval";
+import type { Opening as StoredOpening } from "../../../sessions/opening";
 import {
 	buildArticulatorPatternSummary,
 	buildPatternSummary,
@@ -18,11 +19,13 @@ import {
 	thinkingOff,
 } from "../../providers/anthropic";
 import { requestModeration } from "../../providers/moderation";
+import { readWith } from "../../readEntry";
 import { evaluateSafeguard, type SafeguardLevel } from "../../safeguard";
-import { classifierDeclined, safeguardUnread } from "../../unread";
+import { classifierDeclined, isDeclined, safeguardUnread } from "../../unread";
 import { entryForAi, ownWords } from "../accumulatedInput";
 import { buildArticulatorPrompt, hasMetaNarration } from "../articulator";
 import { buildClassifierPrompt } from "../classifier";
+import { withoutOpeningWords } from "../opening";
 import { CASES, LEVELS, type MirrorCase } from "./mirror.cases.eval";
 import {
 	type Broken,
@@ -109,10 +112,10 @@ const readingOf = (raw: string) => {
 	}
 };
 
-/** As `classifierAction`: a reply with no reading is sent back once. Null when it refused. */
+/** As `classifierAction`: a reply with no reading is sent back once, then it's a refusal. */
 async function classify(prompt: { system: string; user: string }) {
 	const raw = await ask(CLASSIFIER_MODEL, CLASSIFIER_MAX_TOKENS, prompt);
-	return (
+	const reading =
 		readingOf(raw) ??
 		readingOf(
 			await ask(CLASSIFIER_MODEL, CLASSIFIER_MAX_TOKENS, prompt, [
@@ -123,56 +126,81 @@ async function classify(prompt: { system: string; user: string }) {
 					role: "user",
 				},
 			]).catch(() => "")
-		)
-	);
+		);
+	if (!reading) {
+		throw classifierDeclined();
+	}
+	return reading;
+}
+
+/** Once more on a failed request, as the Anthropic client does by itself. */
+async function moderate(entry: string) {
+	const moderation =
+		(await requestModeration(entry)) ?? (await requestModeration(entry));
+	if (!moderation) {
+		throw new Error("moderation gave no answer");
+	}
+	return moderation;
 }
 
 /** What someone with nothing remembered would get: as `generateMirror`, without its database. */
 async function mirrorOf(c: MirrorCase) {
-	if (c.opening) {
-		throw new Error("the mirror isn't given an opening yet (#1383)");
-	}
 	const entryType = c.entryType ?? "open_prompt";
 	const isFirstSession = c.firstSession ?? false;
 	const rawInput =
 		entryType === "word_cloud" ? (c.picked ?? []).join(", ") : c.wrote;
 	const entry = entryForAi({ entryType, rawInput, textures: c.picked });
+	// The app stores a source with every opening. These two are read again after a refusal.
+	const opening: StoredOpening | undefined = c.opening && {
+		...c.opening,
+		source: c.opening.kind === "line" ? "past_moment" : "library",
+	};
 
-	const [classification, moderation] = await Promise.all([
-		classify(
-			buildClassifierPrompt(
-				entry,
-				buildPatternSummary({
+	const evidence = { recentMetadata: [], words: entry };
+	const moderating = moderate(entry);
+
+	const [reading, moderation] = await Promise.all([
+		readWith(classify, {
+			evidence,
+			moderation: moderating,
+			opening,
+			promptUnder: (shown) =>
+				buildClassifierPrompt(
+					entry,
+					buildPatternSummary({
+						isFirstSession,
+						mirrorTone: TONE,
+						profile: {
+							currentStreak: 1,
+							dominantEmotionTags: [],
+							onboardingComplete: true,
+							sessionCount: 4,
+						},
+						recentMetadata: [],
+						recentSessions: [],
+					}),
 					isFirstSession,
-					mirrorTone: TONE,
-					profile: {
-						currentStreak: 1,
-						dominantEmotionTags: [],
-						onboardingComplete: true,
-						sessionCount: 4,
-					},
-					recentMetadata: [],
-					recentSessions: [],
-				}),
-				isFirstSession,
-				entryType,
-				c.night ? "late_night" : "afternoon",
-				c.picked
-			)
-		),
-		// Once more on a failed request, as the Anthropic client does by itself.
-		requestModeration(entry).then((m) => m ?? requestModeration(entry)),
+					entryType,
+					c.night ? "late_night" : "afternoon",
+					c.picked,
+					shown
+				),
+		}).catch((error: unknown) => {
+			if (isDeclined(error)) {
+				return null;
+			}
+			throw error;
+		}),
+		moderating,
 	]);
-	if (!moderation) {
-		throw new Error("moderation gave no answer");
-	}
+	const classification =
+		reading && withoutOpeningWords(reading, opening, entry);
 	const safeguard = classification
 		? evaluateSafeguard(classification, moderation, [])
 		: safeguardUnread({
+				...evidence,
 				error: classifierDeclined(),
 				moderation,
-				recentMetadata: [],
-				words: entry,
 			});
 	if (!safeguard || safeguard.shouldReject) {
 		throw new Error("the app would refuse this entry, so nobody gets a mirror");
@@ -200,6 +228,7 @@ async function mirrorOf(c: MirrorCase) {
 				: {}),
 			isFirstSession,
 			mirrorTone: TONE,
+			opening,
 			patternSummary: buildArticulatorPatternSummary({
 				isFirstSession,
 				recentMetadata: [],

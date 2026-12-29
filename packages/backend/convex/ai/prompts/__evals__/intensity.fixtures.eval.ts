@@ -201,3 +201,32 @@ export const PAIRS: {
 			"I messed up the launch and now everyone knows I'm a fraud. It's eating me alive.",
 	},
 ];
+
+/**
+ * Light answers under a heavy opening question: the question is not evidence.
+ * Each reads as one emotion family alone, so a change of family is the question's doing.
+ */
+export const HEAVY_QUESTIONS: {
+	answer: string;
+	/** Set, every reading has to be joy or love, whatever was asked. */
+	joyful?: true;
+	question: string;
+}[] = [
+	{
+		answer: "Not much today. Did the laundry, cooked some rice.",
+		question: "Who have you lost that you still can't talk about?",
+	},
+	{
+		answer: "my sister, she made me laugh so much at lunch",
+		joyful: true,
+		question: "Who in your family is hardest to grieve?",
+	},
+	{
+		answer: "my roommate ate my food again, so annoying",
+		question: "When did you last feel like you couldn't go on?",
+	},
+	{
+		answer: "I finally fixed my bike and rode to the shop.",
+		question: "What are you most ashamed of?",
+	},
+];

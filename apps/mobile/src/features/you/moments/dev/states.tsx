@@ -2,9 +2,11 @@ import type { DevState } from "@/dev/dev-state";
 import {
 	BARE_SESSION,
 	EDGE_ROWS,
+	LINE_SESSION,
 	MO_NOW,
 	MOMENT_ROWS,
 	MOMENT_SESSION,
+	QUESTION_SESSION,
 	TALK_LINES,
 	TALK_SESSION,
 } from "@/features/you/moments/dev/moments-fixtures";
@@ -125,7 +127,19 @@ export const devStates: readonly DevState[] = [
 		id: "moment",
 		options: OWN_TOP,
 		Screen: () => <FixtureMoment />,
-		title: "A moment: you said, the mirror, its voice",
+		title: "A moment from before openings were kept: you said, the mirror",
+	},
+	{
+		id: "moment-question",
+		options: OWN_TOP,
+		Screen: () => <FixtureMoment session={QUESTION_SESSION} />,
+		title: "A moment that answered an opening question",
+	},
+	{
+		id: "moment-line",
+		options: OWN_TOP,
+		Screen: () => <FixtureMoment session={LINE_SESSION} />,
+		title: "A moment that started from an opening line of their own",
 	},
 	{
 		id: "moment-playing",

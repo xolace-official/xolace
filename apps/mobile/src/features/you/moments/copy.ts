@@ -51,6 +51,8 @@ export const MOMENTS_COPY = {
 		again: "Reflect on this again",
 		aiLabel: "Written by AI",
 		gone: "This moment isn't here any more.",
+		openingLineLabel: "YOU STARTED FROM",
+		openingQuestionLabel: "XOLACE ASKED",
 		pause: "Pause the mirror",
 		play: "Play the mirror",
 		share: "Share the mirror",

@@ -10,7 +10,8 @@ import { keepCorrections, startCorrectionRead } from "../memory/corrections";
 import type { EpisodicSearch } from "../memory/episodes";
 import { recall } from "../memory/gate";
 import { posthog } from "../posthog";
-import { classifierCache, moderationCache } from "./cached";
+import type { Opening } from "../sessions/opening";
+import { moderationCache } from "./cached";
 import type { SessionContext } from "./context";
 import { searchExercises } from "./exercises/embed";
 import { embedSessionText } from "./helpers/embedSessionText";
@@ -27,6 +28,7 @@ import {
 } from "./prompts/articulator";
 import { buildClassifierPrompt } from "./prompts/classifier";
 import { applyAudioFence } from "./prompts/mirrorAudioTags";
+import { withoutOpeningWords } from "./prompts/opening";
 import {
 	ARTICULATOR_MODEL,
 	ARTICULATOR_VERSION,
@@ -37,6 +39,7 @@ import {
 	thinkingOff,
 } from "./providers/anthropic";
 import { MODERATION_UNAVAILABLE } from "./providers/moderation";
+import { readEntry } from "./readEntry";
 import { type EpisodicScores, memoryConnected } from "./routing";
 import {
 	evaluateSafeguard,
@@ -62,6 +65,7 @@ export const generateMirror = internalAction({
 					timeOfDay?: string;
 					sessionMode?: "day" | "night";
 					emotionalProfileId: string;
+					opening?: Opening;
 					textures?: string[];
 					[key: string]: unknown;
 			  }
@@ -126,6 +130,7 @@ export const generateMirror = internalAction({
 				timeOfDay?: string;
 				sessionMode?: "day" | "night";
 				emotionalProfileId: string;
+				opening?: Opening;
 				textures?: string[];
 				[key: string]: unknown;
 			};
@@ -148,30 +153,41 @@ export const generateMirror = internalAction({
 							words,
 						});
 
-			const classifierPrompt = buildClassifierPrompt(
-				entry,
-				patternSummary,
-				context.isFirstSession,
-				session.entryType ?? "open_prompt",
-				session.timeOfDay,
-				session.textures
-			);
-			console.log("classifier prompt ", classifierPrompt);
+			const { entryType, opening, textures, timeOfDay } = session;
+			const classifierPrompt = (shown?: Opening) =>
+				buildClassifierPrompt(
+					entry,
+					patternSummary,
+					context.isFirstSession,
+					entryType ?? "open_prompt",
+					timeOfDay,
+					textures,
+					shown
+				);
+
+			const talkPeak = session.talkSafety as TalkPeak | undefined;
+			const evidence = {
+				country: context.country,
+				recentMetadata: context.recentMetadata,
+				talkPeak,
+				words: entry,
+			};
+			const moderation = moderationCache
+				.fetch(ctx, { text: entry })
+				.catch(() => MODERATION_UNAVAILABLE);
 
 			const [moderationResult, reading, [episodic, exerciseSimilarity]] =
 				await Promise.all([
-					moderationCache
-						.fetch(ctx, { text: entry })
-						.catch(() => MODERATION_UNAVAILABLE),
-					classifierCache
-						.fetch(ctx, {
-							systemPrompt: classifierPrompt.system,
-							userPrompt: classifierPrompt.user,
-						})
-						.then(
-							(result) => ({ ok: true as const, result }),
-							(error: unknown) => ({ error, ok: false as const })
-						),
+					moderation,
+					readEntry(ctx, {
+						evidence,
+						moderation,
+						opening,
+						promptUnder: classifierPrompt,
+					}).then(
+						(result) => ({ ok: true as const, result }),
+						(error: unknown) => ({ error, ok: false as const })
+					),
 					context.isFirstSession
 						? Promise.resolve<[EpisodicSearch, ExerciseSimilarity | undefined]>(
 								[{ matches: [] }, undefined]
@@ -193,9 +209,9 @@ export const generateMirror = internalAction({
 							),
 				]);
 			const episodicMatches = episodic.matches;
-
-			const classification = reading.ok ? reading.result : UNREAD;
-			const talkPeak = session.talkSafety as TalkPeak | undefined;
+			const classification = reading.ok
+				? withoutOpeningWords(reading.result, session.opening, entry)
+				: UNREAD;
 
 			const safeguard = reading.ok
 				? withTalkPeak(
@@ -209,12 +225,9 @@ export const generateMirror = internalAction({
 						context.country
 					)
 				: (safeguardUnread({
-						country: context.country,
+						...evidence,
 						error: reading.error,
 						moderation: moderationResult,
-						recentMetadata: context.recentMetadata,
-						talkPeak,
-						words: entry,
 					}) ?? unreadable(reading.error));
 			console.log("safeguard ", safeguard);
 
@@ -286,6 +299,7 @@ export const generateMirror = internalAction({
 					intakeSignals: context.intakeSignals,
 					isFirstSession: context.isFirstSession,
 					mirrorTone,
+					opening: session.opening,
 					patternSummary: articulatorPatternSummary,
 					rawInput: entry,
 					recentMirrors,
