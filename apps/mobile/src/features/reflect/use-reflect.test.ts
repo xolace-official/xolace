@@ -48,7 +48,12 @@ const app = vi.hoisted(() => ({
 	unanswered: [] as ((error: Error) => void)[],
 	userId: "user_1",
 	waiting: undefined as unknown,
+	/** Each account's own questions: Convex keeps one answer per set of arguments. */
+	waitingFor: null as null | Record<string, unknown>,
 }));
+interface Asked {
+	clerkUserId?: string;
+}
 vi.mock("react", async (original) => {
 	const { withEffectEventShim } = await import("@/lib/test/effect-event-shim");
 	return withEffectEventShim(await original<typeof import("react")>());
@@ -69,7 +74,11 @@ vi.mock("convex/react", () => ({
 		};
 		return Object.assign(call, { withOptimisticUpdate: () => call });
 	},
-	useQueries: () => ({ questions: app.waiting }),
+	useQueries: ({ questions }: { questions: { args: Asked } }) => ({
+		questions: app.waitingFor
+			? app.waitingFor[questions.args.clerkUserId ?? ""]
+			: app.waiting,
+	}),
 	useQuery: (ref: never, args: unknown) =>
 		args === "skip" ? undefined : app.server[getFunctionName(ref)],
 }));
@@ -172,6 +181,7 @@ beforeEach(async () => {
 	app.take = false;
 	app.userId = "user_1";
 	app.waiting = undefined;
+	app.waitingFor = null;
 	app.store = {
 		clearReplySeed: vi.fn(),
 		pendingEventPrompt: null,
@@ -704,7 +714,10 @@ describe("a send on its way as the connection drops", () => {
 
 describe("a picked question", () => {
 	const QUESTION = { questionId: "q1", text: "What is today asking of you?" };
-	const SHOWN = ["openingQuestions/pick:markShown", { questionId: "q1" }];
+	const SHOWN = [
+		"openingQuestions/pick:markShown",
+		{ clerkUserId: "user_1", questionId: "q1" },
+	];
 	/** Reflect opened with a question already on the phone. */
 	const open = async (
 		server: Record<string, unknown>,
@@ -761,6 +774,30 @@ describe("a picked question", () => {
 		await land();
 		expect(state().stage).toBe("mirror");
 		expect(app.called).toEqual([]);
+	});
+
+	it("is never one account's shown to the next, even before their own arrive", async () => {
+		app.waitingFor = { user_1: [QUESTION] };
+		await open({ [ACTIVE]: null });
+		expect(state().prompt).toBe(QUESTION.text);
+		app.userId = "user_2";
+		await answer({});
+		expect(state()).toMatchObject({
+			canAskElse: false,
+			prompt: "What’s sitting with you right now?",
+		});
+		app.waitingFor.user_2 = [{ questionId: "q2", text: "How was today?" }];
+		await open({ [ACTIVE]: null });
+		expect(state().prompt).toBe("How was today?");
+	});
+
+	it("holds still when their questions change while they look, as when memory is turned off", async () => {
+		await open({ [ACTIVE]: null });
+		app.waiting = [{ questionId: "q2", text: "How was today?" }];
+		await answer({});
+		expect(state().prompt).toBe(QUESTION.text);
+		await open({ [ACTIVE]: null }, app.waiting);
+		expect(state().prompt).toBe("How was today?");
 	});
 
 	it("isn't used up by a session being picked up again", async () => {

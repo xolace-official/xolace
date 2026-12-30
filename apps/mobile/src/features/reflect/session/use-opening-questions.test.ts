@@ -104,7 +104,9 @@ describe("marking a question shown", () => {
 		expect(server.mark).not.toHaveBeenCalled();
 		hook.rerender(PICKED);
 		hook.rerender({ ...PICKED });
-		expect(server.mark.mock.calls).toEqual([[{ questionId: "q1" }]]);
+		expect(server.mark.mock.calls).toEqual([
+			[{ clerkUserId: "user_1", questionId: "q1" }],
+		]);
 	});
 
 	it("takes it off the phone's list before Xolace answers", () => {

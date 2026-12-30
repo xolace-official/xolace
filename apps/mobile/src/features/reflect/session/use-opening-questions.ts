@@ -43,14 +43,17 @@ export function useOpeningQuestions(): Questions | undefined {
 	const now = queryNow(HOUR_MS, at);
 	const timeOfDay = openingTimeAt(new Date(at).getHours());
 	const { questions: answer } = useQueries({
-		questions: { args: { now, timeOfDay }, query: waiting },
+		questions: {
+			// Naming the account keeps the last one's questions from answering for this one.
+			args: { ...(userId ? { clerkUserId: userId } : {}), now, timeOfDay },
+			query: waiting,
+		},
 	});
 	const key = `${userId} ${timeOfDay}`;
 	const kept = last?.key === key ? last.questions : undefined;
 	if (!answer || answer instanceof Error) {
 		return kept;
 	}
-	// The last account's own list can still be here just after a switch: never kept as theirs.
 	if (answer !== last?.questions) {
 		setLast({ key, questions: answer });
 	}
@@ -111,7 +114,11 @@ export function useDayPart(late: boolean): string {
 	return dayPartAt(new Date(useQueryNow(QUARTER_MS)), late);
 }
 
-/** Keeps the questions on the phone while the app is open, so Reflect has one as it opens. */
+/**
+ * Keeps the questions on the phone while the app is open, so Reflect has one as it
+ * opens. Mounted from onboarding on: the question built on it then arrives in the same
+ * update that ends it, before anyone can get to Reflect.
+ */
 export function OpeningQuestionsHost() {
 	useOpeningQuestions();
 	return null;
@@ -151,9 +158,10 @@ export function useMarkShown(
 	const tell = useEffectEvent(() => {
 		const untold = shown.filter((questionId) => !marked.includes(questionId));
 		for (const questionId of untold) {
-			mark({ questionId: questionId as Id<"opening_questions"> }).catch(
-				reportFailure
-			);
+			mark({
+				clerkUserId: userId ?? undefined,
+				questionId: questionId as Id<"opening_questions">,
+			}).catch(reportFailure);
 		}
 		if (untold.length > 0) {
 			noteMarked(untold);

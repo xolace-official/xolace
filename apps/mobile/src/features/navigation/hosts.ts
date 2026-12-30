@@ -19,7 +19,6 @@ import { WordsEraseHost } from "@/features/pieces/words-erase-host";
 import { NowPlayingHost } from "@/features/player/now-playing/now-playing-host";
 import { ReminderHandoverHost } from "@/features/quotes/reminders/reminder-handover-host";
 import { OpenAskHost } from "@/features/ratings/open-ask-host";
-import { OpeningQuestionsHost } from "@/features/reflect/session/use-opening-questions";
 import { WidgetSyncHost } from "@/features/widgets/widget-sync-host";
 import { useNavigationHeld } from "@/lib/navigation-gate";
 import { LinkReferrerHost } from "@/lib/pending-links/link-referrer-host";
@@ -112,6 +111,5 @@ export const ROOT_HOSTS: readonly RootHost[] = [
 	{ Host: GiftOffer, name: "gift-offer" },
 	{ Host: GiftSignatureHost, name: "gift-signature" },
 	{ Host: ChatCacheHost, name: "chat-cache" },
-	{ Host: OpeningQuestionsHost, name: "opening-questions" },
 	{ Host: PrivateScreens, name: "private-screens" },
 ];
