@@ -96,6 +96,8 @@ export const notificationsTables = {
 		platform: v.optional(pushPlatformValidator),
 		// The hash of what this phone's push code shows for itself (`chat/previewCredential.ts`).
 		previewCredentialHash: v.optional(v.string()),
+		// When that was issued: it is good for `GOOD_FOR_MS` from then.
+		previewCredentialIssuedAt: v.optional(v.number()),
 		retiringSince: v.optional(v.number()),
 	})
 		.index("by_profile_live", [

@@ -429,7 +429,8 @@ never update call them: `convex/chat/pushRoutes.ts`.
 - New `notifications.issuePreviewCredential({ pushToken })` returns a fresh credential
   once, with the address it is for, and stores only its hash. It rotates on every call.
   `removeToken`, retiring a token, a token re-registered by another user or by a build from
-  before Chat v1, and a ban clear it (`convex/chat/previewCredential.ts`).
+  before Chat v1, and a ban clear it, and it stops working 30 days after it was issued
+  (`convex/chat/previewCredential.ts`).
 
 ## 3. The send path
 

@@ -13,9 +13,16 @@ import { isBanned } from "./moderation/restrictions";
  * It dies with its phone's row, as that retires (`deletePushDevice`), as a build from before Chat
  * v1 registers the phone (`registerToken`), and with a ban. `phoneWith` asks again each time whether
  * the account and the person may still use it.
+ *
+ * It also dies of age. We never hear that a phone's session ended somewhere else, only that the
+ * signed-in app stopped asking for a new one, as it does each week it is opened
+ * (`use-preview-credential.ts`).
  */
 
 const BYTES = 32;
+
+/** Long enough that a phone left closed for some weeks still shows what its pushes say. */
+export const GOOD_FOR_MS = 30 * 24 * 60 * 60_000;
 
 const base64Url = (bytes: Uint8Array) =>
 	btoa(String.fromCharCode(...bytes))
@@ -64,6 +71,7 @@ export const keep = internalMutation({
 		}
 		await ctx.db.patch("push_devices", phone._id, {
 			previewCredentialHash: hash,
+			previewCredentialIssuedAt: Date.now(),
 		});
 		return true;
 	},
@@ -81,10 +89,15 @@ export async function phoneWith(
 			q.eq("previewCredentialHash", hash)
 		)
 		.unique();
-	if (!device) {
+	const { emotionalProfileId, previewCredentialIssuedAt: issuedAt } =
+		device ?? {};
+	if (
+		!(device && emotionalProfileId) ||
+		issuedAt === undefined ||
+		Date.now() - issuedAt >= GOOD_FOR_MS
+	) {
 		return null;
 	}
-	const { emotionalProfileId } = device;
 	const profile = await ctx.db.get("emotional_profiles", emotionalProfileId);
 	const user = await ctx.db
 		.query("users")

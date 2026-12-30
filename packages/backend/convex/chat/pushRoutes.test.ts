@@ -26,7 +26,7 @@ import { lock } from "./core/lock";
 import { hideMessage } from "./core/removal";
 import { givePrivateCard } from "./core/timeline";
 import { CHECKS, recordVerdict } from "./moderation/verdicts";
-import { hashOf } from "./previewCredential";
+import { GOOD_FOR_MS, hashOf } from "./previewCredential";
 
 const h = vi.hoisted(() => ({
 	/** What the check does with a message as it is sent. Unless it is told, it holds it. */
@@ -815,6 +815,21 @@ describe("both routes", () => {
 				method: "POST",
 			});
 			expect(status).toBe(401);
+		}
+	);
+
+	it.each(["preview", "reply"] as const)(
+		"of which %s refuses a credential grown old, until the app asks for a new one",
+		async (route) => {
+			const chat = await openChat();
+			const ask = (credential = chat.seekerKey) =>
+				post(chat.root, route, credential, "{");
+			vi.setSystemTime(Date.now() + GOOD_FOR_MS - MINUTE);
+			expect((await ask()).status).not.toBe(401);
+			vi.setSystemTime(Date.now() + MINUTE);
+			expect(await ask()).toEqual(refusal("unauthorized", 401));
+			const renewed = await credentialOf(chat.seeker, "seeker");
+			expect((await ask(renewed)).status).not.toBe(401);
 		}
 	);
 
