@@ -220,6 +220,32 @@ describe("a tap with something open that must stay", () => {
 		);
 	});
 
+	it("keeps a sheet whose step in front stays, and closes it on another step", () => {
+		const finding = (step: string): Opened => ({
+			key: "xolacers-1",
+			name: "xolacers",
+			state: {
+				key: "in-xolacers",
+				routes: [
+					{ key: "index-1", name: "index" },
+					{ key: "step-1", name: step },
+				],
+			},
+		});
+		expect(closed(tap(MESSAGE, over(finding("primer"))))).toEqual([]);
+		expect(closed(tap(MESSAGE, over(finding("[profileId]"))))).toEqual([
+			"xolacers-1",
+		]);
+	});
+
+	it("shows a new insight only as a banner over it", () => {
+		const insight = { logId: "n1", type: "domain_unlock" };
+		expect(tap(insight, over("feedback"), "/feedback").navigation).toBe(
+			undefined
+		);
+		expect(tap(insight, over(), "/today").navigation).toBeDefined();
+	});
+
 	it("closes what is over a sheet that stays", () => {
 		expect(
 			closed(tap(MESSAGE, over("check-in", "check-in-tool"), "/check-in-tool"))
