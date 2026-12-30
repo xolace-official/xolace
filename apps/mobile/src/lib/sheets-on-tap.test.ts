@@ -279,13 +279,20 @@ describe("a tap with something open that must stay", () => {
 		}
 	});
 
-	it("still goes to the chats from a chat, which is in that list", () => {
+	it.each(TO_CHATS)("goes down to the chats from a chat for %s", (_, data) => {
 		for (const open of [chat("c2"), "xolace-channel"]) {
-			const plan = tap(DECLINED, over(open), "/chat/c2");
-			expect(plan.navigation).toMatchObject({
-				action: "navigate",
-				href: { pathname: "/connect" },
-			});
+			for (const root of [over(open), over(open, "xolacers")]) {
+				// Not `navigate`, which opens a second set of tabs over it.
+				expect(tap(data, root, "/chat/c2").navigation?.action).toBe(
+					"dismissTo"
+				);
+			}
+		}
+	});
+
+	it.each(TO_CHATS)("leaves what a chat has open over it for %s", (_, data) => {
+		for (const name of [...STAYS, "chat/report"]) {
+			expect(tap(data, over(chat("c2"), name), `/${name}`)).toEqual({});
 		}
 	});
 
@@ -375,7 +382,10 @@ describe("a tap with a sheet that holds words", () => {
 			{ source: "kits/make/item-1", target: "in-make" },
 		]);
 		expect(plan.navigation?.action).toBe("navigate");
-		expect(tap(DECLINED, over(making), "/kits/make/item")).toEqual({});
+		// Its own help is open only while it is in front, so not under a chat.
+		for (const root of [over(making), over(making, chat("c2"))]) {
+			expect(tap(DECLINED, root, "/kits/make/item")).toEqual({});
+		}
 	});
 
 	it("doesn't take them away from under a page", () => {

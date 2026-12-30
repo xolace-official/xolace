@@ -246,10 +246,10 @@ function whereItLeads(
 			const toChats = path === "/connect";
 			// Connect is a tab, at the bottom of the stack: `dismissTo` takes away what is over it, and
 			// `navigate` opens a second set of tabs, which iOS has no way back from. So over what must
-			// stay the tap goes nowhere. A chat they were in is in the list that opens.
-			if (!(toChats && (help || stays || heldHere))) {
-				const action = toChats && !held ? "dismissTo" : "navigate";
-				plan.navigation = { action, href };
+			// stay the tap goes nowhere. A chat may go: it keeps its words, and is in the list that opens.
+			const goesNowhere = toChats && (help || stays || heldHere);
+			if (!goesNowhere) {
+				plan.navigation = { action: toChats ? "dismissTo" : "navigate", href };
 			}
 		}
 	} else if (data?.screen === "quotes") {
