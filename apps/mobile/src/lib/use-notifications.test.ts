@@ -34,7 +34,10 @@ vi.mock("react", async (original) => {
 	return withEffectEventShim(await original<typeof import("react")>());
 });
 vi.mock("@/components/shared/toast", () => ({ toast: vi.fn() }));
-vi.mock("@/lib/navigation-gate", () => ({ sendRoute: vi.fn() }));
+vi.mock("@/lib/navigation-gate", () => ({
+	navigationHeld: () => false,
+	sendRoute: vi.fn(),
+}));
 vi.mock("@/lib/push-registration", () => ({ registerPhone: vi.fn() }));
 vi.mock("@/lib/push-token", () => ({ requestPushToken: vi.fn() }));
 vi.mock("@/store/store", () => ({ useAppStore: () => vi.fn() }));
