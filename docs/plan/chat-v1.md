@@ -1323,8 +1323,8 @@ that person follows, in order and with the commands, are in
      (`xolaceinc.com/privacy` today), before the switch: the intro links to it;
    - sets `CHAT_V1_LIVE` on prod;
    - publishes the welcome announcement from admin `/announcements`;
-   - with a staff pair (one old build, one `<v1>`), runs step 5's checklist within the
-     hour, and watches Sentry and Convex logs for 24 hours.
+   - with a staff pair on two `<v1>` phones, and an old build beside them, runs the guide's
+     production checks within the hour, and watches Sentry and Convex logs for 24 hours.
 7. **Raise each store's minimum** to `<v1>` in admin `/app-version` as soon as `<v1>` is
    live in that store (an exception to the every-fifth-minor habit). Builds from 1.18 on
    show "Update to continue".

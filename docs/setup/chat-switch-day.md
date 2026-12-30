@@ -416,7 +416,6 @@ Not covered by switching back:
 - **Chats first accepted in the new chat.** They have no place on Stream: an old build says "Messages will appear
   here once your request is accepted."
 - **Messages sent in the new chat.** They are kept, and show again when the switch is back on.
-
 - **Bans, restrictions and locks from the new chat.** The old chat doesn't check them: someone banned can ask for a
   Xolacer again on an old build. Blocks do hold.
 
