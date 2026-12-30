@@ -107,6 +107,10 @@ describe("notificationTapPlan", () => {
 		params: { t: "7", view },
 		pathname: "/connect",
 	});
+	const answers = (type: unknown) =>
+		type === "chat_declined" || type === "chat_accepted"
+			? { answerWaits: true }
+			: {};
 	it.each<[string, Record<string, unknown>, unknown]>([
 		// Chat v1's.
 		["a message", { conversationId: "c1", type: "chat_message" }, thread],
@@ -166,7 +170,9 @@ describe("notificationTapPlan", () => {
 		// What they are in the middle of stays beneath a screen that has Back. The chats have none.
 		for (const pathname of ["/voice-vent", "/talk", "/crisis-resources"]) {
 			expect(notificationTapPlan(data, "Hi", 7, pathname)).toEqual(
-				isConnect ? {} : { navigation: { action: "navigate", href } }
+				isConnect
+					? answers(data.type)
+					: { navigation: { action: "navigate", href } }
 			);
 		}
 	});

@@ -118,6 +118,8 @@ export type TapNavigation =
 	  };
 
 export interface NotificationTapPlan {
+	/** The tap left them where they were, and there is a yes or a no for them in Connect. */
+	answerWaits?: true;
 	banner?: { content: string; notificationId: string };
 	/** The sheets to close first, only ever with a `navigation`. */
 	closes?: readonly SheetToClose[];
@@ -152,6 +154,12 @@ const OPENS_CHAT: ReadonlySet<ChatType> = new Set([
 	"chat_announcement",
 	"chat_message",
 	"chat_picked_back_up",
+]);
+
+/** A request that ran out had none, and an old request is one to answer. */
+const ANSWERS: ReadonlySet<ChatType> = new Set([
+	"chat_accepted",
+	"chat_declined",
 ]);
 
 /** Only Chat v1's pushes name a `requestId`. The older ones have it as `conversationId`. */
@@ -250,6 +258,8 @@ function whereItLeads(
 			const goesNowhere = toChats && (help || stays || heldHere);
 			if (!goesNowhere) {
 				plan.navigation = { action: toChats ? "dismissTo" : "navigate", href };
+			} else if (ANSWERS.has(type)) {
+				plan.answerWaits = true;
 			}
 		}
 	} else if (data?.screen === "quotes") {

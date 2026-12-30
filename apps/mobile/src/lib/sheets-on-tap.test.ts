@@ -220,6 +220,10 @@ const TO_CHATS: [string, Record<string, unknown>][] = [
 	["an old no", { conversationId: "c1", type: "chat_declined" }],
 	["an old yes that names no chat", { type: "chat_accepted" }],
 ];
+/** Only a yes or a no is an answer: "There's an answer in Connect" is untrue of the others. */
+const ANSWERS = ["a no", "an old no", "an old yes that names no chat"];
+const nowhere = (what: string) =>
+	ANSWERS.includes(what) ? { answerWaits: true } : {};
 /** Every screen a tap must leave where it is. */
 const STAYS = [
 	"age-gate",
@@ -242,7 +246,7 @@ const STAYS = [
 ];
 
 describe("a tap with something open that must stay", () => {
-	it.each(TO_CHATS)("goes nowhere for %s", (_, data) => {
+	it.each(TO_CHATS)("goes nowhere for %s", (what, data) => {
 		for (const name of STAYS) {
 			for (const root of [
 				over(name),
@@ -250,7 +254,7 @@ describe("a tap with something open that must stay", () => {
 				over(name, "kindling"),
 				over(name, chat("c2")),
 			]) {
-				expect(tap(data, root, `/${name}`)).toEqual({});
+				expect(tap(data, root, `/${name}`)).toEqual(nowhere(what));
 			}
 		}
 	});
@@ -290,11 +294,15 @@ describe("a tap with something open that must stay", () => {
 		}
 	});
 
-	it.each(TO_CHATS)("leaves what a chat has open over it for %s", (_, data) => {
-		for (const name of [...STAYS, "chat/report"]) {
-			expect(tap(data, over(chat("c2"), name), `/${name}`)).toEqual({});
+	it.each(TO_CHATS)(
+		"leaves what a chat has open over it for %s",
+		(what, data) => {
+			for (const name of [...STAYS, "chat/report"]) {
+				const plan = tap(data, over(chat("c2"), name), `/${name}`);
+				expect(plan).toEqual(nowhere(what));
+			}
 		}
-	});
+	);
 
 	it("shows a new insight only as a banner over it", () => {
 		const insight = { logId: "n1", type: "domain_unlock" };
@@ -360,7 +368,7 @@ describe("a tap with a sheet that holds words", () => {
 			const plan = tap(MESSAGE, root, `/${name}`);
 			expect(closed(plan)).toEqual([]);
 			expect(plan.navigation?.action).toBe("navigate");
-			expect(tap(DECLINED, root, `/${name}`)).toEqual({});
+			expect(tap(DECLINED, root, `/${name}`)).toEqual({ answerWaits: true });
 		}
 	});
 
@@ -384,7 +392,7 @@ describe("a tap with a sheet that holds words", () => {
 		expect(plan.navigation?.action).toBe("navigate");
 		// Its own help is open only while it is in front, so not under a chat.
 		for (const root of [over(making), over(making, chat("c2"))]) {
-			expect(tap(DECLINED, root, "/kits/make/item")).toEqual({});
+			expect(tap(DECLINED, root, "/kits/make/item").navigation).toBeUndefined();
 		}
 	});
 
@@ -394,7 +402,9 @@ describe("a tap with a sheet that holds words", () => {
 		const under = tap(MESSAGE, root, "/release-notes");
 		expect(closed(under)).toEqual([]);
 		expect(under.navigation?.action).toBe("navigate");
-		expect(tap(DECLINED, root, "/release-notes")).toEqual({});
+		expect(tap(DECLINED, root, "/release-notes")).toEqual({
+			answerWaits: true,
+		});
 	});
 });
 
@@ -458,6 +468,18 @@ describe("crisis help drawn inside a page", () => {
 });
 
 describe("a tap that goes nowhere", () => {
+	it("says an answer waits only where they were left without it", () => {
+		for (const [, data] of LEADS_SOMEWHERE) {
+			for (const root of [over(), over("xolacers"), over(chat("c2"))]) {
+				expect(tap(data, root)).not.toHaveProperty("answerWaits");
+			}
+		}
+		for (const data of [MESSAGE, REQUEST, LETTER, NUDGE]) {
+			const plan = tap(data, over("crisis-resources"), "/crisis-resources");
+			expect(plan).not.toHaveProperty("answerWaits");
+		}
+	});
+
 	it("closes nothing", () => {
 		const root = over("xolacers");
 		expect(closed(tap({ type: "badge" }, root))).toEqual([]);
