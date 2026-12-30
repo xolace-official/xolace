@@ -33,7 +33,7 @@ Convex), from weeks before to 30 days after. Work through it from top to bottom.
 **The rehearsal and the app**
 
 - [ ] 10\. Rehearse on staging with an old build and a new one (Owner, Staff)
-- [ ] 11\. Check the version, sign the iPhone notification extension, and check that build (Release)
+- [ ] 11\. Check that kits and opening questions are live, check the version, sign the iPhone notification extension, and check that build (Release, Staff)
 - [ ] 12\. Build for the stores, and hold both releases (Release)
 
 **The day: 13 to 21 in one go, in this order**
@@ -227,14 +227,38 @@ The device checks still open are in [the ticket's comments](https://github.com/x
 
 **If anything here fails:** stop, and have it fixed. This is what the rehearsal is for.
 
-### 11. Check the version, sign the extension, check the build
+### 11. Check what "What's New" promises, the version, the extension and the build
 
-First, in a PR to `dev`:
+**First, two things in production's admin.** "What's New" tells people about both, and its words are part of the
+build. Both need the server from step 7. Nobody sees them before `<v1>`: today's app has neither.
+
+**Support kits are on the shelf** (card 3, "Support kits"). It takes two admins, since nobody can approve a kit they entered.
+
+1. Admin → `/kits/shelf`: under **Needs**, add the needs people browse by, like "Exams". Under **Explore's section**, give it
+   a title. **Without a title, Explore shows no kits at all.**
+2. One admin: `/kits` → **New kit**, fill it in, **Send to the queue**.
+3. The other: `/kits/queue`, open it, tick the checks, **Approve**.
+
+**Look for:** `/kits/shelf` lists the kits and no longer says "No kit is on the shelf yet", the section has its title,
+and `KITS_ENABLED` isn't `false` in production's Convex settings (unset is right).
+**If it isn't done:** take the "Support kits" card out of the 1.20.0 entry before the build.
+
+**The opening questions are on** (card 4, "Somewhere to start"). They are loaded switched off.
+
+1. Admin → `/opening-questions`. If it says "No questions yet", click **Load the first set**.
+2. Read them, and turn **On** each one you want. Best is every one whose **Topic** says "None": nobody gets the same one
+   twice in 14 days, and when they run out Reflect asks its built-in question.
+
+**Look for:** the ones you want are on, and most of them say "None" under **Topic**. One with a topic isn't asked for now.
+**If it isn't done:** change card 4's words before the build to "Your mirror now knows which question you're answering in
+Reflect."
+
+**Then, in a PR to `dev`:**
 
 - **The version:** check that `apps/mobile/app.config.ts` says 1.20.0. If a store version went out as 1.20.0 without the
   new chat, `<v1>` needs a higher number: the minimum in step 21 stops only what is below it.
 - **"What's New" in the app:** check that the newest entry, the first in `apps/mobile/src/lib/release-notes.ts`, is the
-  one for 1.20.0, with the words the owner approved.
+  one for 1.20.0, with the words the owner approved, or changed as above if kits or questions aren't live.
 - **The new chat:** as long as `apps/mobile/src/lib/chat-v1.ts` reads `EXPO_PUBLIC_CHAT_V1`, set it to `"1"` in the
   `production` profile of `apps/mobile/eas.json`, and in every job of `apps/mobile/.eas/workflows/release.yml` that sets
   `APP_VARIANT`. Without the first, the build has the old chat, no extension to sign and no new notifications.
@@ -268,8 +292,9 @@ plutil -p ipa/Payload/*.app/PlugIns/*NotificationService.appex/Info.plist | grep
 1. In `apps/mobile`, run `bun run test:swift` and `bun run test:kotlin`. CI doesn't.
 2. Merge `dev` into `main` with [new store builds forced](./release.md#forcing-new-store-builds): `native` takes the
    place of the `skip` from step 7. Delete the variable afterwards. From here on, releases ship mobile again.
-3. Install both from TestFlight and Play's internal track on real phones. **Look for:** the app opens, and
-   Connect says "Chat is moving in". Do this on Android above all: a build of this kind once crashed at launch.
+3. Install both from TestFlight and Play's internal track on real phones. **Look for:** the app opens,
+   Connect says "Chat is moving in", Explore shows the kits under your title, and Reflect opens with one of your
+   questions. Do this on Android above all: a build of this kind once crashed at launch.
 4. Send both for review, saying in the notes that Connect stays closed until the release. **Hold both:** App Store Connect
    "Manually release this version", without phased release; Play Console "Managed publishing".
 
@@ -286,6 +311,7 @@ Pick a quiet hour, with time left after it. From step 14 on, don't stop halfway.
 - [ ] The speed is good, or the owner accepted it (5).
 - [ ] The rehearsal passed (10), and both stores approved `<v1>` (12).
 - [ ] Production has its keys (8).
+- [ ] Kits are still on the shelf, and the opening questions are still on (11). If not, put them back before step 14.
 - [ ] **One phone keeps today's store app**, with automatic updates off, signed in as the Xolace account (step 15). A
   staff member signs in on it for step 20. Step 10's old build won't do: it talks to staging.
 - [ ] **An iPhone and an Android phone** are ready for `<v1>`, signed in as two staff members, one of them a Xolacer, who
