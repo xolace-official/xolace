@@ -283,9 +283,34 @@ export async function unreadInAll(
  */
 export const receiptOf = async (
 	ctx: QueryCtx,
-	{ conversationId, profileId }: Doc<"chat_members">
-): Promise<number | undefined> =>
-	(await stateFor(ctx, conversationId, profileId))?.receiptOrdinal;
+	member: Pick<Doc<"chat_members">, "conversationId" | "profileId">
+): Promise<number | undefined> => (await receiptRow(ctx, member))?.ordinal;
+
+/** Never their state: whoever asks would run again for all else it keeps (`chat_receipts`). */
+const receiptRow = (
+	ctx: QueryCtx,
+	{
+		conversationId,
+		profileId,
+	}: Pick<Doc<"chat_members">, "conversationId" | "profileId">
+) =>
+	ctx.db
+		.query("chat_receipts")
+		.withIndex("by_conversation_and_profile", (q) =>
+			q.eq("conversationId", conversationId).eq("profileId", profileId)
+		)
+		.unique();
+
+/** What they let the other know goes with them. Call it wherever their state is deleted. */
+export async function forgetReceipt(
+	ctx: MutationCtx,
+	member: Pick<Doc<"chat_members">, "conversationId" | "profileId">
+): Promise<void> {
+	const receipt = await receiptRow(ctx, member);
+	if (receipt) {
+		await ctx.db.delete("chat_receipts", receipt._id);
+	}
+}
 
 /**
  * The person has seen the timeline up to this item, and the others may know if it was released
@@ -333,16 +358,28 @@ export async function markReadThrough(
 	) {
 		await ctx.db.patch("chat_states", state._id, UNMARKED);
 	}
-	if (
-		receiptsSince !== null &&
-		(item.releasedAt ?? 0) >= receiptsSince &&
-		item.ordinal > (state.receiptOrdinal ?? 0)
-	) {
-		await ctx.db.patch("chat_states", state._id, {
-			receiptOrdinal: item.ordinal,
-		});
+	if (receiptsSince !== null && (item.releasedAt ?? 0) >= receiptsSince) {
+		await tellReadThrough(ctx, state, item.ordinal);
 	}
 	return isFurther;
+}
+
+/** Lets the other know they read this far. It never moves back. */
+async function tellReadThrough(
+	ctx: MutationCtx,
+	{ conversationId, profileId }: Doc<"chat_states">,
+	ordinal: number
+): Promise<void> {
+	const receipt = await receiptRow(ctx, { conversationId, profileId });
+	if (!receipt) {
+		await ctx.db.insert("chat_receipts", {
+			conversationId,
+			ordinal,
+			profileId,
+		});
+	} else if (ordinal > receipt.ordinal) {
+		await ctx.db.patch("chat_receipts", receipt._id, { ordinal });
+	}
 }
 
 /** Shows the conversation as unread in the person's own list. Their count doesn't change. */

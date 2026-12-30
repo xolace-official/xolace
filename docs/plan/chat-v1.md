@@ -122,7 +122,6 @@ mark-read never re-runs roster reads (ADR 0015).
 |---|---|---|
 | `conversationId`, `profileId` | ids | Created at accept for members; on first open for announcements |
 | `readSeq`, `readOrdinal` | number | Clamped and monotonic. Only the person's own `markRead` moves them, never a send |
-| `receiptOrdinal` | optional number | How far the others may know they read (§4): moves with `readOrdinal`, but only while both people have read receipts on and neither has blocked the other |
 | `unread` | optional number | Others' messages released past `readOrdinal`, up to 100 (§4). Absent: none |
 | `mute` | optional `{ until? }` | No `until` means until turned back on |
 | `archivedAt` | optional number | Archived while it is there. A message from someone else takes it away as it is released; nothing else said or done there does, so `rested`, `ended` and their own messages never bring it back. The archived screen pages by it (`by_profile_and_archivedAt`), the last archived first |
@@ -133,6 +132,18 @@ mark-read never re-runs roster reads (ADR 0015).
 | `lastPushedItemId` | optional id | What sounded: a message, or the chat picked back up. Reading it ends the window (§7.2) |
 
 Indexes: `by_conversation_and_profile`, `by_profile_and_unread` (the badge), `by_profile_and_archivedAt`, `by_profile_archivedAt_and_lastItemAt` (the inbox).
+
+**`chat_receipts`**: how far each person has let the other know they read (§4), one row a
+person in each chat, from their first such read. Split from `chat_states` because the other
+person's thread and inbox read it: a Convex query runs again for any change to a row it read, so
+on the state row it would for each unread count, mute and push of theirs.
+
+| Field | Type | Notes |
+|---|---|---|
+| `conversationId`, `profileId` | ids | |
+| `ordinal` | number | Moves with `readOrdinal`, but only while both people have read receipts on and neither has blocked the other. Never moves back |
+
+Index: `by_conversation_and_profile`.
 
 **`chat_items`**: the timeline. Each row is a message, a card or a timeline event.
 

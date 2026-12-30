@@ -257,6 +257,18 @@ export const chatTables = {
 		.index("by_item_and_profile", ["itemId", "profileId"])
 		.index("by_profile", ["profileId"]),
 
+	/**
+	 * How far each person has let the other know they read, once they have. Apart from
+	 * `chat_states`: the other's thread and list read this row, and a query runs again for any
+	 * change to a row it read, so on that one it would for every count, mute and push of theirs.
+	 */
+	chat_receipts: defineTable({
+		conversationId: v.id("chat_conversations"),
+		/** Only what was read while both people had read receipts on (`chat/receipts.ts`). */
+		ordinal: v.number(),
+		profileId: v.id("emotional_profiles"),
+	}).index("by_conversation_and_profile", ["conversationId", "profileId"]),
+
 	/** What messages said before they were deleted, edited or hidden (ADR 0016). No client reads it. */
 	chat_removed_text: defineTable({
 		/** Absent on an announcement, which has `staff`. */
@@ -301,11 +313,6 @@ export const chatTables = {
 		profileId: v.id("emotional_profiles"),
 		readOrdinal: v.number(),
 		readSeq: v.number(),
-		/**
-		 * How far they had read while both people had read receipts on: all the other may ever
-		 * learn. Behind `readOrdinal` by what they read otherwise. Absent: nothing.
-		 */
-		receiptOrdinal: v.optional(v.number()),
 		/** Others' messages released past `readOrdinal`, up to 100 (`core/unread.ts`). Absent: none. */
 		unread: v.optional(v.number()),
 		/**

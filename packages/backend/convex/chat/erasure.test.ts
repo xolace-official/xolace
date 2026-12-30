@@ -26,6 +26,7 @@ const TABLES = [
 	"chat_items",
 	"chat_members",
 	"chat_reactions",
+	"chat_receipts",
 	"chat_removed_text",
 	"chat_states",
 	"chat_typing",
@@ -126,6 +127,8 @@ describe("deleting an account", () => {
 					throw new Error("Nothing was sent");
 				}
 				await ctx.db.patch("chat_items", sent._id, {
+					// Or reading it would tell nobody, and leave no receipt to erase.
+					ordinal: 1,
 					releasedAt: Date.now(),
 					state: "released",
 				});
@@ -148,6 +151,10 @@ describe("deleting an account", () => {
 				conversationId: id,
 				emoji: "❤️",
 				itemId,
+			});
+			await who.t.mutation(api.chat.reads.markRead, {
+				conversationId: id,
+				throughItemId: itemId,
 			});
 		}
 

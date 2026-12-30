@@ -51,6 +51,15 @@ export async function purgeConversation(
 	for (const reaction of reactions) {
 		await ctx.db.delete("chat_reactions", reaction._id);
 	}
+	const receipts = await ctx.db
+		.query("chat_receipts")
+		.withIndex("by_conversation_and_profile", (q) =>
+			q.eq("conversationId", conversationId)
+		)
+		.take(PURGE_BATCH);
+	for (const receipt of receipts) {
+		await ctx.db.delete("chat_receipts", receipt._id);
+	}
 	const states = await ctx.db
 		.query("chat_states")
 		.withIndex("by_conversation_and_profile", (q) =>
@@ -71,7 +80,7 @@ export async function purgeConversation(
 	}
 	if (
 		[items, edits, removed].some((rows) => rows.length === WORDS_BATCH) ||
-		[members, reactions, states, typing].some(
+		[members, reactions, receipts, states, typing].some(
 			(rows) => rows.length === PURGE_BATCH
 		)
 	) {
