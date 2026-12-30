@@ -1071,6 +1071,19 @@ describe("ask me something else", () => {
 		expect(state().canAskElse).toBe(false);
 	});
 
+	it("doesn't mark for one account what another swapped away", async () => {
+		app.waiting = [Q1, Q2];
+		await open();
+		swap();
+		expect(marked()).toEqual(["q1", "q2"]);
+		app.called = [];
+		app.waiting = [Q3, Q4];
+		app.userId = "user_2";
+		await answer({});
+		expect(state().prompt).toBe("three?");
+		expect(marked()).toEqual(["q3"]);
+	});
+
 	it("marks a question for each account that sees it on this phone", async () => {
 		app.waiting = [Q1, Q2];
 		await open();
