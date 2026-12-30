@@ -2,6 +2,7 @@ import { useState } from "react";
 import { TextInput, type TextInputInstance, View } from "react-native";
 import { Footnote, SettingsCard } from "@/components/settings-kit/parts";
 import { SheetButton } from "@/components/settings-kit/sheet-button";
+import { useKeepsWords, useWordsBack } from "@/lib/use-kept-words";
 import { GIFTS_COPY } from "../../copy";
 import { enteredCode } from "../claim-model";
 import { useFocusWhen } from "./use-focus-when";
@@ -9,6 +10,7 @@ import { useFocusWhen } from "./use-focus-when";
 const C = GIFTS_COPY.claim.enter;
 /** Room for a code typed with spaces and a dash, not an essay. */
 const MAX_TYPED = 20;
+const SHEET = "gift-code";
 
 type CodeEntryState = ReturnType<typeof useCodeEntry>;
 
@@ -16,8 +18,8 @@ type CodeEntryState = ReturnType<typeof useCodeEntry>;
  * What's typed into a gift code field (#1025, #1027). A code that can be one
  * goes to `onCode` (normalized) and the field clears, so it isn't left behind.
  */
-export function useCodeEntry(onCode: (code: string) => void) {
-	const [typed, setTyped] = useState("");
+export function useCodeEntry(onCode: (code: string) => void, start = "") {
+	const [typed, setTyped] = useState(start);
 	const [tried, setTried] = useState(false);
 	const { code, hint } = enteredCode(typed);
 
@@ -106,7 +108,9 @@ export function CodeEntry({
 	onCode: (code: string) => void;
 	footnote?: string;
 }) {
-	const entry = useCodeEntry(onCode);
+	const back = useWordsBack<string>(SHEET);
+	const entry = useCodeEntry(onCode, back);
+	useKeepsWords(SHEET, () => (entry.empty ? undefined : entry.typed));
 	return (
 		<>
 			<CodeField autoFocus={autoFocus} entry={entry} footnote={footnote} />

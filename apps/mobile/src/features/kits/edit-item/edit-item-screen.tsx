@@ -7,20 +7,41 @@ import { Loading } from "@/components/shared/loading";
 import type { KitPageItem } from "@/components/support-kit/support-kit-model";
 import { useHeaderOptions } from "@/lib/header-options";
 import { KeyboardForm } from "@/lib/keyboard/keyboard-form";
+import { useKeepsWords, useWordsBack } from "@/lib/use-kept-words";
 import { MAKE_KIT } from "../make/copy";
 import { WordsField } from "../make/item/words-field";
 import { EDIT_ITEM } from "./copy";
 import { useEditItemScreen } from "./edit-item-data";
-import { canRename, editReady, stepsProblem, wordsOf } from "./edit-item-model";
+import {
+	canRename,
+	type EditedWords,
+	editReady,
+	isEdited,
+	stepsProblem,
+	wordsOf,
+} from "./edit-item-model";
 
 const FIELD = MAKE_KIT.item;
 const MAX = KIT_LIMITS.itemFieldMaxChars;
 /** Room to type a step too many: the line under it says so. */
 const STEPS_MAX = (KIT_LIMITS.stepsMax + 1) * (KIT_LIMITS.stepMaxChars + 1);
 
-function Fields({ item, saving }: { item: KitPageItem; saving: boolean }) {
+function Fields({
+	item,
+	kitId,
+	saving,
+}: {
+	item: KitPageItem;
+	kitId: string;
+	saving: boolean;
+}) {
 	const { actions } = useEditItemScreen();
-	const [words, setWords] = useState(() => wordsOf(item));
+	const sheet = `kits/edit-item|${kitId}|${item.itemKey}`;
+	const back = useWordsBack<EditedWords>(sheet);
+	const [words, setWords] = useState(() => back ?? wordsOf(item));
+	useKeepsWords(sheet, () => (isEdited(words, item) ? words : undefined), {
+		stays: saving,
+	});
 	return (
 		<>
 			<Stack.Toolbar placement="right">
@@ -99,7 +120,7 @@ export function EditItemScreen() {
 				</Stack.Toolbar.Button>
 			</Stack.Toolbar>
 			{state.phase === "ready" ? (
-				<Fields item={state.item} saving={state.saving} />
+				<Fields item={state.item} kitId={state.kitId} saving={state.saving} />
 			) : (
 				<View className="flex-1 items-center justify-center px-10">
 					{state.phase === "loading" ? (

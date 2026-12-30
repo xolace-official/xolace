@@ -42,7 +42,7 @@ export function useEditItem({
 			return { phase: "loading" };
 		}
 		return found
-			? { item: found.item, phase: "ready", saving: saving.busy }
+			? { item: found.item, kitId, phase: "ready", saving: saving.busy }
 			: { phase: "closed" };
 	};
 

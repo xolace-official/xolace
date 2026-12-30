@@ -1,32 +1,37 @@
 import { isHeldRoute } from "@/lib/held-routes";
+import { canLetGo } from "@/lib/kept-words";
 
 /**
- * What a tapped notification does to each sheet and modal, by its route's name (#1420). `closes`
- * is for one that holds nothing they'd miss. One that `stays` is beneath what the notification
- * opens, and Back returns to it: it has words in it, runs something, comes only once, or shows
- * crisis help. A test fails for a sheet that isn't here, which stays until it is.
+ * What a tapped notification does to each sheet and modal, by its route's name (#1420):
+ * - `closes`: it holds nothing they'd miss.
+ * - `keeps words`: it closes too, and what they wrote is back when they open it again. Its data
+ *   hook needs `useWordsBack` and `useKeepsWords`, without which it stays.
+ * - `stays`: it runs something, comes only once, or shows crisis help. The new screen opens over it,
+ *   and Back returns to it.
  *
- * A step inside a sheet with a stack of its own can be here too, and keeps all of that sheet.
+ * A test fails for a sheet that isn't here, which stays until it is.
  */
-export const SHEETS_ON_TAP: Readonly<Record<string, "closes" | "stays">> = {
+export const SHEETS_ON_TAP: Readonly<
+	Record<string, "closes" | "keeps words" | "stays">
+> = {
 	"age-gate": "stays",
 	avatar: "closes",
 	"badge-share": "closes",
 	"browse-intro": "closes",
-	"chat/rate/[conversationId]": "stays",
-	"chat/report": "stays",
+	"chat/rate/[conversationId]": "closes",
+	"chat/report": "keeps words",
 	"chat/request/[requestId]": "closes",
 	"chat/waiting/[requestId]": "closes",
 	"chat/whats-new": "closes",
 	"check-in": "stays",
 	"check-in-tool": "closes",
-	feedback: "stays",
-	"gift-code": "stays",
+	feedback: "keeps words",
+	"gift-code": "keeps words",
 	"gift/[code]": "closes",
-	"kits/edit-item": "stays",
+	"kits/edit-item": "keeps words",
 	"kits/link": "stays",
 	"kits/make/content": "closes",
-	"kits/make/item": "stays",
+	"kits/make/item": "keeps words",
 	"kits/reach-out": "closes",
 	"kits/report": "closes",
 	"kits/share": "stays",
@@ -36,10 +41,10 @@ export const SHEETS_ON_TAP: Readonly<Record<string, "closes" | "stays">> = {
 	"letters/report": "closes",
 	"more-talk-time": "stays",
 	"pieces/sections": "stays",
-	player: "stays",
-	"rate/[conversationId]": "stays",
+	player: "closes",
+	"rate/[conversationId]": "closes",
 	"ratings/rate": "closes",
-	"ratings/tell-us": "stays",
+	"ratings/tell-us": "keeps words",
 	"ratings/whats-new": "closes",
 	"reader-appearance": "closes",
 	"reader-sources": "closes",
@@ -55,9 +60,8 @@ export const SHEETS_ON_TAP: Readonly<Record<string, "closes" | "stays">> = {
 	update: "closes",
 	upgrade: "stays",
 	"welcome-back": "closes",
-	"xolacer-edit": "stays",
+	"xolacer-edit": "keeps words",
 	xolacers: "closes",
-	"xolacers/primer": "stays",
 };
 
 /** The bits of a navigation state this walk reads (expo-router's `NavigationState`). */
@@ -111,11 +115,17 @@ const CHATS: ReadonlySet<string> = new Set([
 	"chat/[conversationId]",
 	"xolace-channel",
 ]);
-const isKept = (name: string) =>
-	SHEETS_ON_TAP[name] === "stays" ||
-	(SHEETS_ON_TAP[name] === undefined &&
-		isHeldRoute(`/${name}`) &&
-		!CHATS.has(name));
+/** Not a sheet, but the kit they are making is saved nowhere until it is done. */
+const UNSAVED = "kits/make";
+const isKept = (name: string) => {
+	const onTap = SHEETS_ON_TAP[name];
+	return onTap === undefined
+		? name === UNSAVED || (isHeldRoute(`/${name}`) && !CHATS.has(name))
+		: onTap !== "closes";
+};
+const canClose = (name: string, key: string | undefined) =>
+	SHEETS_ON_TAP[name] === "closes" ||
+	(SHEETS_ON_TAP[name] === "keeps words" && canLetGo(key));
 
 const holds = (route: Route, name: string): boolean =>
 	isKept(name) ||
@@ -154,8 +164,7 @@ export function sheetsOnTap(
 		while (route) {
 			const name = nameIn(parent, route);
 			const sheet =
-				SHEETS_ON_TAP[name] === "closes" &&
-				!holds(route, name) &&
+				canClose(name, route.key) &&
 				!isSame({ name, params: route.params }, to);
 			if (!(sheet && route.key && stack.key)) {
 				break;

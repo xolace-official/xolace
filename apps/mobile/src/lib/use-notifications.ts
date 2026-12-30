@@ -13,6 +13,7 @@ import { useNavigationContainerRef, usePathname } from "expo-router";
 import { useEffect, useEffectEvent, useState } from "react";
 import { Platform } from "react-native";
 import { markNotificationTap } from "@/lib/last-notification-tap";
+import { makeWay } from "@/lib/make-way";
 import { sendRoute } from "@/lib/navigation-gate";
 import { suppressedInForeground } from "@/lib/notification-suppression";
 import {
@@ -137,17 +138,9 @@ export function useNotifications() {
 					sendRoute({
 						...plan.navigation,
 						// In the router's queue ahead of the screen, so both are one change: a screen opened while
-						// iOS is still closing a sheet is dropped. By its key, so a sheet gone by now closes
-						// nothing else.
-						before: () => {
-							for (const sheet of plan.closes ?? []) {
-								navigationRef.dispatch({
-									...sheet,
-									payload: { count: 1 },
-									type: "POP",
-								});
-							}
-						},
+						// iOS is still closing a sheet is dropped.
+						before: () =>
+							makeWay(plan.closes ?? [], (pop) => navigationRef.dispatch(pop)),
 					});
 				}
 			}

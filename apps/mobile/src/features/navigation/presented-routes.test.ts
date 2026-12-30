@@ -79,14 +79,7 @@ describe("SHEETS_ON_TAP", () => {
 		expect(sheets.filter((name) => !placed.includes(name))).toEqual([]);
 	});
 
-	it("names only sheets, and steps inside one", () => {
-		expect(
-			placed.filter(
-				(name) =>
-					!sheets.some(
-						(sheet) => name === sheet || name.startsWith(`${sheet}/`)
-					)
-			)
-		).toEqual([]);
+	it("names only sheets", () => {
+		expect(placed.filter((name) => !sheets.includes(name))).toEqual([]);
 	});
 });

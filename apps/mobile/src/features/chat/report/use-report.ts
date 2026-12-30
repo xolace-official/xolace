@@ -9,6 +9,7 @@ import {
 	useNeedsConnection,
 } from "@/lib/connection/use-needs-connection";
 import { convexErrorCode } from "@/lib/convex-error-code";
+import { useKeepsWords, useWordsBack } from "@/lib/use-kept-words";
 import { keptIn } from "../asking/use-sheet";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
 import { COPY } from "../copy";
@@ -63,6 +64,16 @@ const nextTry = (last: Try, { blocks, of }: Omit<Try, "id">): Try => ({
 	of,
 });
 
+/** What they had put in a sheet that a tapped notification closed. */
+interface Unsent {
+	/** So that one whose answer was lost, sent again from the next sheet, is still one report. */
+	lastTry: Try;
+	ofPerson: boolean;
+	reason: ChatReportReason | undefined;
+	text: string;
+	wantsBlock: boolean;
+}
+
 /** Longer than a toast stays: for reading that nobody can go to them, and reaching for help. */
 const CONCERN_MS = 12_000;
 
@@ -88,18 +99,31 @@ export function useReport(route: ReportRoute): ReportScreenData {
 	const needs = useNeedsConnection();
 	const found = useReported(route);
 	const tell = useTell();
+	const sheet = `chat/report|${JSON.stringify(route)}`;
+	const back = useWordsBack<Unsent>(sheet);
 	/** They report the person, now that the message can't be. */
-	const [ofPerson, setOfPerson] = useState(false);
-	const [reason, setReason] = useState<ChatReportReason | undefined>(undefined);
-	const [text, setText] = useState("");
-	const [wantsBlock, setWantsBlock] = useState(false);
+	const [ofPerson, setOfPerson] = useState(back?.ofPerson ?? false);
+	const [reason, setReason] = useState(back?.reason);
+	const [text, setText] = useState(back?.text ?? "");
+	const [wantsBlock, setWantsBlock] = useState(back?.wantsBlock ?? false);
 	/** Held as it was, for a block changes the chat before the answer comes. */
 	const [sending, setSending] = useState<Reported | undefined>(undefined);
 	const [refused, setRefused] = useState<Refused | undefined>(undefined);
 	const [sent, setSent] = useState<Sent | null>(null);
 	/** From the first tap: a second can come before the button has drawn that one. */
 	const busy = useRef<boolean>(false);
-	const lastTry = useRef<Try>({ blocks: false, id: "", of: "" });
+	const lastTry = useRef<Try>(
+		back?.lastTry ?? { blocks: false, id: "", of: "" }
+	);
+	useKeepsWords<Unsent>(
+		sheet,
+		() =>
+			!sent && (reason || text.trim() || wantsBlock)
+				? { lastTry: lastTry.current, ofPerson, reason, text, wantsBlock }
+				: undefined,
+		// Sent, it says where to find help for whoever they worry about.
+		{ stays: sending !== undefined || sent?.concern === true }
+	);
 	const isHere = useRef<boolean>(true);
 	// biome-ignore lint/plugin/no-unreasoned-effect: remembers that the native sheet has gone, for an answer that comes after it.
 	useEffect(() => {

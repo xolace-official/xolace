@@ -2,7 +2,8 @@
  * What a tapped notification does to what is open, by the screens open beneath each other. Here
  * are the kinds of notification; `notification-tap.test.ts` has where each leads.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { addWriter } from "./kept-words";
 import { notificationTapPlan } from "./notification-tap";
 import type { OpenScreens } from "./sheets-on-tap";
 
@@ -134,6 +135,32 @@ describe("a tap with a sheet open", () => {
 	});
 });
 
+describe("a tap with a rating, the player or the page before a first request open", () => {
+	it.each(["chat/rate/[conversationId]", "rate/[conversationId]", "player"])(
+		"closes %s",
+		(name) => {
+			const plan = tap(DECLINED, over(name), "/rate/c1");
+			expect(closed(plan)).toEqual([`${name}-1`]);
+			expect(plan.navigation?.action).toBe("dismissTo");
+		}
+	);
+
+	it("closes the whole sheet a step is in", () => {
+		const finding = {
+			key: "xolacers-1",
+			name: "xolacers",
+			state: {
+				key: "in-xolacers",
+				routes: [
+					{ key: "index-1", name: "index" },
+					{ key: "primer-1", name: "primer" },
+				],
+			},
+		};
+		expect(closed(tap(MESSAGE, over(finding)))).toEqual(["xolacers-1"]);
+	});
+});
+
 describe("a tap with a sheet over a chat", () => {
 	it("goes back to the same chat, and to another in its place", () => {
 		for (const open of ["c1", "c2"]) {
@@ -203,44 +230,32 @@ describe("a tap with something open that must stay", () => {
 		}
 	);
 
-	it.each(["feedback", "xolacer-edit", "a-sheet-nobody-placed"])(
-		"keeps %s and all beneath it",
-		(name) => {
-			const plan = tap(MESSAGE, over("xolacers", name), `/${name}`);
-			expect(closed(plan)).toEqual([]);
-			expect(plan.navigation?.action).toBe("navigate");
-		}
-	);
-
-	it("doesn't take away a sheet that stays, to get to the chats", () => {
-		const plan = tap(DECLINED, over("feedback"), "/feedback");
+	it.each([
+		"age-gate",
+		"check-in",
+		"kits/link",
+		"kits/share",
+		"kits/timer",
+		"more-talk-time",
+		"pieces/sections",
+		"settings/delete",
+		"upgrade",
+		"a-sheet-nobody-placed",
+	])("keeps %s and all beneath it", (name) => {
+		const plan = tap(MESSAGE, over("xolacers", name), `/${name}`);
+		expect(closed(plan)).toEqual([]);
 		expect(plan.navigation?.action).toBe("navigate");
-		expect(tap(NUDGE, over("feedback"), "/feedback").navigation).toBe(
-			undefined
-		);
 	});
 
-	it("keeps a sheet whose step in front stays, and closes it on another step", () => {
-		const finding = (step: string): Opened => ({
-			key: "xolacers-1",
-			name: "xolacers",
-			state: {
-				key: "in-xolacers",
-				routes: [
-					{ key: "index-1", name: "index" },
-					{ key: "step-1", name: step },
-				],
-			},
-		});
-		expect(closed(tap(MESSAGE, over(finding("primer"))))).toEqual([]);
-		expect(closed(tap(MESSAGE, over(finding("[profileId]"))))).toEqual([
-			"xolacers-1",
-		]);
+	it("doesn't take away a sheet that stays, to get to the chats", () => {
+		const plan = tap(DECLINED, over("upgrade"), "/upgrade");
+		expect(plan.navigation?.action).toBe("navigate");
+		expect(tap(NUDGE, over("upgrade"), "/upgrade").navigation).toBe(undefined);
 	});
 
 	it("shows a new insight only as a banner over it", () => {
 		const insight = { logId: "n1", type: "domain_unlock" };
-		expect(tap(insight, over("feedback"), "/feedback").navigation).toBe(
+		expect(tap(insight, over("kits/share"), "/kits/share").navigation).toBe(
 			undefined
 		);
 		expect(tap(insight, over(), "/today").navigation).toBeDefined();
@@ -255,6 +270,70 @@ describe("a tap with something open that must stay", () => {
 	it("goes down to the chats past a chat, whose words are kept", () => {
 		const plan = tap(DECLINED, over(chat("c2"), "kindling"), "/kindling");
 		expect(plan.navigation?.action).toBe("dismissTo");
+	});
+});
+
+describe("a tap with a sheet that holds words", () => {
+	const SHEETS = [
+		"chat/report",
+		"feedback",
+		"gift-code",
+		"kits/edit-item",
+		"kits/make/item",
+		"ratings/tell-us",
+		"xolacer-edit",
+	];
+	const leave: (() => void)[] = [];
+	const opens = (name: string, stays = false) => {
+		leave.push(addWriter(`${name}-1`, () => ({ keep: () => true, stays })));
+		return over("xolacers", name);
+	};
+	afterEach(() => {
+		for (const close of leave.splice(0)) {
+			close();
+		}
+	});
+
+	it.each(SHEETS)("closes %s once it can keep them", (name) => {
+		const plan = tap(DECLINED, opens(name), `/${name}`);
+		expect(closed(plan)).toEqual([`${name}-1`, "xolacers-1"]);
+		expect(plan.navigation?.action).toBe("dismissTo");
+	});
+
+	it.each(SHEETS)("keeps %s while it sends them, or can't", (name) => {
+		for (const root of [over("xolacers", name), opens(name, true)]) {
+			const plan = tap(DECLINED, root, `/${name}`);
+			expect(closed(plan)).toEqual([]);
+			expect(plan.navigation?.action).toBe("navigate");
+		}
+	});
+
+	it("keeps the kit an item is for, which isn't saved yet", () => {
+		opens("kits/make/item");
+		const making = {
+			key: "make-1",
+			name: "kits/make",
+			state: {
+				key: "in-make",
+				routes: [
+					{ key: "index-1", name: "index" },
+					{ key: "kits/make/item-1", name: "item" },
+				],
+			},
+		};
+		const plan = tap(DECLINED, over(making), "/kits/make/item");
+		expect(plan.closes).toEqual([
+			{ source: "kits/make/item-1", target: "in-make" },
+		]);
+		expect(plan.navigation?.action).toBe("navigate");
+	});
+
+	it("doesn't take them away from under a page", () => {
+		opens("feedback");
+		const root = over("feedback", "release-notes");
+		const under = tap(DECLINED, root, "/release-notes");
+		expect(closed(under)).toEqual([]);
+		expect(under.navigation?.action).toBe("navigate");
 	});
 });
 

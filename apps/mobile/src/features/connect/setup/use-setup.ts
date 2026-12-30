@@ -14,11 +14,13 @@ import { goBack } from "@/components/shared/back-button";
 import { toast } from "@/components/shared/toast";
 import { onceInFront } from "@/lib/age-ask";
 import { playAffirmativePress, playSoftPress } from "@/lib/haptics";
+import { useKeepsWords, useWordsBack } from "@/lib/use-kept-words";
 import { useSingleFlight } from "@/lib/use-single-flight";
 import { SETUP } from "./copy";
 import type { SetupScreenData } from "./setup-data";
 import {
 	blockingStep,
+	isChanged,
 	LAST_STEP,
 	resumeStep,
 	type SetupDraft,
@@ -26,6 +28,13 @@ import {
 } from "./setup-model";
 
 type TextEdits = Partial<Pick<SetupDraft, "displayName" | "bio">>;
+
+/** What they changed in a sheet that a tapped notification closed. */
+interface Unsaved {
+	edits: TextEdits;
+	picked: readonly string[] | null;
+}
+const SHEET = "xolacer-edit";
 
 const PICK: ImagePickerOptions = {
 	allowsEditing: true,
@@ -44,8 +53,9 @@ export function useSetup(): SetupScreenData {
 	const setXolacerActive = useMutation(api.xolacerChat.setXolacerActive);
 
 	const [step, setStep] = useState<number | null>(null);
-	const [edits, setEdits] = useState<TextEdits>({});
-	const [picked, setPicked] = useState<readonly string[] | null>(null);
+	const back = useWordsBack<Unsaved>(SHEET);
+	const [edits, setEdits] = useState<TextEdits>(back?.edits ?? {});
+	const [picked, setPicked] = useState(back?.picked ?? null);
 	const [activeEdit, setActiveEdit] = useState<boolean | null>(null);
 	const photo = useSingleFlight();
 	const [busy, setBusy] = useState(false);
@@ -60,6 +70,11 @@ export function useSetup(): SetupScreenData {
 		setStep(resumeStep(draft));
 	}
 	const at = step ?? 0;
+	useKeepsWords<Unsaved>(
+		SHEET,
+		() => (saved && isChanged(draft, saved) ? { edits, picked } : undefined),
+		{ stays: busy }
+	);
 
 	const saveText = () =>
 		upsert({

@@ -588,6 +588,10 @@ const statusOf = (page?: { isDone: boolean }) => {
 	return page.isDone ? "Exhausted" : "CanLoadMore";
 };
 
+vi.mock("react", async (original) => {
+	const { withEffectEventShim } = await import("@/lib/test/effect-event-shim");
+	return withEffectEventShim(await original<typeof import("react")>());
+});
 vi.mock("convex/react", async () => {
 	const { useMemo, useState } = await import("react");
 	/** The same answer keeps its identity, as Convex's does, and stays when the connection drops. */
@@ -961,6 +965,7 @@ vi.mock("expo-router", async () => {
 			isFocused: () => !phone.covered,
 		}),
 		usePathname: () => phone.pathname,
+		useRoute: () => ({ key: ROUTE }),
 		useRouter: () => ({
 			back: () => phone.went.push("back"),
 			canGoBack: () => !phone.startedHere,
@@ -1291,6 +1296,8 @@ export function arrives(id: string, text: string) {
 }
 
 export const ME = "user_me";
+/** The key of whichever screen is open. */
+export const ROUTE = "route-1";
 export const SOMEONE_ELSE = "user_else";
 
 /** They open Connect and River's chat, then close the app. */

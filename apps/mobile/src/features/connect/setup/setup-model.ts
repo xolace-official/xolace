@@ -99,6 +99,16 @@ export function resumeStep(draft: SetupDraft): number {
 	return blocking ? SETUP_STEPS.indexOf(blocking) : LAST_STEP;
 }
 
+/** Something here isn't on their saved page yet. */
+export const isChanged = (
+	draft: SetupDraft,
+	saved: Partial<Pick<SetupDraft, "bio" | "displayName" | "specialties">>
+): boolean =>
+	draft.bio !== (saved.bio ?? "") ||
+	draft.displayName !== (saved.displayName ?? "") ||
+	[...draft.specialties].sort().join() !==
+		[...(saved.specialties ?? [])].sort().join();
+
 export function toggleSpecialty(
 	picked: readonly string[],
 	slug: string
