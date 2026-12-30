@@ -91,7 +91,7 @@ afterEach(() => {
 
 it("shows the notice after the unlock, when the tap came before a return that locks", () => {
 	go("background", 0);
-	showAnswerWaits();
+	showAnswerWaits({ silent: false });
 	expect(go("active", MINUTE * 2)).toBe("locked");
 	expect(shown).toBe(0);
 	expect(said).not.toHaveBeenCalled();
@@ -102,15 +102,15 @@ it("shows the notice after the unlock, when the tap came before a return that lo
 
 it("shows it at once on a return that doesn't lock", () => {
 	go("background", 0);
-	showAnswerWaits();
+	showAnswerWaits({ silent: false });
 	expect(go("active", 10)).toBe("unlocked");
 	expect(shown).toBe(1);
 });
 
 it("counts a tap while away, though the last notice went only a moment ago", () => {
-	showAnswerWaits();
+	showAnswerWaits({ silent: false });
 	go("background", 0);
-	showAnswerWaits();
+	showAnswerWaits({ silent: false });
 	go("active", MINUTE * 2);
 	expect(shown).toBe(0);
 	unlock(MINUTE * 2);
@@ -126,4 +126,12 @@ it("leaves a toast already up, such as an Undo, for a return that doesn't lock",
 	go("background", 20);
 	go("active", MINUTE * 2);
 	expect(shown).toBe(0);
+});
+
+it("shows a silent toast without reading it out", () => {
+	toast("Deleted", { silent: true });
+	expect(shown).toBe(1);
+	expect(said).not.toHaveBeenCalled();
+	toast("Deleted");
+	expect(said).toHaveBeenCalledOnce();
 });

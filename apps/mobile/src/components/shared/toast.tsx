@@ -63,7 +63,9 @@ export function toast(message: string, opts: ToastOptions = {}) {
 			duration: toastDuration(opts),
 		});
 		toastHaptic(opts, playErrorNotice)?.();
-		announce(toastAnnouncement(message, opts));
+		if (!opts.silent) {
+			announce(toastAnnouncement(message, opts));
+		}
 	});
 }
 

@@ -16,7 +16,7 @@ let goneAt = 0;
  * so a screen reader reads it once. While the app lock holds them back the first may be gone, and
  * only the latest shows.
  */
-export function showAnswerWaits(): void {
+export function showAnswerWaits({ silent }: { silent: boolean }): void {
 	const now = performance.now();
 	if (now < goneAt && !navigationHeld()) {
 		return;
@@ -25,5 +25,6 @@ export function showAnswerWaits(): void {
 	toast(ANSWER_WAITS.title, {
 		description: ANSWER_WAITS.body,
 		ms: ANSWER_WAITS.ms,
+		silent,
 	});
 }

@@ -6,6 +6,8 @@ export interface ToastOptions {
 	haptic?: (() => void) | false;
 	/** How long it stays, for words that take longer to read. */
 	ms?: number;
+	/** Shown, but not read out: a microphone beside it would hear it. */
+	silent?: boolean;
 	variant?: ToastVariant;
 }
 

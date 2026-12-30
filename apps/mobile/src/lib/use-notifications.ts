@@ -21,6 +21,7 @@ import {
 	notificationTapPlan,
 	subscribeToNotificationTaps,
 } from "@/lib/notification-tap";
+import { isMicrophoneOpen } from "@/lib/open-microphone";
 import { registerPhone } from "@/lib/push-registration";
 import { requestPushToken } from "@/lib/push-token";
 import { useAppStore } from "@/store/store";
@@ -114,12 +115,13 @@ export function useNotifications() {
 			(response) => {
 				markNotificationTap();
 				const { content } = response.notification.request;
+				const screens = navigationRef.getRootState();
 				const plan = notificationTapPlan(
 					content.data,
 					content.body,
 					Date.now(),
 					pathnameNow(),
-					navigationRef.getRootState()
+					screens
 				);
 
 				if (plan.logId) {
@@ -135,7 +137,7 @@ export function useNotifications() {
 					});
 				}
 				if (plan.answerWaits) {
-					showAnswerWaits();
+					showAnswerWaits({ silent: isMicrophoneOpen(screens) });
 				}
 				// Through the gate: a tap that lands while the app lock covers opens after unlock.
 				if (plan.navigation) {

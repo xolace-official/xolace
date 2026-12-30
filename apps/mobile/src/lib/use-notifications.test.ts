@@ -25,6 +25,7 @@ afterAll(() => {
 });
 
 const phone = vi.hoisted(() => ({
+	beneath: [] as string[],
 	open: "crisis-resources",
 	tap: (_: object): void => undefined,
 }));
@@ -57,10 +58,16 @@ vi.mock("expo-notifications", () => ({
 }));
 vi.mock("expo-router", () => ({
 	useNavigationContainerRef: () => ({
-		getRootState: () => ({
-			key: "root",
-			routes: [{ name: "(tabs)" }, { key: "open-1", name: phone.open }],
-		}),
+		getRootState: () => {
+			const routes = ["(tabs)", ...phone.beneath, phone.open].map((name) => ({
+				key: `${name}-1`,
+				name,
+			}));
+			return {
+				key: "root",
+				routes: [{ name: "(protected)", state: { key: "stack", routes } }],
+			};
+		},
 	}),
 	usePathname: () => `/${phone.open}`,
 }));
@@ -75,6 +82,7 @@ const tapOn = (data: object) =>
 beforeEach(() => {
 	vi.mocked(toast).mockClear();
 	vi.mocked(sendRoute).mockClear();
+	phone.beneath = [];
 	phone.open = "crisis-resources";
 	hook = renderHook(useNotifications, undefined);
 });
@@ -88,7 +96,11 @@ it("says an answer waits, over what the tap leaves in front", () => {
 	tapOn(ANSWER);
 	expect(toast).toHaveBeenCalledExactlyOnceWith(
 		"There's an answer in Connect",
-		{ description: "It's there when you're ready.", ms: ANSWER_WAITS.ms }
+		{
+			description: "It's there when you're ready.",
+			ms: ANSWER_WAITS.ms,
+			silent: false,
+		}
 	);
 	expect(sendRoute).not.toHaveBeenCalled();
 });
@@ -111,4 +123,19 @@ it("says it once for two quick taps, and again for a later one", () => {
 	vi.advanceTimersByTime(ANSWER_WAITS.ms);
 	tapOn(ANSWER);
 	expect(toast).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+	["a voice vent", [], "voice-vent"],
+	["a talk", [], "talk"],
+	["crisis help opened from a talk", ["talk"], "crisis-resources"],
+	["crisis help opened from a vent", ["voice-vent"], "crisis-resources"],
+])("isn't read out beside the microphone, over %s", (_, beneath, open) => {
+	phone.beneath = beneath;
+	phone.open = open;
+	tapOn(ANSWER);
+	expect(toast).toHaveBeenCalledExactlyOnceWith(
+		ANSWER_WAITS.title,
+		expect.objectContaining({ silent: true })
+	);
 });
