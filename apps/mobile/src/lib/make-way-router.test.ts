@@ -1,5 +1,5 @@
 /**
- * Closing two sheets, through expo-router's own reducer. An action from the app's container starts
+ * What a tap does to the open screens, through expo-router's own reducer. An action from the app's container starts
  * from the stack that was in front when the tap landed: once that stack is gone, the next is dropped.
  */
 import {
@@ -20,7 +20,10 @@ afterAll(() => {
 
 vi.mock("@/components/shared/toast", () => ({ toast: vi.fn() }));
 
-const stack = (key: string, routes: { name: string; state?: unknown }[]) => ({
+const stack = (
+	key: string,
+	routes: { key?: string; name: string; state?: unknown }[]
+) => ({
 	index: routes.length - 1,
 	key,
 	preloadedRoutes: [],
@@ -69,4 +72,18 @@ it("closes a sheet with its own stack, and the one under it", () => {
 	const app = container(start, "roster");
 	makeWay(closes, app.dispatch);
 	expect(app.open()).toEqual(["today"]);
+});
+
+it("goes down to the nearest tabs and no further, so what is held beneath them stays", () => {
+	const beneath = [{ name: "(tabs)" }, { name: "session-end" }];
+	const app = container(
+		stack("app", [
+			...beneath,
+			{ key: "tabs-2", name: "(tabs)" },
+			{ name: "kindling" },
+		]),
+		"app"
+	);
+	app.dispatch({ payload: { name: "(tabs)", params: {} }, type: "POP_TO" });
+	expect(app.open()).toEqual(["(tabs)", "session-end", "(tabs)"]);
 });

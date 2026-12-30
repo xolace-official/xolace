@@ -108,9 +108,19 @@ const nameIn = (parent: string, { name }: Route) =>
 		.filter((part) => part && !UNNAMED.test(part))
 		.join("/");
 
-/** Up to the one on top. */
-const opened = ({ index, routes }: OpenScreens) =>
-	index === undefined ? routes : routes.slice(0, index + 1);
+/**
+ * From the nearest tabs up to the one on top. Some screens open the tabs again over them (Session
+ * end's "you/steadiness"), and a tap goes no further down than those, so it takes nothing beneath.
+ */
+const opened = ({ index, routes }: OpenScreens) => {
+	const open = index === undefined ? routes : routes.slice(0, index + 1);
+	return open.slice(
+		Math.max(
+			0,
+			open.findLastIndex(({ name }) => name === "(tabs)")
+		)
+	);
+};
 
 /** A chat keeps its words and its place in the list, so leaving one loses nothing. */
 const CHATS: ReadonlySet<string> = new Set([

@@ -304,6 +304,29 @@ describe("a tap with something open that must stay", () => {
 		}
 	);
 
+	// Session end's "you/steadiness" opens the tabs again, which an iPhone can't leave.
+	it("lets a tap through once the tabs are open again over it", () => {
+		const again = { ...TABS, key: "tabs-2" };
+		for (const name of STAYS) {
+			for (const root of [
+				over(name, again),
+				over(name, again, "kindling"),
+				over(name, again, chat("c2")),
+			]) {
+				for (const [, data] of TO_CHATS) {
+					expect(tap(data, root, "/you/steadiness")).toMatchObject({
+						navigation: { action: "dismissTo" },
+					});
+				}
+			}
+			const home = tap(NUDGE, over(name, again), "/you/steadiness");
+			expect(home.navigation).toEqual({ action: "home" });
+			// Not what is over those tabs.
+			const held = tap(DECLINED, over("session-end", again, name), `/${name}`);
+			expect(held.navigation).toBeUndefined();
+		}
+	});
+
 	it("shows a new insight only as a banner over it", () => {
 		const insight = { logId: "n1", type: "domain_unlock" };
 		expect(tap(insight, over("kits/share"), "/kits/share").navigation).toBe(
@@ -433,7 +456,8 @@ describe("crisis help drawn inside a page", () => {
 			const plans = PAGES.map((page) => tap(data, over(page), `/${page}`));
 			plans.push(
 				tap(data, over("pieces/compose", "kindling"), "/kindling"),
-				tap(data, over("pieces/compose", "xolacers"), "/xolacers")
+				tap(data, over("pieces/compose", "xolacers"), "/xolacers"),
+				tap(data, over("pieces/compose", { ...TABS, key: "tabs-2" }), "/you")
 			);
 			close();
 			// Not under the chats either: a second set of tabs has no way back.
