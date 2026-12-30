@@ -107,7 +107,7 @@ export async function addBlock(
 
 /**
  * Takes a conversation from one of its members: from here on it answers them as it answers
- * someone who was never in it. The others go on reading.
+ * someone who was never in it, but for a report (`takenByBlock`). The others go on reading.
  */
 export async function takeAccess(
 	ctx: MutationCtx,
@@ -130,4 +130,32 @@ export async function takeAccess(
 		await ctx.db.patch("chat_states", state._id, { archivedAt: undefined });
 	}
 	await placeInLists(ctx, conversationId);
+}
+
+/**
+ * A conversation as the member sees it whom the other's block took it from: they can't read it any
+ * more, and can still report what they read there. Null for anyone else, a member who reads it too.
+ */
+export async function takenByBlock(
+	ctx: QueryCtx,
+	conversationId: Id<"chat_conversations">,
+	profileId: ProfileId
+): Promise<Membership | null> {
+	const conversation = await ctx.db.get("chat_conversations", conversationId);
+	const member = await ctx.db
+		.query("chat_members")
+		.withIndex("by_conversation_and_profile", (q) =>
+			q.eq("conversationId", conversationId).eq("profileId", profileId)
+		)
+		.unique();
+	if (
+		!(conversation && member?.state === "active" && member.access === "none")
+	) {
+		return null;
+	}
+	const membership = { conversation, member };
+	const other = await counterpartOf(ctx, membership);
+	return other && (await hasBlocked(ctx, other.profileId, profileId))
+		? membership
+		: null;
 }

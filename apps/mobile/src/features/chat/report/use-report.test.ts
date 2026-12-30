@@ -394,10 +394,29 @@ describe("what goes while it is open", () => {
 		expect((await openOn(PAGE)).result().state.phase).toBe("gone");
 	});
 
-	it("says so when the chat is taken from them", async () => {
+	it("still reports in a chat taken from them as they write, with no block to make there", async () => {
 		const sheet = await openOn(PERSON);
+		await say(sheet, "harassment");
+		sheet.result().actions.block(true);
 		server.chats = {};
 		sheet.rerender(null);
+		expect(sheet.result().state).toMatchObject({
+			block: undefined,
+			phase: "asking",
+			title: "Why are you reporting River?",
+		});
+		await send(sheet);
+		expect(sheet.result().state.phase).toBe("sent");
+		expect(server.reports[0]?.args).toMatchObject({ alsoBlock: false });
+	});
+
+	it("says so when the server no longer takes a report of it", async () => {
+		const sheet = await openOn(PERSON);
+		await say(sheet, "harassment");
+		server.chats = {};
+		sheet.rerender(null);
+		refuse("chat_not_found");
+		await send(sheet);
 		expect(sheet.result().state).toMatchObject({
 			phase: "gone",
 			title: "This chat is no longer available",
@@ -708,7 +727,6 @@ describe("a tapped notification closes it", () => {
 			const sheet = await app.openReport(PERSON);
 			await say(sheet, "something_else", words);
 			await goes(sheet);
-			expect(sheet.result().state.phase).toBe("gone");
 			expect(tapOver(sheet)).toBe(false);
 		}
 	);
@@ -723,14 +741,14 @@ describe("a tapped notification closes it", () => {
 		expect(tapOver(sheet)).toBe(true);
 	});
 
-	it("closes once what it was about is taken, and that help with it", async () => {
+	it("leaves that help open over a chat taken from them, which they can still report", async () => {
 		const { app, mayClose } = await opened();
 		const sheet = await app.openReport(PERSON);
 		await say(sheet, "safety_concern");
 		server.chats = {};
 		sheet.rerender(null);
-		expect(sheet.result().state.phase).toBe("gone");
-		expect(mayClose()).toBe(true);
+		expect(sheet.result().state.phase).toBe("asking");
+		expect(mayClose()).toBe(false);
 	});
 
 	it.each(["chat_not_found", "message_unavailable"])(

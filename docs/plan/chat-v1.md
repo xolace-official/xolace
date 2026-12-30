@@ -597,8 +597,8 @@ and ADR 0017.
 
 `api.xolacers.lifecycle.block` writes a `chat_blocks` row, ends every conversation the pair
 holds (timeline event `ended` for both; nobody else is told), and, when the seeker blocks the
-Xolacer, sets the Xolacer's `access` to `none`, in a chat that had already ended too. When the
-Xolacer blocks, the seeker keeps reading. There is no unblock in v1. An End and a
+Xolacer, sets the Xolacer's `access` to `none`, in a chat that had already ended too: all they
+can still do there is report (§5.4). When the Xolacer blocks, the seeker keeps reading. There is no unblock in v1. An End and a
 block read the same to whoever didn't do it, "This chat has ended": the server says only that
 it wasn't them. The Xolacer who ended a chat reads "You ended this chat".
 A block needs no approval, age or good standing.
@@ -730,7 +730,8 @@ those of §5.2 and §5.4 with them. This is the record of that approval; the sou
   safety; a Xolacer acting outside their role (seekers only); something else (free text, up to
   1,000 characters, which it needs).
 - **Who:** either of the two, about the other person, in any state in which they can read the
-  chat. Never their own message, a card or a line of the timeline.
+  chat, and the one a block took it from (§5.1): nothing was written there since, so the
+  snapshot holds what they read. Never their own message, a card or a line of the timeline.
 - **Before there is a chat:** a Xolacer can report and block who asks them, from the request, and
   anyone a Xolacer, from their page (`xolacers/beforeChat.ts`). Such a report has no
   `conversationId`. Its snapshot holds no message: from a page, it holds the page.
