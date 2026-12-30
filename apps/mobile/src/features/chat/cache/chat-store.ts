@@ -144,8 +144,11 @@ function resetChatLocalData(stays: boolean): Promise<void> {
 	for (const part of parts) {
 		part.reset(stays);
 	}
-	// Until it is gone a reply can still be written for them, so those are deleted once more.
-	const credentialGone = forgetCredential().finally(wipeReplies);
+	// Until it is gone a message can still be shown to them, and a reply written: both go once more.
+	const credentialGone = forgetCredential().finally(() => {
+		clearChatFromTray();
+		wipeReplies();
+	});
 	credentialGone.catch(() => undefined);
 	// The last step deletes it again, and says so if it can't.
 	const forgotten = forgetChatKey().catch(() => undefined);

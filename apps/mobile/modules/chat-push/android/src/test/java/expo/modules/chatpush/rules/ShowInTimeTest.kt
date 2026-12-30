@@ -14,6 +14,7 @@ class ShowInTimeTest {
     firstMs: Long = 20,
     lastMs: Long = long,
     during: () -> Unit = {},
+    store: CredentialStore = this.store,
     fill: ((Owned<String>) -> Unit) -> Unit
   ): List<Pair<String, Boolean>> {
     val shown = mutableListOf<Pair<String, Boolean>>()
@@ -21,7 +22,7 @@ class ShowInTimeTest {
       shown += content to isUpdate
       during()
       firstIsShown.countDown()
-    }, fill)
+    }, { shown += "taken back" to true }, fill)
     return shown
   }
 
@@ -78,15 +79,39 @@ class ShowInTimeTest {
   }
 
   @Test(timeout = 10_000)
-  fun `takes the words back where they sign out before the picture`() {
+  fun `takes the words back where they sign out as they are shown`() {
     assertEquals(
-      listOf("words" to false, "plain" to true),
-      shows(firstMs = 500, during = { store.kept = null }) {
+      listOf("words" to false, "taken back" to true),
+      shows(firstMs = long, during = { store.kept = null }) { it(Owned("words", "me")) }
+    )
+  }
+
+  @Test(timeout = 10_000)
+  fun `takes the picture back too, where someone else has signed in as it is shown`() {
+    var times = 0
+    assertEquals(
+      listOf("words" to false, "picture" to true, "taken back" to true),
+      shows(firstMs = 500, during = { if (++times == 2) store.kept = theirs }) {
         it(Owned("words", "me"))
         firstIsShown.await()
         it(Owned("picture", "me"))
       }
     )
+  }
+
+  @Test(timeout = 10_000)
+  fun `leaves nothing of the words where they sign out before the picture`() {
+    // Asked before the words show, after, and before the picture does: signed out by then.
+    val answers = ArrayDeque(listOf(mine, mine))
+    val leaving = object : CredentialStore {
+      override fun read() = answers.removeFirstOrNull()
+      override fun delete() = Unit
+    }
+    assertEquals(listOf("words" to false, "plain" to true), shows(firstMs = 500, store = leaving) {
+      it(Owned("words", "me"))
+      firstIsShown.await()
+      it(Owned("picture", "me"))
+    })
   }
 
   @Test

@@ -55,6 +55,7 @@ fun <Content> showInTime(
   store: CredentialStore,
   limits: Limits,
   show: (content: Content, isUpdate: Boolean) -> Unit,
+  takeBack: () -> Unit,
   fill: (keep: (Owned<Content>) -> Unit) -> Unit
 ) {
   val best = AtomicReference<Owned<Content>?>(null)
@@ -68,14 +69,23 @@ fun <Content> showInTime(
       done.countDown()
     }
   }
-  fun bestSoFar(): Content = best.get()?.takeIf { store.isStill(it.owner) }?.content ?: plain
+  /** What it showed, or null where they signed out meanwhile and it took it back. */
+  fun showBest(isUpdate: Boolean, before: Content? = null): Content? {
+    val found = best.get()?.takeIf { store.isStill(it.owner) }
+    val content = found?.content ?: plain
+    if (content != before) {
+      show(content, isUpdate)
+    }
+    // Asked again once it is there: a sign-out before this may have missed it, and one after finds it.
+    if (found != null && !store.isStill(found.owner)) {
+      takeBack()
+      return null
+    }
+    return content
+  }
 
   done.await(limits.firstMs, TimeUnit.MILLISECONDS)
-  val first = bestSoFar()
-  show(first, false)
+  val first = showBest(isUpdate = false) ?: return
   done.await(limits.lastMs - limits.firstMs, TimeUnit.MILLISECONDS)
-  val last = bestSoFar()
-  if (last != first) {
-    show(last, true)
-  }
+  showBest(isUpdate = true, before = first)
 }

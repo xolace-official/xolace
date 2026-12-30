@@ -40,7 +40,8 @@ class ChatMessagingService : ExpoFirebaseMessagingService() {
     line.next { limits ->
       showInTime<Shown<Bitmap>>(
         PLAIN, store, limits,
-        show = { content, isUpdate -> notifications.show(push, content, sentAt, isUpdate) }
+        show = { content, isUpdate -> notifications.show(push, content, sentAt, isUpdate) },
+        takeBack = { notifications.clear(push) }
       ) { keep ->
         val preview = previewOf(push, store) { path, body, kept -> server.ask(path, body, kept, ASK_MS) }
         if (preview != null) {

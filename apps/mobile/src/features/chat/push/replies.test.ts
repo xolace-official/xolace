@@ -509,6 +509,18 @@ describe("nobody else gets it", () => {
 		expect(phone.replies.size).toBe(0);
 	});
 
+	it("nor sees a message that was shown while they were being signed out", async () => {
+		const app = await launch(ME);
+		phone.deletes = (name) => {
+			if (name === "xolace.chat-push") {
+				phone.tray.late = { conversationId: "river", type: "chat_message" };
+			}
+		};
+		await app.signedInAs(null);
+		await settle();
+		expect(phone.tray).toEqual({});
+	});
+
 	it("when someone else has signed in", async () => {
 		left();
 		await launch(SOMEONE_ELSE);
