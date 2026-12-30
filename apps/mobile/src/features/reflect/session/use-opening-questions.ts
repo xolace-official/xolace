@@ -4,7 +4,7 @@ import type { Id } from "@xolace/backend/dataModel";
 import { openingTimeAt } from "@xolace/backend/shared";
 import { useMutation, useQueries } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import {
 	HOUR_MS,
 	MINUTE_MS,
@@ -61,8 +61,9 @@ type Chosen = Parameters<typeof openingFor>[0]["chosen"];
 
 /**
  * What Reflect may still ask while it stays open. A question they swapped away, of
- * any kind, never comes back, even before Xolace knows they saw it. One they choose
- * again does, and the built-in one when there is nothing else.
+ * any kind, never comes back, even before Xolace knows they saw it, nor one already
+ * marked shown: a list kept past its hour still has it. One they choose again does,
+ * and the built-in one when there is nothing else.
  */
 export function useLeftToAsk(chosen: Chosen, late: boolean) {
 	const { userId } = useAuth();
@@ -72,15 +73,23 @@ export function useLeftToAsk(chosen: Chosen, late: boolean) {
 		userId: typeof userId;
 	}>({ swapped: [], userId });
 	const swapped = sitting.userId === userId ? sitting.swapped : [];
+	const [told, setTold] = useState({ ids: [] as string[], userId });
+	const marked = told.userId === userId ? told.ids : [];
 	const swappedAway = swapped.flatMap(({ opening }) => pickedId(opening) ?? []);
 	const gone = (source: Opening["source"]) =>
 		swapped.some(({ opening }) => opening.source === source);
 	return {
 		chosen: chosen && swapped.some((s) => s.chosen === chosen) ? null : chosen,
 		late: late && !gone("late"),
+		/** Picked questions Xolace has been told they saw. */
+		marked,
 		/** The built-in question was swapped away too. */
 		noDefault: gone("default"),
-		questions: questions?.filter((q) => !swappedAway.includes(q.questionId)),
+		noteMarked: (ids: string[]) =>
+			setTold({ ids: [...marked, ...ids], userId }),
+		questions: questions?.filter(
+			(q) => ![...swappedAway, ...marked].includes(q.questionId)
+		),
 		swapAway: (opening: Opening) => {
 			const isChosen =
 				chosen &&
@@ -110,12 +119,20 @@ export function OpeningQuestionsHost() {
 
 /**
  * Tells Xolace which picked questions were on screen, so they aren't asked again for
- * 14 days: `opening`, and the ones swapped away, which they must have seen. Each leaves the phone's own list at once: with
- * no connection, the next reflection still gets another.
+ * 14 days: `opening`, and the ones swapped away, which they must have seen. Each is
+ * told once: again would start its 14 days over. It leaves the phone's own list at
+ * once: with no connection, the next reflection still gets another.
  */
 export function useMarkShown(
 	opening: Opening | null,
-	swappedAway: readonly string[]
+	{
+		marked,
+		noteMarked,
+		swappedAway,
+	}: Pick<
+		ReturnType<typeof useLeftToAsk>,
+		"marked" | "noteMarked" | "swappedAway"
+	>
 ) {
 	const { userId } = useAuth();
 	const mark = useMutation(markShown).withOptimisticUpdate(
@@ -131,17 +148,15 @@ export function useMarkShown(
 	);
 	const id = opening && pickedId(opening);
 	const shown = [...swappedAway, ...(id ? [id] : [])];
-	/** Never emptied: telling Xolace again would start a question's 14 days over. */
-	const told = useRef(new Set<string>());
 	const tell = useEffectEvent(() => {
-		for (const questionId of shown) {
-			const telling = `${userId} ${questionId}`;
-			if (!told.current.has(telling)) {
-				told.current.add(telling);
-				mark({ questionId: questionId as Id<"opening_questions"> }).catch(
-					reportFailure
-				);
-			}
+		const untold = shown.filter((questionId) => !marked.includes(questionId));
+		for (const questionId of untold) {
+			mark({ questionId: questionId as Id<"opening_questions"> }).catch(
+				reportFailure
+			);
+		}
+		if (untold.length > 0) {
+			noteMarked(untold);
 		}
 	});
 	const shownKey = [userId, ...shown].join(" ");

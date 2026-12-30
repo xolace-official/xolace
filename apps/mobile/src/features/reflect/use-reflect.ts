@@ -150,10 +150,7 @@ export function useReflectData(): ReflectValue {
 	});
 	// A session being picked up again passes through "write" before its own screen.
 	// A held send is off the write screen by the time that's known: it counts as it goes.
-	useMarkShown(
-		(looking || s.heldSend) && m.mayWrite ? opening : null,
-		left.swappedAway
-	);
+	useMarkShown((looking || s.heldSend) && m.mayWrite ? opening : null, left);
 	const another = somethingElse(opening, left.questions);
 	const nq = s.screen === "clarify" && s.lastFeedbackType === "not_quite";
 	const sayMore = s.screen === "clarify" && s.lastFeedbackType === "say_more";

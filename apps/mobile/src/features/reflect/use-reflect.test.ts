@@ -906,7 +906,8 @@ describe("ask me something else", () => {
 		swap();
 		expect(marked()).toEqual(["q1", "q2"]);
 		await reflectAgain();
-		expect(marked()).toEqual(["q1", "q2"]);
+		await reflectAgain();
+		expect(marked()).toEqual(["q1", "q2", "q3"]);
 	});
 
 	describe.each([
@@ -926,6 +927,16 @@ describe("ask me something else", () => {
 			await later();
 			expect(state().prompt).not.toBe(first);
 		});
+	});
+
+	it("never asks one they answered again, though the phone's list still has it", async () => {
+		app.waiting = [Q1, Q2, Q3];
+		await open();
+		swap();
+		expect(state().prompt).toBe("two?");
+		app.waiting = undefined;
+		await reflectAgain();
+		expect(state()).toMatchObject({ canAskElse: false, prompt: "three?" });
 	});
 
 	it("asks a question they swapped away when they choose it again", async () => {

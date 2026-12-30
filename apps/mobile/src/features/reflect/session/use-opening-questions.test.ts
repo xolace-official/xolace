@@ -2,6 +2,7 @@
  * Failure modes: a failed read takes the app down where the built-in question
  * should show; a question seen with no connection is asked again on reopening.
  */
+import { useState } from "react";
 import {
 	afterAll,
 	afterEach,
@@ -91,7 +92,10 @@ describe("the questions Reflect may ask", () => {
 	});
 });
 
-const markShown = (opening: Opening | null) => useMarkShown(opening, []);
+const markShown = (opening: Opening | null) => {
+	const [marked, noteMarked] = useState<string[]>([]);
+	useMarkShown(opening, { marked, noteMarked, swappedAway: [] });
+};
 
 describe("marking a question shown", () => {
 	it("tells Xolace once, and only about a picked one", () => {
