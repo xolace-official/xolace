@@ -218,9 +218,13 @@ last build. `native` builds and submits new binaries for both platforms instead
 
 ```sh
 gh variable set RELEASE_MOBILE_DEFAULT --body native
-# merge dev into main; EAS builds and submits both platforms
+# merge dev into main, then wait for the run's mobile job to say
+# "Mobile release forced to new store builds"; EAS builds and submits both platforms
 gh variable delete RELEASE_MOBILE_DEFAULT
 ```
+
+The mobile job reads the variable when it starts, after the backend deploy. Deleted before that, the
+release falls back to `auto`, which can publish an OTA and submit nothing.
 
 ## Troubleshooting
 

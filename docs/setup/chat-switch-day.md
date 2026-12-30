@@ -235,11 +235,11 @@ build. Both need the server from step 7. Nobody sees them before `<v1>`: today's
 **Support kits are on the shelf** (card 3, "Support kits"). It takes two admins, since nobody can approve a kit they entered.
 
 1. Admin → `/kits/shelf`: under **Needs**, add the needs people browse by, like "Exams". Under **Explore's section**, give it
-   a title. **Without a title, Explore shows no kits at all.**
+   a title and a line, then **Save section**. **Without them, Explore shows no kits at all.**
 2. One admin: `/kits` → **New kit**, fill it in, **Send to the queue**.
 3. The other: `/kits/queue`, open it, tick the checks, **Approve**.
 
-**Look for:** `/kits/shelf` lists the kits and no longer says "No kit is on the shelf yet", the section has its title,
+**Look for:** `/kits/shelf` lists the kits and no longer says "No kit is on the shelf yet", the section has its title and line,
 and `KITS_ENABLED` isn't `false` in production's Convex settings (unset is right).
 **If it isn't done:** take the "Support kits" card out of the 1.20.0 entry before the build.
 
@@ -291,7 +291,9 @@ plutil -p ipa/Payload/*.app/PlugIns/*NotificationService.appex/Info.plist | grep
 
 1. In `apps/mobile`, run `bun run test:swift` and `bun run test:kotlin`. CI doesn't.
 2. Merge `dev` into `main` with [new store builds forced](./release.md#forcing-new-store-builds): `native` takes the
-   place of the `skip` from step 7. Delete the variable afterwards. From here on, releases ship mobile again.
+   place of the `skip` from step 7. Delete the variable only once that run's mobile job says **"Mobile release forced to
+   new store builds"**. If it goes sooner, the iPhone build may never reach TestFlight. From here on, releases ship
+   mobile again.
 3. Install both from TestFlight and Play's internal track on real phones. **Look for:** the app opens,
    Connect says "Chat is moving in", Explore shows the kits under your title, and Reflect opens with one of your
    questions. Do this on Android above all: a build of this kind once crashed at launch.
