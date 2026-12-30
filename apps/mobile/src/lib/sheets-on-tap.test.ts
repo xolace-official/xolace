@@ -12,16 +12,22 @@ interface Opened {
 	key?: string;
 	name: string;
 	params?: object;
-	state?: { key: string; routes: Opened[] };
+	state?: { index?: number; key: string; routes: Opened[] };
 }
 
-const TABS: Opened = {
+const TAB_NAMES = ["today", "explore", "connect", "you"];
+const tabs = (inFront: string): Opened => ({
 	name: "(tabs)",
-	state: { key: "tabs", routes: [{ name: "today" }] },
-};
+	state: {
+		index: TAB_NAMES.indexOf(inFront),
+		key: "tabs",
+		routes: TAB_NAMES.map((name) => ({ name })),
+	},
+});
+const TABS = tabs("today");
 
-/** These over the tabs, last on top, as expo-router nests them. */
-const over = (...screens: (Opened | string)[]): OpenScreens => ({
+/** These in the signed-in stack, last on top, as expo-router nests them. */
+const stackOf = (...screens: (Opened | string)[]): OpenScreens => ({
 	key: "root",
 	routes: [
 		{
@@ -33,7 +39,7 @@ const over = (...screens: (Opened | string)[]): OpenScreens => ({
 						name: "(protected)",
 						state: {
 							key: "stack",
-							routes: [TABS, ...screens].map((screen) =>
+							routes: screens.map((screen) =>
 								typeof screen === "string"
 									? { key: `${screen}-1`, name: screen }
 									: screen
@@ -45,6 +51,7 @@ const over = (...screens: (Opened | string)[]): OpenScreens => ({
 		},
 	],
 });
+const over = (...screens: (Opened | string)[]) => stackOf(TABS, ...screens);
 const chat = (conversationId: string): Opened => ({
 	key: `chat-${conversationId}`,
 	name: "chat/[conversationId]",
@@ -220,10 +227,11 @@ const TO_CHATS: [string, Record<string, unknown>][] = [
 	["an old no", { conversationId: "c1", type: "chat_declined" }],
 	["an old yes that names no chat", { type: "chat_accepted" }],
 ];
-/** Only a yes or a no is an answer: "There's an answer in Connect" is untrue of the others. */
-const ANSWERS = ["a no", "an old no", "an old yes that names no chat"];
-const nowhere = (what: string) =>
-	ANSWERS.includes(what) ? { answerWaits: true } : {};
+const nowhere = (what: string) => ({
+	waits:
+		{ "a request that ran out": "news", "an old request": "request" }[what] ??
+		"answer",
+});
 /** Every screen a tap must leave where it is. */
 const STAYS = [
 	"age-gate",
@@ -391,7 +399,7 @@ describe("a tap with a sheet that holds words", () => {
 			const plan = tap(MESSAGE, root, `/${name}`);
 			expect(closed(plan)).toEqual([]);
 			expect(plan.navigation?.action).toBe("navigate");
-			expect(tap(DECLINED, root, `/${name}`)).toEqual({ answerWaits: true });
+			expect(tap(DECLINED, root, `/${name}`)).toEqual({ waits: "answer" });
 		}
 	});
 
@@ -426,7 +434,7 @@ describe("a tap with a sheet that holds words", () => {
 		expect(closed(under)).toEqual([]);
 		expect(under.navigation?.action).toBe("navigate");
 		expect(tap(DECLINED, root, "/release-notes")).toEqual({
-			answerWaits: true,
+			waits: "answer",
 		});
 	});
 });
@@ -492,15 +500,34 @@ describe("crisis help drawn inside a page", () => {
 });
 
 describe("a tap that goes nowhere", () => {
-	it("says an answer waits only where they were left without it", () => {
+	/** In front with nothing to leave alone: the tap takes them to what it is about. */
+	const FREE: [string, OpenScreens, string][] = [
+		...TAB_NAMES.map((name): [string, OpenScreens, string] => [
+			`the ${name} tab`,
+			stackOf(tabs(name)),
+			`/${name}`,
+		]),
+		["an ordinary page", over("release-notes"), "/release-notes"],
+		["a sheet that closes", over("xolacers"), "/xolacers"],
+		["a chat", over(chat("c2")), "/chat/c2"],
+	];
+	it.each(FREE)("opens Connect from %s, and says nothing", (_, root, path) => {
+		for (const [, data] of TO_CHATS) {
+			const plan = tap(data, root, path);
+			expect(plan.navigation).toMatchObject({ action: "dismissTo" });
+			expect(plan).not.toHaveProperty("waits");
+		}
+	});
+
+	it("says something waits only for what is in Connect", () => {
 		for (const [, data] of LEADS_SOMEWHERE) {
 			for (const root of [over(), over("xolacers"), over(chat("c2"))]) {
-				expect(tap(data, root)).not.toHaveProperty("answerWaits");
+				expect(tap(data, root)).not.toHaveProperty("waits");
 			}
 		}
 		for (const data of [MESSAGE, REQUEST, LETTER, NUDGE]) {
 			const plan = tap(data, over("crisis-resources"), "/crisis-resources");
-			expect(plan).not.toHaveProperty("answerWaits");
+			expect(plan).not.toHaveProperty("waits");
 		}
 	});
 

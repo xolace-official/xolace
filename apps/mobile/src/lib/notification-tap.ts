@@ -4,6 +4,7 @@ import {
 	chatNotificationRoute,
 	isChatNotificationType,
 } from "@xolace/backend/convex/lib/chatNotifications";
+import type { Waits } from "@/lib/connect-notice";
 import { isHeldRoute } from "@/lib/held-routes";
 import { isPieceNotice } from "@/lib/notification-suppression";
 import { isHelpOpen } from "@/lib/open-help";
@@ -118,13 +119,13 @@ export type TapNavigation =
 	  };
 
 export interface NotificationTapPlan {
-	/** The tap left them where they were, and there is a yes or a no for them in Connect. */
-	answerWaits?: true;
 	banner?: { content: string; notificationId: string };
 	/** The sheets to close first, only ever with a `navigation`. */
 	closes?: readonly SheetToClose[];
 	logId?: string;
 	navigation?: TapNavigation;
+	/** The tap left them where they were, and this is there for them in Connect. */
+	waits?: Waits;
 }
 
 const HOME: TapNavigation = { action: "home" };
@@ -156,11 +157,13 @@ const OPENS_CHAT: ReadonlySet<ChatType> = new Set([
 	"chat_picked_back_up",
 ]);
 
-/** A request that ran out had none, and an old request is one to answer. */
-const ANSWERS: ReadonlySet<ChatType> = new Set([
-	"chat_accepted",
-	"chat_declined",
-]);
+/** What is in Connect for them, for those that can lead there. */
+const WAITS: Partial<Record<ChatType, Waits>> = {
+	chat_accepted: "answer",
+	chat_declined: "answer",
+	chat_expired: "news",
+	chat_request: "request",
+};
 
 /** Only Chat v1's pushes name a `requestId`. The older ones have it as `conversationId`. */
 function chatHref(
@@ -256,10 +259,10 @@ function whereItLeads(
 			// `navigate` opens a second set of tabs, which iOS has no way back from. So over what must
 			// stay the tap goes nowhere. A chat may go: it keeps its words, and is in the list that opens.
 			const goesNowhere = toChats && (help || stays || heldHere);
-			if (!goesNowhere) {
+			if (goesNowhere) {
+				plan.waits = WAITS[type];
+			} else {
 				plan.navigation = { action: toChats ? "dismissTo" : "navigate", href };
-			} else if (ANSWERS.has(type)) {
-				plan.answerWaits = true;
 			}
 		}
 	} else if (data?.screen === "quotes") {

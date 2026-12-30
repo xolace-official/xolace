@@ -4,7 +4,7 @@
  */
 import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 import { holdToasts, toast, toastChannel } from "@/components/shared/toast";
-import { ANSWER_WAITS, showAnswerWaits } from "@/lib/answer-notice";
+import { NOTICE_MS, showWaits } from "@/lib/connect-notice";
 import { appLockStep, initialAppLock } from "./app-lock-model";
 import type { AppLockEvent } from "./app-lock-types";
 import { appLockView } from "./app-lock-view";
@@ -39,7 +39,7 @@ vi.mock("@/lib/storage/unified-storage", () => ({
 vi.mock("@/lib/landing", () => ({ goHome: vi.fn() }));
 vi.mock("expo-router", () => ({ router: {} }));
 
-const SPOKEN = `${ANSWER_WAITS.title}. ${ANSWER_WAITS.body}`;
+const SPOKEN = "There's an answer in Connect. It's there when you're ready.";
 const MINUTE = 60_000;
 /** What is on the screen now. */
 let shown = 0;
@@ -85,13 +85,13 @@ afterEach(() => {
 	toastChannel.detach();
 	toastChannel.drop();
 	// Past the last notice.
-	vi.advanceTimersByTime(ANSWER_WAITS.ms);
+	vi.advanceTimersByTime(NOTICE_MS);
 	vi.useRealTimers();
 });
 
 it("shows the notice after the unlock, when the tap came before a return that locks", () => {
 	go("background", 0);
-	showAnswerWaits({ silent: false });
+	showWaits("answer", { silent: false });
 	expect(go("active", MINUTE * 2)).toBe("locked");
 	expect(shown).toBe(0);
 	expect(said).not.toHaveBeenCalled();
@@ -102,15 +102,15 @@ it("shows the notice after the unlock, when the tap came before a return that lo
 
 it("shows it at once on a return that doesn't lock", () => {
 	go("background", 0);
-	showAnswerWaits({ silent: false });
+	showWaits("answer", { silent: false });
 	expect(go("active", 10)).toBe("unlocked");
 	expect(shown).toBe(1);
 });
 
 it("counts a tap while away, though the last notice went only a moment ago", () => {
-	showAnswerWaits({ silent: false });
+	showWaits("answer", { silent: false });
 	go("background", 0);
-	showAnswerWaits({ silent: false });
+	showWaits("answer", { silent: false });
 	go("active", MINUTE * 2);
 	expect(shown).toBe(0);
 	unlock(MINUTE * 2);

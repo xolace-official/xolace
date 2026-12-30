@@ -12,7 +12,7 @@ import {
 import { useNavigationContainerRef, usePathname } from "expo-router";
 import { useEffect, useEffectEvent, useState } from "react";
 import { Platform } from "react-native";
-import { showAnswerWaits } from "@/lib/answer-notice";
+import { showWaits } from "@/lib/connect-notice";
 import { markNotificationTap } from "@/lib/last-notification-tap";
 import { makeWay } from "@/lib/make-way";
 import { sendRoute } from "@/lib/navigation-gate";
@@ -136,8 +136,8 @@ export function useNotifications() {
 							.notificationId as Id<"notification_log">,
 					});
 				}
-				if (plan.answerWaits) {
-					showAnswerWaits({ silent: isMicrophoneOpen(screens) });
+				if (plan.waits) {
+					showWaits(plan.waits, { silent: isMicrophoneOpen(screens) });
 				}
 				// Through the gate: a tap that lands while the app lock covers opens after unlock.
 				if (plan.navigation) {

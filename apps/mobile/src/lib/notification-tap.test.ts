@@ -107,10 +107,12 @@ describe("notificationTapPlan", () => {
 		params: { t: "7", view },
 		pathname: "/connect",
 	});
-	const answers = (type: unknown) =>
-		type === "chat_declined" || type === "chat_accepted"
-			? { answerWaits: true }
-			: {};
+	const WAITS: Record<string, string> = {
+		chat_accepted: "answer",
+		chat_declined: "answer",
+		chat_expired: "news",
+		chat_request: "request",
+	};
 	it.each<[string, Record<string, unknown>, unknown]>([
 		// Chat v1's.
 		["a message", { conversationId: "c1", type: "chat_message" }, thread],
@@ -171,7 +173,7 @@ describe("notificationTapPlan", () => {
 		for (const pathname of ["/voice-vent", "/talk", "/crisis-resources"]) {
 			expect(notificationTapPlan(data, "Hi", 7, pathname)).toEqual(
 				isConnect
-					? answers(data.type)
+					? { waits: WAITS[String(data.type)] }
 					: { navigation: { action: "navigate", href } }
 			);
 		}
