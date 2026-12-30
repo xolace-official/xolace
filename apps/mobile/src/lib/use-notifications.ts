@@ -9,7 +9,7 @@ import {
 	getPermissionsAsync,
 	setNotificationHandler,
 } from "expo-notifications";
-import { usePathname } from "expo-router";
+import { useNavigationContainerRef, usePathname } from "expo-router";
 import { useEffect, useEffectEvent, useState } from "react";
 import { Platform } from "react-native";
 import { markNotificationTap } from "@/lib/last-notification-tap";
@@ -89,6 +89,7 @@ export function useNotifications() {
 		};
 	}, [isSignedIn, notificationsEnabled, registerToken, updatePreferences]);
 
+	const navigationRef = useNavigationContainerRef();
 	const pathname = usePathname();
 	const pathnameNow = useEffectEvent(() => pathname);
 
@@ -115,7 +116,8 @@ export function useNotifications() {
 					content.data,
 					content.body,
 					Date.now(),
-					pathnameNow()
+					pathnameNow(),
+					navigationRef.getRootState()
 				);
 
 				if (plan.logId) {
@@ -132,11 +134,25 @@ export function useNotifications() {
 				}
 				// Through the gate: a tap that lands while the app lock covers opens after unlock.
 				if (plan.navigation) {
-					sendRoute(plan.navigation);
+					sendRoute({
+						...plan.navigation,
+						// In the router's queue ahead of the screen, so both are one change: a screen opened while
+						// iOS is still closing a sheet is dropped. By its key, so a sheet gone by now closes
+						// nothing else.
+						before: () => {
+							for (const sheet of plan.closes ?? []) {
+								navigationRef.dispatch({
+									...sheet,
+									payload: { count: 1 },
+									type: "POP",
+								});
+							}
+						},
+					});
 				}
 			}
 		);
-	}, [isSignedIn, markResultedInSession, setLastNotification]);
+	}, [isSignedIn, markResultedInSession, navigationRef, setLastNotification]);
 
 	return { expoPushToken };
 }

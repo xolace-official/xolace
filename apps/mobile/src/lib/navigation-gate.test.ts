@@ -69,3 +69,27 @@ describe("links through the navigation gate", () => {
 		update.unmount();
 	});
 });
+
+describe("a route that something makes way for", () => {
+	beforeEach(() => vi.clearAllMocks());
+
+	it("makes way as the route opens, not while it waits, and just before it", async () => {
+		const gate = await launch(false);
+		const order: string[] = [];
+		router.navigate.mockImplementation(() => order.push("opened"));
+		gate.holdNavigation(true);
+		gate.sendRoute({
+			action: "navigate",
+			before: () => order.push("made way for the first"),
+			href: "/kindling",
+		});
+		gate.sendRoute({
+			action: "navigate",
+			before: () => order.push("made way"),
+			href: "/letters",
+		});
+		expect(order).toEqual([]);
+		gate.holdNavigation(false);
+		expect(order).toEqual(["made way", "opened"]);
+	});
+});

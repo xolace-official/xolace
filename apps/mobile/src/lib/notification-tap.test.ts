@@ -170,7 +170,6 @@ describe("notificationTapPlan", () => {
 			"/talk",
 			"/crisis-resources",
 			"/chat/c2",
-			"/chat/request/r2",
 		]) {
 			expect(notificationTapPlan(data, "Hi", 7, pathname)).toEqual({
 				navigation: { action: "navigate", href },

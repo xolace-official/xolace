@@ -6,6 +6,13 @@ import {
 } from "@xolace/backend/convex/lib/chatNotifications";
 import { isHeldRoute } from "@/lib/held-routes";
 import { isPieceNotice } from "@/lib/notification-suppression";
+import {
+	isSame,
+	type Named,
+	type OpenScreens,
+	type SheetToClose,
+	sheetsOnTap,
+} from "@/lib/sheets-on-tap";
 
 export interface TapResponse {
 	notification: {
@@ -90,7 +97,7 @@ export type TapNavigation =
 	  }
 	| { action: "home" }
 	| {
-			action: "push";
+			action: "navigate" | "push";
 			href:
 				| "/(protected)/quotes"
 				| {
@@ -111,6 +118,8 @@ export type TapNavigation =
 
 export interface NotificationTapPlan {
 	banner?: { content: string; notificationId: string };
+	/** The sheets to close first, only ever with a `navigation`. */
+	closes?: readonly SheetToClose[];
 	logId?: string;
 	navigation?: TapNavigation;
 }
@@ -168,13 +177,58 @@ function chatHref(
 	return type === "chat_accepted" ? "/connect" : undefined;
 }
 
+/** Where it leads, by the name its route has in `SHEETS_ON_TAP`. */
+function screenOf(navigation: TapNavigation): Named | undefined {
+	if (navigation.action === "home") {
+		return;
+	}
+	const { href } = navigation;
+	const { params, pathname } =
+		typeof href === "string" ? { params: undefined, pathname: href } : href;
+	return { name: pathname.replace("/(protected)", "").slice(1), params };
+}
+
+/**
+ * Where a tap leads, and what it closes on the way. `root` is the app's navigation state, which
+ * says what is open beneath `pathname`.
+ */
 export function notificationTapPlan(
 	data: Record<string, unknown> | null | undefined,
 	body: string | null | undefined,
 	tappedAt: number,
-	pathname: string
+	pathname: string,
+	root?: OpenScreens
+): NotificationTapPlan {
+	const plan = whereItLeads(data, body, tappedAt, pathname, root);
+	const { navigation } = plan;
+	if (!navigation) {
+		return plan;
+	}
+	const to = screenOf(navigation);
+	const { closes, front } = sheetsOnTap(root, to);
+	// `push` puts a second copy over the letter it is about.
+	const there = navigation.action === "push" && isSame(front, to);
+	return {
+		...plan,
+		...(closes.length > 0 && { closes }),
+		...(there && { navigation: { ...navigation, action: "navigate" } }),
+	};
+}
+
+function whereItLeads(
+	data: Record<string, unknown> | null | undefined,
+	body: string | null | undefined,
+	tappedAt: number,
+	pathname: string,
+	root: OpenScreens | undefined
 ): NotificationTapPlan {
 	const plan: NotificationTapPlan = {};
+	const { front, keeps } = sheetsOnTap(root);
+	/** A tap that only opens the app takes them nowhere from here. */
+	const settled =
+		isHeldRoute(pathname) ||
+		keeps ||
+		[pathname, `/${front?.name}`].includes(REFLECT);
 
 	const logId = typeof data?.logId === "string" ? data.logId : undefined;
 	if (logId && data?.type !== "achievement") {
@@ -187,11 +241,9 @@ export function notificationTapPlan(
 		if (href) {
 			const path = typeof href === "string" ? href : href.pathname;
 			// Connect is a tab, at the bottom of the stack: `navigate` opens a second set of tabs over a
-			// sheet. On a held screen that is what keeps the screen.
-			const action =
-				path === "/connect" && !isHeldRoute(pathname)
-					? "dismissTo"
-					: "navigate";
+			// page. That is what keeps a held screen, or a sheet that stays.
+			const held = root ? keeps : isHeldRoute(pathname);
+			const action = path === "/connect" && !held ? "dismissTo" : "navigate";
 			plan.navigation = { action, href };
 		}
 	} else if (data?.screen === "quotes") {
@@ -202,7 +254,10 @@ export function notificationTapPlan(
 				? { params: { quote }, pathname: "/(protected)/quotes" }
 				: "/(protected)/quotes",
 		};
-	} else if (data?.type === "domain_unlock" && !isHeldRoute(pathname)) {
+	} else if (
+		data?.type === "domain_unlock" &&
+		!(isHeldRoute(pathname) || keeps)
+	) {
 		plan.navigation = { action: "push", href: "/profile/insights" };
 	} else if (data?.type === LETTER_FOR_YOU) {
 		const letterId = typeof data.letterId === "string" ? data.letterId : "";
@@ -248,8 +303,7 @@ export function notificationTapPlan(
 		data?.type === "gentle_return" &&
 		typeof data.cardId === "string" &&
 		data.cardId &&
-		!isHeldRoute(pathname) &&
-		pathname !== REFLECT
+		!settled
 	) {
 		// An event check-in's push (#1249) opens its card's check-in; older
 		// builds land on Today, where the card waits.
@@ -265,8 +319,7 @@ export function notificationTapPlan(
 			data?.type === "pattern_nudge" ||
 			data?.type === "milestone" ||
 			data?.type === "streak_milestone") &&
-		!isHeldRoute(pathname) &&
-		pathname !== REFLECT
+		!settled
 	) {
 		plan.navigation = HOME;
 	}
