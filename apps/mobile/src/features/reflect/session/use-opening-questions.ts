@@ -11,13 +11,9 @@ import {
 	queryNow,
 	useQueryNow,
 } from "@/lib/convex/use-query-now";
-import {
-	dayPartAt,
-	type Opening,
-	openingFor,
-	sameOpening,
-} from "../reflect-model";
+import { dayPartAt, type Opening } from "../reflect-model";
 import { reportFailure } from "./report-failure";
+import { usePutAside } from "./use-put-aside";
 
 const { markShown, waiting } = api.openingQuestions.pick;
 /** Every time zone's hours start on one of these. */
@@ -60,29 +56,27 @@ export function useOpeningQuestions(): Questions | undefined {
 	return answer;
 }
 
-type Chosen = Parameters<typeof openingFor>[0]["chosen"];
-
 /**
  * What Reflect may still ask while it stays open. A question they swapped away, of
  * any kind, never comes back, even before Xolace knows they saw it, nor one already
- * marked shown: a list kept past its hour still has it. One they choose again does,
- * and the built-in one when there is nothing else.
+ * marked shown: a list kept past its hour still has it. The built-in one does, when
+ * there is nothing else. A monthly or library one is put aside for good.
  */
-export function useLeftToAsk(chosen: Chosen, late: boolean) {
+export function useLeftToAsk(late: boolean) {
 	const { userId } = useAuth();
 	const questions = useOpeningQuestions();
-	const [sitting, setSitting] = useState<{
-		swapped: { chosen: Chosen; opening: Opening }[];
-		userId: typeof userId;
-	}>({ swapped: [], userId });
+	const putAside = usePutAside();
+	const [sitting, setSitting] = useState({
+		swapped: [] as Opening[],
+		userId,
+	});
 	const swapped = sitting.userId === userId ? sitting.swapped : [];
 	const [told, setTold] = useState({ ids: [] as string[], userId });
 	const marked = told.userId === userId ? told.ids : [];
-	const swappedAway = swapped.flatMap(({ opening }) => pickedId(opening) ?? []);
+	const swappedAway = swapped.flatMap((opening) => pickedId(opening) ?? []);
 	const gone = (source: Opening["source"]) =>
-		swapped.some(({ opening }) => opening.source === source);
+		swapped.some((opening) => opening.source === source);
 	return {
-		chosen: chosen && swapped.some((s) => s.chosen === chosen) ? null : chosen,
 		late: late && !gone("late"),
 		/** Picked questions Xolace has been told they saw. */
 		marked,
@@ -94,13 +88,8 @@ export function useLeftToAsk(chosen: Chosen, late: boolean) {
 			(q) => ![...swappedAway, ...marked].includes(q.questionId)
 		),
 		swapAway: (opening: Opening) => {
-			const isChosen =
-				chosen &&
-				sameOpening(opening, openingFor({ chosen, late, line: null }));
-			setSitting({
-				swapped: [...swapped, { chosen: isChosen ? chosen : null, opening }],
-				userId,
-			});
+			putAside(opening);
+			setSitting({ swapped: [...swapped, opening], userId });
 		},
 		swappedAway,
 	};

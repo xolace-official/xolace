@@ -187,7 +187,9 @@ beforeEach(async () => {
 		pendingEventPrompt: null,
 		replySeed: null,
 		setHomeComposing: vi.fn(),
-		setPendingEventPrompt: vi.fn(),
+		setPendingEventPrompt: (prompt: unknown) => {
+			app.store.pendingEventPrompt = prompt;
+		},
 		textureSetId: "flat",
 	};
 	await zustandJSONStorage.removeItem(DRAFT);
@@ -973,14 +975,51 @@ describe("ask me something else", () => {
 		expect(state()).toMatchObject({ canAskElse: false, prompt: "three?" });
 	});
 
-	it("asks a question they swapped away when they choose it again", async () => {
+	describe.each([
+		["the month's question", {}],
+		["a library read's", { eventId: undefined, fromEntryId: "l1" }],
+	])("over %s", (_, which) => {
+		const swapAway = async () => {
+			app.waiting = [Q1, Q2];
+			app.store.pendingEventPrompt = chosen(which);
+			await open();
+			expect(state().prompt).toBe("Who do you call?");
+			swap();
+		};
+
+		it("doesn't ask it when Reflect reopens with nothing written", async () => {
+			await swapAway();
+			await open();
+			expect(state().prompt).toBe("one?");
+		});
+
+		it("asks it again once they choose it again, in the same sitting or a later one", async () => {
+			await swapAway();
+			app.store.pendingEventPrompt = chosen({ ...which, pickedAt: 6 });
+			await answer({});
+			expect(state().prompt).toBe("Who do you call?");
+			await open();
+			expect(state().prompt).toBe("Who do you call?");
+		});
+
+		it("brings their words back under the question it asked instead", async () => {
+			await swapAway();
+			write("rest");
+			app.waiting = [Q3];
+			await open();
+			expect(state()).toMatchObject({ prompt: "one?", text: "rest" });
+		});
+	});
+
+	it("still asks next month's question after they swap away this month's", async () => {
 		app.waiting = [Q1, Q2];
 		app.store.pendingEventPrompt = chosen();
 		await open();
 		swap();
-		app.store.pendingEventPrompt = chosen({ pickedAt: 6 });
-		await answer({});
-		expect(state().prompt).toBe("Who do you call?");
+		const next = { eventId: "e2", pickedAt: undefined, text: "What’s new?" };
+		app.store.pendingEventPrompt = chosen(next);
+		await open();
+		expect(state().prompt).toBe("What’s new?");
 	});
 
 	it("keeps the last one up, not the built-in one again, when there is nothing else", async () => {
