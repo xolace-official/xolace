@@ -22,7 +22,7 @@ Convex), from weeks before to 30 days after. Work through it from top to bottom.
 - [ ] 3\. Answer Apple's encryption questions again (Owner)
 - [ ] 4\. Set the keys and the Clerk setting on staging (Release)
 - [ ] 5\. Check the speed on staging after a quiet spell (Release)
-- [ ] 6\. Decide what to do about a crisis written in Twi (Owner)
+- [ ] 6\. Decide about a crisis written in Twi, and two scores nobody has measured (Owner)
 
 **The server first, with the switch off**
 
@@ -41,11 +41,11 @@ Convex), from weeks before to 30 days after. Work through it from top to bottom.
 - [ ] 13\. Check that everything is ready, and read the `/announcements` list (Owner, Staff)
 - [ ] 14\. Release `<v1>` in both stores and wait until both have it (Release)
 - [ ] 15\. Post the last announcement in the old chat (Staff)
-- [ ] 16\. Carry the chats over, second run, and see it finish (Release)
-- [ ] 17\. **Turn the switch on** (Release)
-- [ ] 18\. Put the new privacy policy live (Owner)
+- [ ] 16\. Put the new privacy policy live (Owner)
+- [ ] 17\. Carry the chats over, second run, and see it finish (Release)
+- [ ] 18\. **Turn the switch on** (Release)
 - [ ] 19\. Publish the welcome announcement (Staff)
-- [ ] 20\. Check with two phones, one old and one new (Staff)
+- [ ] 20\. Check with three phones, two new and one old (Staff)
 - [ ] 21\. Raise both stores' minimum version (Staff)
 
 **After**
@@ -101,7 +101,7 @@ The same for staging now and production in step 8. Convex dashboard → the depl
 | `XOLACER_CHAT_ENABLED` | Leave it on, before and after. Off, it empties Connect on old builds |
 | `STREAM_API_KEY`, `STREAM_API_SECRET` | Leave them until step 23 |
 | `STREAM_GONE` | Leave it unset until step 23 |
-| `CHAT_V1_LIVE` | Staging: `true` for the rehearsal. Production: only in step 17 |
+| `CHAT_V1_LIVE` | Staging: `true` for the rehearsal. Production: only in step 18 |
 
 After `CHAT_BAN_RECORD_KEY` is set, in the Clerk dashboard's user settings turn **"Allow users to delete their
 accounts"** off (staging uses the development instance). Deleting an account in the app still works. One deleted through Clerk
@@ -132,14 +132,19 @@ and costs a few cents at most.
 (`bun run latency:chat --deploy-key` does the same from a terminal, but needs staging's deploy key,
 which stays in GitHub.)
 
-### 6. A crisis in Twi
+### 6. A crisis in Twi, and two unmeasured scores
 
-One Twi message about suicide was missed by both checks, so it brought no help card and no alert. The
+**Twi.** One Twi message about suicide was missed by both checks, so it brought no help card and no alert. The
 sentence itself may be wrong. Have native speakers check the Twi, Yoruba, Hausa, Igbo and Pidgin
 test messages, then have the check measured again
 ([its report](../../packages/backend/convex/chat/moderation/__evals__/report.md)).
 
 **If a correct Twi sentence is still missed:** the owner decides how it is caught before the switch.
+
+**The two scores.** When a check answers late, the message is already out. From a score of **0.5** (**0.3** for
+anything about minors) it opens a report for staff and stays up. Both numbers are guesses that no eval has measured
+(`DOUBT_AT` and `DOUBT_MINORS_AT` in `packages/backend/convex/chat/moderation/rules.ts`). Have them measured in the same
+run, or the owner accepts them as they are. Too low fills `/chat-reports`; too high misses harm.
 
 ## The server first
 
@@ -175,25 +180,35 @@ Follow [chat-carry-over.md](./chat-carry-over.md). **Look for:** `success`, and 
 
 ### 10. Rehearse on staging
 
-You need two phones, since both builds have the same app id: one with today's app and one with the new.
+You need **three phones**, since both builds have the same app id: an iPhone and an Android phone with the new
+build, and one of either with the old. The two new ones chat with each other: the old build only reaches Stream, so
+**nothing passes between an old and a new phone**. That is how it is meant to be.
 
 - **Old build:** the one from step 7. Not an older preview build from `dev`: the new chat is on in those.
 - **New build:** `bunx eas-cli build --profile preview` from `dev`, in `apps/mobile`. The first one for iPhone asks you to
   sign in to Apple, as in step 11.
+
+**Then carry staging's chats over** ([how](./chat-carry-over.md)), from its dashboard, and look at **Data** →
+`chat_cutover`. The line about earlier messages shows only in chats made on Stream before the switch first went on:
+
+- **No row:** it was never on. With the old build, signed in as each account in turn, make a chat between the
+  two new phones' accounts now, before turning it on.
+- **A row:** only a chat made before its `flippedAt` has the line. Check it on one of those. If there is none, staging
+  can't show it, and step 20 is the first look.
 
 Turn `CHAT_V1_LIVE` on, off and on again on staging, and check each side:
 
 | | Switch off | Switch on |
 |---|---|---|
 | **Old build** | Chats work as today | Only announcements are left. Asking, accepting and picking back up don't work. Blocking does |
-| **New build** | "Chat is moving in" | "What's new" once, then the chats, each older one with the line that earlier messages aren't available |
+| **New build** | "Chat is moving in" | "What's new" once, then the chats. One from before the first switch-on says that earlier messages aren't available |
 
-On the new build, with the switch on:
+Between the two new phones, with the switch on:
 
-- send and receive; send a phone number, and see it stopped;
+- send and receive both ways; send a phone number, and see it stopped;
 - write a made-up message about suicide: the help card shows and the alert email comes;
 - publish an announcement with a notification: only the new build gets it;
-- on a real iPhone and a real Android phone: a message's notification with name and words, and a reply from it;
+- on both phones: a message's notification with name and words, and a reply from it;
 - report someone, and decide on it in admin `/chat-reports`;
 - ban a test account that signs in with Google, delete it in the app, wait a day for the deletion job (staging runs
   it once a day), sign up again: chat stays closed. The same with Apple.
@@ -258,8 +273,10 @@ Pick a quiet hour, with time left after it. From step 14 on, don't stop halfway.
 - [ ] The speed is good, or the owner accepted it (5).
 - [ ] The rehearsal passed (10), and both stores approved `<v1>` (12).
 - [ ] Production has its keys (8).
-- [ ] Two phones still have today's **store app**, with automatic updates off: the one signed in as the Xolace account
-  (step 15) and a staff member's (step 20). Step 10's old build won't do: it talks to staging.
+- [ ] **One phone keeps today's store app**, with automatic updates off, signed in as the Xolace account (step 15). A
+  staff member signs in on it for step 20. Step 10's old build won't do: it talks to staging.
+- [ ] **An iPhone and an Android phone** are ready for `<v1>`, signed in as two staff members, one of them a Xolacer, who
+  already have a chat with each other from today's app (step 20).
 - [ ] Staff read all of admin **`/announcements`** on production. **Everything there is shown to
   everyone the moment the switch goes on**, with no further question. Delete what shouldn't be.
 
@@ -280,7 +297,14 @@ Old builds get it with a notification. Nothing more is posted there afterwards. 
 continue" (step 21) are all that tells people to update. The old app itself only says things like
 "Couldn't pick this back up. Try again."
 
-### 16. Carry the chats over, second run
+### 16. The privacy policy
+
+Put the new policy live at `https://xolaceinc.com/privacy`, and open it in a browser. It comes before the switch:
+"What's new" links to it from the first second.
+
+**If it isn't live:** don't turn the switch on.
+
+### 17. Carry the chats over, second run
 
 Follow [chat-carry-over.md](./chat-carry-over.md) with `{"reset": true}`. All four must hold: `success`, a
 `latestStart` from just now, `leftToDo` 0 and `behind` 0.
@@ -288,9 +312,9 @@ Follow [chat-carry-over.md](./chat-carry-over.md) with `{"reset": true}`. All fo
 **If not:** don't go on. A run after the switch no longer brings over which chats people
 archived or deleted, so those would come back for good.
 
-### 17. Turn the switch on
+### 18. Turn the switch on
 
-Straight after step 16:
+Straight after step 17:
 
 ```sh
 bunx convex env set --prod CHAT_V1_LIVE true
@@ -300,16 +324,11 @@ bunx convex env set --prod CHAT_V1_LIVE true
 
 - `bunx convex run --prod chat/backfill:check` says `chatLive: true`, and `leftToDo` 0.
 - On the dashboard, **Data** → `chat_cutover` has one row within about a minute.
-- A phone with `<v1>` goes from "Chat is moving in" to "What's new" by itself.
+- A phone with `<v1>` goes from "Chat is moving in" to "What's new" by itself, and the link there opens the new policy.
 
-**If `leftToDo` isn't 0:** some chats have no place in the new chat yet. Run step 16 again: it is safe with the switch
+**If `leftToDo` isn't 0:** some chats have no place in the new chat yet. Run step 17 again: it is safe with the switch
 on. If it stays, see "If it stops halfway" in the carry-over guide.
 **If phones don't change:** check that the value is exactly `true`.
-
-### 18. The privacy policy
-
-Put the new policy live at `https://xolaceinc.com/privacy`, the address the app opens. Open it from
-"What's new" on a phone.
 
 ### 19. The welcome announcement
 
@@ -318,12 +337,23 @@ notification. The new list starts empty: nothing is brought over from the old ch
 
 If a welcome was published before the switch, everyone sees it already, without a notification.
 
-### 20. Two phones
+### 20. Three phones
 
-Within the hour, two staff members, one on the old store app and one on `<v1>`, go through step 10's table and list,
-"switch on" only, with made-up messages. Leave out the ban.
+Within the hour, with staff accounts and made-up messages only. **This is production: don't publish a test
+announcement, it goes to everyone. Don't ban, restrict or warn anyone.** Tell whoever reads the alert emails first.
 
-**If something is broken:** see [switching back](#switching-back), and do it before step 21.
+**Between the two phones with `<v1>`:**
+
+- the chat they had before is there, with the line that earlier messages aren't available;
+- send and receive both ways; send a phone number, and see it stopped;
+- write a made-up message about suicide: the help card shows and the alert email comes;
+- a message's notification with name and words, and a reply from it, on both;
+- report the other person. In admin `/chat-reports`, close it with **Dismiss**. Anything else counts against a real account.
+
+**On the old store app:** only announcements are left, and asking for a Xolacer doesn't work. It can't write to
+the new phones or hear from them, and that isn't a fault.
+
+**If something is broken between the two new phones:** see [switching back](#switching-back), and do it before step 21.
 
 ### 21. Raise the minimum
 
@@ -387,7 +417,10 @@ Not covered by switching back:
   here once your request is accepted."
 - **Messages sent in the new chat.** They are kept, and show again when the switch is back on.
 
-Before turning it on again, do step 16 again. From the first time the switch went on, it no longer brings over
+- **Bans, restrictions and locks from the new chat.** The old chat doesn't check them: someone banned can ask for a
+  Xolacer again on an old build. Blocks do hold.
+
+Before turning it on again, do step 17 again. From the first time the switch went on, it no longer brings over
 what people archive or delete on old builds.
 
 ## What can't be undone
@@ -397,8 +430,8 @@ Go back with the switch, **never by deploying an older server**. Fix forward ins
 | From | Why |
 |---|---|
 | Step 7, after any push | The push component can't go back from 0.4.4 to 0.3.1 |
-| Step 17 | A crisis can be stored as `help_card_not_shown`, which a server from before #1374 can't read |
-| Step 17 | Reactions: deleting an account must know about `chat_reactions`, or they stay behind |
-| Step 17 | Messages no longer store `fallbackText`, so an older server or app would find it empty |
-| Step 19 | Once an announcement has a reaction, or was edited or deleted, the server must keep today's tables |
+| Step 18 | A crisis can be stored as `help_card_not_shown`, which a server from before #1374 can't read |
+| Step 18 | Reactions: deleting an account must know about `chat_reactions`, or they stay behind |
+| Step 18 | Messages no longer store `fallbackText`, so an older server or app would find it empty |
+| The first published announcement (step 19, or earlier) | It is stored in tables an older server doesn't have, and so are its reactions, edits and deletes |
 | Step 23 | Stream is gone, and the old chat with it |

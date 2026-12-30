@@ -1319,10 +1319,10 @@ that person follows, in order and with the commands, are in
    measured p95 is under the ~1.5s fail-open budget, and the rehearsal passed. A person:
    - sends a last Stream announcement ("Chat has moved: update Xolace to keep getting
      news and your Xolacer chats");
+   - puts the new privacy policy live at the URL `legal-content.ts` links
+     (`xolaceinc.com/privacy` today), before the switch: the intro links to it;
    - sets `CHAT_V1_LIVE` on prod;
    - publishes the welcome announcement from admin `/announcements`;
-   - puts the new privacy policy live at the URL `legal-content.ts` links
-     (`xolaceinc.com/privacy` today);
    - with a staff pair (one old build, one `<v1>`), runs step 5's checklist within the
      hour, and watches Sentry and Convex logs for 24 hours.
 7. **Raise each store's minimum** to `<v1>` in admin `/app-version` as soon as `<v1>` is
