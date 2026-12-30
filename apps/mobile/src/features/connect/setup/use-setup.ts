@@ -7,10 +7,12 @@ import {
 	type ImagePickerOptions,
 	launchImageLibraryAsync,
 } from "expo-image-picker";
+import { useNavigation } from "expo-router";
 import { useState } from "react";
 import { Keyboard } from "react-native";
 import { goBack } from "@/components/shared/back-button";
 import { toast } from "@/components/shared/toast";
+import { onceInFront } from "@/lib/age-ask";
 import { playAffirmativePress, playSoftPress } from "@/lib/haptics";
 import { useSingleFlight } from "@/lib/use-single-flight";
 import { SETUP } from "./copy";
@@ -33,6 +35,7 @@ const PICK: ImagePickerOptions = {
 };
 
 export function useSetup(): SetupScreenData {
+	const navigation = useNavigation();
 	const saved = useQuery(api.xolacerChat.myXolacerProfile);
 	const upsert = useMutation(api.xolacerChat.upsertMyXolacerProfile);
 	const uploadUrl = useMutation(api.xolacerChat.generatePhotoUploadUrl);
@@ -96,7 +99,7 @@ export function useSetup(): SetupScreenData {
 			.then(() => {
 				playAffirmativePress();
 				toast(SETUP.published, { variant: "success" });
-				goBack();
+				onceInFront(navigation, goBack);
 			})
 			.catch(() => toast(SETUP.failed.publish, { variant: "danger" }))
 			.finally(() => setBusy(false));
@@ -112,7 +115,7 @@ export function useSetup(): SetupScreenData {
 		saveText()
 			.then(() => {
 				toast(SETUP.edit.saved, { variant: "success" });
-				goBack();
+				onceInFront(navigation, goBack);
 			})
 			// Left open on failure, edits intact: a dropped connection shouldn't cost a rewritten bio.
 			.catch(() => toast(SETUP.failed.save, { variant: "danger" }))

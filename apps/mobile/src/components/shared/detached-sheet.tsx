@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { router, useNavigation } from "expo-router";
 import {
 	createContext,
 	type ReactNode,
@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { sheetBottom, shouldDismiss } from "@/components/shared/sheet-drag";
 import { PLAY_AS_CHOSEN, REDUCED_FADE_MS, spring } from "@/design/springs";
+import { onceInFront } from "@/lib/age-ask";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 
 const SCRIM_IN_MS = 260;
@@ -33,6 +34,7 @@ export function DetachedSheet({
 	children: ReactNode;
 	onClosed?: () => void;
 }) {
+	const navigation = useNavigation();
 	const insets = useSafeAreaInsets();
 	const { height } = useWindowDimensions();
 	const reduced = useEffectiveReducedMotion();
@@ -56,7 +58,8 @@ export function DetachedSheet({
 
 	const close = () => {
 		onClosed?.();
-		router.back();
+		// A tapped notification may have closed it on its way out: going back would close what opened.
+		onceInFront(navigation, () => router.back());
 	};
 	const animateOut = () => {
 		"worklet";

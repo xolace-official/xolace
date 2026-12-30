@@ -1,11 +1,12 @@
 import { useAuth } from "@clerk/expo";
 import { api } from "@xolace/backend/api";
 import { useMutation } from "convex/react";
-import { router } from "expo-router";
+import { router, useNavigation } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useState } from "react";
 import { goBack } from "@/components/shared/back-button";
 import { toast } from "@/components/shared/toast";
+import { onceInFront } from "@/lib/age-ask";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import {
 	trackFeedbackSubmitted,
@@ -37,6 +38,7 @@ export function useFeedback(
 	from: string | undefined
 ): FeedbackScreen {
 	const posthog = usePostHog();
+	const navigation = useNavigation();
 	const context = useFeedbackContext(from);
 	const whatsNewSeen = useAppStore(
 		(s) => s.ratings.seen?.includes(LATEST_RELEASE.id) ?? false
@@ -71,9 +73,9 @@ export function useFeedback(
 	// biome-ignore lint/plugin/no-unreasoned-effect: navigates back (expo-router) once the commit that lifts the discard guard has landed.
 	useEffect(() => {
 		if (sent) {
-			goBack();
+			onceInFront(navigation, goBack);
 		}
-	}, [sent]);
+	}, [navigation, sent]);
 
 	const submit = useMutation(api.productFeedback.submit);
 	const canSubmit = useStableQuery(

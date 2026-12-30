@@ -1,7 +1,7 @@
 import { api } from "@xolace/backend/convex/_generated/api";
 import type { Id } from "@xolace/backend/convex/_generated/dataModel";
 import { useConvexAuth, useMutation } from "convex/react";
-import { router } from "expo-router";
+import { router, useNavigation } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef, useState } from "react";
 import type { PurchasesPackage } from "react-native-purchases";
@@ -16,6 +16,7 @@ import {
 	usePaywall,
 } from "@/features/purchases/use-paywall";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
+import { onceInFront } from "@/lib/age-ask";
 import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { PAYWALL } from "./copy";
@@ -55,7 +56,8 @@ export function usePaywallScreen({
 }: PaywallProps): PaywallValue {
 	const posthog = usePostHog();
 	const defaultClose = usePaywall((s) => s.close);
-	const closePaywall = onExit ?? (() => defaultClose());
+	const navigation = useNavigation();
+	const closePaywall = onExit ?? (() => onceInFront(navigation, defaultClose));
 	const { offerings, purchase, isLoading, refreshOfferings, restorePurchases } =
 		useRevenueCat();
 	const { isPlus } = usePlusEntitlement();

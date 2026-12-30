@@ -1,9 +1,10 @@
 import { api } from "@xolace/backend/api";
 import { useMutation } from "convex/react";
-import { router } from "expo-router";
+import { router, useNavigation } from "expo-router";
 import { useEffect, useState } from "react";
 import { goBack } from "@/components/shared/back-button";
 import { toast } from "@/components/shared/toast";
+import { onceInFront } from "@/lib/age-ask";
 import { playSoftPress } from "@/lib/haptics";
 import type { AgeSheetScreenData } from "./age-gate-data";
 import {
@@ -18,6 +19,7 @@ import { CLIENT_VERSION } from "./use-age-gate";
 const PLATFORM = process.env.EXPO_OS === "android" ? "android" : "ios";
 
 export function useAgeSheet(): AgeSheetScreenData {
+	const navigation = useNavigation();
 	const [request] = useState(() => useAgeGateRequest.getState().request);
 	const declare = useMutation(api.age.declarations.declare);
 	const [step, setStep] = useState<AgeGateStep>(request?.step ?? "ask");
@@ -49,8 +51,10 @@ export function useAgeSheet(): AgeSheetScreenData {
 				}
 				const proceed = request?.proceed;
 				clearAgeGate();
-				goBack();
-				proceed?.();
+				onceInFront(navigation, () => {
+					goBack();
+					proceed?.();
+				});
 			})
 			.catch(() => toast(AGE.failed, { variant: "danger" }))
 			.finally(() => setSaving(false));
