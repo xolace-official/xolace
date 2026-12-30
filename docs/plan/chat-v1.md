@@ -907,7 +907,8 @@ and [Chat push previews and reply on Expo 58](https://github.com/xolace-official
   which asks to come last, so Firebase picks ours. It handles chat data-only pushes, fetches the
   preview, and posts a `MessagingStyle` notification with a `Person` and a `RemoteInput` reply; every
   other push goes to `super`. After 3 seconds it shows what it has, and puts the rest in its place
-  without a sound until 9. No shortcut goes with it, so it isn't under Android's "Conversations": a
+  without a sound until 9; pushes that waited behind a slow one get less, since Firebase hands them
+  over one at a time. No shortcut goes with it, so it isn't under Android's "Conversations": a
   shortcut would tell the phone's launcher, search and share sheet who they chat with. It stays off
   watches (`setLocalOnly`). A `BroadcastReceiver` plus a WorkManager job posts the reply. The same
   plugin puts both in the manifest, only where `EXPO_PUBLIC_CHAT_V1=1`.

@@ -15,6 +15,9 @@ class ServerAnswer(val status: Int, val body: JSONObject)
 /** A route, its body, and the credential to show it. Null: no answer came, or none that makes sense. */
 typealias AskXolace = (path: String, body: Map<String, String>, kept: Kept) -> ServerAnswer?
 
+/** The same, with how long it may take. */
+typealias AskXolaceInTime = (path: String, body: Map<String, String>, kept: Kept, timeoutMs: Long) -> ServerAnswer?
+
 /**
  * Asks the address that came with the credential, and no other: a redirect counts as an answer, so
  * the credential goes nowhere else. Nothing of it is kept on the phone, or logged.

@@ -159,6 +159,13 @@ class ReplyTest {
   }
 
   @Test
+  fun `says that nobody knows where asking breaks`() {
+    asks = { throw IllegalStateException() }
+    assertEquals(ReplyNotice.UNCONFIRMED, tray.notices[sent(done)])
+    assertEquals(listOf("On my way"), left())
+  }
+
+  @Test
   fun `throws away a credential Xolace no longer takes`() {
     assertEquals(ReplyNotice.NOT_SENT, tray.notices[sent(refused("unauthorized", 401))])
     assertNull(store.kept)
@@ -276,9 +283,10 @@ class ReplyTest {
         store.kept = null
         shelf.wipe()
       }
+      // Not for a moment either.
+      tray.showing = { throw AssertionError("shows a notice") }
       store.kept = mine
       sent(answer)
-      assertTrue(tray.notices.isEmpty())
       assertFalse(folder.exists())
     }
     assertEquals(emptyList<String>(), tray.cleared)
@@ -309,7 +317,7 @@ class ReplyTest {
     answers = listOf(done)
     asks = { clock -= 900 }
     send(key)
-    assertEquals(listOf("up to 7 at 5001000"), tray.cleared)
+    assertEquals(listOf("up to 7 at 5004000"), tray.cleared)
   }
 
   @Test

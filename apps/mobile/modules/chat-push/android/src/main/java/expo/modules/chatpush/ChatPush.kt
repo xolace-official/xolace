@@ -9,6 +9,7 @@ import expo.modules.chatpush.rules.CredentialStore
 import expo.modules.chatpush.rules.ReplyDesk
 import expo.modules.chatpush.rules.ReplyShelf
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 /** What the push code and the app share while the app runs. */
 internal object ChatPush {
@@ -17,6 +18,9 @@ internal object ChatPush {
   /** The chat in front of them, as the app last said. */
   @Volatile
   var openChat: String? = null
+
+  /** The messages replied to on their notification: the picture may still be on its way to it. */
+  val answered: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
   /** A reply has been sent, or given up on. */
   @Volatile

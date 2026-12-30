@@ -26,8 +26,11 @@ const val REPLY_MS = 25_000L
  */
 const val STILL_SENDS_MS = 120_000L
 
-/** Android ignores an app that takes a notification away within half a second of a reply on it. */
-const val SETTLES_MS = 1_000L
+/**
+ * Taken away sooner after a reply, a notification stays in an open tray until that closes, though the
+ * system no longer lists it. On an Android 15 emulator 2 seconds was too soon, and 2.5 was not.
+ */
+const val SETTLES_MS = 4_000L
 
 /** What becomes of a reply written on a notification, from the tap on Send to its end. */
 class ReplyDesk(
@@ -36,7 +39,7 @@ class ReplyDesk(
   private val tray: Tray,
   private val now: () -> Long,
   private val pause: (Long) -> Unit,
-  private val ask: (path: String, body: Map<String, String>, kept: Kept, timeoutMs: Long) -> ServerAnswer?,
+  private val ask: AskXolaceInTime,
   /** A reply has been sent, or given up on. */
   private val ended: () -> Unit
 ) {

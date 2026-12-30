@@ -7,7 +7,7 @@ import expo.modules.kotlin.modules.ModuleDefinition
 /** What the app and its push code tell each other (`src/ChatPushModule.ts`). */
 class ChatPushModule : Module() {
   /** Null in a build without Chat v1, which has nothing of it. */
-  private val chat: Context?
+  private val contextWithChat: Context?
     get() = appContext.reactContext?.applicationContext?.takeIf(ChatPush::isOn)
 
   override fun definition() = ModuleDefinition {
@@ -29,7 +29,7 @@ class ChatPushModule : Module() {
     }
 
     Function("showsMessages") {
-      chat != null
+      contextWithChat != null
     }
 
     Function("setOpenChat") { conversationId: String? ->
@@ -37,7 +37,7 @@ class ChatPushModule : Module() {
     }
 
     Function("repliesLeftBy") { owner: String ->
-      chat?.let { ChatPush.shelf(it).leftBy(owner) }.orEmpty().map {
+      contextWithChat?.let { ChatPush.shelf(it).leftBy(owner) }.orEmpty().map {
         mapOf(
           "clientId" to it.clientId,
           "conversationId" to it.conversationId,
@@ -48,15 +48,15 @@ class ChatPushModule : Module() {
     }
 
     Function("dropReplies") { clientIds: List<String> ->
-      chat?.let { ChatPush.shelf(it).drop(clientIds) }
+      contextWithChat?.let { ChatPush.shelf(it).drop(clientIds) }
     }
 
     Function("clearReplyNotices") { clientIds: List<String> ->
-      chat?.let { ChatNotifications(it).clearNotices(clientIds) }
+      contextWithChat?.let { ChatNotifications(it).clearNotices(clientIds) }
     }
 
     Function("wipeReplies") {
-      chat?.let {
+      contextWithChat?.let {
         // First: what is being sent then leaves nothing behind.
         ChatPush.shelf(it).wipe()
         ReplyWorker.stopAll(it)

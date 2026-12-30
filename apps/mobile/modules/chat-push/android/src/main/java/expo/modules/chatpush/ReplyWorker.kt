@@ -28,13 +28,17 @@ internal class ReplyWorker(context: Context, parameters: WorkerParameters) : Wor
   }
 
   companion object {
+    /** Off the main thread. */
     fun start(context: Context, clientId: String) {
       val job = OneTimeWorkRequest.Builder(ReplyWorker::class.java).setInputData(workDataOf(KEY to clientId))
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         // Before Android 12 this would need a notification of its own.
         job.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
       }
-      WorkManager.getInstance(context).enqueueUniqueWork(LINE, ExistingWorkPolicy.APPEND_OR_REPLACE, job.build())
+      WorkManager.getInstance(context)
+        .enqueueUniqueWork(LINE, ExistingWorkPolicy.APPEND_OR_REPLACE, job.build())
+        // Throws where the phone couldn't save the job, as when it is full.
+        .result.get()
     }
 
     fun stopAll(context: Context) {

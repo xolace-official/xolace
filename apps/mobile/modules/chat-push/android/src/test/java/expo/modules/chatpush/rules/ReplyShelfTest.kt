@@ -43,13 +43,10 @@ class ReplyShelfTest {
     shelf.end("a", isDone = false)
     assertEquals(listOf("a"), keys(shelf))
 
+    shelf.start(reply("b"))
     val next = shelf()
-    next.take("a")
-    val after = shelf()
-    after.start(reply("b"))
-    val again = shelf()
-    again.take("b")
-    assertEquals(listOf("a"), keys(again))
+    next.take("b")
+    assertEquals(listOf("a"), keys(next))
   }
 
   @Test

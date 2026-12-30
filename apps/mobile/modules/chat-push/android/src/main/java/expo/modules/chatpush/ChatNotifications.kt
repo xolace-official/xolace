@@ -72,15 +72,22 @@ internal class ChatNotifications(private val context: Context) : Tray {
    * [isTaken] it offers no second one.
    */
   fun settle(push: ChatMessagePush, isTaken: Boolean) {
-    val there = posted(push) ?: return
-    val same = Notification.Builder.recoverBuilder(context, there).setOnlyAlertOnce(true)
     if (isTaken) {
-      same.setActions()
+      ChatPush.answered += push.itemId
     }
-    post(push.itemId, same.build())
+    val there = posted(push) ?: return
+    if (isTaken) {
+      // On the notification itself: a builder made from it can't take them off.
+      there.actions = null
+    }
+    post(push.itemId, Notification.Builder.recoverBuilder(context, there).setOnlyAlertOnce(true).build())
   }
 
   override fun show(notice: ReplyNotice, conversationId: String, clientId: String) {
+    if (isInFront(conversationId)) {
+      // The chat itself says how their message ended.
+      return
+    }
     val data = JSONObject().put("type", CHAT_MESSAGE).put("conversationId", conversationId)
     val identifier = NOTICE + clientId
     val builder = builder(identifier, data, System.currentTimeMillis())
@@ -129,6 +136,7 @@ internal class ChatNotifications(private val context: Context) : Tray {
       .setPublicVersion(plain(sentAt).build())
     if (content.isFromSomeone) {
       val sender = Person.Builder().setName(content.title)
+      // Android shows it once the notification is opened out.
       content.picture?.let { sender.setIcon(IconCompat.createWithBitmap(it)) }
       builder.setStyle(
         // Android asks for a name for the reader too. It would show only beside words of their own.
@@ -136,7 +144,7 @@ internal class ChatNotifications(private val context: Context) : Tray {
           .addMessage(content.body, sentAt, sender.build())
       )
     }
-    if (content.canReply) {
+    if (content.canReply && push.itemId !in ChatPush.answered) {
       builder.addAction(replyTo(push))
     }
     return builder.build()

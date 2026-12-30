@@ -2,6 +2,7 @@ package expo.modules.chatpush.rules
 
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 
 /** A reply written on a notification, in answer to [itemId]. */
 data class WrittenReply(
@@ -143,7 +144,7 @@ class ReplyShelf(private val folder: File, private val sealer: Sealer) {
     half.writeBytes(sealer.seal(text.toByteArray()))
     if (!half.renameTo(file)) {
       half.delete()
-      throw java.io.IOException()
+      throw IOException("A reply couldn't be put in its place")
     }
   }
 

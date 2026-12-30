@@ -2,27 +2,62 @@ package expo.modules.chatpush.rules
 
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
 /** Something to show, and whose it is. */
 class Owned<out Content>(val content: Content, val owner: String)
 
+/** How long a push may wait for its words, and for what comes after them. */
+data class Limits(val firstMs: Long, val lastMs: Long)
+
+/** Google gives a push about 10 seconds. */
+private val MOST = Limits(firstMs = 3_000, lastMs = 9_000)
+
+/** What a push takes where the server is quick. */
+private const val USUAL_MS = 1_000L
+private const val STRAIGHT_AFTER_MS = 500L
+
 /**
- * Shows something whatever happens: the best that [fill] has kept after [firstMs], or [plain]. What it
- * finds after that, until [lastMs], takes its place (`isUpdate`). Google gives a push only seconds, and
- * a phone may stop the app at any moment, so the first one doesn't wait for a slow server.
+ * Firebase hands over one push at a time, so each one that waits holds up all behind it, requests and
+ * announcements too. What they have waited in a row comes off the next one's time: once the server
+ * is slow, the rest show at once with what the phone has.
+ */
+class PushLine(private val now: () -> Long) {
+  private var waited = 0L
+  private var endedAt: Long? = null
+
+  @Synchronized
+  fun next(show: (Limits) -> Unit) {
+    val began = now()
+    if (endedAt?.let { began - it > STRAIGHT_AFTER_MS } != false) {
+      waited = 0
+    }
+    try {
+      show(Limits(maxOf(0, MOST.firstMs - waited), maxOf(0, MOST.lastMs - waited)))
+    } finally {
+      val end = now()
+      waited += maxOf(0, end - began - USUAL_MS)
+      endedAt = end
+    }
+  }
+}
+
+/**
+ * Shows something whatever happens: the best that [fill] has kept after the first limit, or [plain].
+ * What it finds after that, until the last, takes its place (`isUpdate`). A phone may stop the app at
+ * any moment, so the first one doesn't wait for a slow server.
  *
  * Whoever it is for is asked again each time: they may have signed out since.
  */
 fun <Content> showInTime(
   plain: Content,
   store: CredentialStore,
-  firstMs: Long,
-  lastMs: Long,
+  limits: Limits,
   show: (content: Content, isUpdate: Boolean) -> Unit,
   fill: (keep: (Owned<Content>) -> Unit) -> Unit
 ) {
-  val best = java.util.concurrent.atomic.AtomicReference<Owned<Content>?>(null)
+  val best = AtomicReference<Owned<Content>?>(null)
   val done = CountDownLatch(1)
   thread(isDaemon = true, name = "chat-push") {
     try {
@@ -33,13 +68,13 @@ fun <Content> showInTime(
       done.countDown()
     }
   }
-  fun now(): Content = best.get()?.takeIf { store.isStill(it.owner) }?.content ?: plain
+  fun bestSoFar(): Content = best.get()?.takeIf { store.isStill(it.owner) }?.content ?: plain
 
-  done.await(firstMs, TimeUnit.MILLISECONDS)
-  val first = now()
+  done.await(limits.firstMs, TimeUnit.MILLISECONDS)
+  val first = bestSoFar()
   show(first, false)
-  done.await(lastMs - firstMs, TimeUnit.MILLISECONDS)
-  val last = now()
+  done.await(limits.lastMs - limits.firstMs, TimeUnit.MILLISECONDS)
+  val last = bestSoFar()
   if (last != first) {
     show(last, true)
   }
