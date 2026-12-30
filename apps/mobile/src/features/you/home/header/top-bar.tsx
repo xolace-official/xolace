@@ -99,7 +99,7 @@ export function TopBar({ height }: { height: number }) {
 			</Animated.View>
 			<Animated.View
 				accessibilityElementsHidden
-				className="absolute right-20 left-20 flex-row items-center justify-center gap-2"
+				className="absolute right-32 left-32 flex-row items-center justify-center gap-2"
 				importantForAccessibility="no-hide-descendants"
 				style={[{ height: height - insets.top, top: insets.top }, titleStyle]}
 			>

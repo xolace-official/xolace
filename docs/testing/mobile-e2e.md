@@ -164,7 +164,7 @@ Rules that keep tests honest:
   Support kits (#1234): Explore's shelf cards (`kits-shelf-<n>`), the kit page
   (`kit-page`), Add (`kit-add`, then `kit-in-your-kits` once added), each item's open
   button (`kit-item-open-<n>`), Your kits (`your-kits-screen`, each installed kit
-  `your-kits-installed-<n>`, `your-kits-find`), You's row (`you-kits-row`) and Sit with
+  `your-kits-installed-<n>`, `your-kits-find`), You's header button (by its label, "Your kits") and Sit with
   this (`sit-screen`). `kits-add-and-open` and `kits-remix-and-scratch`
   need a team kit seeded on your deployment (the second says which at its top).
   One kit item to try (#1251): the next step's row (`check-in-kit-item`), the solo path's
