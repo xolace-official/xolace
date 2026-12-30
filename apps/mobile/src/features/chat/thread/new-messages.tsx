@@ -7,6 +7,7 @@ import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-mo
 import { useTokenColor } from "@/lib/use-token-color";
 import { COPY } from "../copy";
 import { useThreadScreen } from "./thread-data";
+import { toEnd } from "./timeline/to-end";
 
 const DOWN = { android: "arrow_downward", ios: "arrow.down" } as const;
 const FADE = shortFade();
@@ -36,9 +37,7 @@ export function NewMessages() {
 				className="h-9 min-w-9 flex-row items-center justify-center gap-1.5 px-3"
 				fill="accent"
 				hitSlop={6}
-				onPress={() =>
-					part.away ? toNewest() : list?.scrollToEnd({ animated: !reduced })
-				}
+				onPress={() => (part.away ? toNewest() : toEnd(list, reduced))}
 				testID="new-messages"
 			>
 				<Icon color={color} name={DOWN} size={13} weight="bold" />
