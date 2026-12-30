@@ -80,6 +80,9 @@ Contract, all additive:
   It reaches only that person's own mirror, as quoted data in the user message, never in the
   system prompt.
 - An app that sends no `opening` gets today's behaviour.
+- `sessions.initiate` also takes an optional `clerkUserId`, who sent it. Convex sends what waited
+  for a connection as whoever is signed in by then, so the server refuses a mismatch before it
+  stores the opening. An app that doesn't send it works as before.
 - `sessions.customPrompt` is unused. Leave it; don't give it a new meaning.
 
 Readers: the classifier, the mirror, its refinements (`ai/clarify.ts`) and memory extraction,
