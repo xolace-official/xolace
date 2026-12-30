@@ -23,6 +23,9 @@ data class WrittenReply(
   override fun toString() = "WrittenReply"
 }
 
+/** It is on disk, and the phone can't open it now. */
+class UnreadReply : Exception()
+
 /** Makes what is on disk unreadable without this phone's key store. */
 interface Sealer {
   fun seal(plain: ByteArray): ByteArray
@@ -48,21 +51,39 @@ class ReplyShelf(private val folder: File, private val sealer: Sealer) {
   private val going = mutableMapOf<String, WrittenReply?>()
   private val unwritten = mutableMapOf<String, Row>()
 
+  /** How often everything was deleted. */
+  @get:Synchronized
+  var wipes = 0
+    private set
+
   /** Whose chats this phone has, as the app last said. */
   val owner: String?
     @Synchronized get() = read(ownerFile)
 
-  /** False: it isn't on disk, so it is lost if the phone stops the app now. */
+  /**
+   * False: it isn't on disk, so it is lost if the phone stops the app now. It isn't kept at all where
+   * its writer has signed out since there were [wipesBefore] ([isStill]).
+   */
   @Synchronized
-  fun start(reply: WrittenReply): Boolean {
+  fun start(reply: WrittenReply, wipesBefore: Int = wipes): Boolean {
+    if (wipes != wipesBefore) {
+      return false
+    }
     going[reply.clientId] = reply
     return put(Row(reply, hasEnded = false))
   }
 
-  /** To send it. Null once the app has it, it was tried to the end, or its writer left the phone. */
+  /**
+   * To send it. Null once the app has it, it was tried to the end, or its writer left the phone.
+   * Throws [UnreadReply].
+   */
   @Synchronized
   fun take(clientId: String): WrittenReply? {
-    val reply = going[clientId] ?: rowOf(clientId)?.takeUnless { it.hasEnded }?.reply ?: return null
+    val row = rowOf(clientId)
+    if (row == null && clientId !in going && isThere(clientId)) {
+      throw UnreadReply()
+    }
+    val reply = going[clientId] ?: row?.takeUnless { it.hasEnded }?.reply ?: return null
     going[clientId] = reply
     return reply
   }
@@ -81,6 +102,10 @@ class ReplyShelf(private val folder: File, private val sealer: Sealer) {
       put(Row(reply, hasEnded = true))
     }
   }
+
+  /** Whether it is on disk, readable or not. */
+  @Synchronized
+  fun isThere(clientId: String): Boolean = file(clientId)?.exists() == true
 
   /** False once whoever wrote it has left the phone. */
   @Synchronized
@@ -106,6 +131,7 @@ class ReplyShelf(private val folder: File, private val sealer: Sealer) {
 
   @Synchronized
   fun wipe() {
+    wipes += 1
     going.clear()
     unwritten.clear()
     folder.deleteRecursively()

@@ -3,6 +3,7 @@ package expo.modules.chatpush.rules
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -134,7 +135,7 @@ class ReplyShelfTest {
     shelf().wipe()
     folder.mkdirs()
     File(folder, "a.reply").writeBytes(copy)
-    assertNull(shelf().take("a"))
+    assertThrows(UnreadReply::class.java) { shelf().take("a") }
   }
 
   @Test

@@ -933,7 +933,8 @@ and [Chat push previews and reply on Expo 58](https://github.com/xolace-official
   Android does the same (`ReplyShelf.kt`), each file sealed with a key of the phone's key store. Its
   job may run again after the phone stopped the app, maybe much later: it sends by itself only within 2
   minutes of the writing, and otherwise says that it couldn't confirm and leaves the reply to the outbox.
-  Where the file can't be written it says so at once, until the end is known.
+  Where the file can't be written it says so at once, until the end is known, and where it can't be
+  opened after a restart, once it has tried three times.
 - **A reply that is itself a crisis message** (the owner, 29 December 2026): its writer, and only
   they, get a quiet notification on that phone, titled "Xolace": "There's something for you in
   your chat." A tap opens the chat, where their help card waits. The reply route's answer says when

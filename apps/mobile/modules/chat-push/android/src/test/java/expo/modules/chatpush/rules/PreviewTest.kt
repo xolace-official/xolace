@@ -43,6 +43,15 @@ class PreviewTest {
   }
 
   @Test
+  fun `a picture is read small, and not at all where it is long and thin`() {
+    assertEquals(listOf(1, 1, 2, 16), listOf(100, 383, 384, 4000).map { sampleSizeOf(it, it, 192) })
+    assertEquals(2, sampleSizeOf(1200, 400, 192))
+    for ((width, height) in listOf(65_536 to 256, 256 to 65_536, 0 to 0, -1 to -1)) {
+      assertNull(sampleSizeOf(width, height, 192))
+    }
+  }
+
+  @Test
   fun `a reply reads its chat up to that message`() {
     assertTrue(push.copy(itemId = "x", ordinal = 6).isReadWith(push))
     assertTrue(push.isReadWith(push))

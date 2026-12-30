@@ -15,6 +15,7 @@ class ReplyTest {
   val temporary = TemporaryFolder()
   private val folder get() = File(temporary.root, "chat-replies")
   private val store = FakeStore(mine)
+  private var reading: () -> Unit = {}
   private val sealer = FakeSealer()
   private var clock = 1_000_000L
   private var answers = listOf<ServerAnswer?>()
@@ -28,10 +29,11 @@ class ReplyTest {
   private inner class FakeTray : Tray {
     val notices = mutableMapOf<String, ReplyNotice>()
     val cleared = mutableListOf<String>()
+    var chat: String? = "river"
     var showing: () -> Unit = {}
     var clearing: () -> Unit = {}
-    override fun show(notice: ReplyNotice, conversationId: String, key: String) {
-      assertEquals("river", conversationId)
+    override fun show(notice: ReplyNotice, conversationId: String?, key: String) {
+      assertEquals(chat, conversationId)
       showing()
       notices[key] = notice
     }
@@ -58,7 +60,11 @@ class ReplyTest {
 
   /** Each ask takes a second. */
   private fun desk() = ReplyDesk(
-    shelf, store, tray, now = { clock }, pause = { clock += it },
+    shelf,
+    object : CredentialStore by store {
+      override fun read() = store.read().also { reading() }
+    },
+    tray, now = { clock }, pause = { clock += it },
     ask = { path, body, _, timeoutMs ->
       assertEquals("/chat/push/reply", path)
       assertTrue(timeoutMs in REPLY_ASK_MS..10_000)
@@ -228,6 +234,52 @@ class ReplyTest {
     assertEquals(listOf(key), asked.map { it["clientId"] })
     assertEquals(ReplyNotice.NOT_SENT, tray.notices[key])
     assertEquals(listOf("On my way"), left())
+  }
+
+  @Test
+  fun `is sent after a restart once the phone can open it again`() {
+    val key = take().second
+    restart()
+    sealer.closedFor = 2
+    answers = listOf(done)
+    send(key, isAgain = true)
+    assertEquals(1, asked.size)
+    assertTrue(tray.notices.isEmpty())
+  }
+
+  @Test
+  fun `says that nobody knows where the phone can't open it after a restart, and leaves it for the app`() {
+    val key = take().second
+    restart()
+    sealer.closedFor = 3
+    tray.chat = null
+    send(key, isAgain = true)
+    assertEquals(emptyList<Any>(), asked)
+    assertEquals(mapOf(key to ReplyNotice.UNCONFIRMED), tray.notices.toMap())
+    assertEquals(listOf("On my way"), left())
+    assertEquals(1, ended)
+
+    // Nor is it said to the next person.
+    val next = take().second
+    restart()
+    sealer.closedFor = 3
+    tray.notices.clear()
+    tray.showing = { shelf.wipe() }
+    send(next, isAgain = true)
+    assertTrue(tray.notices.isEmpty())
+  }
+
+  @Test
+  fun `is not kept, sent or spoken of where they sign out just as it is written`() {
+    reading = {
+      store.kept = null
+      shelf.wipe()
+    }
+    tray.showing = { throw AssertionError("shows a notice") }
+    val (taken, key) = take()
+    assertTrue(taken)
+    assertNull(key)
+    assertFalse(folder.exists())
   }
 
   @Test

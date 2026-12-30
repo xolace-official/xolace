@@ -93,12 +93,12 @@ internal class ChatNotifications(private val context: Context) : Tray {
     post(push.itemId, Notification.Builder.recoverBuilder(context, there).setOnlyAlertOnce(true).build())
   }
 
-  override fun show(notice: ReplyNotice, conversationId: String, key: String) {
-    if (isInFront(conversationId)) {
+  override fun show(notice: ReplyNotice, conversationId: String?, key: String) {
+    if (conversationId != null && isInFront(conversationId)) {
       // The chat itself says how their message ended.
       return
     }
-    val data = JSONObject().put("type", CHAT_MESSAGE).put("conversationId", conversationId)
+    val data = JSONObject().put("type", CHAT_MESSAGE).putOpt("conversationId", conversationId)
     val identifier = NOTICE + key
     val builder = builder(identifier, data, System.currentTimeMillis())
       .setContentTitle(PLAIN.title)

@@ -8,9 +8,9 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
 import expo.modules.chatpush.rules.fetch
+import expo.modules.chatpush.rules.sampleSizeOf
 import expo.modules.chatpush.rules.upTo
 import java.net.URL
-import kotlin.math.max
 import kotlin.math.min
 
 private const val MOST_BYTES = 10 * 1024 * 1024
@@ -30,7 +30,7 @@ internal fun senderPicture(address: String, timeoutMs: Long): Bitmap? = try {
 private fun read(bytes: ByteArray): Bitmap? {
   val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
   BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-  options.inSampleSize = max(1, Integer.highestOneBit(max(1, min(options.outWidth, options.outHeight) / SIDE)))
+  options.inSampleSize = sampleSizeOf(options.outWidth, options.outHeight, SIDE) ?: return null
   options.inJustDecodeBounds = false
   return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
 }

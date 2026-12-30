@@ -31,7 +31,12 @@ class FakeSealer : Sealer {
     check(!isBroken)
     return turn(plain)
   }
-  override fun open(sealed: ByteArray) = turn(sealed)
+  /** How many times more it can't open anything. */
+  var closedFor = 0
+  override fun open(sealed: ByteArray): ByteArray {
+    check(closedFor-- <= 0)
+    return turn(sealed)
+  }
   override fun forget() {
     mask += 1
   }
