@@ -128,8 +128,10 @@ export interface Said {
 }
 
 /**
- * What was said with this message, `text`, and the `count` messages before it that everyone here
- * can read, oldest first.
+ * What was said with this message, `text`, and the `count` messages before it, oldest first:
+ * those everyone here can read, and its author's own that are still pending. Sent in quick
+ * succession, each is checked before the one before it is out, and contact details split across
+ * them would never be read whole.
  */
 export async function messageInContext(
 	ctx: QueryCtx,
@@ -138,30 +140,53 @@ export async function messageInContext(
 	count: number
 ): Promise<{ earlier: Said[]; message: Said } | null> {
 	const message = await saidIn(ctx, item, text);
-	if (!message) {
+	const { authorProfileId, conversationId, seq } = item;
+	if (!(message && authorProfileId)) {
 		return null;
 	}
-	const before = ctx.db
+	const released = ctx.db
 		.query("chat_items")
 		.withIndex("by_conversation_state_and_seq", (q) =>
 			q
-				.eq("conversationId", item.conversationId)
+				.eq("conversationId", conversationId)
 				.eq("state", "released")
-				.lt("seq", item.seq)
+				.lt("seq", seq)
 		)
 		.order("desc");
-	const earlier: Said[] = [];
-	for await (const other of before) {
-		if (earlier.length === count) {
+	const pending = await ctx.db
+		.query("chat_items")
+		.withIndex("by_conversation_author_state_and_seq", (q) =>
+			q
+				.eq("conversationId", conversationId)
+				.eq("authorProfileId", authorProfileId)
+				.eq("state", "pending")
+				.lt("seq", seq)
+		)
+		.order("desc")
+		.take(count);
+	const before: { said: Said; seq: number }[] = [];
+	const add = async (other: Item) => {
+		const isRead =
+			other.audience === undefined && !other.deletedAt && !other.hidden;
+		const said = isRead && (await saidIn(ctx, other));
+		if (said) {
+			before.push({ said, seq: other.seq });
+		}
+	};
+	for (const other of pending) {
+		await add(other);
+	}
+	const most = before.length + count;
+	for await (const other of released) {
+		if (before.length === most) {
 			break;
 		}
-		const readByAll =
-			other.audience === undefined && !other.deletedAt && !other.hidden;
-		const said = readByAll && (await saidIn(ctx, other));
-		if (said) {
-			earlier.unshift(said);
-		}
+		await add(other);
 	}
+	const earlier = before
+		.sort((one, two) => one.seq - two.seq)
+		.slice(-count)
+		.map(({ said }) => said);
 	return { earlier, message };
 }
 
