@@ -65,21 +65,32 @@ async function hasReflected(
 }
 
 /**
+ * Whether an old view still holds back a question for a first reflection: one with a
+ * topic, for someone still to reflect. Kept, so one they swapped away never comes back.
+ */
+export async function holdsBackFirst(
+	ctx: QueryCtx,
+	profile: Doc<"emotional_profiles">,
+	{ questionId }: Doc<"opening_question_views">
+): Promise<boolean> {
+	const question = await ctx.db.get("opening_questions", questionId);
+	return question?.topic !== undefined && !(await hasReflected(ctx, profile));
+}
+
+/**
  * The question for a first reflection, picked by what they told onboarding. None when
- * they have reflected, have no topic to use, or saw one of these in the last 14 days
- * (`seen`): one at a time, so a swap never leads to a second. None, too, with no
- * question switched on for their topics.
+ * they have reflected, have no topic to use, or ever saw one of these: a person gets
+ * one, so a swap never leads to a second. None, too, with no question switched on for
+ * their topics.
  */
 export async function firstQuestion(
 	ctx: QueryCtx,
 	profile: Doc<"emotional_profiles">,
 	{
 		order,
-		seen,
 		timeOfDay,
 	}: {
 		order: (a: Question, b: Question) => number;
-		seen: readonly Question["_id"][];
 		timeOfDay: NonNullable<Question["timeOfDay"]>;
 	}
 ): Promise<Question | null> {
@@ -90,8 +101,15 @@ export async function firstQuestion(
 	if (topics.length === 0) {
 		return null;
 	}
+	// Few: a view goes once it no longer holds a question back (`markShown`).
+	const views = await ctx.db
+		.query("opening_question_views")
+		.withIndex("by_emotionalProfileId_and_shownAt", (q) =>
+			q.eq("emotionalProfileId", profile._id)
+		)
+		.collect();
 	const shown = await Promise.all(
-		seen.map((id) => ctx.db.get("opening_questions", id))
+		views.map((view) => ctx.db.get("opening_questions", view.questionId))
 	);
 	if (shown.some((question) => question?.topic)) {
 		return null;

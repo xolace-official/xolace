@@ -3,7 +3,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { type MutationCtx, mutation, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
 import { hourlyNow, queryNowArg } from "../lib/queryClock";
-import { firstQuestion } from "./firstQuestion";
+import { firstQuestion, holdsBackFirst } from "./firstQuestion";
 import { openingTimeValidator } from "./validators";
 
 const DAY_MS = 86_400_000;
@@ -71,11 +71,7 @@ export const waiting = query({
 		const order = (a: Doc<"opening_questions">, b: Doc<"opening_questions">) =>
 			placeFor(profile._id, a._id) - placeFor(profile._id, b._id);
 		const first = clerkUserId
-			? await firstQuestion(ctx, profile, {
-					order,
-					seen: [...seenIds],
-					timeOfDay,
-				})
+			? await firstQuestion(ctx, profile, { order, timeOfDay })
 			: null;
 		const ordinary = [
 			...(await general(undefined)),
@@ -133,7 +129,9 @@ export const markShown = mutation({
 			)
 			.take(BATCH_SIZE);
 		for (const old of spent) {
-			await ctx.db.delete("opening_question_views", old._id);
+			if (!(await holdsBackFirst(ctx, profile, old))) {
+				await ctx.db.delete("opening_question_views", old._id);
+			}
 		}
 		return null;
 	},

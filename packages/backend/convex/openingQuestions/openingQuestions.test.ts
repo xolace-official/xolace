@@ -269,6 +269,21 @@ describe("a first reflection", () => {
 		expect((await asked()).text).toBe(ORDINARY);
 	});
 
+	it("never comes back once swapped away, and its view goes once they reflect", async () => {
+		await addTopics("work", "money");
+		await onboard(["work", "money"]);
+		await show((await asked()).questionId);
+		vi.setSystemTime(NOW + 2 * FOURTEEN_DAYS_MS);
+		expect((await asked()).text).toBe(ORDINARY);
+		await show((await asked()).questionId);
+		vi.setSystemTime(NOW + 4 * FOURTEEN_DAYS_MS);
+		expect((await asked()).text).toBe(ORDINARY);
+		await seedSession(user.root, user.profileId, { rawInputLength: 9 });
+		const { questionId } = await asked();
+		await show(questionId);
+		expect((await views()).map((v) => v.questionId)).toEqual([questionId]);
+	});
+
 	it.each<[string, Partial<Doc<"sessions">>, string]>([
 		["one that never got their words", { state: "abandoned" }, "work"],
 		["one they left", { rawInputLength: 9, state: "abandoned" }, ORDINARY],
