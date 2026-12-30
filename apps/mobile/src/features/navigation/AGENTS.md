@@ -42,7 +42,9 @@ check-in on its own. Where a screen PR adds to the shell:
   `moved-paths.test.ts` checks all three.
 - **Notification taps** follow the stack rule in `apps/mobile/AGENTS.md`
   (`notificationTapPlan`: home is `dismissTo("/today")`, except on a held screen in
-  `src/lib/held-routes.ts`, where a tap tears nothing down but a sheet that may close). A
-  tap closes the sheets on the way first. **A new sheet needs its line in `SHEETS_ON_TAP`** (`src/lib/sheets-on-tap.ts`):
-  `keeps words` if it can hold words, `stays` if it runs something or shows crisis help.
-  **Crisis help drawn inside a page** calls `useHoldsForHelp` (`src/lib/open-help.ts`), or a tap can take the page away or strand them above it.
+  `src/lib/held-routes.ts`, where a tap tears nothing down but a sheet that may close).
+  The chat list is a tab, with no way back to what is under it, so over what stays a tap
+  that leads there goes nowhere. A tap closes the sheets on the way first. **A new sheet
+  needs its line in `SHEETS_ON_TAP`** (`src/lib/sheets-on-tap.ts`): `keeps words` if it can hold words, `stays` if it runs something or shows crisis help.
+  **Crisis help drawn inside a page** calls `useHoldsForHelp` (`src/lib/open-help.ts`), or
+  a tap can take the page away or strand them above it.

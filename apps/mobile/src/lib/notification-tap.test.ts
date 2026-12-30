@@ -163,17 +163,11 @@ describe("notificationTapPlan", () => {
 				navigation: { action: isConnect ? "dismissTo" : "navigate", href },
 			});
 		}
-		// They chose to go, but what they are in the middle of stays beneath: a recording, a talk,
-		// Help, a chat that may have a crisis card in it.
-		for (const pathname of [
-			"/voice-vent",
-			"/talk",
-			"/crisis-resources",
-			"/chat/c2",
-		]) {
-			expect(notificationTapPlan(data, "Hi", 7, pathname)).toEqual({
-				navigation: { action: "navigate", href },
-			});
+		// What they are in the middle of stays beneath a screen that has Back. The chats have none.
+		for (const pathname of ["/voice-vent", "/talk", "/crisis-resources"]) {
+			expect(notificationTapPlan(data, "Hi", 7, pathname)).toEqual(
+				isConnect ? {} : { navigation: { action: "navigate", href } }
+			);
 		}
 	});
 

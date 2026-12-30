@@ -212,46 +212,81 @@ describe("a tap with a sheet that is where it leads", () => {
 	});
 });
 
+/** Those that lead to the chat list, which has no way back to what is under it. */
+const TO_CHATS: [string, Record<string, unknown>][] = [
+	["a no", DECLINED],
+	["a request that ran out", { requestId: "r1", type: "chat_expired" }],
+	["an old request", { conversationId: "c1", type: "chat_request" }],
+	["an old no", { conversationId: "c1", type: "chat_declined" }],
+	["an old yes that names no chat", { type: "chat_accepted" }],
+];
+/** Every screen a tap must leave where it is. */
+const STAYS = [
+	"age-gate",
+	"check-in",
+	"crisis-resources",
+	"kits/link",
+	"kits/make",
+	"kits/share",
+	"kits/timer",
+	"more-talk-time",
+	"peer-reflections",
+	"pieces/sections",
+	"session-end",
+	"settings/delete",
+	"sit-with-this",
+	"talk",
+	"trusted-bridge",
+	"upgrade",
+	"voice-vent",
+];
+
 describe("a tap with something open that must stay", () => {
-	it.each(["voice-vent", "talk", "crisis-resources", "session-end"])(
-		"keeps %s, under a sheet and under a page",
-		(held) => {
-			for (const above of ["talk-style", "kindling"]) {
-				const plan = tap(DECLINED, over(held, above), `/${above}`);
-				expect(closed(plan)).toEqual(
-					above === "talk-style" ? ["talk-style-1"] : []
-				);
-				// `dismissTo` would take it away.
-				expect(plan.navigation?.action).toBe("navigate");
-				expect(tap(NUDGE, over(held, above), `/${above}`)).toEqual({
-					banner: { content: "Hi", notificationId: "n1" },
-					logId: "n1",
-				});
+	it.each(TO_CHATS)("goes nowhere for %s", (_, data) => {
+		for (const name of STAYS) {
+			for (const root of [
+				over(name),
+				over(name, "talk-style"),
+				over(name, "kindling"),
+				over(name, chat("c2")),
+			]) {
+				expect(tap(data, root, `/${name}`)).toEqual({});
 			}
 		}
-	);
-
-	it.each([
-		"age-gate",
-		"check-in",
-		"kits/link",
-		"kits/share",
-		"kits/timer",
-		"more-talk-time",
-		"pieces/sections",
-		"settings/delete",
-		"upgrade",
-		"a-sheet-nobody-placed",
-	])("keeps %s and all beneath it", (name) => {
-		const plan = tap(MESSAGE, over("xolacers", name), `/${name}`);
-		expect(closed(plan)).toEqual([]);
-		expect(plan.navigation?.action).toBe("navigate");
 	});
 
-	it("doesn't take away a sheet that stays, to get to the chats", () => {
-		const plan = tap(DECLINED, over("upgrade"), "/upgrade");
-		expect(plan.navigation?.action).toBe("navigate");
-		expect(tap(NUDGE, over("upgrade"), "/upgrade").navigation).toBe(undefined);
+	it("opens what has Back over it: a chat, a request, a letter, an announcement", () => {
+		const announced = { conversationId: "c1", type: "chat_announcement" };
+		for (const name of STAYS) {
+			for (const data of [MESSAGE, REQUEST, LETTER, announced]) {
+				const { closes, navigation } = tap(data, over(name), `/${name}`);
+				expect(closes).toBeUndefined();
+				expect(["navigate", "push"]).toContain(navigation?.action);
+			}
+		}
+	});
+
+	it("closes a sheet over it for a chat, and leaves a nudge as a banner", () => {
+		for (const name of STAYS) {
+			const root = over(name, "talk-style");
+			expect(closed(tap(MESSAGE, root, "/talk-style"))).toEqual([
+				"talk-style-1",
+			]);
+			expect(tap(NUDGE, root, "/talk-style")).toEqual({
+				banner: { content: "Hi", notificationId: "n1" },
+				logId: "n1",
+			});
+		}
+	});
+
+	it("still goes to the chats from a chat, which is in that list", () => {
+		for (const open of [chat("c2"), "xolace-channel"]) {
+			const plan = tap(DECLINED, over(open), "/chat/c2");
+			expect(plan.navigation).toMatchObject({
+				action: "navigate",
+				href: { pathname: "/connect" },
+			});
+		}
 	});
 
 	it("shows a new insight only as a banner over it", () => {
@@ -315,9 +350,10 @@ describe("a tap with a sheet that holds words", () => {
 
 	it.each(SHEETS)("keeps %s while it sends them, or can't", (name) => {
 		for (const root of [over("xolacers", name), opens(name, true)]) {
-			const plan = tap(DECLINED, root, `/${name}`);
+			const plan = tap(MESSAGE, root, `/${name}`);
 			expect(closed(plan)).toEqual([]);
 			expect(plan.navigation?.action).toBe("navigate");
+			expect(tap(DECLINED, root, `/${name}`)).toEqual({});
 		}
 	});
 
@@ -334,19 +370,21 @@ describe("a tap with a sheet that holds words", () => {
 				],
 			},
 		};
-		const plan = tap(DECLINED, over(making), "/kits/make/item");
+		const plan = tap(MESSAGE, over(making), "/kits/make/item");
 		expect(plan.closes).toEqual([
 			{ source: "kits/make/item-1", target: "in-make" },
 		]);
 		expect(plan.navigation?.action).toBe("navigate");
+		expect(tap(DECLINED, over(making), "/kits/make/item")).toEqual({});
 	});
 
 	it("doesn't take them away from under a page", () => {
 		opens("feedback");
 		const root = over("feedback", "release-notes");
-		const under = tap(DECLINED, root, "/release-notes");
+		const under = tap(MESSAGE, root, "/release-notes");
 		expect(closed(under)).toEqual([]);
 		expect(under.navigation?.action).toBe("navigate");
+		expect(tap(DECLINED, root, "/release-notes")).toEqual({});
 	});
 });
 

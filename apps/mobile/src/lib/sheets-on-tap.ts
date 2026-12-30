@@ -7,7 +7,7 @@ import { canLetGo } from "@/lib/kept-words";
  * - `keeps words`: it closes too, and what they wrote is back when they open it again. It needs
  *   `useWordsBack` and `useKeepsWords`, without which it stays.
  * - `stays`: it runs something, comes only once, or shows crisis help. The new screen opens over it,
- *   and Back returns to it.
+ *   and Back returns to it. The chat list has no Back, so a tap that leads there goes nowhere.
  *
  * A test fails for a sheet that isn't here, which stays until it is.
  */
@@ -95,8 +95,10 @@ export interface SheetsOnTap {
 	readonly closes: readonly SheetToClose[];
 	/** What is in front once those are closed. */
 	readonly front?: Named;
-	/** Something is open that going back down the stack would take away. */
+	/** Something is open that going home would take away. */
 	readonly keeps: boolean;
+	/** Something is open that they would lose under the chats, which have no way back: all but a chat. */
+	readonly stays: boolean;
 }
 
 /** Groups, `index` and expo-router's own `__root` are in no path. */
@@ -158,7 +160,7 @@ export function sheetsOnTap(
 	const walk = (
 		stack: OpenScreens,
 		parent: string
-	): Omit<SheetsOnTap, "closes"> => {
+	): Omit<SheetsOnTap, "closes" | "keeps"> => {
 		const routes = [...opened(stack)];
 		let route = routes.pop();
 		while (route) {
@@ -173,7 +175,7 @@ export function sheetsOnTap(
 			route = routes.pop();
 		}
 		if (!route) {
-			return { keeps: false };
+			return { stays: false };
 		}
 		const name = nameIn(parent, route);
 		const beneath = routes.some((under) => holds(under, nameIn(parent, under)));
@@ -181,11 +183,16 @@ export function sheetsOnTap(
 		const front = inside ? inside.front : { name, params: route.params };
 		return {
 			front,
-			keeps:
+			stays:
 				beneath ||
 				isKept(name) ||
-				(inside ? inside.keeps : isHeldRoute(`/${name}`)),
+				(inside ? inside.stays : isHeldRoute(`/${name}`) && !CHATS.has(name)),
 		};
 	};
-	return root ? { closes, ...walk(root, "") } : { closes, keeps: false };
+	if (!root) {
+		return { closes, keeps: false, stays: false };
+	}
+	const { front, stays } = walk(root, "");
+	const keeps = stays || (front !== undefined && CHATS.has(front.name));
+	return { closes, front, keeps, stays };
 }
