@@ -21,8 +21,7 @@ tag**, **timeline**, **message**, **card**, **timeline event**, **resting**, **e
 app copy. (Stream's own words, like a Stream "channel", appear only where Stream is
 meant.)
 
-The first store build with Chat v1 is called **`<v1>`** below (a version after 1.19.0;
-its number is set at release).
+The first store build with Chat v1 is called **`<v1>`** below (1.20.0).
 
 ---
 

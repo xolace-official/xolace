@@ -6,7 +6,7 @@ Convex), from weeks before to 30 days after. Work through it from top to bottom.
 **A person does all of this, never an agent.** Why it is one switch for everyone:
 [ADR 0019](../adr/0019-chat-leaves-stream-on-one-reversible-flag-day.md).
 
-- **`<v1>`** is the first store version with the new chat. An **old build** is any version before it.
+- **`<v1>`** is the first store version with the new chat: **1.20.0**. An **old build** is any version before it.
 - **The switch** is `CHAT_V1_LIVE` in Convex.
 - **Owner**: decides, and talks to OpenAI, the lawyer and the stores. **Release**: has production
   Convex, Clerk, Expo and Apple access. **Staff**: signs in to admin. One person can be all three.
@@ -33,7 +33,7 @@ Convex), from weeks before to 30 days after. Work through it from top to bottom.
 **The rehearsal and the app**
 
 - [ ] 10\. Rehearse on staging with an old build and a new one (Owner, Staff)
-- [ ] 11\. Set the version, sign the iPhone notification extension, and check that build (Release)
+- [ ] 11\. Check the version, sign the iPhone notification extension, and check that build (Release)
 - [ ] 12\. Build for the stores, and hold both releases (Release)
 
 **The day: 13 to 21 in one go, in this order**
@@ -151,7 +151,7 @@ run, or the owner accepts them as they are. Too low fills `/chat-reports`; too h
 ### 7. Release the server, without mobile
 
 **First build today's app** for step 10, on iPhone and Android. Do it before the merge: after it, a preview build
-from `main` has the new chat, and still calls itself 1.19.0. On `main` as it is now (`c1fc25ca7`), in `apps/mobile`:
+from `main` has the new chat. On `main` as it is now (`c1fc25ca7`), in `apps/mobile`:
 
 ```sh
 bunx eas-cli build --profile preview
@@ -217,12 +217,12 @@ The device checks still open are in [the ticket's comments](https://github.com/x
 
 **If anything here fails:** stop, and have it fixed. This is what the rehearsal is for.
 
-### 11. Set the version, sign the extension, check the build
+### 11. Check the version, sign the extension, check the build
 
 First, in a PR to `dev`:
 
-- **The version:** `version` in `apps/mobile/app.config.ts` and `package.json` goes above 1.19.0. That is `<v1>`. Without
-  it, the minimum in step 21 stops nobody on 1.19.0.
+- **The version:** check that `apps/mobile/app.config.ts` says 1.20.0. If a store version went out as 1.20.0 without the
+  new chat, `<v1>` needs a higher number: the minimum in step 21 stops only what is below it.
 - **The new chat:** as long as `apps/mobile/src/lib/chat-v1.ts` reads `EXPO_PUBLIC_CHAT_V1`, set it to `"1"` in the
   `production` profile of `apps/mobile/eas.json`, and in every job of `apps/mobile/.eas/workflows/release.yml` that sets
   `APP_VARIANT`. Without the first, the build has the old chat, no extension to sign and no new notifications.
