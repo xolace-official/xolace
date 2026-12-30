@@ -79,6 +79,9 @@ describe("the swap button steps aside", () => {
 
 	it("but comes back when no keyboard opens", () => {
 		open(true);
+		// Reflect focuses the field a moment after it opens: a keyboard may still come.
+		wait(500);
+		expect(hook.result()).toBe(true);
 		wait(5000);
 		expect(hook.result()).toBe(false);
 	});
