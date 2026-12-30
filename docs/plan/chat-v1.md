@@ -21,8 +21,7 @@ tag**, **timeline**, **message**, **card**, **timeline event**, **resting**, **e
 app copy. (Stream's own words, like a Stream "channel", appear only where Stream is
 meant.)
 
-The first store build with Chat v1 is called **`<v1>`** below (a version after 1.19.0;
-its number is set at release).
+The first store build with Chat v1 is called **`<v1>`** below (1.20.0).
 
 ---
 
@@ -1266,12 +1265,12 @@ announcements included, on every build from 1.8.0).
 - `blockConversation` closes the Convex rows first, then freezes Stream best-effort, tried
   again by itself a few times (this fix ships in the dark deploy, whatever the switch says).
   A block from v1 freezes the pair's Stream channels too, since an old build can write there.
-- `/webhooks/stream` stops pushing Xolacer chat messages, which two old builds with a chat
+- `/webhooks/stream` stops pushing Xolacer chat messages, which an old build with a chat
   open can still send; it goes on counting them and checking them for a crisis. Announcement
-  pushes to old builds continue until the Stream channel freezes.
-- Every pair's Stream channel freezes right after the flip (§10 step 6), so that nobody
-  writes on Stream what the other person, on v1, never gets. Switching back off unfreezes
-  them, but for those of a closed chat: a blocked one stays frozen.
+  pushes to old builds continue until Stream goes.
+- The pairs' Stream channels are **not** frozen at the flip (the owner, 30 December 2026). So
+  someone on an old build can still write there to a person on v1, who never gets it. The
+  downsides accepted with it: `docs/setup/chat-switch-day.md`.
 - The others keep their shapes. Whatever the switch says, a Xolacer whose chat was taken from
   them gets what someone who was never in it gets, and `getConversation` tells the person who
   was blocked `xolacer_left`.
@@ -1283,7 +1282,9 @@ does nothing; the rest keep the shapes above. Each gets a `DEPRECATIONS.md` entr
 ## 10. The flag day
 
 ADR 0019's steps, with who does each. "A person" means the owner or someone they name;
-agents never deploy, set prod env vars, or run anything against staging or prod.
+agents never deploy, set prod env vars, or run anything against staging or prod. **The steps
+that person follows, in order and with the commands, are in
+[`docs/setup/chat-switch-day.md`](../setup/chat-switch-day.md)**; this is what they are for.
 
 1. **Before the flip, in parallel with the build:**
    - A person requests **Zero Data Retention** on the OpenAI project, and records when
@@ -1312,22 +1313,17 @@ agents never deploy, set prod env vars, or run anything against staging or prod.
      chat with the "Earlier messages" line; send and receive; a blocked message; a fail-open
      release; an announcement push reaching only `<v1>`; a preview and a Reply from the
      notification on a physical iPhone and an Android phone.
-   - An old build with a chat open at the flip can't send once the channels are frozen, and
-     a crisis card already on its way still arrives.
-   - Flip back and forth once, freezing and unfreezing the pairs' channels; both sides
-     recover, and a blocked chat stays frozen.
+   - Flip back and forth once; both sides recover, and a blocked chat stays blocked.
 6. **The flip**, once `<v1>` is live in both stores, Zero Data Retention is confirmed, the
    measured p95 is under the ~1.5s fail-open budget, and the rehearsal passed. A person:
    - sends a last Stream announcement ("Chat has moved: update Xolace to keep getting
-     news and your Xolacer chats"), then freezes the Stream channel;
-   - sets `CHAT_V1_LIVE` on prod, then freezes every pair's Stream channel (after, as until
-     then an old build can still accept a request and make one). Switching it back off, they
-     unfreeze them after;
-   - publishes the welcome announcement from admin `/announcements`;
+     news and your Xolacer chats");
    - puts the new privacy policy live at the URL `legal-content.ts` links
-     (`xolaceinc.com/privacy` today);
-   - with a staff pair (one old build, one `<v1>`), runs step 5's checklist within the
-     hour, and watches Sentry and Convex logs for 24 hours.
+     (`xolaceinc.com/privacy` today), before the switch: the intro links to it;
+   - sets `CHAT_V1_LIVE` on prod;
+   - publishes the welcome announcement from admin `/announcements`;
+   - with a staff pair on two `<v1>` phones, and an old build beside them, runs the guide's
+     production checks within the hour, and watches Sentry and Convex logs for 24 hours.
 7. **Raise each store's minimum** to `<v1>` in admin `/app-version` as soon as `<v1>` is
    live in that store (an exception to the every-fifth-minor habit). Builds from 1.18 on
    show "Update to continue".
@@ -1533,7 +1529,7 @@ order matters only for dependencies.
 | M3 | **The thread (§8.2):** list, keyboard (1.25.1), header and composer (glass and not), bubbles, receipts, send and arrival, states, announcements mode; then long-press, reactions, reply and quote, edit and delete, report sheet. May split in two PRs at the "then" | B2, B3, B6, M1 | M2 |
 | M4 | **The seeker's side (§8.7):** the roster sheet and its stack, the Xolacer's page and its pinned button, the swipe primer, the waiting strip on Connect, the `safety_tips` order, the rating sheet and changing a rating | B4, M2, M3 | M5 |
 | M5 | **Native pushes (§7.4):** the config plugin and NSE, the Swift reply delegate, the Kotlin service and reply receiver, the credential store, the JS hand-off to the outbox, tray clearing, settings (§8.5) | B8, M1 | M4 |
-| M6 | **`<v1>`:** holding and intro screens, deleting Stream's local data on first launch, removing the Stream SDK and op-sqlite, Connect is v1 for everyone, "Open your chats", privacy and settings copy. In the backend, what a person runs to freeze and unfreeze every pair's Stream channel at the flip (§9.2) | every slice above | — |
+| M6 | **`<v1>`:** holding and intro screens, deleting Stream's local data on first launch, removing the Stream SDK and op-sqlite, Connect is v1 for everyone, "Open your chats", privacy and settings copy | every slice above | — |
 | D1 | **Stream deleted (flag day step 8):** `integrations/stream.ts`, `streamSetup`, the SDK, the `contact_leak` blocklist and URL detection, the Haiku `moderateChatMessage` path and `flagMessage`'s Stream call go; `getStreamToken` throws `chat_moved`; the webhook is a no-op; `DEPRECATIONS.md` entries; `chat_moderation_events` leaves the boundary allow-list | the deletion | — |
 
 M2 and M3 can start against B3's functions with B2's check stubbed to release at once.

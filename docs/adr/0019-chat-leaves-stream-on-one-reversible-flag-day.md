@@ -24,7 +24,8 @@ Decided in [The switch-over plan](https://github.com/xolace-official/xolace/issu
 
 **At the flip**
 - **Old builds** keep announcements and lose Xolacer chat. `directory` returns `[]`, `myConversations` returns only the announcements row, and request, resume and accept refuse with a message to update.
-- **Announcements:** staff post one last Stream announcement telling people to update, then the Stream channel freezes. Convex announcements start empty with a welcome post. Nothing is imported.
+- **Announcements:** staff post one last Stream announcement telling people to update, and nothing more there. Convex announcements start empty with a welcome post. Nothing is imported.
+- **Pairs' Stream channels** aren't frozen (owner's decision, 30 December 2026). Someone on an old build with a chat open can go on writing there, and a person on v1 never gets it. Building a freeze and its way back wasn't worth delaying v1; the raised minimum ends it for builds from 1.18 on.
 - **Existing rows:** requests and chats carry over as they are. The flip time is stored once, and a chat that started before it opens with one line saying earlier messages aren't available.
 - **Pushes:** v1 announcement pushes use a new type and go only to push tokens registered with an app version, which only v1 builds send. Old builds never get a push they can't open.
 - **The intro screen:** v1 shows it once per person, before the chat list on the first visit to Connect. It covers what's new, that earlier messages are gone, that chat isn't end-to-end encrypted and why, and the policy change. The new privacy policy goes live on the web at the same moment.
@@ -37,7 +38,7 @@ Decided in [The switch-over plan](https://github.com/xolace-official/xolace/issu
   - The webhook returns 200 and does nothing.
   - The rest keep their flip-day answers.
   - Each gets a `DEPRECATIONS.md` entry, `remove-after: app >= <first Chat v1 version>`.
-- `integrations/stream.ts`, the Stream SDK, and the Stream-only moderation (the `contact_leak` blocklist, URL detection, the Haiku `moderateChatMessage` path) are removed. After the flip they run only for what two old builds with a chat open still write to each other there.
+- `integrations/stream.ts`, the Stream SDK, and the Stream-only moderation (the `contact_leak` blocklist, URL detection, the Haiku `moderateChatMessage` path) are removed. After the flip they run only for what old builds with a chat open still write there.
 - Stream comes off the sub-processor list.
 
 ## Considered options
