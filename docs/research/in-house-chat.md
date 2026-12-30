@@ -384,7 +384,7 @@ Notes on the sketch:
 - **Limits are comfortable:** 16 MiB and 32,000 documents scanned per query, 1 MiB per document [V]. A page of 30-50 text messages with reactions joined is small.
   - Join reactions per page through the `by_message` index, or keep a small denormalized `reactionSummary` on the message, written by the reaction mutation.
   - Avoid patching the message document on every reaction in busy circles; per-user reaction rows avoid hot-document conflicts.
-- **Inbox:** member rows by profile, joined to their conversations. The list is small: caps are 8 open conversations per Xolacer and 3 per seeker (`xolacerChat.ts:167-184`) [V]. Today's `myConversations` keeps its role-aware shaping.
+- **Inbox:** member rows by profile, joined to their conversations. The caps (8 open conversations per Xolacer, 3 per seeker, `xolacerChat.ts:167-184` [V]) cover open chats only: ended ones stay, so the list grows, and the inbox reads it in order off each person's own state row (`docs/plan/chat-v1.md` §1.1, `chat_states.lastItemAt`). Today's `myConversations` keeps its role-aware shaping.
 - **No gaps to manage online.** While connected, subscriptions are consistent ("a consistent view of the query results based on a single state" [V]). Gaps exist only in an offline cache (next section).
 
 ### Offline (the biggest thing Stream gives us)

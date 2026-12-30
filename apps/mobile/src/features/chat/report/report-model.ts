@@ -34,6 +34,8 @@ export interface Reported {
 	place: Place;
 	/** What staff will see of them. */
 	sees: "chat" | "page" | "person";
+	/** The chat was taken from them as they wrote: a block is no longer theirs to make here. */
+	taken?: boolean;
 }
 
 /** From their page a block ends the chat the two have, so it says what that does. */

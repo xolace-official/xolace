@@ -112,6 +112,22 @@ describe("read receipts", () => {
 		expect((await seenBy(seeker, chat)).row?.lastItemRead).toBe(false);
 	});
 
+	it("are kept apart from the reader's own state, which the other's screens never read", async () => {
+		const chat = await openChat();
+		const { conversationId, root, seeker, xolacer } = chat;
+		const first = await say(seeker, chat);
+		await read(xolacer, chat, first);
+		await read(xolacer, chat, await say(seeker, chat));
+		await read(xolacer, chat, first);
+
+		const receipts = await root.run((ctx) =>
+			ctx.db.query("chat_receipts").collect()
+		);
+		expect(
+			receipts.map(({ _id, _creationTime, ...receipt }) => receipt)
+		).toEqual([{ conversationId, ordinal: 2, profileId: xolacer.profileId }]);
+	});
+
 	it.each([
 		["the reader", "xolacer"],
 		["the author", "seeker"],

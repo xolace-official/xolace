@@ -257,6 +257,18 @@ export const chatTables = {
 		.index("by_item_and_profile", ["itemId", "profileId"])
 		.index("by_profile", ["profileId"]),
 
+	/**
+	 * How far each person has let the other know they read, once they have. Apart from
+	 * `chat_states`: the other's thread and list read this row, and a query runs again for any
+	 * change to a row it read, so on that one it would for every count, mute and push of theirs.
+	 */
+	chat_receipts: defineTable({
+		conversationId: v.id("chat_conversations"),
+		/** Only what was read while both people had read receipts on (`chat/receipts.ts`). */
+		ordinal: v.number(),
+		profileId: v.id("emotional_profiles"),
+	}).index("by_conversation_and_profile", ["conversationId", "profileId"]),
+
 	/** What messages said before they were deleted, edited or hidden (ADR 0016). No client reads it. */
 	chat_removed_text: defineTable({
 		/** Absent on an announcement, which has `staff`. */
@@ -286,6 +298,12 @@ export const chatTables = {
 		/** When they archived it. Absent: it is in their list (`core/archive.ts`). */
 		archivedAt: v.optional(v.number()),
 		conversationId: v.id("chat_conversations"),
+		/**
+		 * The conversation's `lastItemAt`, while they can read it: their list reads in order off the
+		 * index and never the chats beyond what it shows (`placeInLists`). Absent on what is in
+		 * nobody's list: the announcements, and a chat taken from them.
+		 */
+		lastItemAt: v.optional(v.number()),
 		/** When a push here last sounded. Absent: never, or they have read the chat since. */
 		lastPushedAt: v.optional(v.number()),
 		/** What it was about: a message, or the chat picked back up. */
@@ -295,11 +313,6 @@ export const chatTables = {
 		profileId: v.id("emotional_profiles"),
 		readOrdinal: v.number(),
 		readSeq: v.number(),
-		/**
-		 * How far they had read while both people had read receipts on: all the other may ever
-		 * learn. Behind `readOrdinal` by what they read otherwise. Absent: nothing.
-		 */
-		receiptOrdinal: v.optional(v.number()),
 		/** Others' messages released past `readOrdinal`, up to 100 (`core/unread.ts`). Absent: none. */
 		unread: v.optional(v.number()),
 		/**
@@ -310,6 +323,11 @@ export const chatTables = {
 	})
 		.index("by_conversation_and_profile", ["conversationId", "profileId"])
 		.index("by_profile_and_archivedAt", ["profileId", "archivedAt"])
+		.index("by_profile_archivedAt_and_lastItemAt", [
+			"profileId",
+			"archivedAt",
+			"lastItemAt",
+		])
 		.index("by_profile_and_unread", ["profileId", "unread"]),
 
 	/** Apart from every other table (`core/typing.ts`). A row outlives its `until`: read past it. */

@@ -15,7 +15,7 @@ import {
 	seekerCounted,
 } from "../xolacers/pause";
 import { rowOf } from "../xolacers/read";
-import { hasBlocked } from "./core/blocks";
+import { hasBlocked, takenByBlock } from "./core/blocks";
 import {
 	counterpartOf,
 	type Membership,
@@ -198,12 +198,17 @@ async function isLongGone(
 	return deletedAt !== undefined && deletedAt + HELD_FOR_MS <= now;
 }
 
-/** In any chat the caller can read, whatever stops them writing there. */
+/**
+ * In any chat the caller can read, whatever stops them writing there, and in one the other's block
+ * took from them: nothing was written there since, so it keeps what they read.
+ */
 export const file = internalMutation({
 	args: { ...personArgs, itemId: v.optional(v.id("chat_items")) },
 	handler: async (ctx, { conversationId, itemId, ...said }) =>
 		await fileReport(ctx, said, async (callerId, now) => {
-			const membership = await membershipOf(ctx, conversationId, callerId);
+			const membership =
+				(await membershipOf(ctx, conversationId, callerId)) ??
+				(await takenByBlock(ctx, conversationId, callerId));
 			const other = membership && (await counterpartOf(ctx, membership));
 			if (!other) {
 				throw chatNotFound();

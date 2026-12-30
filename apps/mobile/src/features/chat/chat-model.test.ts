@@ -195,6 +195,16 @@ describe("the thread", () => {
 		]);
 	});
 
+	it("shows a message with a part this build doesn't know as its fallback text", () => {
+		const later = {
+			...message(2, false, ""),
+			fallbackText: "Photo",
+			parts: [{ type: "image", url: "https://example.com/a.jpg" }],
+		} as unknown as TimelineItem;
+		expect(itemText(later, "River")).toBe("Photo");
+		expect(messagesOf(rowsOf([later])).at(-1)).toMatchObject({ text: "Photo" });
+	});
+
 	it("shows a card this build doesn't know as its fallback text", () => {
 		const later = {
 			...card(ACCEPTED, { kind: "xolacer_crisis_guide" }),

@@ -73,8 +73,9 @@ function useOnPage(xolacerProfileId: string | undefined): Known {
 }
 
 /**
- * Who the sheet is about. A request that lapses, or a page that goes, under them can still be
- * reported, as the server has it; a chat that was taken from them can't.
+ * Who the sheet is about. A request that lapses, a page that goes, or a chat that is taken, under
+ * them can still be reported, as the server has it: after a block it keeps what they read, and it
+ * refuses a chat that went another way.
  */
 export function useReported(route: ReportRoute): Known {
 	const live = isOn(useQuery(api.chat.reads.status, {}));
@@ -84,16 +85,16 @@ export function useReported(route: ReportRoute): Known {
 	const onPage = useOnPage(
 		conversationId || requestId ? undefined : xolacerProfileId
 	);
-	const met = requestId ? asker : onPage;
 	const [held, setHeld] = useState<Reported | undefined>(undefined);
-	if (met && !held) {
-		setHeld(met);
+	const before = requestId ? asker : onPage;
+	const met = conversationId ? inChat : before;
+	// The last they saw, not the first: the chat may have filled since the sheet opened.
+	const latest = met && conversationId ? { ...met, taken: true } : met;
+	if (latest && JSON.stringify(latest) !== JSON.stringify(held)) {
+		setHeld(latest);
 	}
 	if (live === false) {
 		return null;
-	}
-	if (conversationId) {
-		return inChat;
 	}
 	return met ?? held ?? met;
 }

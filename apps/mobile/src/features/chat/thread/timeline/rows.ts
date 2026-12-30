@@ -8,7 +8,7 @@ import { startOfDay } from "@/lib/date";
 import type { Closed } from "../../chat-model";
 import { COPY } from "../../copy";
 import { ONE_EMOJI } from "../../emoji/character";
-import { itemText, type TimelineItem } from "../../item-text";
+import { itemText, partsText, type TimelineItem } from "../../item-text";
 import type { Editable } from "../../outbox/drafts";
 import { type Receipt, receiptsIn } from "../../receipts";
 import { clockTime, daysAgo } from "../../times";
@@ -235,10 +235,13 @@ const theirsToReport = ({ mine, removed }: TimelineItem) =>
 	!mine && removed !== "hidden";
 
 /** One that was taken back is drawn as any message is. */
-function announcementOf({ counts, parts, removed, title }: TimelineItem) {
-	const text = parts.map((part) => part.text).join("\n");
+function announcementOf(item: TimelineItem) {
+	const { counts, parts, removed, title } = item;
+	const text = partsText(item);
 	// Whoever publishes one puts it all in one part, which its links go by.
-	const facets = parts.length === 1 ? parts[0]?.facets : undefined;
+	const [only] = parts;
+	const facets =
+		parts.length === 1 && only?.type === "text" ? only.facets : undefined;
 	return removed
 		? undefined
 		: {

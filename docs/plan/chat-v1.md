@@ -122,16 +122,28 @@ mark-read never re-runs roster reads (ADR 0015).
 |---|---|---|
 | `conversationId`, `profileId` | ids | Created at accept for members; on first open for announcements |
 | `readSeq`, `readOrdinal` | number | Clamped and monotonic. Only the person's own `markRead` moves them, never a send |
-| `receiptOrdinal` | optional number | How far the others may know they read (§4): moves with `readOrdinal`, but only while both people have read receipts on and neither has blocked the other |
 | `unread` | optional number | Others' messages released past `readOrdinal`, up to 100 (§4). Absent: none |
 | `mute` | optional `{ until? }` | No `until` means until turned back on |
 | `archivedAt` | optional number | Archived while it is there. A message from someone else takes it away as it is released; nothing else said or done there does, so `rested`, `ended` and their own messages never bring it back. The archived screen pages by it (`by_profile_and_archivedAt`), the last archived first |
+| `lastItemAt` | optional number | The conversation's `lastItemAt`, kept on the row of each member who can read it (`placeInLists`), so the inbox reads its 200 latest in order off `by_profile_archivedAt_and_lastItemAt` and nothing beyond them. Absent for the announcements and for a chat taken from the person |
 | `markedUnread` | optional boolean | Set by swipe-right "unread", and as a chat ends with something unread (§4); cleared by `markRead`. Shows the row as unread with no count |
 | `unreadAtEnd` | optional number | What `unread` was as the chat ended, when that alone set `markedUnread`. The mark goes once nothing is left to read, or the chat is reopened; one the person made themselves stays |
 | `lastPushedAt` | optional number | The 2-minute push window, per person per conversation |
 | `lastPushedItemId` | optional id | What sounded: a message, or the chat picked back up. Reading it ends the window (§7.2) |
 
-Indexes: `by_conversation_and_profile`, `by_profile_and_unread` (the badge).
+Indexes: `by_conversation_and_profile`, `by_profile_and_unread` (the badge), `by_profile_and_archivedAt`, `by_profile_archivedAt_and_lastItemAt` (the inbox).
+
+**`chat_receipts`**: how far each person has let the other know they read (§4), one row a
+person in each chat, from their first such read. Split from `chat_states` because the other
+person's thread and inbox read it: a Convex query runs again for any change to a row it read, so
+on the state row it would for each unread count, mute and push of theirs.
+
+| Field | Type | Notes |
+|---|---|---|
+| `conversationId`, `profileId` | ids | |
+| `ordinal` | number | Moves with `readOrdinal`, but only while both people have read receipts on and neither has blocked the other. Never moves back |
+
+Index: `by_conversation_and_profile`.
 
 **`chat_items`**: the timeline. Each row is a message, a card or a timeline event.
 
@@ -417,7 +429,8 @@ never update call them: `convex/chat/pushRoutes.ts`.
 - New `notifications.issuePreviewCredential({ pushToken })` returns a fresh credential
   once, with the address it is for, and stores only its hash. It rotates on every call.
   `removeToken`, retiring a token, a token re-registered by another user or by a build from
-  before Chat v1, and a ban clear it (`convex/chat/previewCredential.ts`).
+  before Chat v1, and a ban clear it, and it stops working 30 days after it was issued
+  (`convex/chat/previewCredential.ts`).
 
 ## 3. The send path
 
@@ -585,8 +598,8 @@ and ADR 0017.
 
 `api.xolacers.lifecycle.block` writes a `chat_blocks` row, ends every conversation the pair
 holds (timeline event `ended` for both; nobody else is told), and, when the seeker blocks the
-Xolacer, sets the Xolacer's `access` to `none`, in a chat that had already ended too. When the
-Xolacer blocks, the seeker keeps reading. There is no unblock in v1. An End and a
+Xolacer, sets the Xolacer's `access` to `none`, in a chat that had already ended too: all they
+can still do there is report (§5.4). When the Xolacer blocks, the seeker keeps reading. There is no unblock in v1. An End and a
 block read the same to whoever didn't do it, "This chat has ended": the server says only that
 it wasn't them. The Xolacer who ended a chat reads "You ended this chat".
 A block needs no approval, age or good standing.
@@ -718,7 +731,8 @@ those of §5.2 and §5.4 with them. This is the record of that approval; the sou
   safety; a Xolacer acting outside their role (seekers only); something else (free text, up to
   1,000 characters, which it needs).
 - **Who:** either of the two, about the other person, in any state in which they can read the
-  chat. Never their own message, a card or a line of the timeline.
+  chat, and the one a block took it from (§5.1): nothing was written there since, so the
+  snapshot holds what they read. Never their own message, a card or a line of the timeline.
 - **Before there is a chat:** a Xolacer can report and block who asks them, from the request, and
   anyone a Xolacer, from their page (`xolacers/beforeChat.ts`). Such a report has no
   `conversationId`. Its snapshot holds no message: from a page, it holds the page.

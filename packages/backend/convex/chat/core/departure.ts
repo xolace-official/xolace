@@ -6,7 +6,7 @@ import { dropEditOf } from "./edits";
 import { clearReactions } from "./reactions";
 import { holdText } from "./removedText";
 import { loadConversation } from "./timeline";
-import { clearEndMarks, stateFor } from "./unread";
+import { clearEndMarks, forgetReceipt, stateFor } from "./unread";
 
 /**
  * What is left of someone in a conversation that the other person keeps, once their account is
@@ -57,6 +57,7 @@ export async function removeMember(
 	if (state) {
 		await ctx.db.delete("chat_states", state._id);
 	}
+	await forgetReceipt(ctx, { conversationId, profileId });
 	const typing = await ctx.db
 		.query("chat_typing")
 		.withIndex("by_conversation_and_profile", (q) =>

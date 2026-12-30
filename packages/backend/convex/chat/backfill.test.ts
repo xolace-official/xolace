@@ -984,6 +984,32 @@ describe("running it", () => {
 		}
 	);
 
+	it.each([false, true])(
+		"again, puts a chat from before the list was ordered back in it, with the switch on: %s",
+		async (on) => {
+			const pair = await streamChat();
+			await migrate(pair.root);
+			await pair.root.run(async (ctx) => {
+				for (const { _id } of await ctx.db.query("chat_states").collect()) {
+					await ctx.db.patch("chat_states", _id, { lastItemAt: undefined });
+				}
+			});
+			live(on);
+			if (on) {
+				await pair.root.mutation(internal.chat.cutover.record, {});
+			}
+			expect(await check(pair.root)).toMatchObject({ behind: 1 });
+			await migrate(pair.root);
+			expect(await check(pair.root)).toMatchObject({ behind: 0 });
+			live(true);
+			for (const who of [pair.seeker, pair.xolacer]) {
+				expect(await inboxOf(who)).toMatchObject([
+					{ lastItemAt: NOW - 3 * DAY },
+				]);
+			}
+		}
+	);
+
 	it("again, shows the Xolacer by the name they go by now", async () => {
 		const pair = await streamChat();
 		await migrate(pair.root);

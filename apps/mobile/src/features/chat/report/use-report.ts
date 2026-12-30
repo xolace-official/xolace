@@ -125,7 +125,9 @@ export function useReport(route: ReportRoute): ReportScreenData {
 	useKeepsWords<Unsent>(
 		sheet,
 		() =>
-			!(sent || gone) && (reason || text.trim() || wantsBlock)
+			// One taken from them can't be opened on again.
+			!(sent || gone || reported?.taken) &&
+			(reason || text.trim() || wantsBlock)
 				? { lastTry: lastTry.current, ofPerson, reason, text, wantsBlock }
 				: undefined,
 		{ stays: sending !== undefined || showsHelp }
@@ -140,7 +142,7 @@ export function useReport(route: ReportRoute): ReportScreenData {
 	}, []);
 
 	const itemId = ofPerson ? undefined : route.itemId;
-	const alsoBlock = wantsBlock && reported?.blocked !== true;
+	const alsoBlock = wantsBlock && !(reported?.blocked || reported?.taken);
 
 	const close = () => {
 		// A second tap comes while the sheet is on its way out.
@@ -244,7 +246,7 @@ export function useReport(route: ReportRoute): ReportScreenData {
 		if (!reported) {
 			return { phase: "loading" };
 		}
-		const { blocked, name, place } = reported;
+		const { blocked, name, place, taken } = reported;
 		if (refused === "not held") {
 			return {
 				...notHeldOf(reported, itemId !== undefined),
@@ -253,9 +255,10 @@ export function useReport(route: ReportRoute): ReportScreenData {
 		}
 		return {
 			...askedOf(reported, itemId !== undefined),
-			block: blocked
-				? undefined
-				: { body: blockBody(name, place), on: wantsBlock },
+			block:
+				blocked || taken
+					? undefined
+					: { body: blockBody(name, place), on: wantsBlock },
 			canSend: isComplete(reason, text),
 			left: leftOf(text),
 			name,

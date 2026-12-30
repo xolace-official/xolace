@@ -10,6 +10,18 @@ export type ServerItem = FunctionReturnType<
 /** With its place in the thread (`thread/place.ts`): higher is further down. */
 export type TimelineItem = ServerItem & { place: number };
 
+/**
+ * What a message's parts say. The server only adds kinds of part, so for one that this build
+ * doesn't know it is the item's `fallbackText`, which says all of it in words.
+ */
+export const partsText = ({
+	fallbackText,
+	parts,
+}: Pick<ServerItem, "fallbackText" | "parts">) =>
+	parts.every((part) => part.type === "text")
+		? parts.map((part) => part.text).join("\n")
+		: fallbackText;
+
 /** What an item says, in the list's preview and in the thread. */
 export function itemText(item: ServerItem, otherName: string): string {
 	if (item.removed) {
@@ -18,7 +30,7 @@ export function itemText(item: ServerItem, otherName: string): string {
 			: COPY.removed[item.removed];
 	}
 	if (item.type === "message") {
-		return item.parts.map((part) => part.text).join("\n");
+		return partsText(item);
 	}
 	if (item.event?.quiet) {
 		return COPY.event.quiet;

@@ -1,7 +1,7 @@
 import type { PaginationOptions } from "convex/server";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import type { Reading } from "./conversations";
+import { placeInLists, type Reading } from "./conversations";
 import { privateCardsIn, type Stretch } from "./privateCards";
 
 type Item = Doc<"chat_items">;
@@ -91,6 +91,7 @@ export async function addEvent(
 		lastSeq: seq,
 		revision: conversation.revision + 1,
 	});
+	await placeInLists(ctx, args.conversationId);
 	return itemId;
 }
 

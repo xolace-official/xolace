@@ -1,5 +1,6 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { placeInLists } from "./conversations";
 import { loadConversation } from "./timeline";
 import { startCounting, stateFor } from "./unread";
 
@@ -37,5 +38,6 @@ export async function reopenConversation(
 			await ctx.db.patch("chat_states", state._id, { archivedAt: undefined });
 		}
 	}
+	await placeInLists(ctx, _id);
 	await startCounting(ctx, _id);
 }

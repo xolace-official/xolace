@@ -304,6 +304,7 @@ describe.each<[Side, Side]>([
 		expect(
 			await chat.root.run(async (ctx) => [
 				...(await ctx.db.query("chat_reactions").collect()),
+				...(await ctx.db.query("chat_receipts").collect()),
 				...(await ctx.db.query("chat_typing").collect()),
 			])
 		).toEqual([]);

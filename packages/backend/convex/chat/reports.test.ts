@@ -477,7 +477,7 @@ describe("who can report", () => {
 		);
 	});
 
-	it("is anyone who can read the chat, resting, ended or restricted, but not who it was taken from", async () => {
+	it("is anyone who can read the chat, resting, ended or restricted, and the Xolacer a block took it from", async () => {
 		const chat = await opened();
 		const { conversationId, root, seeker, xolacer } = chat;
 		const theirs = await say(xolacer, chat, "Theirs");
@@ -501,9 +501,40 @@ describe("who can report", () => {
 		expect(await reportsIn(chat)).toHaveLength(3);
 
 		await seeker.t.mutation(block, { conversationId });
-		await expectCode(() => reportsItem(xolacer, chat, mine), "chat_not_found");
 		await reportsItem(seeker, chat, theirs, { reason: "contact_details" });
 		expect(await reportsIn(chat)).toHaveLength(4);
+		await reportsItem(xolacer, chat, mine);
+		expect(await reportsIn(chat)).toHaveLength(5);
+	});
+
+	it("keeps what a Xolacer read of someone who then blocked them, and of nobody a chat was taken from otherwise", async () => {
+		const chat = await opened();
+		const { conversationId, root, seeker, xolacer } = chat;
+		await say(xolacer, chat, "Hello");
+		const cruel = await say(seeker, chat, "Something cruel");
+		const takeFrom = (profileId: Id<"emotional_profiles">) =>
+			root.run(async (ctx) => {
+				const members = await ctx.db.query("chat_members").collect();
+				const member = members.find((one) => one.profileId === profileId);
+				if (member) {
+					await ctx.db.patch("chat_members", member._id, { access: "none" });
+				}
+			});
+		await takeFrom(xolacer.profileId);
+		await expectCode(() => reportsPerson(xolacer, chat), "chat_not_found");
+
+		await seeker.t.mutation(api.xolacers.lifecycle.block, { conversationId });
+		expect(
+			await xolacer.t.query(api.chat.reads.thread, { conversationId })
+		).toBeNull();
+		expect(await reportsPerson(xolacer, chat)).toEqual({ blocked: false });
+		expect(await textsOf(chat)).toEqual(["Hello", "Something cruel"]);
+		await reportsItem(xolacer, chat, cruel);
+		expect(await snapshotsIn(chat)).toHaveLength(2);
+
+		// Only the block opens it: nobody blocked the seeker.
+		await takeFrom(seeker.profileId);
+		await expectCode(() => reportsPerson(seeker, chat), "chat_not_found");
 	});
 
 	it("can say a Xolacer acted outside their role, but only of a Xolacer", async () => {

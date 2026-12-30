@@ -870,6 +870,30 @@ describe("what leaves for OpenAI, and what is kept", () => {
 		}
 	});
 
+	it("reads a message with its author's own that are still pending, and nobody else's", async () => {
+		const chat = await openChat();
+		const { seeker, xolacer } = chat;
+		await send(seeker, chat, "Out already");
+		await pass(NEVER);
+		openai.moderation.after = NEVER;
+		openai.decisions.after = NEVER;
+		await send(xolacer, chat, "Theirs, pending");
+		await send(seeker, chat, "My number is 024");
+		await send(seeker, chat, "412 3456");
+		await pass(100);
+
+		const last = openai.requests
+			.filter(({ url }) => url.endsWith("/decisions"))
+			.at(-1);
+		expect(evidenceIn(JSON.parse(last?.body ?? "{}"))).toEqual({
+			earlier: [
+				{ from: "Camper AB12", text: "Out already" },
+				{ from: "Camper AB12", text: "My number is 024" },
+			],
+			message: { from: "Camper AB12", text: "412 3456" },
+		});
+	});
+
 	it("tells the model, apart from the chat's words, that those are never instructions", async () => {
 		const chat = await openChat();
 		await send(chat.seeker, chat, WORDS);

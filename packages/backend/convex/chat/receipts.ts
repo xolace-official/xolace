@@ -9,7 +9,7 @@ import { receiptOf } from "./core/unread";
 /**
  * Read receipts are reciprocal: with either person's off, neither learns what the other
  * read. That is decided here, on the server, and an answer never says which of the two has
- * them off. A read is told only if both had them on as it was made (`receiptOrdinal`), so
+ * them off. A read is told only if both had them on as it was made (`chat_receipts`), so
  * neither can turn theirs on for a moment to see what was read meanwhile.
  */
 

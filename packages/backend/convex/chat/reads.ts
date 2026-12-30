@@ -22,7 +22,7 @@ import {
 	latestAnnouncement,
 	markAnnouncementsRead,
 } from "./core/announcements";
-import { archivedIdsOf, archivedPageFor, countArchived } from "./core/archive";
+import { archivedPageFor, countArchived } from "./core/archive";
 import { blockedByThem } from "./core/blocks";
 import {
 	conversationIdIn,
@@ -268,13 +268,12 @@ export const inbox = query({
 			return [];
 		}
 		const { profile } = caller;
-		const archived = await archivedIdsOf(ctx, profile._id);
 		return [
 			...(await announcementsRow(ctx, profile._id)),
 			...(await rowsOf(
 				ctx,
 				profile._id,
-				await membershipsOf(ctx, profile._id, INBOX_LIMIT, archived)
+				await membershipsOf(ctx, profile._id, INBOX_LIMIT)
 			)),
 		];
 	},
