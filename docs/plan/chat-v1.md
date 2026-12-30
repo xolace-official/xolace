@@ -1266,7 +1266,7 @@ announcements included, on every build from 1.8.0).
 - `blockConversation` closes the Convex rows first, then freezes Stream best-effort, tried
   again by itself a few times (this fix ships in the dark deploy, whatever the switch says).
   A block from v1 freezes the pair's Stream channels too, since an old build can write there.
-- `/webhooks/stream` stops pushing Xolacer chat messages, which two old builds with a chat
+- `/webhooks/stream` stops pushing Xolacer chat messages, which an old build with a chat
   open can still send; it goes on counting them and checking them for a crisis. Announcement
   pushes to old builds continue until Stream goes.
 - The pairs' Stream channels are **not** frozen at the flip (the owner, 30 December 2026). So

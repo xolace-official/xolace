@@ -26,14 +26,14 @@ Convex), from weeks before to 30 days after. Work through it from top to bottom.
 
 **The server first, with the switch off**
 
-- [ ] 7\. Release the server to production, without mobile (Release)
+- [ ] 7\. Build today's app for the rehearsal, then release the server without mobile (Release)
 - [ ] 8\. Set the keys and the Clerk setting on production (Release)
 - [ ] 9\. Carry the chats over, first run (Release)
 
 **The rehearsal and the app**
 
 - [ ] 10\. Rehearse on staging with an old build and a new one (Owner, Staff)
-- [ ] 11\. Sign the iPhone notification extension, and check that build (Release)
+- [ ] 11\. Set the version, sign the iPhone notification extension, and check that build (Release)
 - [ ] 12\. Build for the stores, and hold both releases (Release)
 
 **The day: 13 to 21 in one go, in this order**
@@ -94,7 +94,7 @@ The same for staging now and production in step 8. Convex dashboard → the depl
 | Name | What to do |
 |---|---|
 | `CHAT_BAN_RECORD_KEY` | New, random, 32 characters or more, a different one for each deployment. **Never change it later**: bans recorded with it would stop matching |
-| `CLERK_SECRET_KEY` | Already there. The ban record needs it |
+| `CLERK_SECRET_KEY` | Check that it is there: on staging it was optional until now. The ban record needs it |
 | `OPENAI_API_KEY` | Already there. Without it no message is checked before it goes out |
 | `ESCALATION_ALERT_TO` | The staff inbox for urgent reports and crises. **Without it no email is sent.** On staging the address must also be in `EMAIL_ALLOWLIST` |
 | `RESEND_API_KEY`, `EMAIL_TEST_MODE`, `ADMIN_APP_URL` | Needed for those emails ([email.md](./email.md)). `EMAIL_TEST_MODE` is `false` |
@@ -145,7 +145,14 @@ test messages, then have the check measured again
 
 ### 7. Release the server, without mobile
 
-Merge `dev` into `main` with mobile skipped ([how](./release.md#releasing-without-mobile)).
+**First build today's app** for step 10, on iPhone and Android. Do it before the merge: after it, a preview build
+from `main` has the new chat, and still calls itself 1.19.0. On `main` as it is now (`c1fc25ca7`), in `apps/mobile`:
+
+```sh
+bunx eas-cli build --profile preview
+```
+
+Then merge `dev` into `main` with mobile skipped ([how](./release.md#releasing-without-mobile)).
 Nobody sees a change: the switch is off.
 
 - **There is no way back past this release for notifications.** It moves the push component to 0.4.4,
@@ -170,9 +177,9 @@ Follow [chat-carry-over.md](./chat-carry-over.md). **Look for:** `success`, and 
 
 You need two phones, since both builds have the same app id: one with today's app and one with the new.
 
-- **Old build:** from `main` while it is still 1.19.0 (or its tag), in `apps/mobile`:
-  `bunx eas-cli build --profile preview`. Don't use an old preview build from `dev`: the new chat is on in those.
-- **New build:** the same command from `dev`.
+- **Old build:** the one from step 7. Not an older preview build from `dev`: the new chat is on in those.
+- **New build:** `bunx eas-cli build --profile preview` from `dev`, in `apps/mobile`. The first one for iPhone asks you to
+  sign in to Apple, as in step 11.
 
 Turn `CHAT_V1_LIVE` on, off and on again on staging, and check each side:
 
@@ -195,9 +202,18 @@ The device checks still open are in [the ticket's comments](https://github.com/x
 
 **If anything here fails:** stop, and have it fixed. This is what the rehearsal is for.
 
-### 11. Sign the iPhone notification extension
+### 11. Set the version, sign the extension, check the build
 
-The release workflow can't sign in to Apple, so its first build with the extension fails unless
+First, in a PR to `dev`:
+
+- **The version:** `version` in `apps/mobile/app.config.ts` and `package.json` goes above 1.19.0. That is `<v1>`. Without
+  it, the minimum in step 21 stops nobody on 1.19.0.
+- **The new chat:** as long as `apps/mobile/src/lib/chat-v1.ts` reads `EXPO_PUBLIC_CHAT_V1`, set it to `"1"` in the
+  `production` profile of `apps/mobile/eas.json`, and in every job of `apps/mobile/.eas/workflows/release.yml` that sets
+  `APP_VARIANT`. Without the first, the build has the old chat, no extension to sign and no new notifications.
+  Without the second, later fixes can't reach `<v1>` over the air.
+
+Then sign. The release workflow can't sign in to Apple, so its first build with the extension fails unless
 someone has done this once. On the commit that will be released, in `apps/mobile`:
 
 ```sh
@@ -217,18 +233,16 @@ plutil -p ipa/Payload/*.app/PlugIns/*NotificationService.appex/Info.plist | grep
 ```
 
 **Look for:** a `CFBundleDisplayName`, and the same `CFBundleVersion` in both.
+**If there is no `NotificationService.appex`:** the new chat wasn't on in that build.
 **If the name is missing or the numbers differ:** don't upload it. App Store Connect can refuse it.
 
 ### 12. Build for the stores, and hold both
 
-1. `apps/mobile/eas.json`: the `production` profile must have `EXPO_PUBLIC_CHAT_V1` set to `"1"`, for as
-   long as `apps/mobile/src/lib/chat-v1.ts` reads it. Without it the build has the old chat and gets no
-   new notifications.
-2. In `apps/mobile`, run `bun run test:swift` and `bun run test:kotlin`. CI doesn't.
-3. Release with [new store builds forced](./release.md#forcing-new-store-builds). Delete the variable afterwards.
-4. Install both from TestFlight and Play's internal track on real phones. **Look for:** the app opens, and
+1. In `apps/mobile`, run `bun run test:swift` and `bun run test:kotlin`. CI doesn't.
+2. Merge `dev` into `main` with [new store builds forced](./release.md#forcing-new-store-builds). Delete the variable afterwards.
+3. Install both from TestFlight and Play's internal track on real phones. **Look for:** the app opens, and
    Connect says "Chat is moving in". Do this on Android above all: a build of this kind once crashed at launch.
-5. Send both for review, saying in the notes that Connect stays closed until the release. **Hold both:** App Store Connect
+4. Send both for review, saying in the notes that Connect stays closed until the release. **Hold both:** App Store Connect
    "Manually release this version", without phased release; Play Console "Managed publishing".
 
 Hold them because whoever updates has no chat at all until the switch is on. Both stores should open
@@ -244,6 +258,8 @@ Pick a quiet hour, with time left after it. From step 14 on, don't stop halfway.
 - [ ] The speed is good, or the owner accepted it (5).
 - [ ] The rehearsal passed (10), and both stores approved `<v1>` (12).
 - [ ] Production has its keys (8).
+- [ ] Two phones still have today's **store app**, with automatic updates off: the one signed in as the Xolace account
+  (step 15) and a staff member's (step 20). Step 10's old build won't do: it talks to staging.
 - [ ] Staff read all of admin **`/announcements`** on production. **Everything there is shown to
   everyone the moment the switch goes on**, with no further question. Delete what shouldn't be.
 
@@ -255,8 +271,8 @@ Release it in both stores, to everyone. **Look for:** both store pages offer `<v
 
 ### 15. The last announcement in the old chat
 
-Post it before step 21: the new minimum also locks the old app you post from. On an **old
-build** signed in as the Xolace account, open Connect → Xolace and post:
+Post it before step 21: the new minimum also locks the old app you post from. On the **old
+store app** signed in as the Xolace account, open Connect → Xolace and post:
 
 > Chat has moved: update Xolace to keep getting news and your Xolacer chats
 
@@ -286,7 +302,8 @@ bunx convex env set --prod CHAT_V1_LIVE true
 - On the dashboard, **Data** → `chat_cutover` has one row within about a minute.
 - A phone with `<v1>` goes from "Chat is moving in" to "What's new" by itself.
 
-**If `leftToDo` isn't 0:** someone accepted a chat in that minute. Run step 16 again: it is safe with the switch on.
+**If `leftToDo` isn't 0:** some chats have no place in the new chat yet. Run step 16 again: it is safe with the switch
+on. If it stays, see "If it stops halfway" in the carry-over guide.
 **If phones don't change:** check that the value is exactly `true`.
 
 ### 18. The privacy policy
@@ -303,7 +320,7 @@ If a welcome was published before the switch, everyone sees it already, without 
 
 ### 20. Two phones
 
-Within the hour, two staff members, one on an old build and one on `<v1>`, go through step 10's table and list,
+Within the hour, two staff members, one on the old store app and one on `<v1>`, go through step 10's table and list,
 "switch on" only, with made-up messages. Leave out the ban.
 
 **If something is broken:** see [switching back](#switching-back), and do it before step 21.
@@ -329,7 +346,8 @@ Switching back ends here.
 2. Delete the app in Stream's dashboard.
 3. Merge #1330 the same day. It keeps `streamChannelId`: that is how a chat is known to have older messages.
 4. Take Stream off the list of companies we use, on the website and in the app.
-5. Check an old build once more: the announcements say "Messages couldn't load", and the rest of the app works.
+5. Check an old app once more. One from 1.18 on still says "Update to continue". In an older one the announcements
+   say "Messages couldn't load", and the rest of the app works.
 
 ## What people on an old build see
 
