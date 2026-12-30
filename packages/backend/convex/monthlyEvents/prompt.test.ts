@@ -113,6 +113,26 @@ describe("auth", () => {
 	});
 });
 
+describe("a carried prompt they set aside", () => {
+	it("leaves Today's card and the greeting, and next month's still comes", async () => {
+		const user = await asNewUser();
+		const eventId = await addEvent(user);
+		await choose(user, eventId, "written");
+		await user.t.mutation(api.monthlyEvents.prompt.clearCarried, { eventId });
+		expect(await carried(user)).toBeNull();
+		expect(await waiting(user)).toBeNull();
+		const next = await addEvent(user, {
+			endDate: "2026-07-31",
+			slug: "july-2026",
+			startDate: "2026-07-01",
+		});
+		vi.setSystemTime(Date.UTC(2026, 6, 2, 12));
+		expect((await waiting(user, "2026-07-02"))?._id).toBe(next);
+		await choose(user, next, "read");
+		expect(await carried(user)).toMatchObject({ eventId: next });
+	});
+});
+
 describe("erasure", () => {
 	it("a data wipe drops the user's choices", async () => {
 		const user = await asNewUser();

@@ -128,17 +128,17 @@ export function useReflectData(): ReflectValue {
 	const shownLines = versions.mv === 2 && revised ? revised : first;
 	const paired = pairPhrases(scaffold ? "" : sent, shownLines);
 	const chosen = pending && pending.expiresAt > Date.now() ? pending : null;
-	const left = useLeftToAsk(chosen, late);
+	const left = useLeftToAsk(late);
 	const looking = stage === "write";
 	const part = useDayPart(late);
 	const current = openingFor({
-		chosen: left.chosen,
+		chosen,
 		late: left.late,
 		line: replySeed,
 		picked: left.questions?.[0],
 	});
 	const { ask, opening } = useHeldOpening({
-		asked: openingFor({ chosen: left.chosen, late: left.late, line: null }),
+		asked: openingFor({ chosen, late: left.late, line: null }),
 		current,
 		draft,
 		looking,
