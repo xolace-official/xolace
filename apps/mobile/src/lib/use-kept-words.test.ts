@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterAll, afterEach, expect, it, vi } from "vitest";
 import {
 	canLetGo,
 	dropAllWords,
@@ -8,6 +8,12 @@ import {
 } from "./kept-words";
 import { renderHook } from "./test/mount-hook";
 import { useKeepsWords, useWordsBack } from "./use-kept-words";
+
+// Files in a worker share loaded modules, which keep the mocks they loaded with.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+	vi.resetModules();
+});
 
 const who = vi.hoisted(() => ({ userId: "user_a" as string | null }));
 vi.mock("react", async (original) => {

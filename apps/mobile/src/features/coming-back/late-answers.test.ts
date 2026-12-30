@@ -1,11 +1,17 @@
 /** What reaches the check-in after a tapped notification has opened a screen over it (#1420). */
 import { act } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeScreen } from "@/lib/test/fake-screen";
 import { renderHook } from "@/lib/test/mount-hook";
 import type { CheckInAnswer, WaitingCard } from "./coming-back-model";
 import { useLeavesWhenGone } from "./leave-check-in";
 import { useNextStep } from "./use-next-step";
+
+// Files in a worker share loaded modules, which keep the mocks they loaded with.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+	vi.resetModules();
+});
 
 const app = vi.hoisted(() => ({
 	router: {

@@ -1,8 +1,14 @@
 import { createElement } from "react";
-import { expect, it, vi } from "vitest";
+import { afterAll, expect, it, vi } from "vitest";
 import { isHelpOpen } from "@/lib/open-help";
 import { renderTree } from "@/lib/test/mount-hook";
 import { type CareCopy, CareSheet } from "./care-sheet";
+
+// Files in a worker share loaded modules, which keep the mocks they loaded with.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+	vi.resetModules();
+});
 
 const nothing = vi.hoisted(() => () => null);
 

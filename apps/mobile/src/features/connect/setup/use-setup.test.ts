@@ -1,8 +1,14 @@
 import { act } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 import { dropAllWords, keepWordsOf } from "@/lib/kept-words";
 import { renderHook } from "@/lib/test/mount-hook";
 import { useSetup } from "./use-setup";
+
+// Files in a worker share loaded modules, which keep the mocks they loaded with.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+	vi.resetModules();
+});
 
 const page = vi.hoisted(() => ({ saved: undefined as object | undefined }));
 

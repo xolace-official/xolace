@@ -1,9 +1,15 @@
 import { act } from "react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { fakeScreen } from "@/lib/test/fake-screen";
 import { renderHook } from "@/lib/test/mount-hook";
 import { BLANK_KIT } from "./make-model";
 import { useMakeKit } from "./use-make-kit";
+
+// Files in a worker share loaded modules, which keep the mocks they loaded with.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+	vi.resetModules();
+});
 
 const app = vi.hoisted(() => ({
 	dismissTo: vi.fn(),

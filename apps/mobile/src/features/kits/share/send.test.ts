@@ -1,11 +1,17 @@
 /** What the check of a kit's words comes back with, after a tap opened a screen over the sheet. */
 import { act } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/components/shared/toast";
 import { fakeScreen } from "@/lib/test/fake-screen";
 import { renderHook } from "@/lib/test/mount-hook";
 import { useSendFix } from "./use-send-fix";
 import { useSendLink } from "./use-send-link";
+
+// Files in a worker share loaded modules, which keep the mocks they loaded with.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+	vi.resetModules();
+});
 
 const app = vi.hoisted(() => ({
 	result: { code: "crisis", ok: false } as object,

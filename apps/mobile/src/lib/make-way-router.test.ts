@@ -8,9 +8,15 @@ import {
 	resolveOrigin,
 } from "expo-router/build/global-state/reduceNavigationTree.js";
 import { StackRouter } from "expo-router/build/react-navigation/routers/StackRouter.js";
-import { expect, it, vi } from "vitest";
+import { afterAll, expect, it, vi } from "vitest";
 import { makeWay } from "./make-way";
 import { type OpenScreens, sheetsOnTap } from "./sheets-on-tap";
+
+// Files in a worker share loaded modules, which keep the mocks they loaded with.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+	vi.resetModules();
+});
 
 vi.mock("@/components/shared/toast", () => ({ toast: vi.fn() }));
 

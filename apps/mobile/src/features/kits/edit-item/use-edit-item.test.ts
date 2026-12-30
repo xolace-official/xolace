@@ -1,11 +1,25 @@
 import { act } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import type { KitPageItem } from "@/components/support-kit/support-kit-model";
 import { canLetGo, dropAllWords, keepWordsOf } from "@/lib/kept-words";
 import { fakeScreen } from "@/lib/test/fake-screen";
 import { renderHook } from "@/lib/test/mount-hook";
 import { useEditItem } from "./use-edit-item";
 import { useEditWords } from "./use-edit-words";
+
+// Files in a worker share loaded modules, which keep the mocks they loaded with.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+	vi.resetModules();
+});
 
 const app = vi.hoisted(() => ({
 	back: vi.fn(),

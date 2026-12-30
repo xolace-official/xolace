@@ -1,8 +1,14 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 import { toast } from "@/components/shared/toast";
 import { addWriter, KEPT } from "./kept-words";
 import { makeWay } from "./make-way";
 import { addBox } from "./open-boxes";
+
+// Files in a worker share loaded modules, which keep the mocks they loaded with.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+	vi.resetModules();
+});
 
 vi.mock("@/components/shared/toast", () => ({ toast: vi.fn() }));
 
