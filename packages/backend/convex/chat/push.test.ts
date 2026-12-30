@@ -300,6 +300,16 @@ describe("a message push", () => {
 			expect(await pushesOf(chat)).toMatchObject(said);
 		});
 
+		it("never to an iPhone, whatever that says of itself", async () => {
+			const chat = await openChat();
+			const iphone = { ...SHOWS, platform: "ios" } as const;
+			await phoneOf(chat.seeker, "seeker-new", "2.0.0", iphone);
+			await say(chat.xolacer, chat);
+			expect(await pushesOf(chat)).toMatchObject([
+				{ body: "Sent you a message", title: "River" },
+			]);
+		});
+
 		it("goes to each of their phones as that one can show it", async () => {
 			const chat = await openChat();
 			await phoneOf(chat.seeker, "seeker-old", "2.0.0", SHOWS);

@@ -130,8 +130,14 @@ export async function pushTo(
 				tag: once,
 			};
 	const showsItself = type === "chat_message" && !isQuiet;
-	const sent = await sendPushToDevices(ctx, devices, ({ canShowMessages }) =>
-		showsItself && canShowMessages ? wordless({ ...data, type }) : notification
+	const sent = await sendPushToDevices(
+		ctx,
+		devices,
+		// An iPhone shows nothing of a push without words.
+		({ canShowMessages, platform }) =>
+			showsItself && canShowMessages && platform === "android"
+				? wordless({ ...data, type })
+				: notification
 	);
 	for (const { _id } of sent) {
 		await ctx.db.patch("push_devices", _id, { badge: unread });

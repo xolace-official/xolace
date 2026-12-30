@@ -42,7 +42,7 @@ export const phoneOf = (
 	{ t }: SeededUser,
 	phone: string,
 	version?: string,
-	build?: { canShowMessages?: true; platform: "android" }
+	build?: { canShowMessages?: true; platform: "android" | "ios" }
 ) =>
 	t.mutation(api.notifications.registerToken, {
 		pushToken: token(phone),

@@ -26,6 +26,7 @@ class PreviewTest {
       assertNull(type, ChatMessagePush.from(delivered(type)))
     }
     // As older builds get it: it says what to show.
+    assertEquals(push, ChatMessagePush.from(delivered(more = mapOf("title" to "", "message" to ""))))
     assertNull(ChatMessagePush.from(delivered(more = mapOf("title" to "River"))))
     assertNull(ChatMessagePush.from(delivered(more = mapOf("message" to "Sent you a message"))))
     for (body in listOf("""{"type":"chat_message","conversationId":"river"}""", "chat_message", "[]", "")) {

@@ -25,7 +25,7 @@ data class ChatMessagePush(val conversationId: String, val itemId: String, val o
      * `body`. Null for every other push, and for one with words of its own, as older builds get.
      */
     fun from(delivered: Map<String, String>): ChatMessagePush? {
-      if ("title" in delivered || "message" in delivered) {
+      if (!delivered["title"].isNullOrEmpty() || !delivered["message"].isNullOrEmpty()) {
         return null
       }
       return try {
