@@ -1,0 +1,131 @@
+/** Going down to the newest message, by sending one and by the "new messages" button. */
+import { createElement } from "react";
+import { afterAll, beforeEach, expect, it, vi } from "vitest";
+import { renderTree } from "@/lib/test/mount-hook";
+import { NewMessages } from "../new-messages";
+import type { TimelineRow } from "./rows";
+import { Timeline } from "./timeline";
+
+// Files in a worker share loaded modules, which keep the mocks they loaded with.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+	vi.resetModules();
+});
+
+const SCREEN = 800;
+const chat = vi.hoisted(() => ({
+	away: 0,
+	down: () => {
+		// Set by the button as it draws.
+	},
+	drawn: undefined as { bottom?: number } | undefined,
+	reduced: false,
+	scrollToEnd: vi.fn(),
+}));
+const nothing = vi.hoisted(() => () => null);
+
+// The test renderer's React is older than useEffectEvent.
+vi.mock("react", async (original) => {
+	const react = await original<typeof import("react")>();
+	return { ...react, useEffectEvent: (does: () => void) => does };
+});
+vi.mock("react-native", () => ({
+	View: ({ children }: { children?: unknown }) => children,
+}));
+vi.mock("react-native-gesture-handler", () => ({
+	GestureDetector: ({ children }: { children?: unknown }) => children,
+}));
+vi.mock("react-native-reanimated", () => ({
+	default: { View: ({ children }: { children?: unknown }) => children },
+}));
+vi.mock("@/components/shared/app-text", () => ({ AppText: nothing }));
+vi.mock("@/components/shared/glass-button", () => ({
+	GlassButton: ({ onPress }: { onPress: () => void }) => {
+		chat.down = onPress;
+		return null;
+	},
+}));
+vi.mock("@/components/shared/icon", () => ({ Icon: nothing }));
+vi.mock("@/design/entering", () => ({ shortFade: () => undefined }));
+vi.mock("@/lib/motion/use-effective-reduced-motion", () => ({
+	useEffectiveReducedMotion: () => chat.reduced,
+}));
+vi.mock("@/lib/use-token-color", () => ({ useTokenColor: () => "" }));
+vi.mock("../thread-data", () => ({
+	useThreadScreen: () => ({
+		actions: {},
+		state: {
+			list: {
+				getState: () => ({
+					distanceFromEnd: chat.away,
+					scrollLength: SCREEN,
+				}),
+				scrollToEnd: chat.scrollToEnd,
+			},
+			part: { away: false, id: "newest" },
+			unseen: 1,
+		},
+	}),
+}));
+vi.mock("./keyboard-list", () => ({
+	KeyboardList: ({ alwaysRender }: { alwaysRender?: { bottom?: number } }) => {
+		chat.drawn = alwaysRender;
+		return null;
+	},
+}));
+vi.mock("./time-reveal", () => ({ useTimeReveal: () => ({}) }));
+vi.mock("./timeline-item", () => ({ TimelineItem: nothing }));
+vi.mock("./typing-bubble", () => ({ TypingBubble: nothing }));
+
+beforeEach(() => {
+	chat.away = 0;
+	chat.reduced = false;
+	chat.scrollToEnd.mockReset();
+});
+
+const row = (place: number) =>
+	({ id: `item-${place}`, kind: "message", mine: true, place }) as TimelineRow;
+const timeline = (rows: TimelineRow[]) =>
+	createElement(Timeline, { rows } as unknown as Parameters<
+		typeof Timeline
+	>[0]);
+
+/** Sends one from `away` points above the newest: how the list went down, if it did. */
+function send(away: number) {
+	chat.away = away;
+	const tree = renderTree(timeline([row(1)]));
+	tree.rerender(timeline([row(1), row(2)]));
+	tree.unmount();
+	return chat.scrollToEnd.mock.calls;
+}
+
+it("slides down to what they sent from within a screen of it", () => {
+	expect(send(SCREEN)).toEqual([[{ animated: true }]]);
+});
+
+it("jumps down from further up, where sliding would pass rows not drawn yet", () => {
+	expect(send(SCREEN + 1)).toEqual([[{ animated: false }]]);
+});
+
+it("jumps with reduced motion, however near", () => {
+	chat.reduced = true;
+	expect(send(10)).toEqual([[{ animated: false }]]);
+});
+
+it("keeps a screenful of the newest rows drawn, so a jump never lands on an empty chat", () => {
+	send(0);
+	expect(chat.drawn?.bottom).toBeGreaterThanOrEqual(15);
+});
+
+it("goes down the same way from the new messages button", () => {
+	const button = renderTree(createElement(NewMessages));
+	chat.away = 10;
+	chat.down();
+	chat.away = 5 * SCREEN;
+	chat.down();
+	button.unmount();
+	expect(chat.scrollToEnd.mock.calls).toEqual([
+		[{ animated: true }],
+		[{ animated: false }],
+	]);
+});

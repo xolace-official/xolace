@@ -32,6 +32,7 @@ const phone = vi.hoisted(() => ({
 	acted: vi.fn(),
 	alert: vi.fn(),
 	announce: vi.fn(),
+	announceAfterHelp: vi.fn(),
 	cantReach: false,
 	capture: vi.fn(),
 	copy: vi.fn(),
@@ -201,7 +202,10 @@ vi.mock("posthog-react-native", () => ({
 }));
 vi.mock("@/components/shared/toast", () => ({ toast: phone.toast }));
 vi.mock("@/lib/haptics", () => ({ tap: phone.tap }));
-vi.mock("@/lib/announce", () => ({ announce: phone.announce }));
+vi.mock("@/lib/announce", () => ({
+	announce: phone.announce,
+	announceAfterHelp: phone.announceAfterHelp,
+}));
 vi.mock("@/lib/connection/use-connection", () => ({
 	useCantReachXolace: () => phone.offline || phone.cantReach,
 	useConnected: () => !(phone.offline || phone.cantReach),

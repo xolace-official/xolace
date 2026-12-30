@@ -46,5 +46,6 @@ check-in on its own. Where a screen PR adds to the shell:
   The chat list is a tab, with no way back to what is under it, so over what stays a tap
   that leads there goes nowhere, until the tabs are open again over it; a chat doesn't stay, so it goes back down past it. A tap closes the sheets on the way first. **A new sheet
   needs its line in `SHEETS_ON_TAP`** (`src/lib/sheets-on-tap.ts`): `keeps words` if it can hold words, `stays` if it runs something or shows crisis help.
-  **Crisis help drawn inside a page** calls `useHoldsForHelp` (`src/lib/open-help.ts`), or
-  a tap can take the page away or strand them above it.
+  **Crisis help drawn inside a page** calls `useHoldsForHelp`
+  (`src/lib/use-holds-for-help.ts`), or a tap can take the page away or strand them above it, and
+  late lines are read out over it.

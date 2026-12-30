@@ -122,7 +122,7 @@ export function useTalkScreenData(reopen?: Reopen): TalkScreen {
 				const url = resourceUrl(resource);
 				if (url) {
 					Linking.openURL(url).catch(() =>
-						toast(TALK_COPY.live.cantOpen(resource.type))
+						toast(TALK_COPY.live.cantOpen(resource.type), { fromHelp: true })
 					);
 				}
 			},

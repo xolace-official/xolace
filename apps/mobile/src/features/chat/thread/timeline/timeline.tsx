@@ -11,6 +11,7 @@ import { KeyboardList } from "./keyboard-list";
 import type { MessageRow, TimelineRow } from "./rows";
 import { useTimeReveal } from "./time-reveal";
 import { type ReplyTo, TimelineItem } from "./timeline-item";
+import { READY_AT_END, toEnd } from "./to-end";
 import { TypingBubble } from "./typing-bubble";
 import { useLanding } from "./use-landing";
 
@@ -60,7 +61,7 @@ export function Timeline({
 	} = useThreadScreen();
 	const reduced = useEffectiveReducedMotion();
 	const settledPlace = useLanding(rows, part.away, () => {
-		list?.scrollToEnd({ animated: !reduced });
+		toEnd(list, reduced);
 	});
 	const spotOf = (itemId?: TimelineItemData["itemId"]) => {
 		const index = rows.findIndex(
@@ -83,6 +84,7 @@ export function Timeline({
 			<View className="flex-1">
 				<KeyboardList
 					alignItemsAtEnd
+					alwaysRender={READY_AT_END}
 					composerGrowth={composerGrowth}
 					contentInsetAdjustmentBehavior="never"
 					data={rows}

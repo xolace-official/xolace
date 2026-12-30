@@ -8,7 +8,7 @@ import { useFace } from "@/components/xolace-face/use-face";
 import { fadeUp } from "@/design/entering";
 import { cn } from "@/lib/cn";
 import { playErrorNotice, useProcessingBreathHaptic } from "@/lib/haptics";
-import { useHoldsForHelp } from "@/lib/open-help";
+import { useHoldsForHelp } from "@/lib/use-holds-for-help";
 import { COPY } from "../copy";
 import { FACE } from "../face-poses";
 import { LAYOUT, useBoardY } from "../layout";

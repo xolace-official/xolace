@@ -306,6 +306,10 @@ describe("a message the server refuses", () => {
 		expect(given()).toEqual(["one", "two"]);
 		composerIs(code);
 		expect(fates(await next.open("river"))).toEqual([["one", reason]]);
+		// Read out after help, if that is open (#1378).
+		expect(phone.announceAfterHelp.mock.calls).toEqual([
+			[expect.stringContaining("Not sent. ")],
+		]);
 	});
 
 	it("goes if they ask, once the resting chat it was refused in is back", async () => {

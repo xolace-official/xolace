@@ -1,6 +1,10 @@
 import { getFunctionName } from "convex/server";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+// Files in a worker share loaded modules: another may have read the flag already.
+beforeEach(() => {
+	vi.resetModules();
+});
 afterEach(() => {
 	vi.unstubAllEnvs();
 	vi.resetModules();

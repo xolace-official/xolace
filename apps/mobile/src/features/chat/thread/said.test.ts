@@ -196,10 +196,13 @@ describe("an edit the server refuses", () => {
 		const thread = await underHelp(MINE, THEIRS);
 		await covers(thread, false);
 		await (await refuses(thread))();
-		expect(said()).toEqual([[expect.stringContaining(REFUSED)]]);
+		// Help may be over whatever they went to.
+		const late = () => phone.announceAfterHelp.mock.calls;
+		expect(late()).toEqual([[expect.stringContaining(REFUSED)]]);
 		const answered = await refuses(thread);
 		thread.unmount();
 		await answered();
-		expect(said()).toHaveLength(2);
+		expect(late()).toHaveLength(2);
+		expect(said()).toEqual([]);
 	});
 });
