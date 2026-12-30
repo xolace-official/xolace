@@ -40,8 +40,8 @@ import { useLanding } from "./session/use-landing";
 import { useMirrorVersions } from "./session/use-mirror-versions";
 import {
 	useDayPart,
+	useLeftToAsk,
 	useMarkShown,
-	useUnaskedQuestions,
 } from "./session/use-opening-questions";
 import { useReflectBridge } from "./session/use-reflect-bridge";
 import { useReflectionMachine } from "./session/use-reflection-machine";
@@ -129,19 +129,21 @@ export function useReflectData(): ReflectValue {
 	const shownLines = versions.mv === 2 && revised ? revised : first;
 	const paired = pairPhrases(scaffold ? "" : sent, shownLines);
 	const chosen = pending && pending.expiresAt > Date.now() ? pending : null;
-	const { questions, swapAway, swappedAway } = useUnaskedQuestions();
+	const left = useLeftToAsk(chosen, late);
 	const looking = stage === "write";
 	const part = useDayPart(late);
+	const current = openingFor({
+		chosen: left.chosen,
+		late: left.late,
+		line: replySeed,
+		picked: left.questions?.[0],
+	});
 	const { ask, opening } = useHeldOpening({
-		asked: openingFor({ chosen, late, line: null }),
-		current: openingFor({
-			chosen,
-			late,
-			line: replySeed,
-			picked: questions?.[0],
-		}),
+		asked: openingFor({ chosen: left.chosen, late: left.late, line: null }),
+		current,
 		draft,
 		looking,
+		nothingNew: left.noDefault && current.source === "default",
 		part,
 		pickedAt: chosen?.pickedAt,
 		unsent: s.unsent || s.heldSend !== null || WRITE_SCREENS.has(s.screen),
@@ -150,9 +152,9 @@ export function useReflectData(): ReflectValue {
 	// A held send is off the write screen by the time that's known: it counts as it goes.
 	useMarkShown(
 		(looking || s.heldSend) && m.mayWrite ? opening : null,
-		swappedAway
+		left.swappedAway
 	);
-	const another = somethingElse(opening, questions);
+	const another = somethingElse(opening, left.questions);
 	const nq = s.screen === "clarify" && s.lastFeedbackType === "not_quite";
 	const sayMore = s.screen === "clarify" && s.lastFeedbackType === "say_more";
 
@@ -179,7 +181,7 @@ export function useReflectData(): ReflectValue {
 			},
 			askSomethingElse: () => {
 				if (another) {
-					swapAway(opening);
+					left.swapAway(opening);
 					ask(another);
 					announce(another.text, { queue: true });
 				}

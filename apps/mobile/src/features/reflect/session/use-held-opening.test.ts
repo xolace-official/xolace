@@ -65,6 +65,7 @@ const props = (current: Opening, text: string, pickedAt?: number) => ({
 	current,
 	draft: { picks: [] as string[], text },
 	looking: true,
+	nothingNew: false,
 	part: "morning",
 	pickedAt,
 });

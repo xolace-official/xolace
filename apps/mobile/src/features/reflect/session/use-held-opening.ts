@@ -12,8 +12,7 @@ import { type Opening, sameOpening, stillSeen } from "../reflect-model";
 
 interface Stored {
 	held: HeldOpening | null;
-	/** What Reflect would have shown over their words, or over the question they
-	 * swapped to. Neither clearing them nor the swap brings it up. */
+	/** What Reflect would have shown over their words. Clearing them doesn't bring it up. */
 	passed: Opening | null;
 	/** How often they had come back to the app by then. */
 	returns: number;
@@ -57,6 +56,7 @@ export function useHeldOpening({
 	current,
 	looking,
 	draft,
+	nothingNew,
 	part,
 	pickedAt,
 	unsent,
@@ -69,6 +69,8 @@ export function useHeldOpening({
 	draft: Draft;
 	/** The write screen is up. */
 	looking: boolean;
+	/** `current` is one they swapped away: what is on screen stays, whatever the time. */
+	nothingNew: boolean;
 	/** Which part of which day it is (`dayPartAt`). */
 	part: string;
 	/** Tells one pick from another. Never compared as a time: clocks move back. */
@@ -105,7 +107,7 @@ export function useHeldOpening({
 		passed = sameOpening(passed, current) ? passed : current;
 	} else {
 		held = null;
-		if (returns !== stored.returns && part !== stored.seenIn) {
+		if (!nothingNew && returns !== stored.returns && part !== stored.seenIn) {
 			seen = null;
 		}
 		passed = sameOpening(passed, current) ? passed : null;
@@ -131,8 +133,6 @@ export function useHeldOpening({
 				...s,
 				// Words already there are held under `seen` from the next render.
 				held: null,
-				// Else a question they chose, just swapped away, would come straight back.
-				passed: current,
 				seen: question,
 				seenIn: part,
 			})),
