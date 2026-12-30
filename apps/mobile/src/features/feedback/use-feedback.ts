@@ -41,7 +41,11 @@ export function useFeedback(
 	const sheet = `feedback|${subject?.profileId ?? ""}`;
 	const key = useWordsKey(sheet);
 	const draft = useWordsBack<FeedbackDraft>(sheet);
-	const from = draft ? draft.from : openedFrom;
+	/** Where, and about which chat, their words were written. */
+	const { conversationId, from } = draft ?? {
+		conversationId: subject?.conversationId,
+		from: openedFrom,
+	};
 	const context = useFeedbackContext(from);
 	const [step, setStep] = useState<FeedbackStep>(draft ? "report" : start.step);
 	const [kind, setKind] = useState<FeedbackKind>(
@@ -64,6 +68,7 @@ export function useFeedback(
 		onLost: () => {
 			if (key) {
 				holdWords(key, {
+					conversationId,
 					from,
 					kind,
 					mayContact,
@@ -74,7 +79,8 @@ export function useFeedback(
 	});
 	useKeepsWords<FeedbackDraft>(
 		sheet,
-		() => (written ? { from, kind, mayContact, text } : undefined),
+		() =>
+			written ? { conversationId, from, kind, mayContact, text } : undefined,
 		{ onKept: liftGuard, stays: saving }
 	);
 	// Closes once the discard check has let go of what was sent.
@@ -102,7 +108,7 @@ export function useFeedback(
 		try {
 			await submit({
 				context,
-				conversationId: subject?.conversationId,
+				conversationId,
 				kind,
 				mayContact,
 				subjectProfileId: subject?.profileId,

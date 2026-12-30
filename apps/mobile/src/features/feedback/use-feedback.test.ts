@@ -2,6 +2,7 @@ import { act } from "react";
 import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 import { dropAllWords, keepWordsOf } from "@/lib/kept-words";
 import { renderHook } from "@/lib/test/mount-hook";
+import type { ConcernSubject } from "./feedback-model";
 import { useFeedback } from "./use-feedback";
 
 // Files in a worker share loaded modules, which keep the mocks they loaded with.
@@ -72,3 +73,43 @@ it("says where it was opened, with nothing kept", async () => {
 	);
 	sheet.unmount();
 });
+
+it.each([
+	["another chat", "chat_2"],
+	["their page", undefined],
+])(
+	"sends a concern with the chat it was written in, though finished from %s",
+	async (_, elsewhere) => {
+		const about = (conversationId?: string) =>
+			renderHook(
+				() =>
+					useFeedback(
+						{
+							kind: "concern",
+							step: "report",
+							subject: {
+								conversationId,
+								name: "Ash",
+								profileId: "ash",
+							} as ConcernSubject,
+						},
+						"/connect"
+					),
+				null
+			);
+		const sheet = about("chat_1");
+		act(() => sheet.result().actions.setText("They asked where I live"));
+		keepWordsOf(["feedback-1"]);
+		sheet.unmount();
+
+		const again = about(elsewhere);
+		await act(() => again.result().actions.send());
+		expect(submit).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({
+				conversationId: "chat_1",
+				subjectProfileId: "ash",
+			})
+		);
+		again.unmount();
+	}
+);

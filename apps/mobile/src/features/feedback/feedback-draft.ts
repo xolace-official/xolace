@@ -1,8 +1,10 @@
 import { dropWords, wordsFor } from "@/lib/kept-words";
-import type { FeedbackKind } from "./feedback-model";
+import type { ConcernSubject, FeedbackKind } from "./feedback-model";
 
 /** What a feedback sheet that closed held, for the next time it opens (`kept-words.ts`). */
 export interface FeedbackDraft {
+	/** The chat a concern was written about: it can come back in another, or on their page. */
+	readonly conversationId: ConcernSubject["conversationId"];
 	/** Where it was written: it can come back over another screen. */
 	readonly from: string | undefined;
 	readonly kind: FeedbackKind;
