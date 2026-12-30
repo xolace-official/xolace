@@ -20,6 +20,7 @@ export const COPY = {
 		a11yHint: (doors: string, count: number) =>
 			`Opens Reflect. ${doors} ${count === 1 ? "is" : "are"} in actions.`,
 		and: "and",
+		draft: "Your draft is still here",
 		failed: {
 			body: "Something got in the way. Open it to see what you can do.",
 			hint: "Tap to open it",
@@ -48,8 +49,8 @@ export const COPY = {
 		},
 		prompt: {
 			dawn: "What are you waking up with?",
-			day: "What's sitting with you right now?",
-			evening: "What's sitting with you right now?",
+			day: "Ready to reflect?",
+			evening: "Ready to reflect?",
 			late: "What's carrying over?",
 		} satisfies Record<TodayPhase, string>,
 		ready: {

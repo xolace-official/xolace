@@ -23,7 +23,7 @@ export function ReflectHeader() {
 	let closeLabel: string = COPY.chrome.close;
 	if (waiting) {
 		closeAction = actions.stepAway;
-		closeLabel = COPY.chrome.closeWaiting;
+		closeLabel = state.held ? COPY.chrome.close : COPY.chrome.closeWaiting;
 	} else if (state.stage === "heard") {
 		closeAction = actions.finish;
 		closeLabel = COPY.chrome.closeHeard;

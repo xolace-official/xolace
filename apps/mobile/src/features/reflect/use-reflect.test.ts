@@ -1,0 +1,872 @@
+/**
+ * Reflect before the server has answered. Failure modes: nobody can write until it
+ * does; a session left open wipes or takes in what they typed; a send beside it
+ * starts a second one.
+ */
+import { getFunctionName } from "convex/server";
+import { act } from "react";
+import {
+	afterAll,
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
+import { ReflectDraftGuard, wipeReflectDraft } from "@/lib/reflect-draft";
+import { noteSignedIn } from "@/lib/signed-in";
+import { zustandJSONStorage } from "@/lib/storage/unified-storage";
+import { type RenderedHook, renderHook } from "@/lib/test/mount-hook";
+import { useReflectData } from "./use-reflect";
+
+// Files in a worker share loaded modules, which keep the mocks they loaded with.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+	vi.resetModules();
+});
+
+const app = vi.hoisted(() => ({
+	called: [] as [string, unknown][],
+	/** The mutations that wait for a connection: each lands, or fails, when a test says. */
+	landing: null as
+		| null
+		| {
+				fail: (error: Error) => void;
+				land: (value: unknown) => void;
+				name: string;
+		  }[],
+	mode: "day",
+	/** What each query answers; one that isn't here has not answered. */
+	server: {} as Record<string, unknown>,
+	store: {} as Record<string, unknown>,
+	take: false,
+	toast: vi.fn(),
+	/** Every send that waited, so none is still on its way in the next test. */
+	unanswered: [] as ((error: Error) => void)[],
+	userId: "user_1",
+	waiting: undefined as unknown,
+}));
+vi.mock("react", async (original) => {
+	const { withEffectEventShim } = await import("@/lib/test/effect-event-shim");
+	return withEffectEventShim(await original<typeof import("react")>());
+});
+vi.mock("convex/react", () => ({
+	useMutation: (ref: never) => {
+		const name = getFunctionName(ref);
+		const call = (args: unknown) => {
+			app.called.push([name, args]);
+			const { landing } = app;
+			if (landing) {
+				return new Promise((resolve, fail) => {
+					landing.push({ fail, land: resolve, name });
+					app.unanswered.push(fail);
+				});
+			}
+			return Promise.resolve(name === "sessions:initiate" ? "new" : null);
+		};
+		return Object.assign(call, { withOptimisticUpdate: () => call });
+	},
+	useQueries: () => ({ questions: app.waiting }),
+	useQuery: (ref: never, args: unknown) =>
+		args === "skip" ? undefined : app.server[getFunctionName(ref)],
+}));
+const posthog = vi.hoisted(() => ({ capture: vi.fn() }));
+vi.mock("posthog-react-native", () => ({ usePostHog: () => posthog }));
+vi.mock("@clerk/expo", () => ({
+	useAuth: () => ({ isLoaded: true, userId: app.userId }),
+}));
+vi.mock("@sentry/react-native", () => ({ captureException: vi.fn() }));
+vi.mock("expo-observe", () => ({ AppMetrics: { logEvent: vi.fn() } }));
+vi.mock("react-native", () => ({
+	AppState: { addEventListener: () => ({ remove: () => undefined }) },
+	Platform: { OS: "ios" },
+}));
+vi.mock("react-native-pulsar", () => ({ Presets: { wobble: vi.fn() } }));
+vi.mock("@/components/shared/toast", () => ({ toast: app.toast }));
+vi.mock("@/context/session-mode-context", () => ({
+	useSessionMode: () => ({ isNight: app.mode === "night", mode: app.mode }),
+}));
+vi.mock("@/features/purchases/use-paywall", () => ({
+	usePaywall: () => vi.fn(),
+}));
+vi.mock("@/features/purchases/use-plus-entitlement", () => ({
+	usePlusEntitlement: () => ({ isPlus: false, status: "free" }),
+}));
+vi.mock("@/lib/connection/use-connection", () => ({
+	useReach: () => "reachable",
+}));
+vi.mock("@/lib/haptics", () => ({ playSoftPress: vi.fn() }));
+vi.mock("@/lib/tool-use/use-mark-tool-used", () => ({
+	useMarkToolUsed: () => vi.fn(),
+}));
+vi.mock("@/store/store", () => {
+	const useAppStore = (pick: (s: object) => unknown) => pick(app.store);
+	return {
+		useAppStore: Object.assign(useAppStore, { getState: () => app.store }),
+	};
+});
+vi.mock("./mirror/use-mirror-audio", () => ({ useMirrorAudio: () => ({}) }));
+vi.mock("./mirror/use-talk-say-more", () => ({ useTalkSayMore: () => null }));
+vi.mock("./motion", () => ({ NUDGE: { dayMs: 8000, nightMs: 8000 } }));
+vi.mock("./session/report-failure", () => ({ reportFailure: vi.fn() }));
+vi.mock("./session/use-solo-offer", () => ({ useSoloOffer: () => ({}) }));
+vi.mock("./session/use-where-next", () => ({ useWhereNext: () => ({}) }));
+vi.mock("./write/dictation/use-dictation", () => ({
+	useDictation: () => ({
+		abortRecording: vi.fn(),
+		dictationUpsell: { isOpen: false },
+		isRecording: app.take,
+		plusDictation: null,
+	}),
+}));
+
+const DRAFT = "xolace-reflect-draft";
+const ACTIVE = "sessions:getActive";
+const BY_ID = "sessions:getById";
+const MIRROR = {
+	_id: "open",
+	mirrorText: "You sound tired.",
+	rawInput: "long week",
+	state: "mirror_delivered",
+};
+
+let hook: RenderedHook<undefined, ReturnType<typeof useReflectData>>;
+const state = () => hook.result().state;
+const settle = () => act(async () => vi.advanceTimersByTimeAsync(0));
+const write = (text: string) => act(() => hook.result().actions.setText(text));
+const send = async () => {
+	act(() => {
+		hook.result().actions.send();
+	});
+	await settle();
+};
+const answer = async (server: Record<string, unknown>) => {
+	Object.assign(app.server, server);
+	hook.rerender(undefined);
+	await settle();
+};
+/** The wait, then the landing: the second starts only once the first has drawn. */
+const land = async () => {
+	await act(async () => vi.advanceTimersByTimeAsync(5000));
+	await act(async () => vi.advanceTimersByTimeAsync(5000));
+};
+const started = () =>
+	app.called.filter(([name]) => name === "sessions:initiate").length;
+
+beforeEach(async () => {
+	vi.useFakeTimers({ now: new Date(2026, 5, 10, 9) });
+	vi.clearAllMocks();
+	app.called = [];
+	app.landing = null;
+	noteSignedIn("user_1");
+	app.mode = "day";
+	app.server = {};
+	app.take = false;
+	app.userId = "user_1";
+	app.waiting = undefined;
+	app.store = {
+		clearReplySeed: vi.fn(),
+		pendingEventPrompt: null,
+		replySeed: null,
+		setHomeComposing: vi.fn(),
+		setPendingEventPrompt: vi.fn(),
+		textureSetId: "flat",
+	};
+	await zustandJSONStorage.removeItem(DRAFT);
+	hook = renderHook(() => useReflectData(), undefined);
+});
+afterEach(async () => {
+	hook.unmount();
+	app.landing = null;
+	for (const fail of app.unanswered.splice(0)) {
+		fail(new Error("the test is over"));
+	}
+	await settle();
+	vi.useRealTimers();
+});
+
+describe("before the server has answered", () => {
+	it("asks the built-in question and takes their words", () => {
+		expect(state()).toMatchObject({
+			prompt: "What’s sitting with you right now?",
+			stage: "write",
+		});
+		write("long day");
+		expect(state().text).toBe("long day");
+	});
+
+	it("holds a send until it knows no session is open, then sends it once", async () => {
+		write("long day");
+		await send();
+		expect(state().stage).toBe("wait");
+		expect(started()).toBe(0);
+		await answer({ [ACTIVE]: null });
+		hook.rerender(undefined);
+		await settle();
+		expect(started()).toBe(1);
+		expect(app.called).toContainEqual([
+			"sessions:submitInput",
+			expect.objectContaining({ rawText: "long day", sessionId: "new" }),
+		]);
+	});
+
+	it.each(["long day", ""])(
+		"tells the mirror when they pressed send, not when it went (%o)",
+		async (text) => {
+			app.mode = "night";
+			act(() => hook.result().actions.togglePick("hollow"));
+			if (text) {
+				write(text);
+				await act(async () => vi.advanceTimersByTimeAsync(5000));
+			}
+			await send();
+			await act(async () => vi.advanceTimersByTimeAsync(9 * 3_600_000));
+			app.mode = "day";
+			await answer({ [ACTIVE]: null });
+			expect(app.called).toContainEqual([
+				"sessions:initiate",
+				expect.objectContaining({ sessionMode: "night" }),
+			]);
+			expect(app.called).toContainEqual([
+				"sessions:submitInput",
+				expect.objectContaining({ inputDuration: text ? 5000 : undefined }),
+			]);
+		}
+	);
+
+	it("starts the writing time again for words an open session gave back", async () => {
+		write("long day");
+		await answer({ [ACTIVE]: MIRROR, [BY_ID]: MIRROR });
+		await act(async () => vi.advanceTimersByTimeAsync(9 * 3_600_000));
+		await answer({
+			[ACTIVE]: null,
+			[BY_ID]: { ...MIRROR, state: "completed" },
+		});
+		write("long day, still");
+		await act(async () => vi.advanceTimersByTimeAsync(2000));
+		await send();
+		expect(app.called).toContainEqual([
+			"sessions:submitInput",
+			expect.objectContaining({ inputDuration: 2000 }),
+		]);
+	});
+
+	it("holds picked words on their own the same way", async () => {
+		act(() => hook.result().actions.togglePick("hollow"));
+		await send();
+		expect(started()).toBe(0);
+		await answer({ [ACTIVE]: null });
+		expect(app.called).toContainEqual([
+			"sessions:submitInput",
+			expect.objectContaining({ rawText: "hollow" }),
+		]);
+	});
+});
+
+describe("feeling words they picked", () => {
+	/** Reflect closed, or the app gone, and opened again. */
+	const reopen = async () => {
+		hook.unmount();
+		hook = renderHook(() => useReflectData(), undefined);
+		await settle();
+	};
+	const pick = () => act(() => hook.result().actions.togglePick("hollow"));
+	const SENT = expect.objectContaining({ textures: ["hollow"] });
+
+	it("wait as a draft when Reflect closes on a held send, with or without text", async () => {
+		pick();
+		await send();
+		expect(state()).toMatchObject({ held: true, stage: "wait" });
+		await reopen();
+		expect(state()).toMatchObject({
+			held: false,
+			picks: ["hollow"],
+			stage: "write",
+			text: "",
+		});
+		write("long day");
+		await send();
+		await reopen();
+		expect(state()).toMatchObject({ picks: ["hollow"], text: "long day" });
+		await answer({ [ACTIVE]: null });
+		expect(started()).toBe(0);
+	});
+
+	it("still go with the text they came back with, as both", async () => {
+		pick();
+		write("long day");
+		await reopen();
+		await answer({ [ACTIVE]: null });
+		await send();
+		expect(app.called).toContainEqual([
+			"sessions:initiate",
+			expect.objectContaining({ entryType: "guided_entry" }),
+		]);
+		expect(app.called).toContainEqual(["sessions:submitInput", SENT]);
+	});
+
+	it("are a draft until they have gone, and none after", async () => {
+		await answer({ [ACTIVE]: null });
+		pick();
+		act(() => {
+			hook.result().actions.send();
+		});
+		expect(await zustandJSONStorage.getItem(DRAFT)).toContain("hollow");
+		await settle();
+		expect(app.called).toContainEqual(["sessions:submitInput", SENT]);
+		expect(await zustandJSONStorage.getItem(DRAFT)).toBeNull();
+	});
+
+	it("may be missing from a draft an older app saved", async () => {
+		const old = { savedAt: Date.now(), text: "long day", userId: "user_1" };
+		await zustandJSONStorage.setItem(DRAFT, JSON.stringify(old));
+		await reopen();
+		expect(state()).toMatchObject({ picks: [], text: "long day" });
+	});
+
+	it("go with the text when the draft is wiped", async () => {
+		pick();
+		write("long day");
+		await act(() => wipeReflectDraft());
+		expect(state()).toMatchObject({ picks: [], text: "" });
+		await reopen();
+		expect(state()).toMatchObject({ picks: [], text: "" });
+	});
+
+	it("aren't another account's", async () => {
+		pick();
+		await reopen();
+		app.userId = "user_2";
+		hook.rerender(undefined);
+		expect(state().picks).toEqual([]);
+		await reopen();
+		expect(state().picks).toEqual([]);
+	});
+
+	it("are kept, and said to be, when a session is found open", async () => {
+		pick();
+		await send();
+		await answer({ [ACTIVE]: MIRROR, [BY_ID]: MIRROR });
+		expect(app.toast).toHaveBeenCalledWith("Draft kept on the card");
+		expect(state().sentPicks).toEqual([]);
+		await reopen();
+		expect(state().picks).toEqual(["hollow"]);
+	});
+});
+
+describe("a send on its way as the connection drops", () => {
+	const words = () =>
+		state()
+			.yourWords.map(([t]) => t)
+			.join("");
+	const open = () => {
+		hook = renderHook(() => useReflectData(), undefined);
+		return settle();
+	};
+	const close = () => hook.unmount();
+	/** The app gone and started again: whatever was only in memory is lost. */
+	const relaunch = async () => {
+		close();
+		app.landing = [];
+		vi.resetModules();
+		const fresh = await import("./use-reflect");
+		hook = renderHook(() => fresh.useReflectData(), undefined);
+		await settle();
+	};
+	const goOffline = () => {
+		app.landing = [];
+	};
+	const arrive = async (value: unknown) => {
+		app.landing?.shift()?.land(value);
+		await settle();
+	};
+	const fail = async () => {
+		app.landing?.shift()?.fail(new Error("no"));
+		await settle();
+	};
+	const submitted = () =>
+		app.called.filter(([name]) => name === "sessions:submitInput");
+	/** Sent with no session open. */
+	const sendOffline = async (text = "long day") => {
+		await answer({ [ACTIVE]: null });
+		goOffline();
+		act(() => hook.result().actions.togglePick("hollow"));
+		if (text) {
+			write(text);
+		}
+		await send();
+	};
+	const sendAndClose = async (text?: string) => {
+		await sendOffline(text);
+		close();
+	};
+
+	it.each([
+		["long day", "long day"],
+		["", ""],
+	])(
+		"shows the wait when Reflect opens again, and goes once (%o)",
+		async (text, shown) => {
+			await sendAndClose(text);
+			await open();
+			expect(state()).toMatchObject({
+				held: false,
+				sentPicks: ["hollow"],
+				stage: "wait",
+			});
+			expect(words()).toBe(shown);
+			await send();
+			await arrive("new");
+			const reading = {
+				...MIRROR,
+				rawInput: text || "hollow",
+				state: "processing",
+			};
+			// Convex has the open session by the time it settles the send.
+			await answer({ [ACTIVE]: reading, [BY_ID]: reading });
+			await arrive(null);
+			expect(started()).toBe(1);
+			expect(submitted()).toHaveLength(1);
+			expect(await zustandJSONStorage.getItem(DRAFT)).toBeNull();
+			expect(state()).toMatchObject({ sentPicks: ["hollow"], stage: "wait" });
+			expect(words()).toBe(shown);
+		}
+	);
+
+	it.each(["opened again", "closed"])(
+		"gives the words back when it fails (Reflect %s)",
+		async (reflect) => {
+			await sendAndClose();
+			if (reflect !== "closed") {
+				await open();
+			}
+			await fail();
+			if (reflect === "closed") {
+				await open();
+			} else {
+				expect(state().error).not.toBeNull();
+				expect(words()).toBe("long day");
+				act(() => hook.result().actions.startOver());
+				await settle();
+			}
+			expect(state()).toMatchObject({
+				picks: ["hollow"],
+				stage: "write",
+				text: "long day",
+			});
+			await act(async () => vi.advanceTimersByTimeAsync(2000));
+			expect(await zustandJSONStorage.getItem(DRAFT)).toContain("long day");
+		}
+	);
+
+	it.each(["startOver", "retry"] as const)(
+		"gives them back in the Reflect that sent it too (%s)",
+		async (press) => {
+			await answer({ [ACTIVE]: null });
+			goOffline();
+			write("long day");
+			await send();
+			await fail();
+			expect(state().error).not.toBeNull();
+			act(() => hook.result().actions[press]());
+			await settle();
+			expect(state()).toMatchObject({ stage: "write", text: "long day" });
+		}
+	);
+
+	it("is a draft again if the app was killed before it left", async () => {
+		await sendAndClose();
+		app.server = {};
+		await relaunch();
+		expect(state()).toMatchObject({
+			picks: ["hollow"],
+			stage: "write",
+			text: "long day",
+		});
+	});
+
+	it.each([
+		["long day", "write"],
+		["long day", "send"],
+		["", "write"],
+	])(
+		"isn't a draft if the server had it before the app was killed (%o, then %s)",
+		async (text, then) => {
+			await sendAndClose(text);
+			app.server = {};
+			await relaunch();
+			if (then === "send") {
+				await send();
+			}
+			const sent = { ...MIRROR, rawInput: text || "hollow" };
+			await answer({ [ACTIVE]: sent, [BY_ID]: sent });
+			expect(app.toast).not.toHaveBeenCalled();
+			expect(state().sentPicks).toEqual(["hollow"]);
+			expect(words()).toBe(text);
+			expect(await zustandJSONStorage.getItem(DRAFT)).toBeNull();
+			await answer({
+				[ACTIVE]: null,
+				[BY_ID]: { ...sent, state: "completed" },
+			});
+			expect(state()).toMatchObject({ picks: [], stage: "write", text: "" });
+			expect(started()).toBe(1);
+		}
+	);
+
+	it("gives them back when the server refuses the words, not only the session", async () => {
+		await sendOffline();
+		await arrive("new");
+		await answer({ [BY_ID]: { _id: "new", state: "initiated" } });
+		await fail();
+		await answer({ [BY_ID]: { _id: "new", state: "abandoned" } });
+		await arrive(null);
+		await answer({});
+		expect(state().error).not.toBeNull();
+		act(() => hook.result().actions.startOver());
+		await settle();
+		expect(state()).toMatchObject({
+			picks: ["hollow"],
+			stage: "write",
+			text: "long day",
+		});
+	});
+
+	describe("with a session open elsewhere by the time it fails", () => {
+		const CRISIS = { ...MIRROR, escalationTriggered: true };
+
+		it.each([
+			["never closed", CRISIS, { heavy: true }],
+			["opened again", CRISIS, { heavy: true }],
+			["opened again", { ...MIRROR, state: "processing" }, { stage: "wait" }],
+		])(
+			"leaves that on screen, and keeps the words (Reflect %s)",
+			async (reflect, session, shows) => {
+				await sendOffline();
+				if (reflect === "opened again") {
+					close();
+					await open();
+				}
+				await answer({ [ACTIVE]: session, [BY_ID]: session });
+				await land();
+				expect(state()).toMatchObject(shows);
+				await fail();
+				expect(state()).toMatchObject({ ...shows, error: null });
+				expect(words()).toBe("long week");
+				expect(state().sentPicks).toEqual([]);
+				await answer({ [ACTIVE]: null, [BY_ID]: undefined });
+				expect(state()).toMatchObject({
+					picks: ["hollow"],
+					stage: "write",
+					text: "long day",
+				});
+			}
+		);
+
+		it("goes back to the wait if that one ends first, and then to the words", async () => {
+			await sendAndClose();
+			await open();
+			await answer({ [ACTIVE]: MIRROR, [BY_ID]: MIRROR });
+			await land();
+			await answer({ [ACTIVE]: null, [BY_ID]: undefined });
+			expect(state().stage).toBe("wait");
+			expect(words()).toBe("long day");
+			await fail();
+			act(() => hook.result().actions.startOver());
+			await settle();
+			expect(state()).toMatchObject({ stage: "write", text: "long day" });
+		});
+
+		it("still shows the error over one that has no screen", async () => {
+			await sendAndClose();
+			await open();
+			const begun = { _id: "open", state: "initiated" };
+			await answer({ [ACTIVE]: begun, [BY_ID]: begun });
+			await fail();
+			expect(state().error).not.toBeNull();
+		});
+	});
+
+	describe("once it lands, in a Reflect opened again", () => {
+		it("stays on the wait until it's known whether a session is open", async () => {
+			await sendAndClose();
+			app.server = {};
+			await open();
+			await arrive("new");
+			await arrive(null);
+			expect(state().stage).toBe("wait");
+			await answer({ [ACTIVE]: null });
+			expect(state().stage).toBe("write");
+		});
+
+		const reading = { ...MIRROR, rawInput: "long day", state: "processing" };
+
+		it.each([true, false])(
+			"goes back to writing when its session is closed (seen open: %o)",
+			async (seen) => {
+				await sendAndClose();
+				await open();
+				await arrive("new");
+				if (seen) {
+					await answer({ [ACTIVE]: reading, [BY_ID]: reading });
+				}
+				await arrive(null);
+				if (seen) {
+					expect(state().stage).toBe("wait");
+				}
+				await answer({ [ACTIVE]: null, [BY_ID]: undefined });
+				expect(state()).toMatchObject({ picks: [], stage: "write", text: "" });
+			}
+		);
+	});
+
+	it.each(["long day", ""])(
+		"still sends what was held when an earlier session is found closed (%o)",
+		async (text) => {
+			const begun = { _id: "old", state: "initiated" };
+			await answer({ [ACTIVE]: begun, [BY_ID]: begun });
+			act(() => hook.result().actions.togglePick("hollow"));
+			if (text) {
+				write(text);
+			}
+			await answer({ [ACTIVE]: undefined, [BY_ID]: undefined });
+			await send();
+			expect(state()).toMatchObject({ held: true, stage: "wait" });
+			await answer({ [ACTIVE]: null });
+			expect(started()).toBe(1);
+			expect(state()).toMatchObject({ sentPicks: ["hollow"], stage: "wait" });
+			expect(words()).toBe(text);
+		}
+	);
+
+	describe("when the account changes", () => {
+		const switchTo = (userId: string) => {
+			app.userId = userId;
+			const guard = renderHook(() => ReflectDraftGuard(), undefined);
+			guard.unmount();
+		};
+
+		it.each(["closed", "opened again", "never closed"])(
+			"shows the next person neither the wait nor the words (Reflect %s)",
+			async (reflect) => {
+				await sendOffline();
+				if (reflect === "opened again") {
+					close();
+					await open();
+				}
+				switchTo("user_2");
+				if (reflect === "closed") {
+					close();
+					await open();
+				} else {
+					hook.rerender(undefined);
+				}
+				expect(state()).toMatchObject({ picks: [], stage: "write", text: "" });
+				await fail();
+				expect(state()).toMatchObject({ error: null, stage: "write" });
+			}
+		);
+
+		it("doesn't put the words in the next person's account", async () => {
+			await sendAndClose();
+			switchTo("user_2");
+			await arrive("new");
+			expect(submitted()).toEqual([]);
+			expect(app.called).toContainEqual([
+				"sessions:initiate",
+				expect.objectContaining({ clerkUserId: "user_1" }),
+			]);
+			expect(app.called).toContainEqual([
+				"sessions:abandon",
+				{ sessionId: "new" },
+			]);
+		});
+
+		it("leaves the next person's own draft alone as it lands", async () => {
+			await sendAndClose();
+			await arrive("new");
+			switchTo("user_2");
+			await open();
+			write("mine");
+			await act(async () => vi.advanceTimersByTimeAsync(2000));
+			await arrive(null);
+			expect(await zustandJSONStorage.getItem(DRAFT)).toContain("mine");
+		});
+	});
+});
+
+describe("a picked question", () => {
+	const QUESTION = { questionId: "q1", text: "What is today asking of you?" };
+	const SHOWN = ["openingQuestions/pick:markShown", { questionId: "q1" }];
+	/** Reflect opened with a question already on the phone. */
+	const open = async (
+		server: Record<string, unknown>,
+		waiting: unknown = [QUESTION]
+	) => {
+		hook.unmount();
+		app.called = [];
+		app.server = server;
+		app.waiting = waiting;
+		hook = renderHook(() => useReflectData(), undefined);
+		await settle();
+	};
+
+	it("is asked, and marked shown", async () => {
+		await open({ [ACTIVE]: null });
+		expect(state().prompt).toBe(QUESTION.text);
+		expect(app.called).toEqual([SHOWN]);
+	});
+
+	it("isn't marked until it's known that no session takes the screen", async () => {
+		await open({});
+		expect(state().prompt).toBe(QUESTION.text);
+		expect(app.called).toEqual([]);
+		await answer({ [ACTIVE]: null });
+		expect(app.called).toEqual([SHOWN]);
+	});
+
+	it.each(["rest", ""])(
+		"is marked shown as a held answer to it goes (%o)",
+		async (text) => {
+			await open({});
+			act(() => hook.result().actions.togglePick("hollow"));
+			if (text) {
+				write(text);
+			}
+			await send();
+			expect(app.called).toEqual([]);
+			await answer({ [ACTIVE]: null });
+			expect(app.called.filter(([name]) => name === SHOWN[0])).toEqual([SHOWN]);
+			expect(app.called).toContainEqual([
+				"sessions:initiate",
+				expect.objectContaining({
+					opening: expect.objectContaining({ ref: "q1" }),
+				}),
+			]);
+		}
+	);
+
+	it("isn't marked by a held answer that stays a draft", async () => {
+		await open({});
+		write("rest");
+		await send();
+		await answer({ [ACTIVE]: MIRROR, [BY_ID]: MIRROR });
+		await land();
+		expect(state().stage).toBe("mirror");
+		expect(app.called).toEqual([]);
+	});
+
+	it("isn't used up by a session being picked up again", async () => {
+		await open({ [ACTIVE]: MIRROR });
+		await answer({ [BY_ID]: MIRROR });
+		await land();
+		expect(state().stage).toBe("mirror");
+		expect(app.called).toEqual([]);
+	});
+
+	it.each(["initiated", "path_selected", "path_in_progress"])(
+		"holds still over a session that leaves them writing (%s)",
+		async (at) => {
+			await open({}, null);
+			const { prompt } = state();
+			app.waiting = [QUESTION];
+			await answer({ [ACTIVE]: { _id: "open", state: at } });
+			expect(state().prompt).toBe(prompt);
+			await answer({ [BY_ID]: { _id: "open", state: at } });
+			expect(state()).toMatchObject({ prompt, stage: "write" });
+			expect(app.called).toEqual([]);
+			await open({
+				[ACTIVE]: { _id: "open", state: at },
+				[BY_ID]: { _id: "open", state: at },
+			});
+			expect(state().prompt).toBe(QUESTION.text);
+			expect(app.called).toEqual([SHOWN]);
+		}
+	);
+
+	it("goes with their words, and only its source with the mirror", async () => {
+		await open({ [ACTIVE]: null });
+		write("rest");
+		await send();
+		const opening = {
+			kind: "question",
+			ref: "q1",
+			source: "picked",
+			text: QUESTION.text,
+		};
+		expect(app.called).toContainEqual([
+			"sessions:initiate",
+			expect.objectContaining({ opening }),
+		]);
+		await answer({ [BY_ID]: { ...MIRROR, opening, safeguardLevel: "none" } });
+		expect(
+			posthog.capture.mock.calls.filter(([name]) => name === "opening_answered")
+		).toEqual([["opening_answered", { source: "picked" }]]);
+	});
+});
+
+describe("a session found open after they began writing", () => {
+	it("takes the screen without their words in it, and gives them back after", async () => {
+		write("long day");
+		await answer({ [ACTIVE]: MIRROR, [BY_ID]: MIRROR });
+		await land();
+		expect(state().stage).toBe("mirror");
+		expect(
+			state()
+				.yourWords.map(([t]) => t)
+				.join("")
+		).toBe("long week");
+		expect(app.toast).toHaveBeenCalledWith("Draft kept on the card");
+		expect(await zustandJSONStorage.getItem(DRAFT)).toContain("long day");
+		await answer({
+			[ACTIVE]: null,
+			[BY_ID]: { ...MIRROR, state: "completed" },
+		});
+		expect(state()).toMatchObject({ stage: "write", text: "long day" });
+	});
+
+	it("is not joined by a second one when they had already pressed send", async () => {
+		write("long day");
+		await send();
+		await answer({ [ACTIVE]: MIRROR });
+		expect(started()).toBe(0);
+		await answer({ [BY_ID]: MIRROR });
+		await land();
+		expect(state().stage).toBe("mirror");
+		expect(started()).toBe(0);
+		await answer({
+			[ACTIVE]: null,
+			[BY_ID]: { ...MIRROR, state: "completed" },
+		});
+		expect(state()).toMatchObject({ stage: "write", text: "long day" });
+		expect(started()).toBe(0);
+	});
+
+	it("keeps them apart too while that one is read, even with no words to show for it", async () => {
+		const reading = {
+			...MIRROR,
+			mirrorText: undefined,
+			rawInput: undefined,
+			state: "processing",
+		};
+		write("long day");
+		await send();
+		await answer({ [ACTIVE]: reading, [BY_ID]: reading });
+		expect(state().stage).toBe("wait");
+		expect(
+			state()
+				.yourWords.map(([t]) => t)
+				.join("")
+		).toBe("");
+		expect(started()).toBe(0);
+	});
+
+	it("waits for a take to end", async () => {
+		app.take = true;
+		await answer({ [ACTIVE]: MIRROR, [BY_ID]: MIRROR });
+		expect(state().stage).toBe("write");
+		app.take = false;
+		await answer({});
+		expect(state().stage).not.toBe("write");
+	});
+});

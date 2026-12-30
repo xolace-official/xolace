@@ -28,6 +28,7 @@ import { drainMemoryCost } from "../memory/costLedger";
 import { drainMemoryItems } from "../memory/items";
 import { drainMemoryProfile } from "../memory/profileStore";
 import { drainPromptStates } from "../monthlyEvents/prompt";
+import { drainQuestionViews } from "../openingQuestions/pick";
 import {
 	drainChannelIdentities,
 	drainLinkTokens,
@@ -179,6 +180,7 @@ export const purgeUser = internalMutation({
 			drainSparkSpends,
 			drainTalkDemos,
 			drainPromptStates,
+			drainQuestionViews,
 			drainLettersForDeletion,
 			releaseKitsForDeletion,
 			drainMakerStanding,

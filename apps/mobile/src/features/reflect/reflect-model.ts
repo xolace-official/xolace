@@ -1,6 +1,10 @@
 import type { Resource } from "@xolace/backend/convex/lib/crisisResources";
 import type { Doc } from "@xolace/backend/dataModel";
-import { ERROR_CODES, type SessionErrorCode } from "@xolace/backend/shared";
+import {
+	ERROR_CODES,
+	openingTimeAt,
+	type SessionErrorCode,
+} from "@xolace/backend/shared";
 import type { PlusStatus } from "@/features/purchases/plus-status";
 import type { Reach } from "@/lib/connection/connection-model";
 import type { OpeningLine, PendingEventPrompt } from "@/store/store";
@@ -47,7 +51,7 @@ export function takeCountdown(remainingMs: number | null): string | null {
 	return `0:${String(Math.ceil(remainingMs / SECOND_MS)).padStart(2, "0")}`;
 }
 
-const WRITE_SCREENS: ReadonlySet<ReflectionStateName> = new Set([
+export const WRITE_SCREENS: ReadonlySet<ReflectionStateName> = new Set([
 	"idle",
 	"typing",
 	"typing-nudge",
@@ -356,15 +360,18 @@ export type Opening = NonNullable<Doc<"sessions">["opening"]>;
 
 const optionalRef = (ref: string | undefined) => (ref ? { ref } : {});
 
-/** Their own line first, then a question they chose, late night, the default. */
+/** Their own line first, then a question they chose, late night, one picked for them, the default. */
 export function openingFor({
 	chosen,
 	late,
 	line,
+	picked,
 }: {
 	chosen: Pick<PendingEventPrompt, "eventId" | "fromEntryId" | "text"> | null;
 	late: boolean;
 	line: OpeningLine | null;
+	/** The next of the questions Xolace picks from, once the phone has them. */
+	picked?: { questionId: string; text: string };
 }): Opening {
 	const own = line?.text.trim().split("\n")[0]?.trim();
 	if (line && own) {
@@ -384,10 +391,48 @@ export function openingFor({
 			...optionalRef(chosen.fromEntryId ?? chosen.eventId),
 		};
 	}
-	return late
-		? { kind: "question", source: "late", text: COPY.write.prompt.late }
+	if (late) {
+		return { kind: "question", source: "late", text: COPY.write.prompt.late };
+	}
+	return picked
+		? {
+				kind: "question",
+				ref: picked.questionId,
+				source: "picked",
+				text: picked.text,
+			}
 		: { kind: "question", source: "default", text: COPY.write.prompt.evening };
 }
+
+/** Until then a night still belongs to the day before it, as `openingTimeAt` has it. */
+const DAY_STARTS_AT = 4;
+
+/** Tells one part of a day from another, and from the same part of another day. */
+export function dayPartAt(at: Date, late: boolean): string {
+	const day = new Date(at);
+	day.setHours(at.getHours() - DAY_STARTS_AT);
+	const part = late ? "late" : openingTimeAt(at.getHours());
+	return `${day.toDateString()} ${part}`;
+}
+
+const XOLACE_CHOSE: ReadonlySet<Opening["source"]> = new Set([
+	"default",
+	"late",
+	"picked",
+]);
+
+/**
+ * What someone looking at `seen` sees next, now that Reflect would open with
+ * `current`: only something they brought replaces it. The hour turning, or a
+ * question arriving late, never does.
+ */
+export function stillSeen(seen: Opening | null, current: Opening): Opening {
+	const keep = XOLACE_CHOSE.has(current.source) || sameOpening(seen, current);
+	return seen && keep ? seen : current;
+}
+
+export const sameOpening = (a: Opening | null, b: Opening): boolean =>
+	a?.source === b.source && a.text === b.text && a.ref === b.ref;
 
 export interface ResourceRow {
 	a11y: string;
@@ -441,8 +486,22 @@ export function resourceRows(
 }
 
 /** "Offline" only when the device is; otherwise Xolace is the one that can't be reached. */
-export const unreachableLine = (reach: Exclude<Reach, "reachable">): string =>
-	reach === "offline" ? COPY.wait.offline : COPY.wait.cantReach;
+export function unreachableLine(
+	reach: Exclude<Reach, "reachable">,
+	held: boolean
+): string {
+	const lines = held ? COPY.wait.held : COPY.wait;
+	return reach === "offline" ? lines.offline : lines.cantReach;
+}
+
+/** What the card under a stuck wait says. A held send hasn't gone, so it never says the words are in. */
+export function stuckCard(reach: Reach, held: boolean): string {
+	const { held: holding, slow, unreachableCard } = COPY.wait;
+	if (reach === "reachable") {
+		return held ? `${holding.slow} ${holding.card}` : slow;
+	}
+	return held ? holding.card : unreachableCard;
+}
 
 export interface WaitError {
 	body: string;

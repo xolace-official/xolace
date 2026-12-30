@@ -602,6 +602,27 @@ export const PRESENCE_HEARTBEAT_MS = 30_000;
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 export const WEEKS_BACK_MAX = 52;
+/** An opening question staff write, as a person counts its characters. */
+export const OPENING_QUESTION_MAX_CHARS = 120;
+/** A question as it is saved, on one line, and its length. */
+export function openingQuestionLine(text: string) {
+	const line = text.trim().replace(/\s+/g, " ");
+	return { length: Array.from(line).length, line };
+}
+
+const AFTERNOON_FROM = 12;
+const EVENING_FROM = 17;
+/** Until then it is still the evening before, for someone with night mode off. */
+const MORNING_FROM = 4;
+
+/** Which part of the day an hour (0 to 23) of someone's own clock is, for the opening questions kept for one. */
+export function openingTimeAt(hour: number) {
+	if (hour < MORNING_FROM || hour >= EVENING_FROM) {
+		return "evening";
+	}
+	return hour < AFTERNOON_FROM ? "morning" : "afternoon";
+}
+
 export const EVENT_PROMPT_CARRY_MS = 7 * DAY_MS;
 export const TELEGRAM_LINK_TTL_MS = 15 * MINUTE_MS;
 

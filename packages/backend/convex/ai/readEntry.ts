@@ -9,8 +9,16 @@ import { type Evidence, isDeclined, onlyRefused } from "./unread";
 /** For the whole second read, retries included: help may be waiting on it. */
 export const REREAD_MS = 10_000;
 
-/** Fixed, neutral questions of ours: a refusal under one is never about the question. */
-const FIXED: ReadonlySet<Opening["source"]> = new Set(["default", "late"]);
+/**
+ * Neutral questions of ours: a refusal under one is never about the question.
+ * The picked ones are written in admin, so what keeps them neutral is the rule
+ * staff see as they write (`openingQuestions/firstSet.ts`).
+ */
+const FIXED: ReadonlySet<Opening["source"]> = new Set([
+	"default",
+	"late",
+	"picked",
+]);
 
 interface Prompt {
 	system: string;

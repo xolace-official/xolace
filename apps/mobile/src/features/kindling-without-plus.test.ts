@@ -296,7 +296,7 @@ describe("a kindling without Plus", () => {
 		const path = renderHook(() => usePathSession(), undefined);
 		await path.result().completePath(true);
 		path.unmount();
-		const reflect = renderHook(() => useSession(), undefined);
+		const reflect = renderHook(() => useSession("user_1"), undefined);
 		await reflect.result().completePath(true);
 		await reflect.result().completeAsExit();
 		reflect.unmount();

@@ -14,7 +14,7 @@ import { FACE } from "../face-poses";
 import { LAYOUT, useBoardY } from "../layout";
 import { useReflect } from "../reflect-data";
 import { useReflectDraw } from "../reflect-draw";
-import { unreachableLine, type WaitError } from "../reflect-model";
+import { stuckCard, unreachableLine, type WaitError } from "../reflect-model";
 import { YourWords } from "../your-words";
 import { Enso } from "./enso";
 import { type CardAction, SlowCard } from "./slow-card";
@@ -27,7 +27,7 @@ const CARD_IN = { ms: 400, rise: 10 } as const;
 
 export function WaitStage() {
 	const { state, actions } = useReflect();
-	const { stage, waitStage, slow, reach, error } = state;
+	const { stage, waitStage, slow, reach, error, held } = state;
 	const unreachable = reach === "reachable" ? null : reach;
 	const { late, reduced, live, low } = useReflectDraw();
 	const y = useBoardY();
@@ -85,16 +85,19 @@ export function WaitStage() {
 	} else if (unreachable === null) {
 		card = {
 			actions: [stepAway, { go: () => setKept(true), label: W.keepWaiting }],
-			body: W.slow,
+			body: stuckCard(reach, held),
 		};
 	} else {
-		card = { actions: [stepAway], body: W.unreachableCard };
+		card = {
+			actions: [stepAway],
+			body: stuckCard(reach, held),
+		};
 	}
 	useHoldsForHelp(card.actions.includes(help));
 	const line =
 		unreachable === null
 			? (W.stages[waitStage] ?? W.stages[0])
-			: unreachableLine(unreachable);
+			: unreachableLine(unreachable, held);
 	const wordsAt = { x: LAYOUT.words.side, y: y(LAYOUT.words.top) };
 
 	return (

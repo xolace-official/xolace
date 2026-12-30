@@ -13,6 +13,7 @@ import { usePaywall } from "@/features/purchases/use-paywall";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { useReach } from "@/lib/connection/use-connection";
 import { playSoftPress } from "@/lib/haptics";
+import { isBegun } from "@/lib/reflect-draft";
 import { shownOpening } from "@/lib/shown-opening";
 import { useAppStore } from "@/store/store";
 import { COPY } from "./copy";
@@ -27,6 +28,7 @@ import {
 	pairPhrases,
 	resourceRows,
 	stageOf,
+	WRITE_SCREENS,
 	waitError,
 	waitStageOf,
 } from "./reflect-model";
@@ -34,6 +36,11 @@ import { reportFailure } from "./session/report-failure";
 import { useHeldOpening } from "./session/use-held-opening";
 import { useLanding } from "./session/use-landing";
 import { useMirrorVersions } from "./session/use-mirror-versions";
+import {
+	useDayPart,
+	useMarkShown,
+	useOpeningQuestions,
+} from "./session/use-opening-questions";
 import { useReflectBridge } from "./session/use-reflect-bridge";
 import { useReflectionMachine } from "./session/use-reflection-machine";
 import { useSoloOffer } from "./session/use-solo-offer";
@@ -106,14 +113,13 @@ export function useReflectData(): ReflectValue {
 	const takes = useDictationTakes(m, s.entryText);
 	const plus = m.plusDictation;
 
-	useReflectBridge(
-		s.screen,
-		holdsArrivals(stage),
-		s.entryText.trim().length > 0
-	);
+	const draft = { picks: s.selectedTextures, text: s.entryText };
+	useReflectBridge(s.screen, holdsArrivals(stage), isBegun(draft), s.unsent);
 
 	const scaffold = s.entryType === "scaffold";
-	const sent = m.rawInput || s.entryText;
+	/** Words that aren't the open session's. With none open, a send failed: they are still theirs. */
+	const apart = s.unsent && m.sessionId !== null;
+	const sent = m.rawInput || (apart ? "" : s.entryText);
 	const first = mirrorSentences(versions.firstText);
 	const revised = versions.revisedText
 		? mirrorSentences(versions.revisedText)
@@ -121,13 +127,26 @@ export function useReflectData(): ReflectValue {
 	const shownLines = versions.mv === 2 && revised ? revised : first;
 	const paired = pairPhrases(scaffold ? "" : sent, shownLines);
 	const chosen = pending && pending.expiresAt > Date.now() ? pending : null;
+	const waiting = useOpeningQuestions();
+	const looking = stage === "write";
+	const part = useDayPart(late);
 	const opening = useHeldOpening({
 		asked: openingFor({ chosen, late, line: null }),
-		current: openingFor({ chosen, late, line: replySeed }),
+		current: openingFor({
+			chosen,
+			late,
+			line: replySeed,
+			picked: waiting?.[0],
+		}),
+		draft,
+		looking,
+		part,
 		pickedAt: chosen?.pickedAt,
-		screen: s.screen,
-		text: s.entryText,
+		unsent: s.unsent || s.heldSend !== null || WRITE_SCREENS.has(s.screen),
 	});
+	// A session being picked up again passes through "write" before its own screen.
+	// A held send is off the write screen by the time that's known: it counts as it goes.
+	useMarkShown((looking || s.heldSend) && m.mayWrite ? opening : null);
 	const nq = s.screen === "clarify" && s.lastFeedbackType === "not_quite";
 	const sayMore = s.screen === "clarify" && s.lastFeedbackType === "say_more";
 
@@ -291,6 +310,7 @@ export function useReflectData(): ReflectValue {
 			error,
 			flash,
 			heavy: s.screen === "escalation",
+			held: s.heldSend !== null,
 			kitOffer: solo.offer,
 			landN: versions.landN,
 			late,
@@ -313,14 +333,13 @@ export function useReflectData(): ReflectValue {
 			picks: s.selectedTextures,
 			prompt: shownOpening(opening),
 			reach,
-			ready: !m.isLoading,
 			resources: resourceRows(m.escalationResources),
 			rewriting: refining,
 			sayMore,
 			sayMoreHelps:
 				m.claimStrength === "reaching" || m.claimStrength === "holding",
 			sel: ui.sel,
-			sentPicks: s.selectedTextures,
+			sentPicks: apart ? [] : s.selectedTextures,
 			set,
 			sheetOpen,
 			slow,

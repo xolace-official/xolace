@@ -114,6 +114,21 @@ export const devStates: readonly DevState[] = [
 		...today({ monthPrompt: true, phase: "day", theme: "dark" }),
 	},
 	{
+		id: "draft",
+		title: "Unsent words waiting (the card says so)",
+		...today({ draft: true, phase: "day" }),
+	},
+	{
+		id: "draft-dark",
+		title: "Unsent words waiting, dark",
+		...today({ draft: true, phase: "evening", theme: "dark" }),
+	},
+	{
+		id: "draft-late",
+		title: "Unsent words waiting, late",
+		...today({ draft: true, phase: "late" }),
+	},
+	{
 		id: "kindling-tended",
 		title: "Kindling: back from a step (the completion plays)",
 		...today({ phase: "evening", tend: true }),

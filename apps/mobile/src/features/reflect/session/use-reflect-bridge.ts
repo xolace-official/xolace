@@ -10,7 +10,9 @@ const isWriting = (screen: ReflectionStateName) =>
 export function useReflectBridge(
 	screen: ReflectionStateName,
 	composing: boolean,
-	hasDraft: boolean
+	hasDraft: boolean,
+	/** An open session took the screen from what they were writing. */
+	setAside: boolean
 ) {
 	const setComposing = useAppStore((s) => s.setHomeComposing);
 	// biome-ignore lint/plugin/no-unreasoned-effect: tells the app store whether Reflect is composing, and that it isn't on unmount.
@@ -39,6 +41,17 @@ export function useReflectBridge(
 			clearReplySeed();
 		}
 	}, [replySeed, screen, clearReplySeed]);
+	const sayKept = useEffectEvent(() => {
+		if (hasDraft) {
+			toast(COPY.write.draftKept);
+		}
+	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: says their draft is kept (a toast) when an open session takes the screen.
+	useEffect(() => {
+		if (setAside) {
+			sayKept();
+		}
+	}, [setAside]);
 	const leave = useEffectEvent(() => {
 		if (isWriting(screen)) {
 			clearReplySeed();

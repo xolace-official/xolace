@@ -146,13 +146,21 @@ export const COPY = {
 	wait: {
 		backOnline: "I’m back online",
 		cantReach:
-			"Can’t reach Xolace right now. Your words are kept here, and they’ll go when it’s back.",
+			"Can’t reach Xolace right now. This picks up again when it’s back.",
 		failed: "Something went wrong.",
+		/** The words haven't gone: they do only while Reflect is open, and no session is. */
+		held: {
+			cantReach:
+				"Can’t reach Xolace right now. Keep Reflect open and your words will go when it’s back.",
+			card: "If you close Reflect, or an earlier reflection is still open, your words will wait here as a draft.",
+			offline:
+				"You’re offline. Keep Reflect open and your words will go when you’re back.",
+			slow: "This is taking longer than usual. Keep Reflect open and your words will go as soon as they can.",
+		},
 		keepsGoing: "It keeps going. Today will show when it’s ready.",
 		keepWaiting: "Keep waiting",
 		limitMore: "Xolace+ raises the hourly limit.",
-		offline:
-			"You’re offline. Your words are kept here, and they’ll go when you’re back.",
+		offline: "You’re offline. This picks up again when you’re back.",
 		rejected:
 			"This is something I can't reflect back here. If it's weighing on you, talking to someone can help.",
 		seePlus: "See Xolace+",
@@ -168,7 +176,7 @@ export const COPY = {
 		talkToSomeone: "Talk to someone",
 		tryAgain: "Try again",
 		unreachableCard:
-			"Nothing is lost. You can close Reflect; your words wait on the Today card.",
+			"Nothing is lost. You can close Reflect and come back to it.",
 		unreadHelp: "If it’s weighing on you, talking to someone can help.",
 		yourWords: "YOUR WORDS",
 	},

@@ -231,6 +231,18 @@ const SAMPLE_ARGS: Record<string, Record<string, unknown>> = {
 	"admin/monthlyEvents:removeImage": { slug: "x" },
 	"admin/monthlyEvents:save": { ...EVENT, slug: "x" },
 	"admin/monthlyEvents:setImage": { imageStorageId: "1_storage", slug: "x" },
+	"admin/openingQuestions:create": { active: false, text: "x" },
+	"admin/openingQuestions:list": {},
+	"admin/openingQuestions:loadFirstSet": {},
+	"admin/openingQuestions:save": {
+		active: false,
+		questionId: "1opening_questions",
+		text: "x",
+	},
+	"admin/openingQuestions:setActive": {
+		active: false,
+		questionId: "1opening_questions",
+	},
 	"admin/outreachChannels:listChannelConfigs": {},
 	"admin/outreachChannels:setChannelConfig": {
 		channel: "telegram",

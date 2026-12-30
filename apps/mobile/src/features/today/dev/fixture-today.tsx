@@ -55,6 +55,7 @@ export type FixtureProps = FixtureKindling & {
 	rekindle?: boolean;
 	cycle?: boolean;
 	monthPrompt?: boolean;
+	draft?: boolean;
 	reflect?: CardMode;
 	campfire?: keyof typeof FIXTURE_CAMPFIRE | "none";
 	free?: boolean;
@@ -76,6 +77,7 @@ export function FixtureToday({
 	ignite = false,
 	cycle = false,
 	monthPrompt = false,
+	draft = false,
 	reflect = "idle",
 	campfire = "count",
 	modules = "board",
@@ -120,6 +122,7 @@ export function FixtureToday({
 	const state: Today["state"] = {
 		campfire: campfire === "none" ? null : FIXTURE_CAMPFIRE[campfire],
 		card: {
+			draftWaiting: draft,
 			mode: loading ? "loading" : reflect,
 			monthPrompt: monthPrompt ? FIXTURE_MONTH_PROMPT : null,
 			reflect: reflectState(reflect, phase, theme),

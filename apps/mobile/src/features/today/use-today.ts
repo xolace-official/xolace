@@ -9,6 +9,7 @@ import { useLocalNow } from "@/lib/day-clock";
 import { todayPhase } from "@/lib/day-phase";
 import { playSoftPress } from "@/lib/haptics";
 import { useProfileSummary } from "@/lib/profile-summary";
+import { useDraftWaiting } from "@/lib/reflect-send";
 import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 import { usePushOnce } from "@/lib/use-push-once";
 import { useFinding } from "./finding/use-finding";
@@ -126,6 +127,7 @@ export function useTodayData(): Today {
 	const monthPrompt = useMonthPrompt(now);
 	const { campfire, campfireSettled, kindling, kindlingEmpty, plusLine } =
 		useModules();
+	const draftWaiting = useDraftWaiting(userId);
 	const active = useQuery(api.sessions.getActive);
 	const lower = useLowerModules();
 	const moduleActions = useTodayActions();
@@ -162,6 +164,7 @@ export function useTodayData(): Today {
 			campfire,
 			...lower,
 			card: {
+				draftWaiting,
 				mode: cardMode(active === null ? null : active?.state),
 				monthPrompt,
 				reflect: REFLECT,

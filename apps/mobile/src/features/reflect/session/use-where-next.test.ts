@@ -20,6 +20,7 @@ afterAll(() => {
 const app = vi.hoisted(() => ({
 	called: [] as [string, unknown][],
 	replace: vi.fn(),
+	toast: vi.fn(),
 }));
 vi.mock("convex/react", () => ({
 	useMutation: (ref: never) => (args: unknown) => {
@@ -31,10 +32,14 @@ vi.mock("expo-router", () => ({
 	useFocusEffect: (effect: () => unknown) => {
 		effect();
 	},
-	useRouter: () => ({ replace: app.replace }),
+	useRouter: () => ({
+		back: vi.fn(),
+		canGoBack: () => true,
+		replace: app.replace,
+	}),
 }));
 vi.mock("react-native", () => ({ Linking: { openURL: vi.fn() } }));
-vi.mock("@/components/shared/toast", () => ({ toast: vi.fn() }));
+vi.mock("@/components/shared/toast", () => ({ toast: app.toast }));
 vi.mock("@/lib/convex/use-full-context", () => ({
 	useFullContext: () => null,
 }));
@@ -83,5 +88,33 @@ describe("the solo tile with a kit item on it", () => {
 		expect(app.called).toEqual([
 			["sessions:completePath", { pathCompleted: true, sessionId: "s1" }],
 		]);
+	});
+});
+
+describe("leaving Reflect", () => {
+	const PICKED = { entryText: "", selectedTextures: ["hollow"] };
+	const said = (how: "close" | "stepAway", state: object) => {
+		app.toast.mockClear();
+		const solo = { offer: null, pass: vi.fn(), take: () => false };
+		const at = { ...m, state } as unknown as Args[0];
+		const hook = renderHook(
+			() => useWhereNext(at, { heard: null, setHeard: vi.fn(), solo }),
+			undefined
+		);
+		act(() => hook.result()[how]());
+		hook.unmount();
+		return app.toast.mock.calls.flat();
+	};
+
+	it("says picked words are kept, and only what was sent keeps going", () => {
+		const kept = ["Draft kept on the card"];
+		expect(said("close", { ...PICKED, screen: "idle" })).toEqual(kept);
+		const wait = { ...PICKED, screen: "processing" };
+		expect(said("stepAway", { ...wait, heldSend: {} })).toEqual(kept);
+		expect(said("stepAway", { ...wait, heldSend: null })).toEqual([
+			"It keeps going. Today will show when it’s ready.",
+		]);
+		const empty = { entryText: "", screen: "idle", selectedTextures: [] };
+		expect(said("close", empty)).toEqual([]);
 	});
 });

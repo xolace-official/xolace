@@ -24,6 +24,7 @@ import { clientNow, gateNow, queryNowArg } from "./lib/queryClock";
 import { rateLimiter, SESSION_INITIATE_LIMITS_PLUS } from "./lib/rateLimits";
 import { purgeSessions } from "./lib/sessionCascade";
 import {
+	ERROR_CODES,
 	REFLECTION_INPUT_MAX_CHARS,
 	REFLECTION_MAX_TEXTURES,
 } from "./lib/shared";
@@ -243,13 +244,24 @@ async function applyPostSessionFeedback(
  */
 export const initiate = mutation({
 	args: {
+		/**
+		 * Who sent it: their Clerk user ID. A phone with no connection keeps this call, and
+		 * sends it later as whoever is signed in by then. Older apps don't say.
+		 */
+		clerkUserId: v.optional(v.string()),
 		entryType: entryTypeValidator,
 		fromEntryId: v.optional(v.id("library_entries")),
 		opening: v.optional(openingValidator),
 		sessionMode: v.optional(v.union(v.literal("day"), v.literal("night"))),
 	},
 	handler: async (ctx, args) => {
-		const { profile } = await requireAuth(ctx);
+		const { identity, profile } = await requireAuth(ctx);
+		if (args.clerkUserId && args.clerkUserId !== identity.subject) {
+			throw new ConvexError({
+				code: ERROR_CODES.chatWrongAccount,
+				message: "Someone else is signed in",
+			});
+		}
 		const now = Date.now();
 		if (args.entryType === "talk") {
 			throw new ConvexError({ code: "not_a_talk" });

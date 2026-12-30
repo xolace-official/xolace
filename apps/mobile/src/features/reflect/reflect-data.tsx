@@ -64,7 +64,6 @@ export interface Reflect {
 	state: {
 		stage: ReflectStage;
 		late: boolean;
-		ready: boolean;
 
 		text: string;
 		set: TextureSetId;
@@ -86,6 +85,8 @@ export interface Reflect {
 		sentPicks: string[];
 		companionName: string | null;
 
+		/** The send waits to hear whether a session is open: the words haven't gone. */
+		held: boolean;
 		waitStage: number;
 		slow: boolean;
 		reach: Reach;

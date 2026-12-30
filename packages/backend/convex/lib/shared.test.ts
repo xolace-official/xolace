@@ -9,6 +9,7 @@ import {
 	KIT_REVIEW,
 	KIT_REVIEW_REASONS,
 	KIT_TAKEDOWN_REASONS,
+	openingTimeAt,
 	RETENTION_KEEPS_LONGER,
 	retentionShortens,
 	VOICE_SLUGS,
@@ -389,6 +390,7 @@ describe("lib/shared, the values every client bundles", () => {
 			  "MEMORY_BACKFILL_MAX_NAMED_USERS": 500,
 			  "MEMORY_CORRECTION_MAX_CHARS": 280,
 			  "MEMORY_TOPIC_MAX_CHARS": 120,
+			  "OPENING_QUESTION_MAX_CHARS": 120,
 			  "PIECE_CEILING_MINUTES_MAX": 50000,
 			  "PIECE_CREDITS_PER_MINUTE": 100,
 			  "PIECE_DESCRIPTION_MAX_CHARS": 1000,
@@ -525,5 +527,21 @@ describe("the kit review rules", () => {
 		})) {
 			expect(reviewRules).toContain(`\`${reason}\``);
 		}
+	});
+});
+
+describe("openingTimeAt", () => {
+	it("starts the morning at 4, the afternoon at 12 and the evening at 17", () => {
+		const hours = [0, 3, 4, 11, 12, 16, 17, 23];
+		expect(hours.map(openingTimeAt)).toEqual([
+			"evening",
+			"evening",
+			"morning",
+			"morning",
+			"afternoon",
+			"afternoon",
+			"evening",
+			"evening",
+		]);
 	});
 });
