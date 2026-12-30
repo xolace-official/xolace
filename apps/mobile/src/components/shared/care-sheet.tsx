@@ -42,14 +42,13 @@ export function CareSheet({
 	open,
 	reduced,
 	onClose,
-	onLeave,
 }: {
 	copy: CareCopy;
 	from: "letter" | "piece" | "gift" | "kit_words";
 	open: boolean;
 	reduced: boolean;
+	/** Also as they go to any of the three, so nothing is held open behind them. */
 	onClose: () => void;
-	onLeave?: () => void;
 }) {
 	useHoldsForHelp(open);
 	const insets = useSafeAreaInsets();
@@ -72,7 +71,7 @@ export function CareSheet({
 		return () => clearTimeout(t);
 	}, [open, reduced]);
 	const leave = (to: Href, dismiss = false) => {
-		onLeave?.();
+		onClose();
 		if (dismiss) {
 			router.dismissTo(to);
 		} else {

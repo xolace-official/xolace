@@ -14,7 +14,6 @@ export function ShareCare({
 			copy={KIT_SHARE.care}
 			from="kit_words"
 			onClose={share.closeCare}
-			onLeave={share.closeCare}
 			open={share.care}
 			reduced={useEffectiveReducedMotion()}
 		/>

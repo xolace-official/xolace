@@ -74,11 +74,6 @@ export function LateRiskHost({
 		setShowing(null);
 	};
 	return (
-		<WriteCare
-			onClose={close}
-			onLeave={close}
-			open={showing !== null}
-			reduced={reduced}
-		/>
+		<WriteCare onClose={close} open={showing !== null} reduced={reduced} />
 	);
 }
