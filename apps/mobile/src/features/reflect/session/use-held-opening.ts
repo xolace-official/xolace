@@ -49,7 +49,7 @@ const NOTHING = { held: null, passed: null, seen: null };
  * saved draft, until they are sent: only a question they chose to answer since
  * replaces it. With nothing written, or their words cleared, it is what they are
  * looking at, until they bring something else, or come back to the app in another
- * part of the day.
+ * part of the day. `ask` puts another question there, over their words too.
  */
 export function useHeldOpening({
 	asked,
@@ -74,7 +74,7 @@ export function useHeldOpening({
 	pickedAt: number | undefined;
 	/** The words are still a draft, even with an open session on screen. */
 	unsent: boolean;
-}): Opening {
+}): { ask: (question: Opening) => void; opening: Opening } {
 	const { userId } = useAuth();
 	const restore = (): HeldOpening => {
 		const kept = readReflectDraft(userId);
@@ -124,5 +124,17 @@ export function useHeldOpening({
 		setStored({ held, passed, returns, seen, seenIn, userId });
 	}
 	usePersistReflectDraft(userId, draft, held, unsent);
-	return held?.opening ?? seen ?? current;
+	return {
+		ask: (question) =>
+			setStored((s) => ({
+				...s,
+				// Words already there are held under `seen` from the next render.
+				held: null,
+				// Else a question they chose, just swapped away, would come straight back.
+				passed: current,
+				seen: question,
+				seenIn: part,
+			})),
+		opening: held?.opening ?? seen ?? current,
+	};
 }

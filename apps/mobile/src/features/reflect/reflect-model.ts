@@ -360,6 +360,19 @@ export type Opening = NonNullable<Doc<"sessions">["opening"]>;
 
 const optionalRef = (ref: string | undefined) => (ref ? { ref } : {});
 
+/** One of the questions Xolace picks from, as the phone has it. */
+export interface PickedQuestion {
+	questionId: string;
+	text: string;
+}
+
+const pickedOpening = ({ questionId, text }: PickedQuestion): Opening => ({
+	kind: "question",
+	ref: questionId,
+	source: "picked",
+	text,
+});
+
 /** Their own line first, then a question they chose, late night, one picked for them, the default. */
 export function openingFor({
 	chosen,
@@ -371,7 +384,7 @@ export function openingFor({
 	late: boolean;
 	line: OpeningLine | null;
 	/** The next of the questions Xolace picks from, once the phone has them. */
-	picked?: { questionId: string; text: string };
+	picked?: PickedQuestion;
 }): Opening {
 	const own = line?.text.trim().split("\n")[0]?.trim();
 	if (line && own) {
@@ -395,13 +408,23 @@ export function openingFor({
 		return { kind: "question", source: "late", text: COPY.write.prompt.late };
 	}
 	return picked
-		? {
-				kind: "question",
-				ref: picked.questionId,
-				source: "picked",
-				text: picked.text,
-			}
+		? pickedOpening(picked)
 		: { kind: "question", source: "default", text: COPY.write.prompt.evening };
+}
+
+/**
+ * What "Ask me something else" puts in place of `opening`, or null when it isn't
+ * offered: over a line of their own, or with no other question to ask.
+ */
+export function somethingElse(
+	opening: Opening,
+	questions: readonly PickedQuestion[] | undefined
+): Opening | null {
+	if (opening.kind === "line") {
+		return null;
+	}
+	const next = questions?.find((q) => q.questionId !== opening.ref);
+	return next ? pickedOpening(next) : null;
 }
 
 /** Until then a night still belongs to the day before it, as `openingTimeAt` has it. */

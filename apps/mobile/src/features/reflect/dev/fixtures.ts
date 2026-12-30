@@ -77,3 +77,13 @@ export const BUSY_MESSAGE =
 
 export const LIMIT_MESSAGE =
 	"You've reached the limit for reflections. Try again in about 40 minutes.";
+
+export const LONGEST_QUESTION =
+	"What would you like someone close to you to understand about how the last few days have been for you, in your own words?";
+/** What "Ask me something else" goes through, the longest among them. */
+export const QUESTIONS: readonly string[] = [
+	"What is today asking of you?",
+	LONGEST_QUESTION,
+	"What would you like a little more of in the days ahead, and what a little less of?",
+	"What stands out?",
+];

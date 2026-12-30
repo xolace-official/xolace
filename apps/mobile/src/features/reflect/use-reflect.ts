@@ -11,6 +11,7 @@ import { toast } from "@/components/shared/toast";
 import { useSessionMode } from "@/context/session-mode-context";
 import { usePaywall } from "@/features/purchases/use-paywall";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
+import { announce } from "@/lib/announce";
 import { useReach } from "@/lib/connection/use-connection";
 import { playSoftPress } from "@/lib/haptics";
 import { isBegun } from "@/lib/reflect-draft";
@@ -27,6 +28,7 @@ import {
 	openingFor,
 	pairPhrases,
 	resourceRows,
+	somethingElse,
 	stageOf,
 	WRITE_SCREENS,
 	waitError,
@@ -39,7 +41,7 @@ import { useMirrorVersions } from "./session/use-mirror-versions";
 import {
 	useDayPart,
 	useMarkShown,
-	useOpeningQuestions,
+	useSitting,
 } from "./session/use-opening-questions";
 import { useReflectBridge } from "./session/use-reflect-bridge";
 import { useReflectionMachine } from "./session/use-reflection-machine";
@@ -127,16 +129,16 @@ export function useReflectData(): ReflectValue {
 	const shownLines = versions.mv === 2 && revised ? revised : first;
 	const paired = pairPhrases(scaffold ? "" : sent, shownLines);
 	const chosen = pending && pending.expiresAt > Date.now() ? pending : null;
-	const waiting = useOpeningQuestions();
+	const { questions, swapAway, swappedAway } = useSitting();
 	const looking = stage === "write";
 	const part = useDayPart(late);
-	const opening = useHeldOpening({
+	const { ask, opening } = useHeldOpening({
 		asked: openingFor({ chosen, late, line: null }),
 		current: openingFor({
 			chosen,
 			late,
 			line: replySeed,
-			picked: waiting?.[0],
+			picked: questions?.[0],
 		}),
 		draft,
 		looking,
@@ -146,7 +148,11 @@ export function useReflectData(): ReflectValue {
 	});
 	// A session being picked up again passes through "write" before its own screen.
 	// A held send is off the write screen by the time that's known: it counts as it goes.
-	useMarkShown((looking || s.heldSend) && m.mayWrite ? opening : null);
+	useMarkShown(
+		(looking || s.heldSend) && m.mayWrite ? opening : null,
+		swappedAway
+	);
+	const another = somethingElse(opening, questions);
 	const nq = s.screen === "clarify" && s.lastFeedbackType === "not_quite";
 	const sayMore = s.screen === "clarify" && s.lastFeedbackType === "say_more";
 
@@ -170,6 +176,13 @@ export function useReflectData(): ReflectValue {
 						})
 					)
 					.catch(reportFailure);
+			},
+			askSomethingElse: () => {
+				if (another) {
+					swapAway(opening);
+					ask(another);
+					announce(another.text, { queue: true });
+				}
 			},
 			cancelSpeaking: takes.cancel,
 			choosePath: (path) => {
@@ -304,6 +317,7 @@ export function useReflectData(): ReflectValue {
 		state: {
 			atCap: m.turnsCount >= REFINEMENT_MAX_TURNS || s.screen === "gave-up",
 			audio: { playing: audio.isPlaying, ready: audio.isReady },
+			canAskElse: another !== null,
 			canSayMore: talk ? talk.offered : true,
 			care: ui.care,
 			companionName: m.companionName,

@@ -27,6 +27,7 @@ afterAll(() => {
 });
 
 const app = vi.hoisted(() => ({
+	announce: vi.fn(),
 	called: [] as [string, unknown][],
 	/** The mutations that wait for a connection: each lands, or fails, when a test says. */
 	landing: null as
@@ -93,6 +94,7 @@ vi.mock("@/features/purchases/use-paywall", () => ({
 vi.mock("@/features/purchases/use-plus-entitlement", () => ({
 	usePlusEntitlement: () => ({ isPlus: false, status: "free" }),
 }));
+vi.mock("@/lib/announce", () => ({ announce: app.announce }));
 vi.mock("@/lib/connection/use-connection", () => ({
 	useReach: () => "reachable",
 }));
@@ -802,6 +804,184 @@ describe("a picked question", () => {
 		expect(
 			posthog.capture.mock.calls.filter(([name]) => name === "opening_answered")
 		).toEqual([["opening_answered", { source: "picked" }]]);
+	});
+});
+
+describe("ask me something else", () => {
+	const [Q1, Q2, Q3, Q4] = ["one?", "two?", "three?", "four?"].map(
+		(text, i) => ({ questionId: `q${i + 1}`, text })
+	);
+	const MARK = "openingQuestions/pick:markShown";
+	const marked = () =>
+		app.called
+			.filter(([name]) => name === MARK)
+			.map(([, args]) => (args as { questionId: string }).questionId);
+	const swap = () => act(() => hook.result().actions.askSomethingElse());
+	/** The phone's list never loses one here, as when Xolace doesn't know it was seen. */
+	const open = async (server: Record<string, unknown> = { [ACTIVE]: null }) => {
+		hook.unmount();
+		app.called = [];
+		app.server = server;
+		hook = renderHook(() => useReflectData(), undefined);
+		await settle();
+	};
+	const sentUnder = () =>
+		app.called.find(([name]) => name === "sessions:initiate")?.[1];
+	const chosen = (more: object = {}) => ({
+		eventId: "e1",
+		expiresAt: Date.now() + 86_400_000,
+		pickedAt: 5,
+		text: "Who do you call?",
+		...more,
+	});
+
+	it("asks each question once with no connection, marks only those, then isn't offered", async () => {
+		app.waiting = [Q1, Q2, Q3];
+		app.landing = [];
+		await open();
+		expect(state()).toMatchObject({ canAskElse: true, prompt: "one?" });
+		swap();
+		expect(state()).toMatchObject({ canAskElse: true, prompt: "two?" });
+		expect(app.announce).toHaveBeenCalledWith("two?", { queue: true });
+		expect(marked()).toEqual(["q1", "q2"]);
+		swap();
+		expect(state()).toMatchObject({ canAskElse: false, prompt: "three?" });
+		swap();
+		expect(state().prompt).toBe("three?");
+		expect(marked()).toEqual(["q1", "q2", "q3"]);
+	});
+
+	it("marks what was swapped away once it's known that no session is open", async () => {
+		app.waiting = [Q1, Q2, Q3, Q4];
+		await open({});
+		swap();
+		swap();
+		expect(marked()).toEqual([]);
+		await answer({ [ACTIVE]: null });
+		expect(marked()).toEqual(["q1", "q2", "q3"]);
+	});
+
+	it("never brings one back in a later reflection of the same sitting", async () => {
+		app.waiting = [Q1, Q2, Q3];
+		await open({});
+		swap();
+		await answer({ [ACTIVE]: MIRROR, [BY_ID]: MIRROR });
+		await land();
+		expect(state().stage).toBe("mirror");
+		await answer({ [ACTIVE]: null, [BY_ID]: undefined });
+		expect(state()).toMatchObject({ prompt: "two?", stage: "write" });
+	});
+
+	it("leaves their words and picks alone, and the draft keeps the new question", async () => {
+		app.waiting = [Q1, Q2];
+		await open();
+		act(() => hook.result().actions.togglePick("hollow"));
+		write("my dad, mostly");
+		swap();
+		const kept = {
+			picks: ["hollow"],
+			prompt: "two?",
+			text: "my dad, mostly",
+		};
+		expect(state()).toMatchObject(kept);
+		app.waiting = undefined;
+		await open();
+		expect(state()).toMatchObject({ ...kept, canAskElse: false });
+		await send();
+		expect(sentUnder()).toMatchObject({
+			opening: { kind: "question", ref: "q2", source: "picked", text: "two?" },
+		});
+	});
+
+	it("sends a held answer under the question on screen as they pressed send", async () => {
+		app.waiting = [Q1, Q2, Q3];
+		await open({});
+		swap();
+		write("rest");
+		await send();
+		app.waiting = [Q3];
+		await answer({ [ACTIVE]: null });
+		expect(sentUnder()).toMatchObject({ opening: { ref: "q2" } });
+		expect(marked()).toEqual(["q1", "q2"]);
+	});
+
+	it("isn't offered over a line of their own, with words under it or not", async () => {
+		app.waiting = [Q1, Q2];
+		app.store.replySeed = { source: "past_moment", text: "I miss my sister" };
+		await open();
+		expect(state().canAskElse).toBe(false);
+		write("still do");
+		app.store.replySeed = null;
+		hook.rerender(undefined);
+		expect(state()).toMatchObject({
+			canAskElse: false,
+			prompt: "You wrote: “I miss my sister”",
+		});
+		swap();
+		expect(state().prompt).toBe("You wrote: “I miss my sister”");
+	});
+
+	it.each([
+		["a monthly question", () => chosen()],
+		["a library read's", () => chosen({ fromEntryId: "l1" })],
+	])("takes the place of %s, which doesn't come back", async (_, pending) => {
+		app.waiting = [Q1, Q2];
+		app.store.pendingEventPrompt = pending();
+		await open();
+		expect(state().prompt).toBe("Who do you call?");
+		swap();
+		hook.rerender(undefined);
+		expect(state().prompt).toBe("one?");
+		write("rest");
+		write("");
+		write("rest");
+		expect(state().prompt).toBe("one?");
+		await send();
+		expect(sentUnder()).toMatchObject({
+			fromEntryId: undefined,
+			opening: { ref: "q1", source: "picked" },
+		});
+	});
+
+	it("takes the place of late night's, and of the built-in one when they arrive late", async () => {
+		app.mode = "night";
+		app.waiting = [Q1];
+		await open();
+		swap();
+		expect(state().prompt).toBe("one?");
+		app.mode = "day";
+		app.waiting = undefined;
+		await open();
+		expect(state().canAskElse).toBe(false);
+		app.waiting = [Q1];
+		await answer({});
+		expect(state()).toMatchObject({
+			canAskElse: true,
+			prompt: "What’s sitting with you right now?",
+		});
+		swap();
+		expect(state().prompt).toBe("one?");
+	});
+
+	it("stops when another part of the day's questions can't load", async () => {
+		app.waiting = [Q1, Q2];
+		await open();
+		app.waiting = undefined;
+		await act(async () => vi.advanceTimersByTimeAsync(3_600_000));
+		expect(state().canAskElse).toBe(true);
+		await act(async () => vi.advanceTimersByTimeAsync(3 * 3_600_000));
+		expect(state().canAskElse).toBe(false);
+	});
+
+	it("stays while the next hour's questions load, but never from another account", async () => {
+		app.waiting = [Q1, Q2];
+		await open();
+		app.waiting = undefined;
+		await answer({});
+		expect(state().canAskElse).toBe(true);
+		app.userId = "user_2";
+		await answer({});
+		expect(state().canAskElse).toBe(false);
 	});
 });
 

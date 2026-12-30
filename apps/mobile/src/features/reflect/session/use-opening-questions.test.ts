@@ -39,6 +39,7 @@ vi.mock("convex/react", () => ({
 		return { questions: server.answer };
 	},
 }));
+vi.mock("@clerk/expo", () => ({ useAuth: () => ({ userId: "user_1" }) }));
 // The test renderer's React is older than useEffectEvent.
 vi.mock("react", async (original) => ({
 	...(await original<typeof import("react")>()),
@@ -90,9 +91,11 @@ describe("the questions Reflect may ask", () => {
 	});
 });
 
+const markShown = (opening: Opening | null) => useMarkShown(opening, []);
+
 describe("marking a question shown", () => {
 	it("tells Xolace once, and only about a picked one", () => {
-		const hook = renderHook(useMarkShown, null as Opening | null);
+		const hook = renderHook(markShown, null as Opening | null);
 		hook.rerender({ ...PICKED, ref: "e1", source: "library" });
 		expect(server.mark).not.toHaveBeenCalled();
 		hook.rerender(PICKED);
@@ -101,7 +104,7 @@ describe("marking a question shown", () => {
 	});
 
 	it("takes it off the phone's list before Xolace answers", () => {
-		renderHook(useMarkShown, PICKED as Opening | null);
+		renderHook(markShown, PICKED as Opening | null);
 		const setQuery = vi.fn();
 		server.update?.(
 			{

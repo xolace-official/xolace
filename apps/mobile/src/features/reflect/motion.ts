@@ -25,6 +25,7 @@ export const SPEAK = {
 } as const;
 
 export const TEXTURE_OUT = { drop: 10, ms: 350 } as const;
+export const SWAP = { ms: 260, rise: 4 } as const;
 export const NUDGE = {
 	dayMs: 8000,
 	ms: 500,

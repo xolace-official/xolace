@@ -14,6 +14,7 @@ import {
 	type Answer,
 	HEAVY_MIRROR_TEXT,
 	MIRROR_TEXT,
+	QUESTIONS,
 	RESOURCES,
 	REVISED_TEXT,
 	SPOKEN,
@@ -33,6 +34,7 @@ const FIXTURE_DEFAULTS: FixtureState = {
 	answer: "usual",
 	atCap: false,
 	audio: { playing: false, ready: true },
+	canAskElse: false,
 	canSayMore: true,
 	care: "main",
 	companionName: null,
@@ -143,6 +145,13 @@ export function useFixtureReflect(
 	return {
 		actions: {
 			answerWhatHappened: () => patch({ whatHappened: false }),
+			askSomethingElse: () => {
+				const at = QUESTIONS.indexOf(f.prompt) + 1;
+				patch({
+					canAskElse: at < QUESTIONS.length - 1,
+					prompt: QUESTIONS[at] ?? f.prompt,
+				});
+			},
 			cancelSpeaking: () => {
 				patch({ listening: false });
 				toast(COPY.write.cancelled);

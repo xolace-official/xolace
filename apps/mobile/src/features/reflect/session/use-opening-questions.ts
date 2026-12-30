@@ -1,9 +1,10 @@
+import { useAuth } from "@clerk/expo";
 import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
 import { openingTimeAt } from "@xolace/backend/shared";
 import { useMutation, useQueries } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
 	HOUR_MS,
 	MINUTE_MS,
@@ -17,24 +18,61 @@ const { markShown, waiting } = api.openingQuestions.pick;
 /** Every time zone's hours start on one of these. */
 const QUARTER_MS = 15 * MINUTE_MS;
 
+type Questions = FunctionReturnType<typeof waiting>;
+
 /**
  * The questions Xolace may ask now, the next one first. Undefined until they
  * arrive, or if they can't: Reflect then asks its built-in question and never
  * waits for them. `useQueries` hands an error back, where `useQuery` would throw
- * it over the whole app. Not `useStableQuery`, whose last answer could be the
- * last account's.
+ * it over the whole app. The last answer stands while the next hour's loads, or
+ * can't, but never for another account or part of the day (`useStableQuery` would).
  */
-export function useOpeningQuestions():
-	| FunctionReturnType<typeof waiting>
-	| undefined {
+export function useOpeningQuestions(): Questions | undefined {
+	const { userId } = useAuth();
+	const [last, setLast] = useState<{
+		key: string;
+		questions: Questions;
+	} | null>(null);
 	const at = useQueryNow(QUARTER_MS);
 	const now = queryNow(HOUR_MS, at);
 	const timeOfDay = openingTimeAt(new Date(at).getHours());
-	const { questions } = useQueries({
+	const { questions: answer } = useQueries({
 		questions: { args: { now, timeOfDay }, query: waiting },
 	});
-	return questions instanceof Error ? undefined : questions;
+	const key = `${userId} ${timeOfDay}`;
+	const kept = last?.key === key ? last.questions : undefined;
+	if (!answer || answer instanceof Error) {
+		return kept;
+	}
+	if (answer !== kept) {
+		setLast({ key, questions: answer });
+	}
+	return answer;
 }
+
+/**
+ * The questions left to ask while Reflect stays open. One they swapped away never
+ * comes back, even before Xolace knows they saw it.
+ */
+export function useSitting() {
+	const { userId } = useAuth();
+	const questions = useOpeningQuestions();
+	const [sitting, setSitting] = useState({ ids: [] as string[], userId });
+	const swappedAway = sitting.userId === userId ? sitting.ids : [];
+	return {
+		questions: questions?.filter((q) => !swappedAway.includes(q.questionId)),
+		swapAway: (opening: Opening) => {
+			const id = pickedId(opening);
+			if (id) {
+				setSitting({ ids: [...swappedAway, id], userId });
+			}
+		},
+		swappedAway,
+	};
+}
+
+const pickedId = ({ ref, source }: Opening) =>
+	source === "picked" ? ref : undefined;
 
 /** Which part of which day it is, kept current. */
 export function useDayPart(late: boolean): string {
@@ -48,11 +86,14 @@ export function OpeningQuestionsHost() {
 }
 
 /**
- * Tells Xolace a picked question was on screen, so it isn't asked again for 14
- * days. It leaves the phone's own list at once: with no connection, the next
- * reflection still gets another.
+ * Tells Xolace which picked questions were on screen, the ones swapped away too, so
+ * they aren't asked again for 14 days. Each leaves the phone's own list at once: with
+ * no connection, the next reflection still gets another.
  */
-export function useMarkShown(opening: Opening | null) {
+export function useMarkShown(
+	opening: Opening | null,
+	swappedAway: readonly string[]
+) {
 	const mark = useMutation(markShown).withOptimisticUpdate(
 		(store, { questionId }) => {
 			for (const { args, value } of store.getAllQueries(waiting)) {
@@ -64,16 +105,21 @@ export function useMarkShown(opening: Opening | null) {
 			}
 		}
 	);
-	const shown = opening?.source === "picked" ? opening.ref : undefined;
-	const tell = useEffectEvent((questionId: string) => {
-		mark({ questionId: questionId as Id<"opening_questions"> }).catch(
-			reportFailure
-		);
-	});
-	// biome-ignore lint/plugin/no-unreasoned-effect: tells the server (Convex) which picked question is on screen.
-	useEffect(() => {
-		if (shown) {
-			tell(shown);
+	const id = opening && pickedId(opening);
+	const shown = opening ? [...swappedAway, ...(id ? [id] : [])] : [];
+	const told = useRef<readonly string[]>([]);
+	const tell = useEffectEvent(() => {
+		for (const questionId of shown) {
+			if (!told.current.includes(questionId)) {
+				mark({ questionId: questionId as Id<"opening_questions"> }).catch(
+					reportFailure
+				);
+			}
 		}
-	}, [shown]);
+		told.current = shown;
+	});
+	const shownKey = shown.join(" ");
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells the server (Convex) which picked questions were on screen.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the key stands for the ids, a new array each render.
+	useEffect(() => tell(), [shownKey]);
 }
