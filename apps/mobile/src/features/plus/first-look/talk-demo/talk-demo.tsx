@@ -13,6 +13,7 @@ import type { DemoPhase } from "@/features/plus/first-look/talk-demo/demo-machin
 import { useTalkDemo } from "@/features/plus/first-look/talk-demo/use-talk-demo";
 import { playSoftPress } from "@/lib/haptics";
 import { KEYBOARD_GAP } from "@/lib/keyboard/keyboard-lift-math";
+import { useClosesOnTap } from "@/lib/open-boxes";
 import { TALK_CAST } from "@/lib/talk/voice-options";
 import { useTokenColor } from "@/lib/use-token-color";
 
@@ -33,6 +34,7 @@ export interface TalkDemoProps {
 }
 
 export function TalkDemo({ visible, ...props }: TalkDemoProps) {
+	useClosesOnTap(visible, props.onClose);
 	return (
 		<Modal
 			animationType="slide"
