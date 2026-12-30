@@ -1,6 +1,5 @@
 import { KIT_LIMITS } from "@xolace/backend/shared";
 import { Stack } from "expo-router";
-import { useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { Loading } from "@/components/shared/loading";
@@ -11,16 +10,25 @@ import { MAKE_KIT } from "../make/copy";
 import { WordsField } from "../make/item/words-field";
 import { EDIT_ITEM } from "./copy";
 import { useEditItemScreen } from "./edit-item-data";
-import { canRename, editReady, stepsProblem, wordsOf } from "./edit-item-model";
+import { canRename, editReady, stepsProblem } from "./edit-item-model";
+import { useEditWords } from "./use-edit-words";
 
 const FIELD = MAKE_KIT.item;
 const MAX = KIT_LIMITS.itemFieldMaxChars;
 /** Room to type a step too many: the line under it says so. */
 const STEPS_MAX = (KIT_LIMITS.stepsMax + 1) * (KIT_LIMITS.stepMaxChars + 1);
 
-function Fields({ item, saving }: { item: KitPageItem; saving: boolean }) {
+function Fields({
+	item,
+	kitId,
+	saving,
+}: {
+	item: KitPageItem;
+	kitId: string;
+	saving: boolean;
+}) {
 	const { actions } = useEditItemScreen();
-	const [words, setWords] = useState(() => wordsOf(item));
+	const { setWords, words } = useEditWords({ item, kitId, saving });
 	return (
 		<>
 			<Stack.Toolbar placement="right">
@@ -99,7 +107,7 @@ export function EditItemScreen() {
 				</Stack.Toolbar.Button>
 			</Stack.Toolbar>
 			{state.phase === "ready" ? (
-				<Fields item={state.item} saving={state.saving} />
+				<Fields item={state.item} kitId={state.kitId} saving={state.saving} />
 			) : (
 				<View className="flex-1 items-center justify-center px-10">
 					{state.phase === "loading" ? (

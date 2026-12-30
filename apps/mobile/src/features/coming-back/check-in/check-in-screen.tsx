@@ -26,7 +26,7 @@ import { useTokenColor } from "@/lib/use-token-color";
 import { useCheckIn } from "../check-in-data";
 import type { WaitingCard } from "../coming-back-model";
 import type { CheckInPick } from "../copy";
-import { leaveCheckIn } from "../leave-check-in";
+import { useLeavesWhenGone } from "../leave-check-in";
 import { CheckInCards } from "./check-in-cards";
 import { CheckInHead } from "./check-in-head";
 import { OwnStep } from "./own-step";
@@ -61,12 +61,7 @@ export function CheckInScreen({ offer }: Props) {
 	const [stepH, setStepH] = useState<number | null>(null);
 
 	const missing = state.card === null && !state.loading;
-	// biome-ignore lint/plugin/no-unreasoned-effect: leaves the check-in (the router) when its card is gone.
-	useEffect(() => {
-		if (missing) {
-			leaveCheckIn();
-		}
-	}, [missing]);
+	useLeavesWhenGone(missing);
 
 	const leaving = useEffectEvent(actions.leaving);
 	// biome-ignore lint/plugin/no-unreasoned-effect: tells the check-in it's leaving when the native stack starts closing it, or it unmounts.

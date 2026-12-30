@@ -1,6 +1,12 @@
-import { router, useFocusEffect, usePreventRemove } from "expo-router";
+import {
+	router,
+	useFocusEffect,
+	useNavigation,
+	usePreventRemove,
+} from "expo-router";
 import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import { Alert, BackHandler } from "react-native";
+import { onceInFront } from "@/lib/age-ask";
 import { FEEDBACK_COPY } from "./copy";
 
 const D = FEEDBACK_COPY.discard;
@@ -15,14 +21,22 @@ const ANDROID = process.env.EXPO_OS === "android";
  * and blocking the close then only leaves the route behind in JS. So there
  * the system back asks, and a native close keeps the words (`onLost`) for the
  * next time this sheet opens.
+ *
+ * Returns what lifts the guard, for a tapped notification: it keeps the words, so nothing is asked.
+ * A question already open then outlives the sheet: `onDiscard` forgets the words it kept.
  */
-export function useDiscardCheck(holdsWords: boolean, onLost: () => void) {
+export function useDiscardCheck(
+	holdsWords: boolean,
+	{ onDiscard, onLost }: { onDiscard: () => void; onLost: () => void }
+): () => void {
+	const navigation = useNavigation();
 	const [discarded, setDiscarded] = useState(false);
 	const guarded = holdsWords && !discarded;
 
 	const ask = (close: () => void) =>
 		askToDiscard(() => {
 			setDiscarded(true);
+			onDiscard();
 			close();
 		});
 
@@ -39,15 +53,17 @@ export function useDiscardCheck(holdsWords: boolean, onLost: () => void) {
 				return;
 			}
 			const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-				// Discard goes back once the guard is down, on the next render.
 				askToDiscard(() => {
 					setDiscarded(true);
-					setTimeout(() => router.back(), 0);
+					onDiscard();
+					// Once the guard is down, on the next render. Never the screen a tapped notification
+					// has put in its place.
+					setTimeout(() => onceInFront(navigation, router.back), 0);
 				});
 				return true;
 			});
 			return () => sub.remove();
-		}, [guarded])
+		}, [guarded, navigation, onDiscard])
 	);
 
 	// Read at unmount: whatever the sheet held when Android closed it.
@@ -58,6 +74,7 @@ export function useDiscardCheck(holdsWords: boolean, onLost: () => void) {
 	});
 	// biome-ignore lint/plugin/no-unreasoned-effect: on unmount, keeps the words an Android native close took with the sheet.
 	useEffect(() => () => keepIfLost(), []);
+	return () => setDiscarded(true);
 }
 
 function askToDiscard(onDiscard: () => void) {

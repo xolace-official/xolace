@@ -188,12 +188,18 @@ describe("useAppLockData and what's beneath", () => {
 			{ userId: "user_a" }
 		);
 		await settle();
-		expect(phone.holdToasts).toHaveBeenLastCalledWith(true);
+		expect(phone.holdToasts).toHaveBeenLastCalledWith({
+			covered: true,
+			held: true,
+		});
 		expect(phone.quiet).toHaveBeenLastCalledWith(true);
 		expect(phone.holdNavigation).toHaveBeenLastCalledWith(true);
 
 		await act(async () => answers[0]?.("success"));
-		expect(phone.holdToasts).toHaveBeenLastCalledWith(false);
+		expect(phone.holdToasts).toHaveBeenLastCalledWith({
+			covered: false,
+			held: false,
+		});
 		expect(phone.quiet).toHaveBeenLastCalledWith(false);
 		expect(phone.holdNavigation).toHaveBeenLastCalledWith(false);
 		hook.unmount();
@@ -253,7 +259,10 @@ describe("useAppLockData and what's beneath", () => {
 		await act(async () => goTo("background"));
 		// A link can reach JS before "active": it must already wait.
 		expect(phone.holdNavigation).toHaveBeenLastCalledWith(true);
-		expect(phone.holdToasts).toHaveBeenLastCalledWith(false);
+		expect(phone.holdToasts).toHaveBeenLastCalledWith({
+			covered: false,
+			held: true,
+		});
 		now.mockReturnValue(ON.timeoutMs / 2);
 		await act(async () => goTo("active"));
 		expect(phone.holdNavigation).toHaveBeenLastCalledWith(false);

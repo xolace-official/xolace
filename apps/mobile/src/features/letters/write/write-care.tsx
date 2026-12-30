@@ -6,7 +6,6 @@ export function WriteCare(props: {
 	open: boolean;
 	reduced: boolean;
 	onClose: () => void;
-	onLeave?: () => void;
 }) {
 	return <CareSheet copy={LETTERS.care} from="letter" {...props} />;
 }

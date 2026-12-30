@@ -9,16 +9,19 @@ import {
 	getPermissionsAsync,
 	setNotificationHandler,
 } from "expo-notifications";
-import { usePathname } from "expo-router";
+import { useNavigationContainerRef, usePathname } from "expo-router";
 import { useEffect, useEffectEvent, useState } from "react";
 import { Platform } from "react-native";
+import { showWaits } from "@/lib/connect-notice";
 import { markNotificationTap } from "@/lib/last-notification-tap";
+import { makeWay } from "@/lib/make-way";
 import { sendRoute } from "@/lib/navigation-gate";
 import { suppressedInForeground } from "@/lib/notification-suppression";
 import {
 	notificationTapPlan,
 	subscribeToNotificationTaps,
 } from "@/lib/notification-tap";
+import { isMicrophoneOpen } from "@/lib/open-microphone";
 import { registerPhone } from "@/lib/push-registration";
 import { requestPushToken } from "@/lib/push-token";
 import { useAppStore } from "@/store/store";
@@ -89,6 +92,7 @@ export function useNotifications() {
 		};
 	}, [isSignedIn, notificationsEnabled, registerToken, updatePreferences]);
 
+	const navigationRef = useNavigationContainerRef();
 	const pathname = usePathname();
 	const pathnameNow = useEffectEvent(() => pathname);
 
@@ -111,11 +115,13 @@ export function useNotifications() {
 			(response) => {
 				markNotificationTap();
 				const { content } = response.notification.request;
+				const screens = navigationRef.getRootState();
 				const plan = notificationTapPlan(
 					content.data,
 					content.body,
 					Date.now(),
-					pathnameNow()
+					pathnameNow(),
+					screens
 				);
 
 				if (plan.logId) {
@@ -130,13 +136,22 @@ export function useNotifications() {
 							.notificationId as Id<"notification_log">,
 					});
 				}
+				if (plan.waits) {
+					showWaits(plan.waits, { silent: isMicrophoneOpen(screens) });
+				}
 				// Through the gate: a tap that lands while the app lock covers opens after unlock.
 				if (plan.navigation) {
-					sendRoute(plan.navigation);
+					sendRoute({
+						...plan.navigation,
+						// In the router's queue ahead of the screen, so both are one change: a screen opened while
+						// iOS is still closing a sheet is dropped.
+						before: () =>
+							makeWay(plan.closes ?? [], (pop) => navigationRef.dispatch(pop)),
+					});
 				}
 			}
 		);
-	}, [isSignedIn, markResultedInSession, setLastNotification]);
+	}, [isSignedIn, markResultedInSession, navigationRef, setLastNotification]);
 
 	return { expoPushToken };
 }

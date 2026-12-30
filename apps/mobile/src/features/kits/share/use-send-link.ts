@@ -2,8 +2,10 @@ import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import { useAction } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
+import { useNavigation } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { toast } from "@/components/shared/toast";
+import { onceInFront } from "@/lib/age-ask";
 import { trackKitLinkShared } from "@/lib/kit-analytics";
 import { useSingleFlight } from "@/lib/use-single-flight";
 import { useHere } from "../use-here";
@@ -26,15 +28,24 @@ export interface Answers {
 /**
  * Gets a kit's link and hands it to the phone's share sheet (#1240). The first
  * time its words are checked, which takes seconds: nothing that comes back
- * opens, moves or speaks over another screen once they've left this one.
+ * opens, moves or speaks over another screen once they've left this one. Crisis
+ * help waits until they're back here: a tapped notification may have taken them (#1420).
  */
 export function useSendLink({ onAsk, onCrisis, onSent }: Answers) {
 	const getLink = useAction(api.kits.share.link);
 	const posthog = usePostHog();
 	const sending = useSingleFlight();
 	const here = useHere();
+	const navigation = useNavigation();
 
 	const answer = async (result: Result, sent: Sent, ownKit: boolean) => {
+		if (!result.ok && result.code === "crisis") {
+			onceInFront(navigation, onCrisis);
+			return;
+		}
+		if (!here.current) {
+			return;
+		}
 		if (result.ok) {
 			if (await shareLink(result.url)) {
 				trackKitLinkShared(posthog, { kitSource: result.kitSource, ownKit });
@@ -44,9 +55,7 @@ export function useSendLink({ onAsk, onCrisis, onSent }: Answers) {
 			}
 		} else if (result.code === "ask") {
 			onAsk(result.ask, sent);
-		} else if (result.code === "crisis") {
-			onCrisis();
-		} else {
+		} else if (result.code !== "crisis") {
 			toast(refusalLine(result.code), { variant: "warning" });
 		}
 	};
@@ -55,9 +64,7 @@ export function useSendLink({ onAsk, onCrisis, onSent }: Answers) {
 		sending.run(async () => {
 			try {
 				const result = await getLink(args);
-				if (here.current) {
-					await answer(result, args, ownKit);
-				}
+				await answer(result, args, ownKit);
 			} catch (error) {
 				captureException(error);
 				if (here.current) {

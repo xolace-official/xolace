@@ -98,7 +98,6 @@ export function ComposerScreen({ focus }: { focus?: string }) {
 				copy={C.care}
 				from="piece"
 				onClose={actions.closeCare}
-				onLeave={actions.closeCare}
 				open={state.care}
 				reduced={reduced}
 			/>

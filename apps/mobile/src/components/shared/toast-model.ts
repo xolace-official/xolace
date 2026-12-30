@@ -6,6 +6,8 @@ export interface ToastOptions {
 	haptic?: (() => void) | false;
 	/** How long it stays, for words that take longer to read. */
 	ms?: number;
+	/** Shown, but not read out: a microphone beside it would hear it. */
+	silent?: boolean;
 	variant?: ToastVariant;
 }
 
@@ -35,19 +37,26 @@ export function toastHaptic(
 	return variant === "warning" || variant === "danger" ? problem : null;
 }
 
+/** `held`: a new toast waits. `covered`: one already up goes too. */
+export interface ToastHold {
+	covered: boolean;
+	held: boolean;
+}
+
 /**
  * Hands each `toast()` to the bridge that draws it. Until the bridge mounts, or while the
- * channel is held (the app lock's cover is up), only the latest toast waits, and it shows
- * once both are past: a toast never draws over the lock or is read out beneath it.
- * `onHold` clears whatever is already on screen when the hold starts.
+ * channel is held (the app lock's cover is up, or may be on return), only the latest toast
+ * waits, and it shows once both are past: a toast never draws over the lock or is read out
+ * beneath it. `onCover` clears whatever is already on screen when the cover comes up.
  */
 export function createToastChannel<P>({
-	onHold,
+	onCover,
 }: {
-	onHold?: (p: P) => void;
+	onCover?: (p: P) => void;
 } = {}) {
 	let presenter: P | null = null;
 	let held = false;
+	let covered = false;
 	let waiting: ((p: P) => void) | null = null;
 	const flush = () => {
 		if (presenter && !held && waiting) {
@@ -68,11 +77,11 @@ export function createToastChannel<P>({
 		drop() {
 			waiting = null;
 		},
-		hold(nextHeld: boolean) {
-			if (nextHeld && !held && presenter) {
-				onHold?.(presenter);
+		hold(next: ToastHold) {
+			if (next.covered && !covered && presenter) {
+				onCover?.(presenter);
 			}
-			held = nextHeld;
+			({ covered, held } = next);
 			flush();
 		},
 		send(run: (p: P) => void) {

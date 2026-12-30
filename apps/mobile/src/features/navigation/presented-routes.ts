@@ -25,7 +25,8 @@ export const NESTED_SHEETS = [
 	"kits/make/content",
 ] as const;
 
-const PRESENTED_ROUTES: readonly string[] = [
+/** Every sheet and modal over the signed-in app, by its route's name. */
+export const PRESENTED_ROUTES: readonly string[] = [
 	...ROOT_SCREENS.filter((screen) => {
 		const presentation = screenOptions(screen, ANY_CONTEXT)?.presentation;
 		return presentation !== undefined && NATIVE_PRESENTATIONS.has(presentation);

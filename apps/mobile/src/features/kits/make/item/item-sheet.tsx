@@ -5,9 +5,10 @@ import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { useHeaderOptions } from "@/lib/header-options";
 import { KeyboardForm } from "@/lib/keyboard/keyboard-form";
+import { useKeepsWords, useWordsBack } from "@/lib/use-kept-words";
 import { MAKE_KIT } from "../copy";
 import { useKitInHand, useMakeKitScreen } from "../make-data";
-import { type ItemWords, wordsReady } from "../make-model";
+import { type ItemWords, isSameWords, wordsReady } from "../make-model";
 import { KindIcon } from "./kind-icon";
 import { WordsField } from "./words-field";
 
@@ -22,9 +23,9 @@ const BLANK: ItemWords = { howToTell: "", name: "", note: "", whenToUse: "" };
  * theirs to say. A piece is theirs, so they name it.
  */
 export function ItemSheet({ itemKey }: { itemKey?: string }) {
-	const { actions } = useMakeKitScreen();
+	const { actions, kitKey } = useMakeKitScreen();
 	const item = useKitInHand()?.kit.items.find((i) => i.key === itemKey);
-	const [words, setWords] = useState<ItemWords>(() =>
+	const [start] = useState<ItemWords>(() =>
 		item
 			? {
 					howToTell: item.howToTell,
@@ -34,6 +35,11 @@ export function ItemSheet({ itemKey }: { itemKey?: string }) {
 				}
 			: BLANK
 	);
+	// With what it said, so words over something memory has since forgotten never come back.
+	const sheet = `kits/make/item|${kitKey}|${itemKey ?? ""}|${JSON.stringify(start)}`;
+	const back = useWordsBack<ItemWords>(sheet);
+	const [words, setWords] = useState(back ?? start);
+	useKeepsWords(sheet, () => (isSameWords(words, start) ? undefined : words));
 	const own = !item || item.kind === "plain" || item.kind === "piece";
 	const ready = wordsReady(words);
 	return (

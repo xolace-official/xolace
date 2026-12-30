@@ -9,6 +9,7 @@ import { FadeIn, FadeOut, ReduceMotion } from "react-native-reanimated";
 import { AppText } from "@/components/shared/app-text";
 import {
 	createToastChannel,
+	type ToastHold,
 	type ToastOptions,
 	type ToastVariant,
 	toastAnnouncement,
@@ -25,7 +26,7 @@ interface Presenter {
 	reduced: boolean;
 }
 export const toastChannel = createToastChannel<Presenter>({
-	onHold: ({ manager }) => manager.hide("all"),
+	onCover: ({ manager }) => manager.hide("all"),
 });
 
 const DOT: Record<ToastVariant, string | null> = {
@@ -62,12 +63,14 @@ export function toast(message: string, opts: ToastOptions = {}) {
 			duration: toastDuration(opts),
 		});
 		toastHaptic(opts, playErrorNotice)?.();
-		announce(toastAnnouncement(message, opts));
+		if (!opts.silent) {
+			announce(toastAnnouncement(message, opts));
+		}
 	});
 }
 
-/** While held (the app lock's cover is up), no toast shows; the latest waits for release. */
-export const holdToasts = (held: boolean) => toastChannel.hold(held);
+/** For the app lock: while held, no new toast shows, and the latest waits for release. */
+export const holdToasts = (hold: ToastHold) => toastChannel.hold(hold);
 
 /** Drops the toast waiting on a hold (a sign-out while locked), so it never shows. */
 export const dropHeldToast = () => toastChannel.drop();

@@ -7,11 +7,14 @@ import {
 	type ImagePickerOptions,
 	launchImageLibraryAsync,
 } from "expo-image-picker";
+import { useNavigation } from "expo-router";
 import { useState } from "react";
 import { Keyboard } from "react-native";
 import { goBack } from "@/components/shared/back-button";
 import { toast } from "@/components/shared/toast";
+import { onceInFront } from "@/lib/age-ask";
 import { playAffirmativePress, playSoftPress } from "@/lib/haptics";
+import { useKeepsWords, useWordsBack } from "@/lib/use-kept-words";
 import { useSingleFlight } from "@/lib/use-single-flight";
 import { SETUP } from "./copy";
 import type { SetupScreenData } from "./setup-data";
@@ -20,10 +23,15 @@ import {
 	LAST_STEP,
 	resumeStep,
 	type SetupDraft,
+	stillUnsaved,
 	toggleSpecialty,
+	type Unsaved,
+	unsavedIn,
 } from "./setup-model";
 
 type TextEdits = Partial<Pick<SetupDraft, "displayName" | "bio">>;
+
+const SHEET = "xolacer-edit";
 
 const PICK: ImagePickerOptions = {
 	allowsEditing: true,
@@ -33,6 +41,7 @@ const PICK: ImagePickerOptions = {
 };
 
 export function useSetup(): SetupScreenData {
+	const navigation = useNavigation();
 	const saved = useQuery(api.xolacerChat.myXolacerProfile);
 	const upsert = useMutation(api.xolacerChat.upsertMyXolacerProfile);
 	const uploadUrl = useMutation(api.xolacerChat.generatePhotoUploadUrl);
@@ -41,6 +50,7 @@ export function useSetup(): SetupScreenData {
 	const setXolacerActive = useMutation(api.xolacerChat.setXolacerActive);
 
 	const [step, setStep] = useState<number | null>(null);
+	const back = useWordsBack<Unsaved>(SHEET, saved !== undefined);
 	const [edits, setEdits] = useState<TextEdits>({});
 	const [picked, setPicked] = useState<readonly string[] | null>(null);
 	const [activeEdit, setActiveEdit] = useState<boolean | null>(null);
@@ -54,9 +64,24 @@ export function useSetup(): SetupScreenData {
 		specialties: picked ?? saved?.specialties ?? [],
 	};
 	if (step === null && saved) {
-		setStep(resumeStep(draft));
+		const { specialties, ...text } = stillUnsaved(back, saved);
+		setEdits(text);
+		setPicked(specialties ?? null);
+		setStep(
+			resumeStep({
+				...draft,
+				bio: text.bio ?? draft.bio,
+				displayName: text.displayName ?? draft.displayName,
+				specialties: specialties ?? draft.specialties,
+			})
+		);
 	}
 	const at = step ?? 0;
+	useKeepsWords<Unsaved>(
+		SHEET,
+		() => (saved ? unsavedIn(draft, saved) : undefined),
+		{ stays: busy }
+	);
 
 	const saveText = () =>
 		upsert({
@@ -96,7 +121,7 @@ export function useSetup(): SetupScreenData {
 			.then(() => {
 				playAffirmativePress();
 				toast(SETUP.published, { variant: "success" });
-				goBack();
+				onceInFront(navigation, goBack);
 			})
 			.catch(() => toast(SETUP.failed.publish, { variant: "danger" }))
 			.finally(() => setBusy(false));
@@ -112,7 +137,7 @@ export function useSetup(): SetupScreenData {
 		saveText()
 			.then(() => {
 				toast(SETUP.edit.saved, { variant: "success" });
-				goBack();
+				onceInFront(navigation, goBack);
 			})
 			// Left open on failure, edits intact: a dropped connection shouldn't cost a rewritten bio.
 			.catch(() => toast(SETUP.failed.save, { variant: "danger" }))

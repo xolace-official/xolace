@@ -9,6 +9,7 @@ import { AppText } from "@/components/shared/app-text";
 import { GlassButton } from "@/components/shared/glass-button";
 import { cn } from "@/lib/cn";
 import { KEYBOARD_GAP } from "@/lib/keyboard/keyboard-lift-math";
+import { useClosesOnTap } from "@/lib/open-boxes";
 
 interface Props {
 	cancel: string;
@@ -43,6 +44,7 @@ export function SettingsDialog({
 	onCancel,
 	onOk,
 }: Props) {
+	useClosesOnTap(open, onCancel);
 	const { height: windowHeight } = useWindowDimensions();
 	const { height: keyboard } = useReanimatedKeyboardAnimation();
 	const dialogHeight = useSharedValue(0);

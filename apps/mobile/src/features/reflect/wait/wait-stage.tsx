@@ -8,6 +8,7 @@ import { useFace } from "@/components/xolace-face/use-face";
 import { fadeUp } from "@/design/entering";
 import { cn } from "@/lib/cn";
 import { playErrorNotice, useProcessingBreathHaptic } from "@/lib/haptics";
+import { useHoldsForHelp } from "@/lib/open-help";
 import { COPY } from "../copy";
 import { FACE } from "../face-poses";
 import { LAYOUT, useBoardY } from "../layout";
@@ -89,6 +90,7 @@ export function WaitStage() {
 	} else {
 		card = { actions: [stepAway], body: W.unreachableCard };
 	}
+	useHoldsForHelp(card.actions.includes(help));
 	const line =
 		unreachable === null
 			? (W.stages[waitStage] ?? W.stages[0])

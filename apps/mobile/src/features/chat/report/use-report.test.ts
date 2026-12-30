@@ -8,6 +8,7 @@ import {
 	launch,
 	ME,
 	phone,
+	ROUTE,
 	SOMEONE_ELSE,
 	server,
 	settle,
@@ -308,17 +309,17 @@ describe("one that didn't get through", () => {
 	});
 });
 
-describe("while it is on its way", () => {
-	/** Sends one whose answer comes, or doesn't, when the test says. */
-	const waits = (sheet: Sheet) => {
-		const { promise, reject, resolve } = Promise.withResolvers<object>();
-		phone.tell.mockReturnValue(promise);
-		act(() => {
-			sheet.result().actions.send();
-		});
-		return { reject, resolve };
-	};
+/** Sends one whose answer comes, or doesn't, when the test says. */
+const waits = (sheet: Sheet) => {
+	const { promise, reject, resolve } = Promise.withResolvers<object>();
+	phone.tell.mockReturnValue(promise);
+	act(() => {
+		sheet.result().actions.send();
+	});
+	return { reject, resolve };
+};
 
+describe("while it is on its way", () => {
 	it("takes nothing more, which would be lost or make another report", async () => {
 		const sheet = await openOn(MESSAGE);
 		await say(sheet, "something_else", "They follow me.");
@@ -603,4 +604,164 @@ describe("a worry about their safety", () => {
 		await act(() => phone.toast.mock.lastCall?.[1].action.onPress());
 		expect(phone.went).toEqual(["/crisis-resources"]);
 	});
+});
+
+describe("a tapped notification closes it", () => {
+	const opened = async () => {
+		const app = await launch(ME);
+		// The app's own copy, as it is after this start.
+		const { canLetGo, keepWordsOf } = await import("@/lib/kept-words");
+		return {
+			app,
+			mayClose: () => canLetGo(ROUTE),
+			tapOver: (sheet: Sheet) => {
+				const kept = keepWordsOf([ROUTE]);
+				sheet.unmount();
+				return kept;
+			},
+		};
+	};
+	const words = "They asked where I live";
+
+	it("has their report as they left it, the next time they open it", async () => {
+		const { app, mayClose, tapOver } = await opened();
+		const sheet = await app.openReport(PERSON);
+		await say(sheet, "something_else", words);
+		await alsoBlock(sheet);
+		expect(mayClose()).toBe(true);
+		expect(tapOver(sheet)).toBe(true);
+		expect(now(await app.openReport(PERSON))).toMatchObject({
+			block: { on: true },
+			reason: "something_else",
+			text: words,
+		});
+	});
+
+	it("keeps it for that report, and never for the next account", async () => {
+		const { app, tapOver } = await opened();
+		/** What it starts with. They close it again themselves. */
+		const startsWith = async (about: ReportRoute) => {
+			const sheet = await app.openReport(about);
+			const { text } = now(sheet);
+			sheet.unmount();
+			return text;
+		};
+		const sheet = await app.openReport(PERSON);
+		await say(sheet, "something_else", words);
+		tapOver(sheet);
+		expect(await startsWith(MESSAGE)).toBe("");
+		await app.signedInAs(SOMEONE_ELSE);
+		expect(await startsWith(PERSON)).toBe("");
+		await app.signedInAs(ME);
+		expect(await startsWith(PERSON)).toBe("");
+	});
+
+	it("has it back once, not after they closed the sheet themselves", async () => {
+		const { app, tapOver } = await opened();
+		const sheet = await app.openReport(PERSON);
+		await say(sheet, "something_else", words);
+		tapOver(sheet);
+		const again = await app.openReport(PERSON);
+		expect(now(again).text).toBe(words);
+		again.unmount();
+		expect(now(await app.openReport(PERSON)).text).toBe("");
+	});
+
+	it("is still one report, sent again after its answer was lost", async () => {
+		const { app, tapOver } = await opened();
+		const sheet = await app.openReport(PERSON);
+		await say(sheet, "harassment");
+		server.losesAnswers = true;
+		await send(sheet);
+		tapOver(sheet);
+		server.losesAnswers = false;
+		const again = await app.openReport(PERSON);
+		await send(again);
+		expect(again.result().state.phase).toBe("sent");
+		expect(server.reports).toHaveLength(1);
+	});
+
+	it("keeps nothing of an empty one", async () => {
+		const { app, tapOver } = await opened();
+		expect(tapOver(await app.openReport(PERSON))).toBe(false);
+	});
+
+	it.each<[string, (sheet: Sheet) => Promise<void> | void]>([
+		[
+			"refused as gone",
+			(sheet) => {
+				refuse("chat_not_found");
+				return send(sheet);
+			},
+		],
+		[
+			"taken from them",
+			(sheet) => {
+				server.chats = {};
+				sheet.rerender(null);
+			},
+		],
+	])(
+		"keeps nothing of one %s, which can't be opened again",
+		async (_, goes) => {
+			const { app, tapOver } = await opened();
+			const sheet = await app.openReport(PERSON);
+			await say(sheet, "something_else", words);
+			await goes(sheet);
+			expect(sheet.result().state.phase).toBe("gone");
+			expect(tapOver(sheet)).toBe(false);
+		}
+	);
+
+	it("leaves it open while it shows help for a worry, also before Send", async () => {
+		const { app, mayClose, tapOver } = await opened();
+		const sheet = await app.openReport(PERSON);
+		await say(sheet, "safety_concern");
+		expect(mayClose()).toBe(false);
+		await say(sheet, "something_else", words);
+		expect(mayClose()).toBe(true);
+		expect(tapOver(sheet)).toBe(true);
+	});
+
+	it("closes once what it was about is taken, and that help with it", async () => {
+		const { app, mayClose } = await opened();
+		const sheet = await app.openReport(PERSON);
+		await say(sheet, "safety_concern");
+		server.chats = {};
+		sheet.rerender(null);
+		expect(sheet.result().state.phase).toBe("gone");
+		expect(mayClose()).toBe(true);
+	});
+
+	it.each(["chat_not_found", "message_unavailable"])(
+		"closes once that help is gone, refused as %s",
+		async (code) => {
+			const { app, mayClose } = await opened();
+			const sheet = await app.openReport(MESSAGE);
+			await say(sheet, "safety_concern");
+			refuse(code);
+			await send(sheet);
+			expect(sheet.result().state.phase).not.toBe("asking");
+			expect(mayClose()).toBe(true);
+		}
+	);
+
+	it.each([
+		["harassment", true],
+		["safety_concern", false],
+	] as const)(
+		"leaves it open while it sends %s, then only if it shows help",
+		async (reason, closes) => {
+			const { app, mayClose } = await opened();
+			const sheet = await app.openReport(PERSON);
+			await say(sheet, reason);
+			const { resolve } = waits(sheet);
+			sheet.rerender(null);
+			expect(mayClose()).toBe(false);
+			resolve({ blocked: false });
+			await settle();
+			expect(sheet.result().state.phase).toBe("sent");
+			expect(mayClose()).toBe(closes);
+		}
+	);
 });

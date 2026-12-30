@@ -26,7 +26,7 @@ export type EditItemState =
 	| { phase: "loading" }
 	/** The kit or the item left their copy, or kits are off. */
 	| { phase: "closed" }
-	| { item: KitPageItem; phase: "ready"; saving: boolean };
+	| { item: KitPageItem; kitId: string; phase: "ready"; saving: boolean };
 
 /** The item on their copy, with the tool its words are kept on. */
 export function itemToEdit(
@@ -50,6 +50,9 @@ export const wordsOf = (item: KitPageItem): EditedWords => ({
 	steps: item.steps.join("\n"),
 	whenToUse: item.whenToUse,
 });
+
+export const isSameWords = (one: EditedWords, other: EditedWords): boolean =>
+	JSON.stringify(one) === JSON.stringify(other);
 
 /** Something of Xolace's keeps its name: only the words around it are theirs to say. */
 export const canRename = (item: KitPageItem): boolean =>

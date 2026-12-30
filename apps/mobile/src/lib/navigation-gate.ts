@@ -7,16 +7,17 @@ import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 
 /**
  * Where self-started navigation goes, and how: the gate opens it now or after unlock.
- * `onOpen` runs only when the route really opens, never for one a later route replaced
- * or a sign-out dropped, so state that says the screen is up stays true; `onDrop` runs
- * for those instead.
+ * `before` makes way for the route, just before it opens. That and `onOpen` run only when
+ * the route really opens, never for one a later route replaced or a sign-out dropped, so
+ * state that says the screen is up stays true; `onDrop` runs for those instead.
  */
 export type GateRoute = (
 	| { action: "push" | "navigate" | "replace" | "dismissTo"; href: Href }
 	| { action: "home" }
-) & { onOpen?: () => void; onDrop?: () => void };
+) & { before?: () => void; onOpen?: () => void; onDrop?: () => void };
 
 function openRoute(route: GateRoute) {
+	route.before?.();
 	if (route.action === "home") {
 		goHome();
 	} else {
