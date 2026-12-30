@@ -3,6 +3,8 @@ import type { FeedbackKind } from "./feedback-model";
 
 /** What a feedback sheet that closed held, for the next time it opens (`kept-words.ts`). */
 export interface FeedbackDraft {
+	/** Where it was written: it can come back over another screen. */
+	readonly from: string | undefined;
 	readonly kind: FeedbackKind;
 	readonly mayContact: boolean;
 	readonly text: string;

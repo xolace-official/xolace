@@ -1,3 +1,5 @@
+import { resetWithAccount } from "./storage/account-device-data";
+
 /**
  * Words of a sheet that closed before they were sent: a tapped notification closed it (#1420), or
  * Android did, on a swipe (#1067). They come back the next time the same person opens the same
@@ -37,6 +39,8 @@ export const forgetOtherAccounts = (key: string): void => {
 export const dropAllWords = (): void => {
 	held.clear();
 };
+// "Delete all my data" and account deletion too.
+resetWithAccount(dropAllWords);
 
 /** An open sheet that holds words. */
 export interface Writer {

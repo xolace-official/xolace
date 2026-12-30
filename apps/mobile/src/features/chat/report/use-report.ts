@@ -115,10 +115,13 @@ export function useReport(route: ReportRoute): ReportScreenData {
 	const lastTry = useRef<Try>(
 		back?.lastTry ?? { blocks: false, id: "", of: "" }
 	);
+	const reported = sending ?? found;
+	/** What it was about is gone, so nothing opens this sheet again. */
+	const gone = refused === "gone" || reported === null;
 	useKeepsWords<Unsent>(
 		sheet,
 		() =>
-			!sent && (reason || text.trim() || wantsBlock)
+			!(sent || gone) && (reason || text.trim() || wantsBlock)
 				? { lastTry: lastTry.current, ofPerson, reason, text, wantsBlock }
 				: undefined,
 		// Sent, it says where to find help for whoever they worry about.
@@ -133,7 +136,6 @@ export function useReport(route: ReportRoute): ReportScreenData {
 		};
 	}, []);
 
-	const reported = sending ?? found;
 	const itemId = ofPerson ? undefined : route.itemId;
 	const alsoBlock = wantsBlock && reported?.blocked !== true;
 
@@ -233,7 +235,7 @@ export function useReport(route: ReportRoute): ReportScreenData {
 				phase: "sent",
 			};
 		}
-		if (refused === "gone" || reported === null) {
+		if (gone) {
 			return { phase: "gone", ...goneFrom(route) };
 		}
 		if (!reported) {

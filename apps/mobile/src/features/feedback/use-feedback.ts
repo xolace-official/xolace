@@ -29,19 +29,20 @@ import { useFeedbackContext } from "./use-feedback-context";
 
 export function useFeedback(
 	start: FeedbackStart,
-	from: string | undefined
+	openedFrom: string | undefined
 ): FeedbackScreen {
 	const posthog = usePostHog();
 	const navigation = useNavigation();
-	const context = useFeedbackContext(from);
 	const whatsNewSeen = useAppStore(
 		(s) => s.ratings.seen?.includes(LATEST_RELEASE.id) ?? false
 	);
 	const subject = start.step === "report" ? start.subject : undefined;
-	// Where it was opened and about whom, so one sheet's words never replace another's.
-	const sheet = `feedback|${from ?? ""}|${subject?.profileId ?? ""}`;
+	// About whom, so one person's words never come back in another's.
+	const sheet = `feedback|${subject?.profileId ?? ""}`;
 	const key = useWordsKey(sheet);
 	const draft = useWordsBack<FeedbackDraft>(sheet);
+	const from = draft ? draft.from : openedFrom;
+	const context = useFeedbackContext(from);
 	const [step, setStep] = useState<FeedbackStep>(draft ? "report" : start.step);
 	const [kind, setKind] = useState<FeedbackKind>(
 		draft?.kind ?? (start.step === "report" ? start.kind : "bug")
@@ -62,13 +63,18 @@ export function useFeedback(
 		},
 		onLost: () => {
 			if (key) {
-				holdWords(key, { kind, mayContact, text } satisfies FeedbackDraft);
+				holdWords(key, {
+					from,
+					kind,
+					mayContact,
+					text,
+				} satisfies FeedbackDraft);
 			}
 		},
 	});
 	useKeepsWords<FeedbackDraft>(
 		sheet,
-		() => (written ? { kind, mayContact, text } : undefined),
+		() => (written ? { from, kind, mayContact, text } : undefined),
 		{ onKept: liftGuard, stays: saving }
 	);
 	// Closes once the discard check has let go of what was sent.

@@ -51,9 +51,8 @@ export const wordsOf = (item: KitPageItem): EditedWords => ({
 	whenToUse: item.whenToUse,
 });
 
-/** They typed something else than it says now. */
-export const isEdited = (words: EditedWords, item: KitPageItem): boolean =>
-	JSON.stringify(words) !== JSON.stringify(wordsOf(item));
+export const isSameWords = (one: EditedWords, other: EditedWords): boolean =>
+	JSON.stringify(one) === JSON.stringify(other);
 
 /** Something of Xolace's keeps its name: only the words around it are theirs to say. */
 export const canRename = (item: KitPageItem): boolean =>

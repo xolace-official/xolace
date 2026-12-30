@@ -99,15 +99,57 @@ export function resumeStep(draft: SetupDraft): number {
 	return blocking ? SETUP_STEPS.indexOf(blocking) : LAST_STEP;
 }
 
-/** Something here isn't on their saved page yet. */
-export const isChanged = (
+type Words = Pick<SetupDraft, "bio" | "displayName" | "specialties">;
+
+/** What isn't on their saved page yet, each with what the page said when they changed it. */
+export type Unsaved = {
+	readonly [Field in keyof Words]?: {
+		readonly now: Words[Field];
+		readonly was: string;
+	};
+};
+
+/** What the page says there, to compare: it is saved without the spaces around it. */
+const saidIn = (page: Partial<Words>, field: keyof Words): string =>
+	field === "specialties"
+		? [...(page.specialties ?? [])].sort().join()
+		: (page[field] ?? "").trim();
+
+export function unsavedIn(
 	draft: SetupDraft,
-	saved: Partial<Pick<SetupDraft, "bio" | "displayName" | "specialties">>
-): boolean =>
-	draft.bio !== (saved.bio ?? "") ||
-	draft.displayName !== (saved.displayName ?? "") ||
-	[...draft.specialties].sort().join() !==
-		[...(saved.specialties ?? [])].sort().join();
+	saved: Partial<Words>
+): Unsaved | undefined {
+	const changed = (["bio", "displayName", "specialties"] as const).filter(
+		(field) => saidIn(draft, field) !== saidIn(saved, field)
+	);
+	return changed.length > 0
+		? Object.fromEntries(
+				changed.map((field) => [
+					field,
+					{ now: draft[field], was: saidIn(saved, field) },
+				])
+			)
+		: undefined;
+}
+
+/** What of it to give back. A field saved again since, on another phone say, is newer. */
+export function stillUnsaved(
+	unsaved: Unsaved | undefined,
+	saved: Partial<Words>
+): Partial<Words> {
+	const { bio, displayName, specialties } = unsaved ?? {};
+	return {
+		bio: bio?.was === saidIn(saved, "bio") ? bio.now : undefined,
+		displayName:
+			displayName?.was === saidIn(saved, "displayName")
+				? displayName.now
+				: undefined,
+		specialties:
+			specialties?.was === saidIn(saved, "specialties")
+				? specialties.now
+				: undefined,
+	};
+}
 
 export function toggleSpecialty(
 	picked: readonly string[],

@@ -20,20 +20,17 @@ import { SETUP } from "./copy";
 import type { SetupScreenData } from "./setup-data";
 import {
 	blockingStep,
-	isChanged,
 	LAST_STEP,
 	resumeStep,
 	type SetupDraft,
+	stillUnsaved,
 	toggleSpecialty,
+	type Unsaved,
+	unsavedIn,
 } from "./setup-model";
 
 type TextEdits = Partial<Pick<SetupDraft, "displayName" | "bio">>;
 
-/** What they changed in a sheet that a tapped notification closed. */
-interface Unsaved {
-	edits: TextEdits;
-	picked: readonly string[] | null;
-}
 const SHEET = "xolacer-edit";
 
 const PICK: ImagePickerOptions = {
@@ -54,8 +51,8 @@ export function useSetup(): SetupScreenData {
 
 	const [step, setStep] = useState<number | null>(null);
 	const back = useWordsBack<Unsaved>(SHEET, saved !== undefined);
-	const [edits, setEdits] = useState<TextEdits>(back?.edits ?? {});
-	const [picked, setPicked] = useState(back?.picked ?? null);
+	const [edits, setEdits] = useState<TextEdits>({});
+	const [picked, setPicked] = useState<readonly string[] | null>(null);
 	const [activeEdit, setActiveEdit] = useState<boolean | null>(null);
 	const photo = useSingleFlight();
 	const [busy, setBusy] = useState(false);
@@ -67,12 +64,22 @@ export function useSetup(): SetupScreenData {
 		specialties: picked ?? saved?.specialties ?? [],
 	};
 	if (step === null && saved) {
-		setStep(resumeStep(draft));
+		const { specialties, ...text } = stillUnsaved(back, saved);
+		setEdits(text);
+		setPicked(specialties ?? null);
+		setStep(
+			resumeStep({
+				...draft,
+				bio: text.bio ?? draft.bio,
+				displayName: text.displayName ?? draft.displayName,
+				specialties: specialties ?? draft.specialties,
+			})
+		);
 	}
 	const at = step ?? 0;
 	useKeepsWords<Unsaved>(
 		SHEET,
-		() => (saved && isChanged(draft, saved) ? { edits, picked } : undefined),
+		() => (saved ? unsavedIn(draft, saved) : undefined),
 		{ stays: busy }
 	);
 

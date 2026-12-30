@@ -10,6 +10,7 @@ import {
 	keyOf,
 	wordsFor,
 } from "./kept-words";
+import { clearAccountDeviceData } from "./storage/account-device-data";
 
 const SHEET = "feedback";
 const mine = keyOf("user_a", SHEET);
@@ -22,6 +23,12 @@ describe("words a closed sheet held", () => {
 		expect(wordsFor(mine)).toBe("The menu froze");
 		expect(wordsFor(keyOf("user_a", "gift-code"))).toBeUndefined();
 		dropWords(mine);
+		expect(wordsFor(mine)).toBeUndefined();
+	});
+
+	it('go with everything else, on "Delete all my data" and account deletion', async () => {
+		holdWords(mine, "The menu froze");
+		await clearAccountDeviceData();
 		expect(wordsFor(mine)).toBeUndefined();
 	});
 

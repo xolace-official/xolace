@@ -1,25 +1,17 @@
 import { KIT_LIMITS } from "@xolace/backend/shared";
 import { Stack } from "expo-router";
-import { useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { Loading } from "@/components/shared/loading";
 import type { KitPageItem } from "@/components/support-kit/support-kit-model";
 import { useHeaderOptions } from "@/lib/header-options";
 import { KeyboardForm } from "@/lib/keyboard/keyboard-form";
-import { useKeepsWords, useWordsBack } from "@/lib/use-kept-words";
 import { MAKE_KIT } from "../make/copy";
 import { WordsField } from "../make/item/words-field";
 import { EDIT_ITEM } from "./copy";
 import { useEditItemScreen } from "./edit-item-data";
-import {
-	canRename,
-	type EditedWords,
-	editReady,
-	isEdited,
-	stepsProblem,
-	wordsOf,
-} from "./edit-item-model";
+import { canRename, editReady, stepsProblem } from "./edit-item-model";
+import { useEditWords } from "./use-edit-words";
 
 const FIELD = MAKE_KIT.item;
 const MAX = KIT_LIMITS.itemFieldMaxChars;
@@ -36,13 +28,7 @@ function Fields({
 	saving: boolean;
 }) {
 	const { actions } = useEditItemScreen();
-	// With what it says now, so words over something memory has since forgotten never come back.
-	const sheet = `kits/edit-item|${kitId}|${item.itemKey}|${JSON.stringify(wordsOf(item))}`;
-	const back = useWordsBack<EditedWords>(sheet);
-	const [words, setWords] = useState(() => back ?? wordsOf(item));
-	useKeepsWords(sheet, () => (isEdited(words, item) ? words : undefined), {
-		stays: saving,
-	});
+	const { setWords, words } = useEditWords({ item, kitId, saving });
 	return (
 		<>
 			<Stack.Toolbar placement="right">

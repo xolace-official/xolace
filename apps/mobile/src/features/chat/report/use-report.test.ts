@@ -686,6 +686,33 @@ describe("a tapped notification closes it", () => {
 		expect(tapOver(await app.openReport(PERSON))).toBe(false);
 	});
 
+	it.each<[string, (sheet: Sheet) => Promise<void> | void]>([
+		[
+			"refused as gone",
+			(sheet) => {
+				refuse("chat_not_found");
+				return send(sheet);
+			},
+		],
+		[
+			"taken from them",
+			(sheet) => {
+				server.chats = {};
+				sheet.rerender(null);
+			},
+		],
+	])(
+		"keeps nothing of one %s, which can't be opened again",
+		async (_, goes) => {
+			const { app, tapOver } = await opened();
+			const sheet = await app.openReport(PERSON);
+			await say(sheet, "something_else", words);
+			await goes(sheet);
+			expect(sheet.result().state.phase).toBe("gone");
+			expect(tapOver(sheet)).toBe(false);
+		}
+	);
+
 	it("leaves it open while it sends, and while it says where to find help", async () => {
 		const { app, mayClose } = await opened();
 		const sheet = await app.openReport(PERSON);
