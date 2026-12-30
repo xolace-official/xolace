@@ -264,6 +264,78 @@ describe("a message push", () => {
 		expect((await stateOf(chat, chat.seeker))?.lastPushedAt).toBeUndefined();
 	});
 
+	describe("to an Android phone", () => {
+		const SHOWS = { canShowMessages: true, platform: "android" } as const;
+
+		it("holds nothing but ids where the build shows messages itself", async () => {
+			const chat = await openChat();
+			await phoneOf(chat.seeker, "seeker-new", "2.0.0", SHOWS);
+			const itemId = await say(chat.xolacer, chat);
+			// Any other field could make Google show it, and then no code of ours runs.
+			expect(await pushesOf(chat)).toEqual([
+				{
+					data: {
+						conversationId: chat.conversationId,
+						itemId,
+						ordinal: expect.any(Number),
+						type: "chat_message",
+					},
+					priority: "high",
+				},
+			]);
+		});
+
+		it("says who wrote where the build doesn't, also once an older one runs there again", async () => {
+			const chat = await openChat();
+			const older = { platform: "android" } as const;
+			await phoneOf(chat.seeker, "seeker-new", "2.0.0", older);
+			await say(chat.xolacer, chat);
+			const said = [{ body: "Sent you a message", title: "River" }];
+			expect(await pushesOf(chat)).toMatchObject(said);
+
+			await phoneOf(chat.seeker, "seeker-new", "2.0.0", SHOWS);
+			await phoneOf(chat.seeker, "seeker-new", "2.0.0", older);
+			later(3 * MINUTE);
+			await say(chat.xolacer, chat);
+			expect(await pushesOf(chat)).toMatchObject(said);
+		});
+
+		it("never to an iPhone, whatever that says of itself", async () => {
+			const chat = await openChat();
+			const iphone = { ...SHOWS, platform: "ios" } as const;
+			await phoneOf(chat.seeker, "seeker-new", "2.0.0", iphone);
+			await say(chat.xolacer, chat);
+			expect(await pushesOf(chat)).toMatchObject([
+				{ body: "Sent you a message", title: "River" },
+			]);
+		});
+
+		it("goes to each of their phones as that one can show it", async () => {
+			const chat = await openChat();
+			await phoneOf(chat.seeker, "seeker-old", "2.0.0", SHOWS);
+			await say(chat.xolacer, chat);
+			expect(await pushesOf(chat)).toMatchObject([{ title: "River" }]);
+			const [push] = await takePushes(chat.root, "seeker-old");
+			expect(Object.keys(push ?? {}).sort()).toEqual(["data", "priority"]);
+		});
+
+		it("is only the number while the chat is muted or one sounded a moment ago", async () => {
+			const chat = await openChat();
+			await phoneOf(chat.seeker, "seeker-new", "2.0.0", SHOWS);
+			await say(chat.xolacer, chat);
+			await pushesOf(chat);
+			await say(chat.xolacer, chat);
+			expect(await pushesOf(chat)).toEqual([quiet(2)]);
+			later(3 * MINUTE);
+			await chat.seeker.t.mutation(api.chat.states.mute, {
+				conversationId: chat.conversationId,
+				duration: "always",
+			});
+			await say(chat.xolacer, chat);
+			expect(await pushesOf(chat)).toEqual([quiet(3)]);
+		});
+	});
+
 	it("offers Reply only to someone who can write there as it is sent", async () => {
 		const chat = await openChat();
 		await say(chat.xolacer, chat);

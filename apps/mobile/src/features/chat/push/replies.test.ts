@@ -131,6 +131,19 @@ describe("a reply left on the phone", () => {
 		expect(sends()).toHaveLength(2);
 	});
 
+	it("waits until they are in front of it again, where it ends behind their back", async () => {
+		const app = await launch(ME);
+		await app.putInFront(false);
+		left();
+		await app.replyEnds();
+		await pass(HOUR);
+		expect(sends()).toEqual([]);
+		expect(phone.replies.size).toBe(1);
+		await app.putInFront(true);
+		expect(sends()).toHaveLength(1);
+		expect(phone.replies.size).toBe(0);
+	});
+
 	it("is one message, where the app has it already", async () => {
 		server.online = false;
 		left();
@@ -507,6 +520,18 @@ describe("nobody else gets it", () => {
 		};
 		await app.signedInAs(null);
 		expect(phone.replies.size).toBe(0);
+	});
+
+	it("nor sees a message that was shown while they were being signed out", async () => {
+		const app = await launch(ME);
+		phone.deletes = (name) => {
+			if (name === "xolace.chat-push") {
+				phone.tray.late = { conversationId: "river", type: "chat_message" };
+			}
+		};
+		await app.signedInAs(null);
+		await settle();
+		expect(phone.tray).toEqual({});
 	});
 
 	it("when someone else has signed in", async () => {

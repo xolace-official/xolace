@@ -84,6 +84,9 @@ export const notificationsTables = {
 		// Its build draws a kit item on a check-in's next step (#1252), as it
 		// last registered. Absent on older builds, whose pushes never hint at one.
 		canShowKitItem: v.optional(v.literal(true)),
+		// Its build shows a chat message itself, as it last registered, so its push needs no words
+		// (`chat/push.ts`). Android's alone. Absent: the push has to say what to show.
+		canShowMessages: v.optional(v.literal(true)),
 		emotionalProfileId: v.id("emotional_profiles"),
 		expoPushToken: v.string(),
 		historyWatch: v.optional(

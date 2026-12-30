@@ -10,7 +10,7 @@ Decided in [Chat pushes in v1](https://github.com/xolace-official/xolace/issues/
 
 ## The rules
 
-- **Fallback.** If the preview can't be built in time (no network, a time limit, a signed-out device), the notification shows the sender's name and "Sent you a message", as today.
+- **Fallback.** If the preview can't be built in time (no network, a time limit, a signed-out device), the notification shows the sender's name and "Sent you a message", as today. On Android it shows "Xolace" and "You have a new message": there the push has only ids, since a push with words is drawn by the system and never reaches our code.
 - **A setting.** The setting offers **Name and message** (the default), **Name only**, or **No name or message**. It is stored on the account, and the server sends less when the setting asks for less. The phone's own lock-screen setting applies on top.
 - **What the preview says.** The preview is the new text only, never a quoted message. An edit never pushes again. A card, or a part this build can't show, reads "Sent you something new".
 - **Reply.**

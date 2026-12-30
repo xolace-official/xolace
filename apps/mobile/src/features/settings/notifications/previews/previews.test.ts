@@ -15,8 +15,8 @@ const phone = vi.hoisted(() => ({
 	toast: vi.fn(),
 	update: vi.fn(),
 }));
-vi.mock("./offered", () => ({
-	get CHAT_PREVIEWS_OFFERED() {
+vi.mock("@/lib/chat-v1", () => ({
+	get CHAT_V1() {
 		return phone.offered;
 	},
 }));
@@ -113,6 +113,13 @@ it("isn't there before it is offered, nor while chat's pushes are off", async ()
 	phone.notifications.chat = true;
 	phone.offered = false;
 	expect((await screen()).result().state.chatPreviews).toBeNull();
+});
+
+it("promises under the switch what this build does", async () => {
+	const { chatNote } = await import("../notifications-model");
+	expect(chatNote()).toContain("You choose how much they show");
+	phone.offered = false;
+	expect(chatNote()).toContain("Never what was written");
 });
 
 it("says that the app lock doesn't cover them, only while it is on", async () => {

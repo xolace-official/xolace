@@ -23,7 +23,13 @@ interface Extension {
 	entitlements: Record<string, string[]>;
 	targetName: string;
 }
+interface Component {
+	$: Record<string, string>;
+	"intent-filter"?: { action: Component[] }[];
+}
 interface Built {
+	/** The app's own part of Android's manifest. */
+	android: { receiver?: Component[]; service?: Component[] };
 	entitlements: Record<string, unknown>;
 	extensions: Extension[];
 	infoPlist: Record<string, unknown>;
@@ -62,8 +68,9 @@ async function configOf(variant: string, chatV1: string): Promise<Built> {
 			maxBuffer: 10 * 1024 * 1024,
 		}
 	);
-	const { extra, ios } = JSON.parse(stdout);
+	const { _internal, extra, ios } = JSON.parse(stdout);
 	return {
+		android: _internal.modResults.android.manifest.manifest.application[0],
 		entitlements: ios.entitlements,
 		extensions: extra.eas.build.experimental.ios.appExtensions,
 		infoPlist: ios.infoPlist,
@@ -76,6 +83,11 @@ const {
 } = require("../plugins/with-chat-notification-service.js");
 const PLIST_TEXT = /<key>(\w+)<\/key>\s*<string>(.*?)<\/string>/g;
 const NAME_IN_APP = /const NAME = "(.+)"/;
+/** Those of an Android build that show chat messages, and take a reply to one. */
+const chatComponents = ({ android }: Built) =>
+	[...(android.service ?? []), ...(android.receiver ?? [])].filter(({ $ }) =>
+		$["android:name"]?.startsWith("expo.modules.chatpush.")
+	);
 const TARGET = "XolaceNotificationService";
 const COMMUNICATION = "com.apple.developer.usernotifications.communication";
 const GROUPS = "com.apple.security.application-groups";
@@ -89,10 +101,8 @@ describe("a build with Chat v1", () => {
 		"has the extension in the app's own App Group: %s",
 		{ timeout: 60_000 },
 		async (variant, id) => {
-			const { entitlements, extensions, infoPlist } = await configOf(
-				variant,
-				"1"
-			);
+			const built = await configOf(variant, "1");
+			const { entitlements, extensions, infoPlist } = built;
 			expect(extensions.map(({ targetName }) => targetName)).toEqual([
 				"ExpoWidgetsTarget",
 				TARGET,
@@ -106,6 +116,35 @@ describe("a build with Chat v1", () => {
 			expect(entitlements[COMMUNICATION]).toBe(true);
 			expect(infoPlist.NSUserActivityTypes).toContain("INSendMessageIntent");
 			expect(infoPlist.XolaceChatPushGroup).toBe(`group.${id}`);
+			// Closed to other apps. Firebase's messages come to the service, and to no other of the app's.
+			expect(chatComponents(built).map(({ $, ...more }) => [$, more])).toEqual([
+				[
+					{
+						"android:exported": "false",
+						"android:name": "expo.modules.chatpush.ChatMessagingService",
+					},
+					{
+						"intent-filter": [
+							{
+								action: [
+									{
+										$: {
+											"android:name": "com.google.firebase.MESSAGING_EVENT",
+										},
+									},
+								],
+							},
+						],
+					},
+				],
+				[
+					{
+						"android:exported": "false",
+						"android:name": "expo.modules.chatpush.ReplyReceiver",
+					},
+					{},
+				],
+			]);
 		}
 	);
 });
@@ -116,6 +155,7 @@ describe("a build without it, as the store's", () => {
 	}, async () => {
 		const built = await configOf("production", "");
 		expect(built.extensions).toHaveLength(1);
+		expect(chatComponents(built)).toEqual([]);
 		expect(built.entitlements).not.toHaveProperty([COMMUNICATION]);
 		expect(built.infoPlist).not.toHaveProperty("XolaceChatPushGroup");
 		expect(built.infoPlist.NSUserActivityTypes ?? []).not.toContain(

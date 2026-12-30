@@ -1,6 +1,7 @@
 /**
- * Replies written on a chat notification that Xolace isn't known to have (`ios/App`). iOS only so
- * far, and a build without the module has none.
+ * What the app and its push code tell each other: replies written on a chat notification that Xolace
+ * isn't known to have (`ios/App`, `android`), and on Android which chat is open. A build without the
+ * module has none.
  */
 import { NativeModule, requireOptionalNativeModule } from "expo";
 
@@ -19,6 +20,10 @@ declare class ChatPushNative extends NativeModule<{
 	clearReplyNotices(clientIds: string[]): void;
 	dropReplies(clientIds: string[]): void;
 	repliesLeftBy(owner: string): WrittenReply[];
+	/** Android only: iOS asks the app itself. */
+	setOpenChat?(conversationId: string | null): void;
+	/** Android only: there the server has to know. */
+	showsMessages?(): boolean;
 	wipeReplies(): void;
 }
 
@@ -50,3 +55,13 @@ export function onReplyEnded(then: () => void): () => void {
 	const heard = native?.addListener("onReplyEnded", then);
 	return () => heard?.remove();
 }
+
+/**
+ * Whether this Android build shows chat messages itself, so that a push may hold only ids
+ * (`convex/chat/push.ts`). A build without it would show nothing.
+ */
+export const showsMessages = (): boolean => native?.showsMessages?.() ?? false;
+
+/** The chat in front of them: Android shows no notification over it. */
+export const setOpenChat = (conversationId: string | null): void =>
+	native?.setOpenChat?.(conversationId);

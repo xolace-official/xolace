@@ -1,7 +1,10 @@
 {
-  "platforms": ["apple"],
+  "platforms": ["apple", "android"],
   "apple": {
     "modules": ["ChatPushModule"],
     "appDelegateSubscribers": ["ChatPushAppDelegate"]
+  },
+  "android": {
+    "modules": ["expo.modules.chatpush.ChatPushModule"]
   }
 }

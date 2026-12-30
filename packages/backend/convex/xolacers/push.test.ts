@@ -128,6 +128,18 @@ describe("the push of a request", () => {
 		expect(await takePushes(both.root, "seeker-new")).toEqual([]);
 	});
 
+	it("says so itself on an Android phone that shows only messages itself", async () => {
+		const both = await pair();
+		await phoneOf(both.xolacer, "xolacer-new", "2.0.0", {
+			canShowMessages: true,
+			platform: "android",
+		});
+		await ask(both);
+		expect(await pushesTo(both, "xolacer-new")).toMatchObject([
+			{ body: expect.any(String), title: expect.any(String), ...HEARD },
+		]);
+	});
+
 	it("names nobody for a Xolacer who wants no name", async () => {
 		const both = await pair();
 		await wantsNoName(both.xolacer);

@@ -278,7 +278,7 @@ Named `moderation_*`, not `chat_*`, so they sit outside the core's wall.
   `pauseLiftedAt?` (staff lifted it: reports from before don't count to the next),
   `chatBannedAt?`.
 - **`push_devices`** (`notifications/tables.ts`): `appVersion?`, `platform?`
-  (`ios | android`), `previewCredentialHash?`. Only rows with `appVersion` get v1 chat
+  (`ios | android`), `canShowMessages?` (§7.3), `previewCredentialHash?`. Only rows with `appVersion` get v1 chat
   pushes and may have a preview credential.
 - **`preferences`**: `notifications.chatPreviews?` (`name_and_message | name_only | none`,
   absent = `name_and_message`), written through `updateNotificationPrefs`;
@@ -412,7 +412,8 @@ never update call them: `convex/chat/pushRoutes.ts`.
 
 ### 2.6 Push registration
 
-- `notifications.registerToken` gains optional `appVersion` and `platform` (ADR 0019).
+- `notifications.registerToken` gains optional `appVersion` and `platform` (ADR 0019), and
+  `canShowMessages`, which only an Android build that shows chat messages itself sends (§7.3).
 - New `notifications.issuePreviewCredential({ pushToken })` returns a fresh credential
   once, with the address it is for, and stores only its hash. It rotates on every call.
   `removeToken`, retiring a token, a token re-registered by another user or by a build from
@@ -877,8 +878,10 @@ and [Chat push previews and reply on Expo 58](https://github.com/xolace-official
   component has no field for `threadId`: `data.conversationId` carries it, and the notification
   service sets `threadIdentifier` (§7.4). Title and body are today's fallback (the sender's name if the
   setting allows it, and "Sent you a message").
-- **Android:** data-only, `priority: "high"`, with the same ids. The native service always
-  posts at least the fallback. Until that service ships (#1325), an ordinary notification.
+- **Android:** data-only, `priority: "high"`, with the same ids, and only to a build that said
+  `canShowMessages` as it registered: any other would show nothing of it, so it gets an ordinary
+  notification. The native service always posts at least "Xolace", "You have a new message": the push
+  has no name in it, so neither has the fallback. A muted or quiet message is the badge push alone.
 - **Badge:** computed in the push job from Convex (§4).
 - **Read elsewhere:** moving your read position sends your other devices a badge-only push.
   Trays clear a conversation's notifications when the app comes to the foreground.
@@ -901,13 +904,18 @@ and [Chat push previews and reply on Expo 58](https://github.com/xolace-official
   **Reply** in a background task and posts to `/chat/push/reply`. All of it is in
   `modules/chat-push`; the plugin runs only where `EXPO_PUBLIC_CHAT_V1=1`, so other builds have no
   extension and nothing new to sign.
-- **Android:** a Kotlin `ChatMessagingService` subclassing `ExpoFirebaseMessagingService`
-  at a higher intent priority. It handles chat data-only pushes, fetches the preview, and
-  posts a `MessagingStyle` conversation notification with a `Person`, a shortcut and a
-  `RemoteInput` reply; every other push goes to `super`. A `BroadcastReceiver` plus a
-  WorkManager job posts the reply.
-- **Reply** needs the phone unlocked (`authenticationRequired` on iOS; the Android
-  equivalent). A refused or blocked reply posts a local notification: "Your message
+- **Android:** a Kotlin `ChatMessagingService` subclassing `ExpoFirebaseMessagingService`,
+  which asks to come last, so Firebase picks ours. It handles chat data-only pushes, fetches the
+  preview, and posts a `MessagingStyle` notification with a `Person` and a `RemoteInput` reply; every
+  other push goes to `super`. After 3 seconds it shows what it has, and puts the rest in its place
+  without a sound until 9; pushes that waited behind a slow one get less, since Firebase hands them
+  over one at a time. No shortcut goes with it, so it isn't under Android's "Conversations": a
+  shortcut would tell the phone's launcher, search and share sheet who they chat with. It stays off
+  watches (`setLocalOnly`). A `BroadcastReceiver` plus a WorkManager job posts the reply. The same
+  plugin puts both in the manifest, only where `EXPO_PUBLIC_CHAT_V1=1`.
+- **Reply** needs the phone unlocked (`authenticationRequired` on iOS, and on Android 12 and
+  later). An older Android may let one be written on a locked phone: it is neither sent nor kept, and
+  a notification says "Your message wasn't sent. Unlock your phone, then reply again." A refused or blocked reply posts a local notification: "Your message
   wasn't sent. Open the chat to see why." One the server may have taken without the phone
   hearing how it went is never called unsent (`convex/chat/pushRoutes.ts`). Once the phone has
   stopped asking, one quiet notification says so: "Xolace", "We couldn't confirm your message was
@@ -915,13 +923,18 @@ and [Chat push previews and reply on Expo 58](https://github.com/xolace-official
   sent. On iOS it is set to come 30 seconds after the reply was written and called off when the end
   is known, so it comes where the app was stopped halfway too. That one and a refused
   one hand their `clientId` and text to the JS outbox through a small shared store, as soon as the
-  app is open. The outbox sends it again under that `clientId`, and the bubble shows **Not sent** or
+  app is in front, never behind their back. The outbox sends it again under that `clientId`, and the bubble shows **Not sent** or
   **Blocked** only once that says so. A blocked one isn't handed over: the server has it, and the
   chat shows it. A reply carries the notification's `itemId`, and marks the chat read up to that
   message once it is sent. Without one it marks nothing read.
   On iOS each reply is a file of its own in the app's own folder from before it is sent until Xolace
   has it, or else the outbox has it in its database. Where the phone can't write the file, it is
   kept only while the app runs (`ReplyShelf.swift`).
+  Android does the same (`ReplyShelf.kt`), each file sealed with a key of the phone's key store. Its
+  job may run again after the phone stopped the app, maybe much later: it sends by itself only within 2
+  minutes of the writing, and otherwise says that it couldn't confirm and leaves the reply to the outbox.
+  Where the file can't be written it says so at once, until the end is known, and where it can't be
+  opened after a restart, once it has tried three times.
 - **A reply that is itself a crisis message** (the owner, 29 December 2026): its writer, and only
   they, get a quiet notification on that phone, titled "Xolace": "There's something for you in
   your chat." A tap opens the chat, where their help card waits. The reply route's answer says when

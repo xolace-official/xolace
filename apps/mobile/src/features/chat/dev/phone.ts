@@ -926,6 +926,8 @@ vi.mock("@/modules/chat-push", () => ({
 		}
 		return [...phone.replies.values()];
 	},
+	setOpenChat: () => undefined,
+	showsMessages: () => false,
 	wipeReplies: () => {
 		phone.replies.clear();
 		phone.replyNotices.clear();

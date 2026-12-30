@@ -3,6 +3,7 @@ import {
 	isChatNotificationType,
 } from "@xolace/backend/convex/lib/chatNotifications";
 import { PIECE_NOTICE_TYPES } from "@xolace/backend/shared";
+import { setOpenChat } from "@/modules/chat-push";
 
 type NotificationData = Record<string, unknown> | undefined | null;
 
@@ -14,11 +15,13 @@ let activeConversationId: string | null = null;
 
 export function setActiveNotificationConversation(conversationId: string) {
 	activeConversationId = conversationId;
+	setOpenChat(conversationId);
 }
 
 export function clearActiveNotificationConversation(conversationId: string) {
 	if (activeConversationId === conversationId) {
 		activeConversationId = null;
+		setOpenChat(null);
 	}
 }
 

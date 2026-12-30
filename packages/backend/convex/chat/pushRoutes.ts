@@ -53,7 +53,8 @@ import { startOf } from "./view";
  *   their Message previews let it show. `canReply`: whether to offer Reply;
  * - 200 `{ result: "fallback" }`: there is nothing to show them, and never why.
  *
- * Anything but a 200 with `preview`: show what the push itself says.
+ * Anything but a 200 with `preview`: show what the push itself says. On Android it says nothing
+ * (`canShowMessages`), so there it is "Xolace", "You have a new message".
  *
  * **`/chat/push/reply`** `{ conversationId, clientId, text, itemId? }`. `clientId` is a new UUID
  * for each reply, the same when that one is asked again. `itemId` is the notification's: the chat

@@ -38,10 +38,19 @@ export const workpoolMock = async (
 const token = (phone: string) => `ExponentPushToken[${phone}]`;
 
 /** Their phone signs in: with a `version` one with Chat v1 in it, without one an old build. */
-export const phoneOf = ({ t }: SeededUser, phone: string, version?: string) =>
+export const phoneOf = (
+	{ t }: SeededUser,
+	phone: string,
+	version?: string,
+	build?: { canShowMessages?: true; platform: "android" | "ios" }
+) =>
 	t.mutation(api.notifications.registerToken, {
 		pushToken: token(phone),
-		...(version && { appVersion: version, platform: "ios" as const }),
+		...(version && {
+			appVersion: version,
+			platform: "ios" as const,
+			...build,
+		}),
 	});
 
 /** By the name `convex-test` gives each. */

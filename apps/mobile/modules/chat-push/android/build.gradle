@@ -1,0 +1,44 @@
+import groovy.json.JsonSlurper
+
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.chatpush'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.chatpush"
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+    consumerProguardFiles 'consumer-rules.pro'
+  }
+}
+
+// Expo links it from its prebuilt library, or as a project where package.json builds it from source.
+def expoNotifications = {
+  def source = findProject(':expo-notifications')
+  if (source != null) {
+    return source
+  }
+  def found = providers.exec {
+    workingDir(projectDir)
+    commandLine('node', '--print', "require.resolve('expo-notifications/package.json')")
+  }.standardOutput.asText.get().trim()
+  return "host.exp.exponent:expo.modules.notifications:${new JsonSlurper().parse(new File(found)).version}"
+}
+
+dependencies {
+  implementation expoNotifications()
+  // The versions that expo-notifications and expo-widgets bring.
+  implementation 'androidx.core:core:1.17.0'
+  implementation 'androidx.lifecycle:lifecycle-process:2.9.3'
+  implementation 'androidx.work:work-runtime:2.10.5'
+  implementation 'com.google.firebase:firebase-messaging:25.0.1'
+
+  // `src/test` runs without the app too: `bun run test:kotlin`.
+  testImplementation 'junit:junit:4.13.2'
+  testImplementation 'org.json:json:20180813'
+}

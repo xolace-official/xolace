@@ -185,6 +185,8 @@ export const registerToken = mutation({
 		autoEnable: v.optional(v.boolean()),
 		/** This build draws a `kitItem` on a check-in's next step (#1252). */
 		canShowKitItem: v.optional(v.literal(true)),
+		/** This build's own push code shows a chat message (Android, `chat/push.ts`). */
+		canShowMessages: v.optional(v.literal(true)),
 		platform: v.optional(pushPlatformValidator),
 		pushToken: v.string(),
 	},
@@ -218,6 +220,7 @@ export const registerToken = mutation({
 				// The app sets its own number as it opens.
 				badge: undefined,
 				canShowKitItem: args.canShowKitItem,
+				canShowMessages: args.canShowMessages,
 				lastRegisteredAt: now,
 				platform: args.platform,
 				// A build from before Chat v1 would leave it behind on the phone.
@@ -230,6 +233,7 @@ export const registerToken = mutation({
 			deviceId = await ctx.db.insert("push_devices", {
 				appVersion: args.appVersion,
 				...(args.canShowKitItem && { canShowKitItem: true as const }),
+				...(args.canShowMessages && { canShowMessages: true as const }),
 				emotionalProfileId: profile._id,
 				expoPushToken: args.pushToken,
 				lastRegisteredAt: now,
