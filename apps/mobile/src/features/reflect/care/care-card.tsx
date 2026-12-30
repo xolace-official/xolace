@@ -14,6 +14,7 @@ import { PressScale } from "@/components/shared/press-scale";
 import { PLAY_AS_CHOSEN, REDUCED_FADE_MS } from "@/design/springs";
 import { FONTS } from "@/design/type";
 import { playAffirmativePress, playSoftPress } from "@/lib/haptics";
+import { useHoldsForHelp } from "@/lib/open-help";
 import { useTokenColor } from "@/lib/use-token-color";
 import { COPY } from "../copy";
 import { LAYOUT } from "../layout";
@@ -41,6 +42,7 @@ const GROW = LinearTransition.springify()
 	.mass(MORPH.spring.mass);
 
 export function CareCard({ onHeight }: { onHeight?: (h: number) => void }) {
+	useHoldsForHelp(true);
 	const { state, actions } = useReflect();
 	const { reduced, light } = useReflectDraw();
 	const shadow = useTokenColor("reflect-care-shadow");

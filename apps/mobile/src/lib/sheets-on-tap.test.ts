@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { addWriter } from "./kept-words";
 import { notificationTapPlan } from "./notification-tap";
+import { addHelp } from "./open-help";
 import type { OpenScreens } from "./sheets-on-tap";
 
 interface Opened {
@@ -346,6 +347,56 @@ describe("a tap with a sheet that holds words", () => {
 		const under = tap(DECLINED, root, "/release-notes");
 		expect(closed(under)).toEqual([]);
 		expect(under.navigation?.action).toBe("navigate");
+	});
+});
+
+describe("crisis help drawn inside a page", () => {
+	const PAGES = [
+		"pieces/compose",
+		"settings/gifts",
+		"letters/write",
+		"kits/submit",
+		"kits/appeal",
+		"kits/[kitId]",
+		"reflect",
+	];
+	const TAKES_AWAY: [string, Record<string, unknown>][] = [
+		["a no", DECLINED],
+		["a request that ran out", { requestId: "r1", type: "chat_expired" }],
+		["an old request", { conversationId: "c1", type: "chat_request" }],
+		["a nudge", NUDGE],
+		["a milestone", { logId: "n1", type: "milestone" }],
+		["a streak", { logId: "n1", type: "streak_milestone" }],
+	];
+	/** What removes the page: going home, or back to the tabs. */
+	const removes = (plan: ReturnType<typeof tap>) =>
+		["home", "dismissTo"].includes(plan.navigation?.action ?? "");
+
+	it.each(TAKES_AWAY)("stays for %s, on every such page", (_, data) => {
+		const close = addHelp();
+		const kept = PAGES.map((page) => tap(data, over(page), `/${page}`));
+		const under = tap(data, over("pieces/compose", "kindling"), "/kindling");
+		close();
+		expect([...kept, under].some(removes)).toBe(false);
+	});
+
+	it("is under the chats for a no, and leaves a nudge as a banner", () => {
+		const close = addHelp();
+		const open = over("pieces/compose");
+		const [no, nudge] = [DECLINED, NUDGE].map((data) =>
+			tap(data, open, "/pieces/compose")
+		);
+		close();
+		expect(no?.navigation).toMatchObject({ action: "navigate" });
+		expect(nudge?.navigation).toBeUndefined();
+		expect(nudge?.banner).toBeDefined();
+	});
+
+	it("holds the page only while it is open", () => {
+		addHelp()();
+		const open = over("pieces/compose");
+		expect(removes(tap(DECLINED, open, "/pieces/compose"))).toBe(true);
+		expect(removes(tap(NUDGE, open, "/pieces/compose"))).toBe(true);
 	});
 });
 

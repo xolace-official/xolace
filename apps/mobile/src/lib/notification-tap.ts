@@ -6,6 +6,7 @@ import {
 } from "@xolace/backend/convex/lib/chatNotifications";
 import { isHeldRoute } from "@/lib/held-routes";
 import { isPieceNotice } from "@/lib/notification-suppression";
+import { isHelpOpen } from "@/lib/open-help";
 import {
 	isSame,
 	type Named,
@@ -224,8 +225,8 @@ function whereItLeads(
 ): NotificationTapPlan {
 	const plan: NotificationTapPlan = {};
 	const { front, keeps } = sheetsOnTap(root);
-	/** A held screen, or a sheet that stays: the tap takes nothing away here. */
-	const held = root ? keeps : isHeldRoute(pathname);
+	/** A held screen, a sheet that stays or crisis help in a page: the tap takes nothing away here. */
+	const held = isHelpOpen() || (root ? keeps : isHeldRoute(pathname));
 	/** A tap that only opens the app takes them nowhere from here. */
 	const settled = held || [pathname, `/${front?.name}`].includes(REFLECT);
 

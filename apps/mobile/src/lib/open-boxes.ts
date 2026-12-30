@@ -10,7 +10,7 @@ export function addBox(close: () => void): () => void {
 
 /**
  * For a box drawn over a screen that is no route of its own: a tapped notification closes it, as
- * Cancel does, or its screen opens behind it. Never for one that shows crisis help.
+ * Cancel does, or its screen opens behind it. Never for one that shows crisis help (`open-help.ts`).
  */
 export function useClosesOnTap(open: boolean, close: () => void): void {
 	const cancel = useEffectEvent(close);

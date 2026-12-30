@@ -13,6 +13,7 @@ import { PressScale } from "@/components/shared/press-scale";
 import { useThemeFaces } from "@/design/fonts";
 import { REDUCED_FADE_MS } from "@/design/springs";
 import { CHAT_V1 } from "@/lib/chat-v1";
+import { useHoldsForHelp } from "@/lib/open-help";
 import { rosterHref } from "@/lib/xolacer-paths";
 import { SHEET_MS, SheetFade } from "./sheet-fade";
 
@@ -50,6 +51,7 @@ export function CareSheet({
 	onClose: () => void;
 	onLeave?: () => void;
 }) {
+	useHoldsForHelp(open);
 	const insets = useSafeAreaInsets();
 	const faces = useThemeFaces();
 	const title = useRef<ComponentRef<typeof AppText>>(null);
