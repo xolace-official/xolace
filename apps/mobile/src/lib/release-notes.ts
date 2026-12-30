@@ -16,6 +16,44 @@ export interface Release {
 
 const RELEASES: readonly [Release, ...Release[]] = [
 	{
+		date: "January 2027",
+		highlights: [
+			{
+				body: "Edit or delete what you sent, reply to one message, react with an emoji, and read your chats with no signal. Your chats are still here, but messages from the old chat aren't. AI checks messages for safety, and they aren't end-to-end encrypted. If Connect says \"Chat is moving in\", it opens there soon. Nothing to do.",
+				icon: { android: "forum", ios: "bubble.left.and.bubble.right.fill" },
+				title: "Chat, rebuilt",
+				tone: "ember",
+			},
+			{
+				body: "A message can show who wrote and what they said, and you can answer without opening Xolace. Choose how much it shows in Settings, under Notifications.",
+				icon: { android: "notifications", ios: "bell.fill" },
+				title: "Reply from the notification",
+			},
+			{
+				body: "A support kit is a small set of things that can help with one kind of moment, like exams or a night you can't sleep. Find them in Explore, add one, or make your own and share it with a link.",
+				icon: { android: "inventory_2", ios: "shippingbox.fill" },
+				title: "Support kits",
+			},
+			{
+				body: "Not sure what to write? Reflect can now open with a different question each time, and your mirror knows which one you're answering.",
+				icon: { android: "quiz", ios: "questionmark.bubble.fill" },
+				title: "Somewhere to start",
+			},
+			{
+				body: "Some numbers were wrong or didn't connect. We fixed them, in Canada, France, Germany, Kenya, Nigeria, South Africa, the UK and the US.",
+				icon: { android: "call", ios: "phone.fill" },
+				title: "Crisis lines, corrected",
+			},
+			{
+				body: "Losing your connection no longer signs you out. And if your Xolace+ ends, the kindling you have stays, with its music.",
+				icon: { android: "auto_fix_high", ios: "wand.and.stars" },
+				title: "And a few more things",
+			},
+		],
+		id: "1.20.0",
+		label: "Version 1.20.0",
+	},
+	{
 		date: "December 2026",
 		highlights: [
 			{
