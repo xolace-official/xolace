@@ -46,6 +46,7 @@ import {
 	takenAt,
 } from "./draft";
 import { insertAt, unitsIn } from "./insert";
+import { MeasuredAgain } from "./measured-again";
 import { SolidRow } from "./solid-row";
 import { fieldWith, landed, swapTo } from "./swap";
 
@@ -84,7 +85,13 @@ const listen = <T,>(
 };
 
 export function ComposerRow(props: ComposerRowProps) {
-	return GLASS ? <GlassRow {...props} /> : <SolidRow {...props} />;
+	return GLASS ? (
+		<MeasuredAgain>
+			<GlassRow {...props} />
+		</MeasuredAgain>
+	) : (
+		<SolidRow {...props} />
+	);
 }
 
 function GlassRow({
