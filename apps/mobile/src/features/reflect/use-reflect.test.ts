@@ -872,6 +872,19 @@ describe("ask me something else", () => {
 		expect(state()).toMatchObject({ prompt: "two?", stage: "write" });
 	});
 
+	it("marks each once, however often they come back to the write screen", async () => {
+		app.waiting = [Q1, Q2, Q3];
+		await open();
+		swap();
+		expect(marked()).toEqual(["q1", "q2"]);
+		await answer({ [ACTIVE]: MIRROR, [BY_ID]: MIRROR });
+		await land();
+		expect(state().stage).toBe("mirror");
+		await answer({ [ACTIVE]: null, [BY_ID]: undefined });
+		expect(state().stage).toBe("write");
+		expect(marked()).toEqual(["q1", "q2"]);
+	});
+
 	it("leaves their words and picks alone, and the draft keeps the new question", async () => {
 		app.waiting = [Q1, Q2];
 		await open();
@@ -963,7 +976,7 @@ describe("ask me something else", () => {
 		expect(state().prompt).toBe("one?");
 	});
 
-	it("stops when another part of the day's questions can't load", async () => {
+	it("stays when the next hour's questions can't load, but not another part of the day's", async () => {
 		app.waiting = [Q1, Q2];
 		await open();
 		app.waiting = undefined;
@@ -973,15 +986,23 @@ describe("ask me something else", () => {
 		expect(state().canAskElse).toBe(false);
 	});
 
-	it("stays while the next hour's questions load, but never from another account", async () => {
+	it("never offers one account's questions to another", async () => {
 		app.waiting = [Q1, Q2];
 		await open();
 		app.waiting = undefined;
-		await answer({});
-		expect(state().canAskElse).toBe(true);
 		app.userId = "user_2";
 		await answer({});
 		expect(state().canAskElse).toBe(false);
+	});
+
+	it("marks a question for each account that sees it on this phone", async () => {
+		app.waiting = [Q1, Q2];
+		await open();
+		expect(marked()).toEqual(["q1"]);
+		app.userId = "user_2";
+		await answer({});
+		expect(state().prompt).toBe("one?");
+		expect(marked()).toEqual(["q1", "q1"]);
 	});
 });
 

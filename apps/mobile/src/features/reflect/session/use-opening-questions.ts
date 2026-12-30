@@ -24,8 +24,9 @@ type Questions = FunctionReturnType<typeof waiting>;
  * The questions Xolace may ask now, the next one first. Undefined until they
  * arrive, or if they can't: Reflect then asks its built-in question and never
  * waits for them. `useQueries` hands an error back, where `useQuery` would throw
- * it over the whole app. The last answer stands while the next hour's loads, or
- * can't, but never for another account or part of the day (`useStableQuery` would).
+ * it over the whole app. The last answer stands while the next hour's loads or
+ * fails to. It is dropped on a change of account or part of the day, which
+ * `useStableQuery` would keep it through.
  */
 export function useOpeningQuestions(): Questions | undefined {
 	const { userId } = useAuth();
@@ -54,7 +55,7 @@ export function useOpeningQuestions(): Questions | undefined {
  * The questions left to ask while Reflect stays open. One they swapped away never
  * comes back, even before Xolace knows they saw it.
  */
-export function useSitting() {
+export function useUnaskedQuestions() {
 	const { userId } = useAuth();
 	const questions = useOpeningQuestions();
 	const [sitting, setSitting] = useState({ ids: [] as string[], userId });
@@ -94,6 +95,7 @@ export function useMarkShown(
 	opening: Opening | null,
 	swappedAway: readonly string[]
 ) {
+	const { userId } = useAuth();
 	const mark = useMutation(markShown).withOptimisticUpdate(
 		(store, { questionId }) => {
 			for (const { args, value } of store.getAllQueries(waiting)) {
@@ -107,19 +109,21 @@ export function useMarkShown(
 	);
 	const id = opening && pickedId(opening);
 	const shown = opening ? [...swappedAway, ...(id ? [id] : [])] : [];
-	const told = useRef<readonly string[]>([]);
+	/** Never emptied: telling Xolace again would start a question's 14 days over. */
+	const told = useRef(new Set<string>());
 	const tell = useEffectEvent(() => {
 		for (const questionId of shown) {
-			if (!told.current.includes(questionId)) {
+			const telling = `${userId} ${questionId}`;
+			if (!told.current.has(telling)) {
+				told.current.add(telling);
 				mark({ questionId: questionId as Id<"opening_questions"> }).catch(
 					reportFailure
 				);
 			}
 		}
-		told.current = shown;
 	});
-	const shownKey = shown.join(" ");
+	const shownKey = [userId, ...shown].join(" ");
 	// biome-ignore lint/plugin/no-unreasoned-effect: tells the server (Convex) which picked questions were on screen.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: the key stands for the ids, a new array each render.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the key stands for the account and the ids, a new array each render.
 	useEffect(() => tell(), [shownKey]);
 }

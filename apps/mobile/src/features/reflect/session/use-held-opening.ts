@@ -12,7 +12,8 @@ import { type Opening, sameOpening, stillSeen } from "../reflect-model";
 
 interface Stored {
 	held: HeldOpening | null;
-	/** What Reflect would have shown over their words. Clearing them doesn't bring it up. */
+	/** What Reflect would have shown over their words, or over the question they
+	 * swapped to. Neither clearing them nor the swap brings it up. */
 	passed: Opening | null;
 	/** How often they had come back to the app by then. */
 	returns: number;

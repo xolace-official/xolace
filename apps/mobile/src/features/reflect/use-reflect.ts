@@ -41,7 +41,7 @@ import { useMirrorVersions } from "./session/use-mirror-versions";
 import {
 	useDayPart,
 	useMarkShown,
-	useSitting,
+	useUnaskedQuestions,
 } from "./session/use-opening-questions";
 import { useReflectBridge } from "./session/use-reflect-bridge";
 import { useReflectionMachine } from "./session/use-reflection-machine";
@@ -129,7 +129,7 @@ export function useReflectData(): ReflectValue {
 	const shownLines = versions.mv === 2 && revised ? revised : first;
 	const paired = pairPhrases(scaffold ? "" : sent, shownLines);
 	const chosen = pending && pending.expiresAt > Date.now() ? pending : null;
-	const { questions, swapAway, swappedAway } = useSitting();
+	const { questions, swapAway, swappedAway } = useUnaskedQuestions();
 	const looking = stage === "write";
 	const part = useDayPart(late);
 	const { ask, opening } = useHeldOpening({
