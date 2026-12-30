@@ -26,17 +26,6 @@ const membershipIn = (
 	{ conversationId, profileId }: Doc<"chat_states">
 ) => membershipOf(ctx, conversationId, profileId);
 
-export async function archivedIdsOf(
-	ctx: QueryCtx,
-	profileId: ProfileId
-): Promise<Set<Id<"chat_conversations">>> {
-	const ids = new Set<Id<"chat_conversations">>();
-	for await (const { conversationId } of statesOf(ctx, profileId)) {
-		ids.add(conversationId);
-	}
-	return ids;
-}
-
 /** The last archived first: an order that nothing said in a chat can change. */
 export async function archivedPageFor(
 	ctx: QueryCtx,

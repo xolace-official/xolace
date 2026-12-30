@@ -1,5 +1,6 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { placeInLists } from "./conversations";
 import { loadConversation, textOf } from "./timeline";
 import { endTypingOf } from "./typing";
 import { countForOthers } from "./unread";
@@ -58,6 +59,7 @@ export async function releaseMessage(
 		revision: conversation.revision + 1,
 	});
 	await countForOthers(ctx, item);
+	await placeInLists(ctx, conversation._id);
 	const { authorProfileId, conversationId, createdAt } = item;
 	if (authorProfileId) {
 		await endTypingOf(

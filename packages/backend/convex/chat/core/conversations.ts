@@ -46,6 +46,7 @@ export async function createConversation(
 		status: "open",
 		...args.since,
 	});
+	const { lastItemAt = args.now } = args.since ?? {};
 	for (const member of args.members) {
 		const { access = "read_write", archivedAt, nameShown, profileId } = member;
 		await ctx.db.insert("chat_members", {
@@ -60,6 +61,7 @@ export async function createConversation(
 		await ctx.db.insert("chat_states", {
 			archivedAt,
 			conversationId,
+			lastItemAt: access === "none" ? undefined : lastItemAt,
 			profileId,
 			readOrdinal: 0,
 			readSeq: 0,
@@ -102,37 +104,77 @@ export async function membershipOf(
 }
 
 /**
- * The `limit` conversations of this person's with the latest items, latest first, but for those
- * to leave out. Reads every one they are in: the order is the conversation's, not the
- * membership's.
+ * The states that don't say where the conversation stands in their person's own list: its
+ * `lastItemAt` for a member who can read it, and nothing for one who can't.
+ */
+async function misplacedIn(
+	ctx: QueryCtx,
+	conversationId: Id<"chat_conversations">
+): Promise<Pick<Doc<"chat_states">, "_id" | "lastItemAt">[]> {
+	const conversation = await ctx.db.get("chat_conversations", conversationId);
+	const misplaced: Pick<Doc<"chat_states">, "_id" | "lastItemAt">[] = [];
+	for (const member of await membersOf(ctx, conversationId)) {
+		const state = await ctx.db
+			.query("chat_states")
+			.withIndex("by_conversation_and_profile", (q) =>
+				q.eq("conversationId", conversationId).eq("profileId", member.profileId)
+			)
+			.unique();
+		const lastItemAt = canRead(member) ? conversation?.lastItemAt : undefined;
+		if (state && state.lastItemAt !== lastItemAt) {
+			misplaced.push({ _id: state._id, lastItemAt });
+		}
+	}
+	return misplaced;
+}
+
+/** Whether `placeInLists` would change anything. */
+export const isMisplaced = async (
+	ctx: QueryCtx,
+	conversationId: Id<"chat_conversations">
+): Promise<boolean> => (await misplacedIn(ctx, conversationId)).length > 0;
+
+/**
+ * Puts the conversation where it now belongs in each member's own list, and takes it out of the
+ * list of one who can't read it. Call it in the mutation that moves `lastItemAt`, or changes who
+ * can read, once the rows say so. Called again, it changes nothing.
+ */
+export async function placeInLists(
+	ctx: MutationCtx,
+	conversationId: Id<"chat_conversations">
+): Promise<void> {
+	for (const { _id, lastItemAt } of await misplacedIn(ctx, conversationId)) {
+		await ctx.db.patch("chat_states", _id, { lastItemAt });
+	}
+}
+
+/**
+ * The `limit` conversations in this person's list with the latest items, latest first: those they
+ * can read and haven't archived. Reads those and no more, off their own states (`placeInLists`).
  */
 export async function membershipsOf(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
-	limit: number,
-	leaveOut: ReadonlySet<Id<"chat_conversations">>
+	limit: number
 ): Promise<Membership[]> {
-	const members = ctx.db
-		.query("chat_members")
-		.withIndex("by_profile_and_state", (q) =>
-			q.eq("profileId", profileId).eq("state", "active")
-		);
+	const states = await ctx.db
+		.query("chat_states")
+		.withIndex("by_profile_archivedAt_and_lastItemAt", (q) =>
+			q
+				.eq("profileId", profileId)
+				.eq("archivedAt", undefined)
+				.gte("lastItemAt", 0)
+		)
+		.order("desc")
+		.take(limit);
 	const memberships: Membership[] = [];
-	for await (const member of members) {
-		if (leaveOut.has(member.conversationId)) {
-			continue;
-		}
-		const conversation = await ctx.db.get(
-			"chat_conversations",
-			member.conversationId
-		);
-		if (conversation && canRead(member)) {
-			memberships.push({ conversation, member });
+	for (const { conversationId } of states) {
+		const membership = await membershipOf(ctx, conversationId, profileId);
+		if (membership) {
+			memberships.push(membership);
 		}
 	}
-	return memberships
-		.sort((a, b) => b.conversation.lastItemAt - a.conversation.lastItemAt)
-		.slice(0, limit);
+	return memberships;
 }
 
 /** A conversation, if it is still there. */

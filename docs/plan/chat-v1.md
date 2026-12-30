@@ -126,12 +126,13 @@ mark-read never re-runs roster reads (ADR 0015).
 | `unread` | optional number | Others' messages released past `readOrdinal`, up to 100 (§4). Absent: none |
 | `mute` | optional `{ until? }` | No `until` means until turned back on |
 | `archivedAt` | optional number | Archived while it is there. A message from someone else takes it away as it is released; nothing else said or done there does, so `rested`, `ended` and their own messages never bring it back. The archived screen pages by it (`by_profile_and_archivedAt`), the last archived first |
+| `lastItemAt` | optional number | The conversation's `lastItemAt`, kept on the row of each member who can read it (`placeInLists`), so the inbox reads its 200 latest in order off `by_profile_archivedAt_and_lastItemAt` and nothing beyond them. Absent for the announcements and for a chat taken from the person |
 | `markedUnread` | optional boolean | Set by swipe-right "unread", and as a chat ends with something unread (§4); cleared by `markRead`. Shows the row as unread with no count |
 | `unreadAtEnd` | optional number | What `unread` was as the chat ended, when that alone set `markedUnread`. The mark goes once nothing is left to read, or the chat is reopened; one the person made themselves stays |
 | `lastPushedAt` | optional number | The 2-minute push window, per person per conversation |
 | `lastPushedItemId` | optional id | What sounded: a message, or the chat picked back up. Reading it ends the window (§7.2) |
 
-Indexes: `by_conversation_and_profile`, `by_profile_and_unread` (the badge).
+Indexes: `by_conversation_and_profile`, `by_profile_and_unread` (the badge), `by_profile_and_archivedAt`, `by_profile_archivedAt_and_lastItemAt` (the inbox).
 
 **`chat_items`**: the timeline. Each row is a message, a card or a timeline event.
 

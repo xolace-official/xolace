@@ -3,7 +3,7 @@ import type { FunctionReturnType } from "convex/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { openChat } from "../test/fixtures.helpers";
+import { becomeXolacer, openChat } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, rateLimiterMock } from "../test/mocks.helpers";
 import { createConversation } from "./core/conversations";
@@ -106,6 +106,27 @@ beforeEach(() => {
 		vi.unstubAllEnvs();
 		vi.useRealTimers();
 	};
+});
+
+describe("their list", () => {
+	it("puts the chat something last happened in first", async () => {
+		const first = await openChat();
+		const { root, seeker } = first;
+		const other = await asNewUser(3, root);
+		await becomeXolacer(other);
+		vi.advanceTimersByTime(HOUR);
+		const second = await openChat({ seeker, xolacer: other });
+		const order = async () =>
+			ids(await seeker.t.query(api.chat.reads.inbox, {}));
+		const [older, newer] = [first.conversationId, second.conversationId];
+		expect(await order()).toEqual([newer, older]);
+		vi.advanceTimersByTime(HOUR);
+		await say(seeker, first);
+		expect(await order()).toEqual([older, newer]);
+		vi.advanceTimersByTime(HOUR);
+		await happens(second, "rested");
+		expect(await order()).toEqual([newer, older]);
+	});
 });
 
 describe("an archived chat", () => {

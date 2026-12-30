@@ -286,6 +286,12 @@ export const chatTables = {
 		/** When they archived it. Absent: it is in their list (`core/archive.ts`). */
 		archivedAt: v.optional(v.number()),
 		conversationId: v.id("chat_conversations"),
+		/**
+		 * The conversation's `lastItemAt`, while they can read it: their list reads in order off the
+		 * index and never the chats beyond what it shows (`placeInLists`). Absent on what is in
+		 * nobody's list: the announcements, and a chat taken from them.
+		 */
+		lastItemAt: v.optional(v.number()),
 		/** When a push here last sounded. Absent: never, or they have read the chat since. */
 		lastPushedAt: v.optional(v.number()),
 		/** What it was about: a message, or the chat picked back up. */
@@ -310,6 +316,11 @@ export const chatTables = {
 	})
 		.index("by_conversation_and_profile", ["conversationId", "profileId"])
 		.index("by_profile_and_archivedAt", ["profileId", "archivedAt"])
+		.index("by_profile_archivedAt_and_lastItemAt", [
+			"profileId",
+			"archivedAt",
+			"lastItemAt",
+		])
 		.index("by_profile_and_unread", ["profileId", "unread"]),
 
 	/** Apart from every other table (`core/typing.ts`). A row outlives its `until`: read past it. */

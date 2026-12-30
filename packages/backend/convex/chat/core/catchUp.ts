@@ -1,6 +1,6 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import type { NewMember } from "./conversations";
+import { isMisplaced, type NewMember, placeInLists } from "./conversations";
 import { flippedAt } from "./cutover";
 import { stateFor } from "./unread";
 
@@ -69,7 +69,13 @@ export async function isBehind(
 		conversationId,
 		now
 	);
-	return lastItemAt !== undefined || archived.length > 0 || members.length > 0;
+	return (
+		lastItemAt !== undefined ||
+		archived.length > 0 ||
+		members.length > 0 ||
+		// A state from before each person's own list was ordered by it.
+		(await isMisplaced(ctx, conversationId))
+	);
 }
 
 /** Brings a conversation up to what an old build has done since it was made. */
@@ -92,4 +98,5 @@ export async function catchUp(
 	for (const { _id, archivedAt } of archived) {
 		await ctx.db.patch("chat_states", _id, { archivedAt });
 	}
+	await placeInLists(ctx, conversationId);
 }

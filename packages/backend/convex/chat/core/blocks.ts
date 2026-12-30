@@ -1,6 +1,6 @@
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { counterpartOf, type Membership } from "./conversations";
+import { counterpartOf, type Membership, placeInLists } from "./conversations";
 import { stateFor } from "./unread";
 
 type ProfileId = Id<"emotional_profiles">;
@@ -129,4 +129,5 @@ export async function takeAccess(
 		// Left in, it would take a place in a page of their archive and show as a gap there.
 		await ctx.db.patch("chat_states", state._id, { archivedAt: undefined });
 	}
+	await placeInLists(ctx, conversationId);
 }

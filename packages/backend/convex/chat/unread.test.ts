@@ -5,7 +5,7 @@ import type { Id } from "../_generated/dataModel";
 import { becomeXolacer, expectCode, openChat } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, rateLimiterMock } from "../test/mocks.helpers";
-import { createConversation } from "./core/conversations";
+import { createConversation, placeInLists } from "./core/conversations";
 import { blockMessage, messageById, releaseMessage } from "./core/delivery";
 import { endConversation, restConversation } from "./core/lifecycle";
 import { addEvent, givePrivateCard, writeMessage } from "./core/timeline";
@@ -124,7 +124,10 @@ const leave = (chat: Chat, who: SeededUser) =>
 
 async function comeBack(chat: Chat, who: SeededUser) {
 	await changeMember(chat, who, { state: "active" });
-	await chat.root.run((ctx) => startCounting(ctx, chat.conversationId));
+	await chat.root.run(async (ctx) => {
+		await placeInLists(ctx, chat.conversationId);
+		await startCounting(ctx, chat.conversationId);
+	});
 }
 
 beforeEach(() => {
