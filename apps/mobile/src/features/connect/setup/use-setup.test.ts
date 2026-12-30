@@ -77,19 +77,26 @@ it("gives back what they changed, and nothing newer than that is undone", () => 
 	again.unmount();
 });
 
-it("drops what has been saved again since", () => {
+const MINE = {
+	bio: "I listen, slowly.",
+	displayName: "Ash T.",
+	specialties: ["grief", "loneliness"],
+};
+it.each([
+	{ bio: "Newer." },
+	{ displayName: "Ashe" },
+	{ specialties: ["work"] },
+])("drops only what has been saved again since: %o", (newer) => {
 	const sheet = open();
 	act(() => {
-		sheet.result().actions.setBio("I listen, slowly.");
+		sheet.result().actions.setBio(MINE.bio);
+		sheet.result().actions.setName(MINE.displayName);
 		sheet.result().actions.toggleSpecialty("loneliness");
 	});
 	tapOver(sheet);
-	page.saved = { ...SAVED, bio: "Newer." };
+	page.saved = { ...SAVED, ...newer };
 	const again = open();
-	expect(draftOf(again)).toMatchObject({
-		bio: "Newer.",
-		specialties: ["grief", "loneliness"],
-	});
+	expect(draftOf(again)).toMatchObject({ ...MINE, ...newer });
 	again.unmount();
 });
 
