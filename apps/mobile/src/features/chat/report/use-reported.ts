@@ -88,8 +88,10 @@ export function useReported(route: ReportRoute): Known {
 	const [held, setHeld] = useState<Reported | undefined>(undefined);
 	const before = requestId ? asker : onPage;
 	const met = conversationId ? inChat : before;
-	if (met && !held) {
-		setHeld(conversationId ? { ...met, taken: true } : met);
+	// The last they saw, not the first: the chat may have filled since the sheet opened.
+	const latest = met && conversationId ? { ...met, taken: true } : met;
+	if (latest && JSON.stringify(latest) !== JSON.stringify(held)) {
+		setHeld(latest);
 	}
 	if (live === false) {
 		return null;
