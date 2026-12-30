@@ -467,7 +467,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 		...(IS_E2E ? { enabled: false } : {}),
 	},
 	userInterfaceStyle: "automatic",
-	version: "1.19.0",
+	version: "1.20.0",
 	web: {
 		favicon: "./assets/images/favicon.png",
 		output: "static",

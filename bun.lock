@@ -105,7 +105,7 @@
     },
     "apps/mobile": {
       "name": "@xolace/mobile",
-      "version": "1.19.0",
+      "version": "1.20.0",
       "dependencies": {
         "@clerk/expo": "^4.14.0",
         "@clerk/expo-google-signin": "^1.1.0",
