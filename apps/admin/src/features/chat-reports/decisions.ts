@@ -1,6 +1,7 @@
 import type { api } from "@xolace/backend/api";
 import type { FunctionArgs } from "convex/server";
 import type { Question } from "@/features/announcements/ask-dialog";
+import { formatDate } from "@/features/library/types";
 import { type Length, lengthMs } from "./outcomes";
 import type { Report } from "./report-model";
 
@@ -93,18 +94,31 @@ const WHY_NO_WARNING = {
 		"They can't open this chat any more, so a warning wouldn't reach them.",
 } as const;
 
+/** For a ban that came from an account they deleted, the only kind that ends by itself. */
+function whyBannedAnew({ restrictions }: Report): string {
+	const ends = restrictions.flatMap(({ kind, liftedAt, until }) =>
+		kind === "ban" && liftedAt === undefined && until !== undefined
+			? [until]
+			: []
+	);
+	return ends.length > 0
+		? `This ban came from an account they deleted, and it ends on ${formatDate(Math.max(...ends))}. If they've broken the rules again, you can ban them again.`
+		: WHY_NOBODY.banned;
+}
+
 /** What can close this report, and why some of it isn't there. */
-export function offeredOn({ acts, message }: Report): {
+export function offeredOn(report: Report): {
 	actions: Action[];
 	canBan: boolean;
 	why?: string;
 } {
+	const { acts, message } = report;
 	const about: Action = message === "shown" ? "hide" : "uphold";
 	if (acts.person !== "here") {
 		return {
 			actions: [about, "dismiss"],
 			canBan: acts.canBanAnew,
-			why: WHY_NOBODY[acts.person],
+			why: acts.canBanAnew ? whyBannedAnew(report) : WHY_NOBODY[acts.person],
 		};
 	}
 	return acts.warning === "can"

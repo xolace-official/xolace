@@ -749,18 +749,36 @@ describe("doing something about the person", () => {
 	});
 
 	it("offers a ban, and no more, where the one they have came from another account", async () => {
+		const ban = { by: "staff", createdAt: NOW, kind: "ban" };
+		const restrictions = [
+			{ ...ban, _id: "s1", liftedAt: NOW, until: Date.UTC(2029, 0, 1) },
+			{ ...ban, _id: "s2", until: Date.UTC(2027, 10, 2) },
+			{ ...ban, _id: "s3", until: Date.UTC(2027, 11, 28, 9) },
+			{ ...ban, _id: "s4", kind: "restrict", until: Date.UTC(2028, 0, 1) },
+		];
 		const { now } = await open({
 			...REPORT,
 			acts: { ...ACTS, canBanAnew: true, person: "banned" },
+			restrictions,
 		});
 		const offers = () =>
 			section("Decide")
 				.getAllByRole("button")
 				.map((one) => one.textContent);
 		expect(offers()).toEqual(["Hide message", "Dismiss", "Ban from chat"]);
-		expect(says("They're banned from chat already.")).toBeTruthy();
-		now({ ...REPORT, acts: { ...ACTS, canBanAnew: false, person: "banned" } });
+		expect(
+			says(
+				"This ban came from an account they deleted, and it ends on 28 Dec 2027. If they've broken the rules again, you can ban them again."
+			)
+		).toBeTruthy();
+		expect(screen.queryByText("They're banned from chat already.")).toBeNull();
+		now({
+			...REPORT,
+			acts: { ...ACTS, canBanAnew: false, person: "banned" },
+			restrictions,
+		});
 		expect(offers()).toEqual(["Hide message", "Dismiss"]);
+		expect(says("They're banned from chat already.")).toBeTruthy();
 	});
 
 	it("counts their strikes beside it, but no ban and none that was lifted", async () => {
