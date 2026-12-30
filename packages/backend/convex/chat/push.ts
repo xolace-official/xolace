@@ -89,12 +89,13 @@ const silent = (unread: number) =>
 /**
  * A message for a build that shows it itself (`canShowMessages`): which one, and no more. With a
  * title, body, channel or tag Android would show the push without running any code of ours. No
- * `collapseId`: Google keeps only four of those for a phone that is off.
+ * `collapseId`: Google keeps only four of those for a phone that is off. No number: Android counts what
+ * it shows, and the app sets its own as it opens.
  */
 const wordless = (data: Record<string, unknown>) =>
 	({ data, priority: "high" }) as unknown as Notification;
 
-/** Sends it with the number for their icon. `isQuiet`: only the number. How many phones it went to. */
+/** Sends it, with the number for their icon but for `wordless`. `isQuiet`: only the number. How many phones it went to. */
 export async function pushTo(
 	ctx: MutationCtx,
 	{ devices, previews, profileId }: Listener,

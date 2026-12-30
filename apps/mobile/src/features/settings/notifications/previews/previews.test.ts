@@ -115,6 +115,13 @@ it("isn't there before it is offered, nor while chat's pushes are off", async ()
 	expect((await screen()).result().state.chatPreviews).toBeNull();
 });
 
+it("promises under the switch what this build does", async () => {
+	const { chatNote } = await import("../notifications-model");
+	expect(chatNote()).toContain("You choose how much they show");
+	phone.offered = false;
+	expect(chatNote()).toContain("Never what was written");
+});
+
 it("says that the app lock doesn't cover them, only while it is on", async () => {
 	const hook = await screen({ appLockOn: true });
 	expect(hook.result().state.chatPreviewsNote).toContain("App lock");
