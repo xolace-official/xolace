@@ -723,6 +723,16 @@ describe("a tapped notification closes it", () => {
 		expect(tapOver(sheet)).toBe(true);
 	});
 
+	it("closes once what it was about is taken, and that help with it", async () => {
+		const { app, mayClose } = await opened();
+		const sheet = await app.openReport(PERSON);
+		await say(sheet, "safety_concern");
+		server.chats = {};
+		sheet.rerender(null);
+		expect(sheet.result().state.phase).toBe("gone");
+		expect(mayClose()).toBe(true);
+	});
+
 	it.each(["chat_not_found", "message_unavailable"])(
 		"closes once that help is gone, refused as %s",
 		async (code) => {
