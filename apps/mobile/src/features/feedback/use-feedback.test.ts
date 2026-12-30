@@ -74,35 +74,37 @@ it("says where it was opened, with nothing kept", async () => {
 	sheet.unmount();
 });
 
+const about = (conversationId?: string, from = "/connect") =>
+	renderHook(
+		() =>
+			useFeedback(
+				{
+					kind: "concern",
+					step: "report",
+					subject: {
+						conversationId,
+						name: "Ash",
+						profileId: "ash",
+					} as ConcernSubject,
+				},
+				from
+			),
+		null
+	);
+
 it.each([
 	["another chat", "chat_2"],
 	["their page", undefined],
 ])(
 	"sends a concern with the chat it was written in, though finished from %s",
 	async (_, elsewhere) => {
-		const about = (conversationId?: string) =>
-			renderHook(
-				() =>
-					useFeedback(
-						{
-							kind: "concern",
-							step: "report",
-							subject: {
-								conversationId,
-								name: "Ash",
-								profileId: "ash",
-							} as ConcernSubject,
-						},
-						"/connect"
-					),
-				null
-			);
 		const sheet = about("chat_1");
 		act(() => sheet.result().actions.setText("They asked where I live"));
 		keepWordsOf(["feedback-1"]);
 		sheet.unmount();
 
 		const again = about(elsewhere);
+		act(() => again.result().actions.setText("They asked where I live, twice"));
 		await act(() => again.result().actions.send());
 		expect(submit).toHaveBeenCalledExactlyOnceWith(
 			expect.objectContaining({
@@ -113,3 +115,22 @@ it.each([
 		again.unmount();
 	}
 );
+
+it("sends new words with the chat they are in now, once the ones that came back are cleared", async () => {
+	const sheet = about("chat_1", "/chat/1");
+	act(() => sheet.result().actions.setText("They asked where I live"));
+	keepWordsOf(["feedback-1"]);
+	sheet.unmount();
+
+	const again = about("chat_2", "/chat/2");
+	act(() => again.result().actions.setText(" "));
+	act(() => again.result().actions.setText("They asked for money"));
+	await act(() => again.result().actions.send());
+	expect(submit).toHaveBeenCalledExactlyOnceWith(
+		expect.objectContaining({
+			context: { route: "/chat/2" },
+			conversationId: "chat_2",
+		})
+	);
+	again.unmount();
+});

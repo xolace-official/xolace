@@ -41,8 +41,9 @@ export function useFeedback(
 	const sheet = `feedback|${subject?.profileId ?? ""}`;
 	const key = useWordsKey(sheet);
 	const draft = useWordsBack<FeedbackDraft>(sheet);
-	/** Where, and about which chat, their words were written. */
-	const { conversationId, from } = draft ?? {
+	const [cleared, setCleared] = useState(false);
+	/** Where, and about which chat, their words were written. New words are about here. */
+	const { conversationId, from } = (cleared ? undefined : draft) ?? {
 		conversationId: subject?.conversationId,
 		from: openedFrom,
 	};
@@ -152,6 +153,9 @@ export function useFeedback(
 			},
 			setText: (t) => {
 				setText(t);
+				if (!t.trim()) {
+					setCleared(true);
+				}
 				setError(null);
 			},
 		},
