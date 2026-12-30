@@ -9,7 +9,7 @@ const PAGE = { headerShown: true, title: "Edit item" };
 function FixtureEditItem({ at }: { at: number }) {
 	const item = TEAM_KIT.items[at];
 	const state: EditItemState = item
-		? { item, phase: "ready", saving: false }
+		? { item, kitId: "kit", phase: "ready", saving: false }
 		: { phase: "closed" };
 	return (
 		<EditItemProvider

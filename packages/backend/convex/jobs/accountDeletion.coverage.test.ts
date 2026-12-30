@@ -73,6 +73,7 @@ const ERASED: Record<string, string> = {
 	memory_profiles: "memory/profileStore.ts",
 	moderation_reports: "chat/moderation/reports.ts",
 	moderation_restrictions: "chat/moderation/restrictions.ts",
+	moderation_sign_in_checks: "chat/moderation/returning.ts",
 	monthly_event_states: "monthlyEvents/prompt.ts",
 	notification_log: "jobs/accountDeletionSteps.ts",
 	opening_question_views: "openingQuestions/pick.ts",
@@ -94,7 +95,7 @@ const ERASED: Record<string, string> = {
 	talk_demos: "jobs/accountDeletionSteps.ts",
 	user_achievements: "jobs/accountDeletionSteps.ts",
 	users: "jobs/accountDeletionFinalize.ts",
-	xolacer_conversations: "jobs/accountDeletionFinalize.ts",
+	xolacer_conversations: "xolacers/accountDeletion.ts",
 	xolacer_profiles: "jobs/accountDeletionFinalize.ts",
 };
 

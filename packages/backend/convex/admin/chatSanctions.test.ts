@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
+import { drainReportsMade } from "../chat/moderation/reports";
 import {
 	allScheduledCalls,
 	becomeXolacer,
@@ -464,6 +465,79 @@ describe("a second report upheld within 90 days", () => {
 		);
 		await uphold(chat, reportId);
 		expect(await restrictions(chat)).toEqual([]);
+	});
+
+	it("counts one behind any number of worries about their safety", async () => {
+		const chat = await openChat();
+		await uphold(chat, await reported(chat));
+		await chat.root.run(async (ctx) => {
+			for (let n = 0; n < 200; n += 1) {
+				await ctx.db.insert("moderation_reports", {
+					createdAt: Date.now(),
+					priority: "xolacer",
+					reason: "safety_concern",
+					resolvedAt: Date.now() + 1,
+					source: "member",
+					status: "actioned",
+					subjectProfileId: chat.xolacer.profileId,
+				});
+			}
+		});
+		await uphold(chat, await reported(chat));
+		expect(await restrictions(chat)).toHaveLength(1);
+	});
+
+	it("counts what one person reported from a page as one thing, their account deleted or not", async () => {
+		const chat = await openChat();
+		const { root, seeker } = chat;
+		const fromPage = {
+			conversationId: undefined,
+			itemId: undefined,
+			latestItemId: undefined,
+		};
+		const made = [
+			await reported(chat, fromPage),
+			await reported(chat, fromPage),
+		];
+		// Of someone else, which is another thing.
+		await reported(chat, {
+			...fromPage,
+			subjectProfileId: seeker.profileId,
+		});
+		await uphold(chat, made[0] as string);
+		await root.run((ctx) => drainReportsMade(ctx, seeker.profileId));
+		await uphold(chat, made[1] as string);
+		expect(await restrictions(chat)).toEqual([]);
+		const incidents = await root.run(async (ctx) =>
+			(await ctx.db.query("moderation_reports").collect()).map(
+				({ incident }) => incident
+			)
+		);
+		expect(new Set(incidents).size).toBe(2);
+	});
+
+	it("is refused when the page said it wouldn't restrict them, or would", async () => {
+		const chat = await openChat();
+		const [first, second, third] = [
+			await reported(chat),
+			await reported(chat),
+			await reported(chat),
+		];
+		const saw = { action: "uphold", restrictsToo: false } as const;
+		await decide(chat, first, saw);
+		// Another member of staff upheld the first while this page was open.
+		await expectCode(() => decide(chat, second, saw), "changed");
+		expect(await restrictions(chat)).toEqual([]);
+		await expect(
+			decide(chat, second, { action: "dismiss", restrictsToo: false })
+		).resolves.toMatchObject({ changed: true });
+		await decide(chat, third, { ...saw, restrictsToo: true });
+		expect(await restrictions(chat)).toHaveLength(1);
+		const last = await reported(chat, { itemId: undefined });
+		await expectCode(
+			() => decide(chat, last, { ...saw, restrictsToo: true }),
+			"changed"
+		);
 	});
 
 	it("starts to count again after a restriction, by staff's hand or its own, lifted too", async () => {

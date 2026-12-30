@@ -13,6 +13,8 @@ import {
 	kitRecord,
 	kitWaiting,
 } from "@/features/settings/privacy/privacy-model";
+import { CHAT_V1 } from "@/lib/chat-v1";
+import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { convexErrorCode } from "@/lib/convex-error-code";
 import { useSingleFlight } from "@/lib/use-single-flight";
 import { clearingWidget } from "@/lib/widgets/widget-store";
@@ -43,6 +45,10 @@ export function useDeleteSheet(
 	if (asked !== undefined && asked !== made) {
 		setMade(asked);
 	}
+	const chat = useStableQuery(
+		api.chat.reads.status,
+		CHAT_V1 && !locked ? {} : "skip"
+	);
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: turns the navigator's swipe-to-close off while deletion is locked.
 	useEffect(() => {
@@ -99,7 +105,9 @@ export function useDeleteSheet(
 			},
 		},
 		state: {
+			banned: chat?.banned === true,
 			busy: flight.busy,
+			chat: chat?.live === true,
 			deleted,
 			kind,
 			kits: { record: kitRecord(made), waiting: kitWaiting(made) },

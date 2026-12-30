@@ -6,6 +6,7 @@ import {
 	useQuery,
 } from "convex/react";
 import { useEffect } from "react";
+import { clearChatFromTray } from "@/lib/notification-tray";
 import { type InboxRow, isOn } from "../chat-model";
 import { CHAT_V1_MOUNTED } from "../mounted";
 import { isBehind, WINDOW } from "./cached";
@@ -18,6 +19,7 @@ import {
 import { useChatGeneration } from "./chat-store";
 import { useBanWipe } from "./use-chat-local-data";
 import { useForgetGone } from "./use-forget-gone";
+import { useReadElsewhere } from "./use-read-elsewhere";
 
 // useQueries hands back a refusal as an Error instead of throwing it: this runs outside
 // every screen, and the server refuses for a moment while someone signs out.
@@ -37,11 +39,14 @@ export function useCatchUp() {
 	const inbox: InboxRow[] | Error | undefined = useQueries(
 		live ? INBOX : NONE
 	).inbox;
-	useForgetGone(live && !(inbox instanceof Error) ? inbox : undefined);
-	// biome-ignore lint/plugin/no-unreasoned-effect: writes the server's answers to the chat database, and asks for the chats that are behind.
+	const known = live && !(inbox instanceof Error) ? inbox : undefined;
+	useForgetGone(known);
+	useReadElsewhere(known);
+	// biome-ignore lint/plugin/no-unreasoned-effect: writes the server's answers to the chat database and the phone's tray, and asks for the chats that are behind.
 	useEffect(() => {
 		if (live === false) {
 			emptyChatCache(mine);
+			clearChatFromTray();
 		}
 		if (!live || inbox === undefined || inbox instanceof Error) {
 			return;

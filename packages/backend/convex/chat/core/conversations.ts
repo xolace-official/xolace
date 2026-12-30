@@ -71,9 +71,19 @@ export async function createConversation(
 const canRead = (member: Member | null): member is Member =>
 	member?.state === "active" && member.access !== "none";
 
+/** Whether anyone is left who can read it. */
+export const hasReader = async (
+	ctx: QueryCtx,
+	conversationId: Id<"chat_conversations">
+): Promise<boolean> => (await membersOf(ctx, conversationId)).some(canRead);
+
 /** The conversation id in a string from outside, such as a link; null when it is none. */
 export const conversationIdIn = (ctx: QueryCtx, text: string) =>
 	ctx.db.normalizeId("chat_conversations", text);
+
+/** The same for an item's id. */
+export const itemIdIn = (ctx: QueryCtx, text: string) =>
+	ctx.db.normalizeId("chat_items", text);
 
 /** Null for a conversation that isn't there and for one that isn't theirs alike. */
 export async function membershipOf(

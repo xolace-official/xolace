@@ -25,6 +25,7 @@ import { useAppTheme } from "@/context/app-theme-context";
 import { PLAY_AS_CHOSEN, REDUCED_FADE_MS } from "@/design/springs";
 import { playSoftPress } from "@/lib/haptics";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
+import { useClosesOnTap } from "@/lib/open-boxes";
 import { PROFILE } from "./copy";
 
 const EASE = Easing.out(Easing.quad);
@@ -42,6 +43,7 @@ export function ExpandableAvatar({
 }) {
 	const anchor = useRef<ViewInstance | null>(null);
 	const [open, setOpen] = useState(false);
+	useClosesOnTap(open, () => setOpen(false));
 	const { width, height } = useWindowDimensions();
 	const { isDark } = useAppTheme();
 	const reduced = useEffectiveReducedMotion();

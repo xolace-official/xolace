@@ -20,8 +20,8 @@ export interface ReportScreenData {
 		| { phase: "loading" }
 		/** What it is about isn't theirs to open, or not any more. */
 		| { body?: string; phase: "gone"; title: string }
-		/** Nobody has the message's words any more. */
-		| { name: string; phase: "not held" }
+		/** Nobody has the words any more. `them`: who can still be reported in the message's place. */
+		| { body: string; phase: "not held"; them?: string; title: string }
 		/** `also`: that they are blocked, where it would come as news. */
 		| { also?: string; body: string; phase: "sent" }
 		| {

@@ -57,7 +57,7 @@ export async function addEvent(
 		fallbackText: string;
 		now: number;
 	}
-): Promise<void> {
+): Promise<Id<"chat_items">> {
 	const conversation = await loadConversation(ctx, args.conversationId);
 	let seq = await nextSeq(ctx, conversation);
 	if (args.ahead) {
@@ -72,7 +72,7 @@ export async function addEvent(
 		});
 		seq += 1;
 	}
-	await ctx.db.insert("chat_items", {
+	const itemId = await ctx.db.insert("chat_items", {
 		author: { kind: "xolace" },
 		conversationId: args.conversationId,
 		createdAt: args.now,
@@ -91,6 +91,7 @@ export async function addEvent(
 		lastSeq: seq,
 		revision: conversation.revision + 1,
 	});
+	return itemId;
 }
 
 /**

@@ -213,6 +213,29 @@ describe("which builds are offered a Xolacer (ADR 0019)", () => {
 		expect(await offered()).toEqual([null, null, river]);
 	});
 
+	it("offers Chat v1's nobody while they wait to be checked, and others' as ever", async () => {
+		const { seeker, sessionId } = await seekerSession();
+		const river = await seedXolacer(seeker);
+		await seeker.root.run((ctx) =>
+			ctx.db.insert("moderation_sign_in_checks", {
+				askedAt: Date.now(),
+				profileId: seeker.profileId,
+				waitsUntil: Date.now() + 60_000,
+			})
+		);
+		const offered = async () => [
+			await seeker.t.query(api.xolacerChat.specialtySuggestion, {
+				specialty: "burnout",
+			}),
+			await seeker.t.action(api.ai.xolacers.suggest.sessionOffer, {
+				sessionId,
+			}),
+		];
+		expect((await offered())[0]?.xolacerProfileId).toBe(river);
+		vi.stubEnv("CHAT_V1_LIVE", "true");
+		expect(await offered()).toEqual([null, null]);
+	});
+
 	it("offers Chat v1 nobody who isn't a Xolacer any more", async () => {
 		const { seeker, sessionId } = await seekerSession();
 		const river = await seedXolacer(seeker);

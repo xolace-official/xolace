@@ -31,7 +31,7 @@ export const ERROR_CODES = {
 	chatNotAnEmoji: "not_an_emoji",
 	/** A conversation that isn't there, or isn't the caller's: they read the same. */
 	chatNotFound: "chat_not_found",
-	/** Chat v1 while `CHAT_V1_LIVE` is off. */
+	/** Chat v1 while `CHAT_V1_LIVE` is off, and on a new account that waits to be checked. */
 	chatNotLive: "not_live",
 	/** A chat this person can't rate, or can't any more. It never says why. */
 	chatNotRateable: "not_rateable",

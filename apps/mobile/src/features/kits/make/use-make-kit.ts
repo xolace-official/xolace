@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Keyboard } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { forLine } from "@/components/support-kit/support-kit-model";
+import { onceInFront } from "@/lib/age-ask";
 import { playAffirmativePress, playSoftPress } from "@/lib/haptics";
 import { askForKitPiece } from "@/lib/piece-for-kit";
 import { useSingleFlight } from "@/lib/use-single-flight";
@@ -76,8 +77,8 @@ export function useMakeKit(openedAs: MakeWay): MakeKitScreenData {
 	const checkLine = useAction(api.kits.care.check);
 	const saveKit = useSaveKit(way);
 	const needs = useQuery(api.kits.make.needs);
-	/** Names this kit to the composer, which keeps its piece's words under it. */
-	const [pieceKey] = useState(randomUUID);
+	/** Names this kit to the composer and the item sheet, which keep words under it. */
+	const [kitKey] = useState(randomUUID);
 	const [saved, setSaved] = useState<Saved | null>(null);
 	const [walking, setWalking] = useState(false);
 	const saving = useSingleFlight();
@@ -137,22 +138,22 @@ export function useMakeKit(openedAs: MakeWay): MakeKitScreenData {
 					return;
 				}
 				// Gone back mid-save: the kit is in Your kits, and going to the maker
-				// would open a new one. Not isFocused: the badge moment may be on top.
+				// would open a new one. Not isFocused: the badge moment, or
+				// a screen a tapped notification opened, may be on top.
 				if (!stillOpen()) {
 					return;
 				}
 				if (!result.saved) {
 					// Changed: back to its page, which says if the link is still behind.
 					toast(MAKE_KIT.saved.changes, { haptic: playAffirmativePress });
-					router.dismissTo({
-						params: changed,
-						pathname: "/kits/[kitId]",
-					});
+					onceInFront(navigation, () =>
+						router.dismissTo({ params: changed, pathname: "/kits/[kitId]" })
+					);
 					return;
 				}
 				setSaved(result.saved);
 				playAffirmativePress();
-				router.dismissTo("/kits/make");
+				onceInFront(navigation, () => router.dismissTo("/kits/make"));
 			} catch (error) {
 				captureException(error);
 				toast(MAKE_KIT.save.failed, { variant: "danger" });
@@ -184,13 +185,10 @@ export function useMakeKit(openedAs: MakeWay): MakeKitScreenData {
 				}
 			},
 			makePiece: () => {
-				askForKitPiece(
-					pieceKey,
-					kit?.forWhen.trim() ? forLine(kit.forWhen) : ""
-				);
+				askForKitPiece(kitKey, kit?.forWhen.trim() ? forLine(kit.forWhen) : "");
 				// The sheet goes first: the composer opens over the maker, not under it.
 				router.back();
-				router.push({ params: { kit: pieceKey }, pathname: "/pieces/compose" });
+				router.push({ params: { kit: kitKey }, pathname: "/pieces/compose" });
 			},
 			openStep: (step) => {
 				setWalking(false);
@@ -235,6 +233,7 @@ export function useMakeKit(openedAs: MakeWay): MakeKitScreenData {
 		},
 		care,
 		from,
+		kitKey,
 		share,
 		state: stateOf(phase, kit, saved, {
 			needs,

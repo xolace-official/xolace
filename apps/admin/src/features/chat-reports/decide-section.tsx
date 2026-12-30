@@ -6,7 +6,7 @@ import { useMutation } from "convex/react";
 import { useState } from "react";
 import { Section } from "@/features/credits/section";
 import { DecideDialog, runningUntil } from "./decide-dialog";
-import { type Action, DECISIONS, offeredOn } from "./decisions";
+import { type Action, DECISIONS, offeredOn, restrictsToo } from "./decisions";
 import { notDone, saidOf, strikesOf } from "./outcomes";
 import type { Report } from "./report-model";
 import { FOCUS_ID, useFocusNext } from "./use-focus-next";
@@ -77,7 +77,15 @@ export function DecideSection({ report }: { report: Report }) {
 					isOpen={isAsking}
 					isSending={isSending}
 					key={asked.time}
-					onAct={(terms) => send({ action: asked.action, reportId, ...terms })}
+					onAct={(terms) =>
+						send({
+							action: asked.action,
+							reportId,
+							// As the dialog has just said it.
+							restrictsToo: restrictsToo(asked.action, report),
+							...terms,
+						})
+					}
 					onOpenChange={setIsAsking}
 					report={report}
 					sent={unanswered?.action === asked.action ? unanswered : undefined}

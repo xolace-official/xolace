@@ -220,6 +220,10 @@ vi.mock("@/lib/convex/use-query-now", () => ({
 vi.mock("@/lib/keyboard/use-keyboard-shown", () => ({
 	useKeyboardShown: () => false,
 }));
+vi.mock("@/lib/notification-tray", () => ({
+	clearChatFromTray: vi.fn(),
+	useConversationTray: () => undefined,
+}));
 vi.mock("@/lib/day-clock", () => ({ useLocalNow: () => NOW }));
 
 vi.mock("../mounted", () => ({ CHAT_V1_MOUNTED: true }));

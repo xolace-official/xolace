@@ -10,9 +10,13 @@ export interface DeleteSheet {
 		keep: () => void;
 	};
 	state: {
+		/** Xolace took chat off their account, so they can't open one. */
+		banned?: boolean;
 		kind: SheetKind;
 		plus: PlusStatus;
 		busy: boolean;
+		/** Chat v1 is on, so their chats stay for the people they talked to. */
+		chat: boolean;
 		deleted: boolean;
 		kits: {
 			/** The team may have a record of one of theirs, which stays. */

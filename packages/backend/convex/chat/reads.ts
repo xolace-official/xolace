@@ -4,18 +4,23 @@ import {
 } from "convex/server";
 import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
-import { mutation, type QueryCtx, query } from "../_generated/server";
+import {
+	type MutationCtx,
+	mutation,
+	type QueryCtx,
+	query,
+} from "../_generated/server";
 import { queryNowArg, serverNow } from "../lib/queryClock";
 import {
 	blockedOnStreamWith,
 	memberAvatar,
 	talkedBeforeFlip,
 } from "../xolacers/read";
+import { badgeOf } from "./badge";
 import {
 	announcementsReadBy,
 	latestAnnouncement,
 	markAnnouncementsRead,
-	unreadAnnouncements,
 } from "./core/announcements";
 import { archivedIdsOf, archivedPageFor, countArchived } from "./core/archive";
 import { blockedByThem } from "./core/blocks";
@@ -42,7 +47,6 @@ import {
 	markReadThrough,
 	markUnreadFor,
 	ownStateOf,
-	unreadInAll,
 } from "./core/unread";
 import {
 	chatLive,
@@ -53,6 +57,7 @@ import {
 	requireReading,
 } from "./live";
 import { isBanned } from "./moderation/restrictions";
+import { isWaiting } from "./moderation/returning";
 import {
 	canReactToAnnouncements,
 	composerOf,
@@ -60,6 +65,7 @@ import {
 	readOnly,
 	standingOf,
 } from "./policy";
+import { maySoundAgain, tellOtherPhones } from "./push";
 import { receiptsFor, receiptsSince } from "./receipts";
 import {
 	conversationKindValidator,
@@ -76,6 +82,8 @@ const NO_PAGE = { continueCursor: "", isDone: true, page: [] };
 
 const counterpartValidator = v.object({
 	avatarUrl: v.optional(v.string()),
+	/** Their account is deleted. `nameShown` says so, and nobody is left to block or to rate. */
+	deleted: v.optional(v.boolean()),
 	nameShown: v.string(),
 });
 
@@ -83,6 +91,10 @@ async function counterpartView(
 	ctx: QueryCtx,
 	counterpart: Doc<"chat_members"> | null
 ): Promise<Infer<typeof counterpartValidator> | null> {
+	if (counterpart?.state === "account_deleted") {
+		// Nor the picture that stands for someone who has chosen none.
+		return { deleted: true, nameShown: counterpart.nameShown };
+	}
 	return (
 		counterpart && {
 			avatarUrl: await memberAvatar(ctx, counterpart),
@@ -105,9 +117,12 @@ export const status = query({
 					q.eq("tokenIdentifier", identity.tokenIdentifier)
 				)
 				.unique());
-		return user && (await isBanned(ctx, user.emotionalProfileId))
-			? { banned: true, live }
-			: { live };
+		if (user && (await isBanned(ctx, user.emotionalProfileId))) {
+			return { banned: true, live };
+		}
+		return {
+			live: live && !(user && (await isWaiting(ctx, user.emotionalProfileId))),
+		};
 	},
 	returns: v.object({
 		/** Xolace took chat off this account: every query here says that there is nothing. */
@@ -308,9 +323,7 @@ export const badge = query({
 		}
 		const { profile } = caller;
 		return {
-			unread:
-				(await unreadAnnouncements(ctx, profile._id, except)) +
-				(await unreadInAll(ctx, profile._id, except)),
+			unread: await badgeOf(ctx, profile._id, except),
 		};
 	},
 	returns: v.object({ unread: v.number() }),
@@ -475,6 +488,28 @@ export const around = query({
 	),
 });
 
+/** The person has read one of their chats up to this item, and what follows from that. */
+export async function readThrough(
+	ctx: MutationCtx,
+	membership: Membership,
+	{
+		queued,
+		throughItemId,
+	}: { queued: boolean; throughItemId: Id<"chat_items"> }
+): Promise<void> {
+	const { conversationId, profileId } = membership.member;
+	const isFurther = await markReadThrough(ctx, membership, {
+		queued,
+		receiptsSince: await receiptsSince(ctx, membership, queued),
+		throughItemId,
+	});
+	// Also when it took them no further: a chat picked back up has no place of its own.
+	await maySoundAgain(ctx, conversationId, profileId, throughItemId);
+	if (isFurther) {
+		await tellOtherPhones(ctx, profileId);
+	}
+}
+
 /**
  * The caller has seen the timeline up to this item. Read receipts tell the other person.
  * `queued`: it waited on the phone, so what the settings are now says nothing of then, and what
@@ -503,14 +538,12 @@ export const markRead = mutation({
 			if (!announcements) {
 				throw chatNotFound();
 			}
-			await markAnnouncementsRead(ctx, announcements, throughItemId);
+			if (await markAnnouncementsRead(ctx, announcements, throughItemId)) {
+				await tellOtherPhones(ctx, profile._id);
+			}
 			return null;
 		}
-		await markReadThrough(ctx, membership, {
-			queued,
-			receiptsSince: await receiptsSince(ctx, membership, queued),
-			throughItemId,
-		});
+		await readThrough(ctx, membership, { queued, throughItemId });
 		return null;
 	},
 	returns: v.null(),

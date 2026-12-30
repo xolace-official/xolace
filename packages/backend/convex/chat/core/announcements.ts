@@ -197,25 +197,29 @@ export async function latestAnnouncement(
 /**
  * This person has seen the announcements up to this one. Their state row is made the first time,
  * and only here: none of the others need one. The position never moves back, and an item from
- * another conversation changes nothing.
+ * another conversation changes nothing. True when it moved.
  */
 export async function markAnnouncementsRead(
 	ctx: MutationCtx,
 	{ conversation, member: { profileId } }: Reading,
 	throughItemId: Id<"chat_items">
-): Promise<void> {
+): Promise<boolean> {
 	const conversationId = conversation._id;
 	const item = await ctx.db.get("chat_items", throughItemId);
 	if (item?.conversationId !== conversationId || item.ordinal === undefined) {
-		return;
+		return false;
 	}
 	const read = { readOrdinal: item.ordinal, readSeq: item.seq };
 	const state = await stateFor(ctx, conversationId, profileId);
 	if (!state) {
 		await ctx.db.insert("chat_states", { conversationId, profileId, ...read });
-	} else if (item.ordinal > state.readOrdinal) {
-		await ctx.db.patch("chat_states", state._id, read);
+		return true;
 	}
+	if (item.ordinal <= state.readOrdinal) {
+		return false;
+	}
+	await ctx.db.patch("chat_states", state._id, read);
+	return true;
 }
 
 /** Account deletion: how far this person had read. True while more remains, which is never. */

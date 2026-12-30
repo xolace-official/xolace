@@ -5,6 +5,7 @@ import {
 import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { pushAnnouncement } from "../chat/announcementPush";
 import {
 	deleteAnnouncement,
 	earlierVersionsOf,
@@ -20,6 +21,7 @@ import {
 import { countsOf } from "../chat/core/reactionTotals";
 import { textOf } from "../chat/core/timeline";
 import { requireShortKey } from "../chat/limits";
+import { chatLive } from "../chat/live";
 import { clearReactionsTo } from "../chat/reactionTotals";
 import { adminMutation, adminQuery } from "../lib/adminAuth";
 import { queryNowArg, serverNow } from "../lib/queryClock";
@@ -154,8 +156,13 @@ const logAct = (
  * what campers write). Sent again under the same key, as by a double click, it is there once.
  */
 export const publish = adminMutation({
-	args: { clientId: v.string(), ...wordsArgs },
-	handler: async (ctx, { clientId, ...words }) => {
+	args: {
+		clientId: v.string(),
+		/** Whether phones are told of it too. A staff page from before this says nothing: they aren't. */
+		push: v.optional(v.boolean()),
+		...wordsArgs,
+	},
+	handler: async (ctx, { clientId, push, ...words }) => {
 		requireShortKey(clientId);
 		const said = requireAnnouncement(words);
 		const sent = await announcementSentAs(ctx, clientId);
@@ -176,9 +183,19 @@ export const publish = adminMutation({
 			staffClerkUserId: ctx.identity.subject,
 		});
 		await logAct(ctx, "announcement_published", itemId, now);
+		if (push) {
+			await pushAnnouncement(ctx, itemId);
+		}
 		return { itemId };
 	},
 	returns: v.object({ itemId: v.id("chat_items") }),
+});
+
+/** Whether one published now can be told to phones: not while Chat v1 is off. */
+export const canPush = adminQuery({
+	args: {},
+	handler: async () => chatLive(),
+	returns: v.boolean(),
 });
 
 async function requireAnnounced(ctx: QueryCtx, itemId: string) {

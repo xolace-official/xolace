@@ -3,6 +3,7 @@ import { View } from "react-native";
 import { DialogBlurBackdrop } from "@/components/dialog-blur-backdrop";
 import { AppText } from "@/components/shared/app-text";
 import { playAffirmativePress, playSoftPress } from "@/lib/haptics";
+import { useClosesOnTap } from "@/lib/open-boxes";
 
 interface Props {
 	confirmLabel: string;
@@ -26,6 +27,7 @@ export const ConfirmationDialog = ({
 	isLoading = false,
 }: Props) => {
 	const dangerFg = useThemeColor("danger-foreground") as string;
+	useClosesOnTap(isOpen && !isLoading, () => onOpenChange(false));
 
 	return (
 		<Dialog isOpen={isOpen} onOpenChange={onOpenChange}>

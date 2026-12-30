@@ -1,16 +1,13 @@
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { chatLive } from "../chat/live";
+import { leaveRecord } from "../chat/moderation/banRecord";
 import { rankDelete } from "../lib/aggregates";
-import { deleteConversationRow } from "../lib/conversationErasure";
 import {
 	deletePushDevice,
 	profilePushDevices,
 	pushNotifications,
 } from "../lib/pushNotifications";
-import { answerAsStopped } from "../xolacers/moves";
-import { notifyConversation } from "../xolacers/notify";
 import { countedIn } from "../xolacers/ratings";
 import { queueClerkUserDeletion } from "./clerkUserDeletion";
 
@@ -22,43 +19,6 @@ export type DrainStep = (
 	ctx: MutationCtx,
 	profileId: ProfileId
 ) => Promise<boolean>;
-
-export const drainConversations: DrainStep = async (ctx, profileId) => {
-	let deferred = false;
-	const asUser = await ctx.db
-		.query("xolacer_conversations")
-		.withIndex("by_user_and_status", (q) => q.eq("userProfileId", profileId))
-		.take(BATCH_SIZE);
-	for (const conversation of asUser) {
-		if (!(await deleteConversationRow(ctx, conversation._id))) {
-			deferred = true;
-		}
-	}
-
-	const asXolacer = await ctx.db
-		.query("xolacer_conversations")
-		.withIndex("by_xolacer_and_status", (q) =>
-			q.eq("xolacerProfileId", profileId)
-		)
-		.take(BATCH_SIZE);
-	for (const conversation of asXolacer) {
-		if (!(await deleteConversationRow(ctx, conversation._id))) {
-			deferred = true;
-		} else if (conversation.status === "requested" && chatLive()) {
-			// It would vanish from their screen without a word.
-			await notifyConversation(
-				ctx,
-				answerAsStopped(conversation, Date.now()).push,
-				undefined,
-				conversation.userProfileId
-			);
-		}
-	}
-
-	return (
-		deferred || asUser.length === BATCH_SIZE || asXolacer.length === BATCH_SIZE
-	);
-};
 
 export const drainRatingsGiven: DrainStep = async (ctx, profileId) => {
 	const ratings = await ctx.db
@@ -171,6 +131,7 @@ export async function finalizePurge(
 	// its key.
 	await rankDelete(ctx, profileId);
 
+	await leaveRecord(ctx, profileId);
 	await ctx.db.delete("emotional_profiles", profileId);
 	await ctx.db.delete("users", user._id);
 	await queueClerkUserDeletion(ctx, user.tokenIdentifier);

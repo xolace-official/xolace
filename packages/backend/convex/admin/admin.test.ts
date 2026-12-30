@@ -42,6 +42,7 @@ const EVENT = {
 };
 
 const SAMPLE_ARGS: Record<string, Record<string, unknown>> = {
+	"admin/announcements:canPush": {},
 	"admin/announcements:edit": {
 		expectedVersion: 0,
 		itemId: "x",

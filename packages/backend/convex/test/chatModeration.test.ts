@@ -214,10 +214,8 @@ describe("moderateChatMessage", () => {
 	it("account deletion takes the verdict rows down with the conversation", async () => {
 		stub.reply = verdict({ crisis: "crisis" });
 		const { user, args } = await moderate("i have the pills next to me");
-		const { drainConversations } = await import(
-			"../jobs/accountDeletionFinalize"
-		);
-		await user.root.run((ctx) => drainConversations(ctx, user.profileId));
+		const { drainChats } = await import("../xolacers/accountDeletion");
+		await user.root.run((ctx) => drainChats(ctx, user.profileId));
 		expect(
 			await user.root.run((ctx) =>
 				ctx.db.get("xolacer_conversations", args.conversationId)

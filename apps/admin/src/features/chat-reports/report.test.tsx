@@ -66,6 +66,7 @@ vi.mock("convex/react", () => ({
 }));
 
 const ACTS = {
+	canBanAnew: false,
 	leavesRoster: true,
 	lock: {} as { lockedAt?: number } | null,
 	person: "here",
@@ -344,6 +345,16 @@ describe("what was said", () => {
 		expect(section("Their page").getByText("Sleep")).toBeTruthy();
 		expect(section("What they wrote").getByText("They were rude")).toBeTruthy();
 	});
+
+	it("says that what the reporter wrote was deleted, only where they wrote something", async () => {
+		const deleted = "Deleted 30 days after this report was closed.";
+		server.openReport.mockResolvedValue(evidence({ copies: [] }));
+		const old = { ...CLOSED, resolvedAt: NOW - 30 * DAY };
+		const { now } = await open({ ...old, reason: "something_else" });
+		expect(section("What they wrote").getByText(deleted)).toBeTruthy();
+		now(old);
+		expect(screen.queryByText("What they wrote")).toBeNull();
+	});
 });
 
 describe("deciding", () => {
@@ -356,7 +367,7 @@ describe("deciding", () => {
 		expect(server.decide).not.toHaveBeenCalled();
 		await confirm("Hide message");
 		expect(server.decide.mock.calls).toEqual([
-			[{ action: "hide", reportId: "r1" }],
+			[{ action: "hide", reportId: "r1", restrictsToo: false }],
 		]);
 		await waitFor(() =>
 			expect(toast.success).toHaveBeenCalledWith("Report upheld")
@@ -387,7 +398,15 @@ describe("deciding", () => {
 		expect(screen.queryByRole("button", { name: "Hide message" })).toBeNull();
 		await confirm("Uphold");
 		expect(server.decide.mock.calls).toEqual([
-			[{ action: "uphold", reportId: "r1" }],
+			[{ action: "uphold", reportId: "r1", restrictsToo: false }],
+		]);
+	});
+
+	it("sends what it said would come with it, for the server to go by", async () => {
+		await open({ ...REPORT, acts: { ...ACTS, restrictsToo: true } });
+		await confirm("Hide message");
+		expect(server.decide.mock.calls).toEqual([
+			[{ action: "hide", reportId: "r1", restrictsToo: true }],
 		]);
 	});
 
@@ -595,9 +614,9 @@ describe("doing something about the person", () => {
 		expect((await asked("Warn")).queryByRole("checkbox")).toBeNull();
 		await answer("Warn");
 		expect(server.decide.mock.calls).toEqual([
-			[{ action: "warn", alsoHide: true, reportId: "r1" }],
-			[{ action: "warn", reportId: "r1" }],
-			[{ action: "warn", reportId: "r1" }],
+			[{ action: "warn", alsoHide: true, reportId: "r1", restrictsToo: false }],
+			[{ action: "warn", reportId: "r1", restrictsToo: false }],
+			[{ action: "warn", reportId: "r1", restrictsToo: false }],
 		]);
 	});
 
@@ -729,6 +748,21 @@ describe("doing something about the person", () => {
 		}
 	});
 
+	it("offers a ban, and no more, where the one they have came from another account", async () => {
+		const { now } = await open({
+			...REPORT,
+			acts: { ...ACTS, canBanAnew: true, person: "banned" },
+		});
+		const offers = () =>
+			section("Decide")
+				.getAllByRole("button")
+				.map((one) => one.textContent);
+		expect(offers()).toEqual(["Hide message", "Dismiss", "Ban from chat"]);
+		expect(says("They're banned from chat already.")).toBeTruthy();
+		now({ ...REPORT, acts: { ...ACTS, canBanAnew: false, person: "banned" } });
+		expect(offers()).toEqual(["Hide message", "Dismiss"]);
+	});
+
 	it("counts their strikes beside it, but no ban and none that was lifted", async () => {
 		const strike = (_id: string, over: object = {}) => ({
 			_id,
@@ -748,6 +782,15 @@ describe("doing something about the person", () => {
 		expect(says("1 strike, 19 Dec 2026, 15:00 UTC")).toBeTruthy();
 		now({ ...REPORT, restrictions: [strike("s2"), strike("s3")] });
 		expect(says("2 strikes, the last 19 Dec 2026, 15:00 UTC")).toBeTruthy();
+	});
+
+	it("calls a ban one, also where it ends with the record of a deleted account", async () => {
+		const ban = { by: "staff", createdAt: NOW, kind: "ban" };
+		await open({
+			...REPORT,
+			restrictions: [{ ...ban, _id: "s1", until: NOW + DAY }],
+		});
+		expect(section("Restrictions").getByText("Banned")).toBeTruthy();
 	});
 
 	it("says on a closed one for how long, and that the message went too", async () => {

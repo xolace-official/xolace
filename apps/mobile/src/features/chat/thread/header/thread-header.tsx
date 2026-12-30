@@ -37,7 +37,12 @@ export function ThreadHeader({
 }: {
 	/** A message's menu is open over it, so Android's screen reader is kept out of it. */
 	behindMenu: boolean;
-	who?: { avatarUrl?: string; name: string; official?: boolean };
+	who?: {
+		avatarUrl?: string;
+		deleted?: boolean;
+		name: string;
+		official?: boolean;
+	};
 }) {
 	const insets = useSafeAreaInsets();
 	const page = useTokenColor("background");
@@ -70,6 +75,7 @@ export function ThreadHeader({
 							pointerEvents="box-none"
 						>
 							<Who
+								deleted={who.deleted}
 								name={who.name}
 								official={who.official}
 								photoUrl={who.avatarUrl}
@@ -84,10 +90,12 @@ export function ThreadHeader({
 
 /** Tapping it opens what they can do with the chat, once it is known what they did. */
 function Who({
+	deleted,
 	name,
 	official,
 	photoUrl,
 }: {
+	deleted?: boolean;
 	name: string;
 	official?: boolean;
 	photoUrl?: string;
@@ -101,7 +109,12 @@ function Who({
 	);
 	const who = (
 		<View className="items-center">
-			<Face name={name} official={official} photoUrl={photoUrl} />
+			<Face
+				deleted={deleted}
+				name={name}
+				official={official}
+				photoUrl={photoUrl}
+			/>
 			<View className="-mt-2.5">
 				<NamePill
 					muted={own?.muted}

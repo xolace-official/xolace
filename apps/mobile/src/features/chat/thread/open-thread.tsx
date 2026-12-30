@@ -90,7 +90,7 @@ export function OpenThread({
 					onReply={
 						canSend ? (itemId) => composer.current?.reply(itemId) : undefined
 					}
-					otherName={thread.name}
+					otherName={thread.otherName}
 					rows={thread.rows}
 					top={headerHeight(insets.top) + HEADER_GAP}
 				/>

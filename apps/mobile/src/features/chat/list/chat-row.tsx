@@ -23,7 +23,12 @@ export function ChatRowView({ row }: { row: ChatRow }) {
 				/>
 			) : null}
 			<View className={cn(row.ended && "opacity-60")}>
-				<PersonAvatar name={row.name} photoUrl={row.avatarUrl} size={LEAD} />
+				<PersonAvatar
+					deleted={row.deleted}
+					name={row.name}
+					photoUrl={row.avatarUrl}
+					size={LEAD}
+				/>
 			</View>
 			<Lined>
 				<View className="flex-row items-center gap-1.5">

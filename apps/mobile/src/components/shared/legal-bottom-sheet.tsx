@@ -7,6 +7,7 @@ import { BottomSheet } from "heroui-native";
 import { StyleSheet, View } from "react-native";
 import { BottomSheetBlurOverlay } from "@/components/bottom-sheet-blur-overlay";
 import { AppText } from "@/components/shared/app-text";
+import { useClosesOnTap } from "@/lib/open-boxes";
 import type { LegalDocument } from "./legal-content";
 
 interface Props {
@@ -18,6 +19,7 @@ const SNAP_POINTS = ["90%"];
 
 export const LegalBottomSheet = ({ document, onClose }: Props) => {
 	const isOpen = document !== null;
+	useClosesOnTap(isOpen, onClose);
 
 	const handleOpenFull = async () => {
 		if (!document) {

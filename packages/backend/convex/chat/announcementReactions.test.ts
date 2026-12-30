@@ -543,7 +543,16 @@ describe("the reactions to an announcement", () => {
 		await react(ash, itemId, "❤️");
 		await react(fern, itemId, "❤️");
 		await settle();
+		const revisions = () =>
+			root.run(async (ctx) =>
+				(await ctx.db.query("chat_conversations").collect()).map(
+					({ revision }) => revision
+				)
+			);
+		const before = await revisions();
 		await root.run((ctx) => drainReactions(ctx, ash.profileId));
+		// Everyone's thread is asked for again once it is counted, not for each that goes.
+		expect(await revisions()).toEqual(before);
 		await settle();
 		expect(await shownTo(fern, itemId)).toEqual(["❤️ 1 mine"]);
 

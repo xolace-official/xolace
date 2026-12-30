@@ -1,7 +1,7 @@
 import { api } from "@xolace/backend/convex/_generated/api";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { router } from "expo-router";
+import { router, useNavigation } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "@/components/shared/toast";
@@ -40,6 +40,7 @@ export function useNextStep(
 	{ leave, resolved }: { leave: () => void; resolved: () => Promise<boolean> }
 ) {
 	const posthog = usePostHog();
+	const navigation = useNavigation();
 	const cantReach = useCantReachXolace();
 	const [talking, setTalking] = useState(false);
 	const waiting = useRef<symbol | null>(null);
@@ -119,6 +120,10 @@ export function useNextStep(
 			}
 			waiting.current = null;
 			setTalking(false);
+			// A tapped notification has opened a screen over it: Talk is there to tap again.
+			if (!navigation.isFocused()) {
+				return;
+			}
 			leave();
 			router.dismissTo(LANDING);
 			if (saved) {

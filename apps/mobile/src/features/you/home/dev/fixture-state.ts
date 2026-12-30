@@ -107,7 +107,6 @@ export function fixtureYou({
 				hidden.includes("week") || summary.sessionCount < 1
 					? null
 					: fixtureIntensity({ earlier: earlierWeek, plus, week }),
-			kits: kind === "new" ? 0 : 2,
 			patterns: patternRows(
 				summary.sessionCount,
 				"lighter",
@@ -115,6 +114,7 @@ export function fixtureYou({
 			),
 			plusRow: !plus,
 			rank: hidden.includes("rank") ? null : rankView(fixtureRank(kind)),
+			showKits: true,
 			steadiness: steadinessCard(
 				fixtureInsights(kind === "new" ? "new" : "regular", plus),
 				plus,

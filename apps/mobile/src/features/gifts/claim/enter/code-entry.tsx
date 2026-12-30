@@ -2,6 +2,7 @@ import { useState } from "react";
 import { TextInput, type TextInputInstance, View } from "react-native";
 import { Footnote, SettingsCard } from "@/components/settings-kit/parts";
 import { SheetButton } from "@/components/settings-kit/sheet-button";
+import { useKeepsWords, useWordsBack } from "@/lib/use-kept-words";
 import { GIFTS_COPY } from "../../copy";
 import { enteredCode } from "../claim-model";
 import { useFocusWhen } from "./use-focus-when";
@@ -9,6 +10,7 @@ import { useFocusWhen } from "./use-focus-when";
 const C = GIFTS_COPY.claim.enter;
 /** Room for a code typed with spaces and a dash, not an essay. */
 const MAX_TYPED = 20;
+const SHEET = "gift-code";
 
 type CodeEntryState = ReturnType<typeof useCodeEntry>;
 
@@ -17,7 +19,9 @@ type CodeEntryState = ReturnType<typeof useCodeEntry>;
  * goes to `onCode` (normalized) and the field clears, so it isn't left behind.
  */
 export function useCodeEntry(onCode: (code: string) => void) {
-	const [typed, setTyped] = useState("");
+	// The sheet is offered once, so what it kept also comes back in Settings › Claim a gift.
+	const back = useWordsBack<string>(SHEET);
+	const [typed, setTyped] = useState(back ?? "");
 	const [tried, setTried] = useState(false);
 	const { code, hint } = enteredCode(typed);
 
@@ -107,6 +111,7 @@ export function CodeEntry({
 	footnote?: string;
 }) {
 	const entry = useCodeEntry(onCode);
+	useKeepsWords(SHEET, () => (entry.empty ? undefined : entry.typed));
 	return (
 		<>
 			<CodeField autoFocus={autoFocus} entry={entry} footnote={footnote} />

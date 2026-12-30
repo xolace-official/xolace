@@ -10,13 +10,14 @@ import { useConnected, useReach } from "@/lib/connection/use-connection";
 import { useNeedsConnection } from "@/lib/connection/use-needs-connection";
 import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useLocalNow } from "@/lib/day-clock";
+import { useConversationTray } from "@/lib/notification-tray";
 import { useChatGeneration, useChatsOpening } from "../cache/chat-store";
 import {
 	closedIn,
 	connectionText,
 	countOf,
 	isAnnouncements,
-	nameOf,
+	nameIn,
 	readThrough,
 	type Thread,
 	threadState,
@@ -37,6 +38,7 @@ import {
 } from "../outbox/unsent";
 import { pathsIn, reportHref } from "../paths";
 import { serverTime } from "../server-clock";
+import { useInFront } from "../use-in-front";
 import { emailSupport } from "../use-support";
 import { useTyping } from "../use-typing";
 import { askSureWith } from "./ask-sure";
@@ -112,6 +114,7 @@ export function useThread(
 	// `answer` is the last one, kept while chat is off, when the server refuses all the rest.
 	const live = (status?.live && answer) || undefined;
 	const conversationId = live?.conversationId;
+	useConversationTray(conversationId, useInFront() && !covered);
 	const { cached, empty, items, loading, loadOlder, shown, whole } = useItems(
 		linkId,
 		live
@@ -300,7 +303,7 @@ export function useThread(
 			pickingUp: lifecycle.pickingUp,
 			replyingTo: replyingTo(
 				replyTo,
-				thread ? nameOf(thread) : undefined,
+				thread ? nameIn(thread, "later") : undefined,
 				showing.items,
 				shown
 			),

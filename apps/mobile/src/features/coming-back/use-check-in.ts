@@ -1,9 +1,10 @@
 import { api } from "@xolace/backend/convex/_generated/api";
 import { useMutation, useQuery } from "convex/react";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useRef, useState } from "react";
 import { toast } from "@/components/shared/toast";
+import { onceInFront } from "@/lib/age-ask";
 import { useFullContext } from "@/lib/convex/use-full-context";
 import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { playAffirmativePress, playErrorNotice } from "@/lib/haptics";
@@ -32,6 +33,7 @@ import { useWhatHelped } from "./use-what-helped";
 
 export function useCheckInData(): CheckIn {
 	const params = useLocalSearchParams<CheckInParams>();
+	const navigation = useNavigation();
 	const fromParams = cardFromParams(params);
 	// A query can't read the clock: the card's wait moves by the hour, and an
 	// event's version turns over at their midnight (useQueryNow does both).
@@ -131,7 +133,7 @@ export function useCheckInData(): CheckIn {
 	};
 	const close = () => {
 		leave(false);
-		leaveCheckIn();
+		onceInFront(navigation, leaveCheckIn);
 	};
 	// A decline or move that settles once they've gone (closed, swiped down or
 	// unmounted) navigates nowhere: the screen it would close isn't this one.

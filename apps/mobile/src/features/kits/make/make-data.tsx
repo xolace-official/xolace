@@ -65,6 +65,8 @@ export interface MakeKitScreenData {
 	care: boolean;
 	/** Which way in: their tools, from scratch, a kit they have, or one they made. */
 	from: MakeFrom;
+	/** This kit's own, before it is saved and has an id. */
+	kitKey: string;
 	/** "Send a link", once saved (#1240). */
 	share: ShareKit;
 	state: MakeKitState;

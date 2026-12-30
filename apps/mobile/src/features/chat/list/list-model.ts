@@ -2,8 +2,10 @@ import {
 	countOf,
 	type InboxRow,
 	isAnnouncements,
+	isDeleted,
 	isMuted,
 	type LiveRow,
+	nameIn,
 	nameOf,
 	offOf,
 	type Status,
@@ -19,6 +21,8 @@ import { oneLine, type Preview, previewOf, type Said, saidIn } from "./preview";
 export interface ChatRow {
 	archived: boolean;
 	avatarUrl?: string;
+	/** The other person's account is. */
+	deleted: boolean;
 	ended: boolean;
 	id: InboxRow["conversationId"];
 	muted: boolean;
@@ -165,8 +169,8 @@ export function chatListState({
 	);
 	const rows = listed.map((row) => {
 		const id = row.conversationId;
-		const name = nameOf(row);
-		const preview = previewOf(row, name, unsent, typing.has(id));
+		const otherName = nameIn(row);
+		const preview = previewOf(row, otherName, unsent, typing.has(id));
 		return {
 			// The server sorts by when each chat's last message was let through. One of their own that
 			// is still on its way brings its chat up too: they just sent it.
@@ -174,13 +178,14 @@ export function chatListState({
 			row: {
 				archived,
 				avatarUrl: row.counterpart?.avatarUrl,
+				deleted: isDeleted(row),
 				ended: row.status === "closed",
 				id,
 				muted: isMuted(row, now),
-				name,
+				name: nameOf(row),
 				preview,
 				readThrough: row.readThrough,
-				said: saidIn(row, name, unsent),
+				said: saidIn(row, otherName, unsent),
 				status: STATUS[row.status],
 				time: whenOf(preview.at, now),
 				unread: unreadOf(row, unsent.reads.get(id)),

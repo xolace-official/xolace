@@ -10,6 +10,8 @@ import {
 	posthogMock,
 	rateLimiterMock,
 } from "../../test/mocks.helpers";
+import { phoneOf, registerPushes } from "../../test/push.helpers";
+import { credentialOf, post } from "../../test/pushRoutes.helpers";
 import { writeMessage } from "../core/timeline";
 // The fake clock doesn't wait for a job's module to load, so it is loaded already.
 import "../../followUps/chatCrisis";
@@ -1069,6 +1071,117 @@ describe("a crisis no check heard in time", () => {
 		);
 		await pass(DAY);
 		expect(askedOf("/decisions")).toBe(1);
+	});
+});
+
+describe("a reply written on a notification", () => {
+	/** A chat, and what the seeker's phone is told of a reply it sends there. */
+	async function onPhone() {
+		vi.stubEnv("CONVEX_SITE_URL", "https://xolace-test.convex.site");
+		const chat = await openChat();
+		registerPushes(chat.root);
+		await phoneOf(chat.seeker, "seeker", "2.0.0");
+		const key = await credentialOf(chat.seeker, "seeker");
+		const replies = async (text: string, clientId = "r1") => {
+			const heard = vi.fn();
+			post(chat.root, "reply", key, {
+				clientId,
+				conversationId: chat.conversationId,
+				text,
+			}).then(({ answer }) => heard(answer));
+			// The credential is hashed off the fake clock.
+			await vi.waitFor(() => expect(heard).toHaveBeenCalled(), 8000);
+			return heard.mock.lastCall?.[0];
+		};
+		return { chat, replies };
+	}
+
+	it.each([
+		["crisis", inCrisis],
+		["elevated", elevated],
+	])(
+		"at %s says that something is in the chat for them, whenever it is asked",
+		async (_, signals) => {
+			signals();
+			const { chat, replies } = await onPhone();
+			const answer = { openChat: true, result: "sent" };
+			expect(await replies("It's bad tonight")).toEqual(answer);
+			expect(await readBy(chat.seeker, chat)).toEqual([
+				"It's bad tonight",
+				"crisis_resources",
+			]);
+			await pass(2 * DAY);
+			expect(await replies("It's bad tonight")).toEqual(answer);
+		}
+	);
+
+	it("says so too where it is blocked, though that was decided first", async () => {
+		inCrisis();
+		const { chat, replies } = await onPhone();
+		const text = "It's bad tonight, mail me: kai@example.com";
+		const answer = { code: "blocked", openChat: true, result: "refused" };
+		expect(await replies(text)).toEqual(answer);
+		expect(await readBy(chat.seeker, chat)).toContain("crisis_resources");
+		expect(await replies(text)).toEqual(answer);
+	});
+
+	it("says nothing of it where there is no card", async () => {
+		const { replies } = await onPhone();
+		expect(await replies("On my way")).toEqual({ result: "sent" });
+		expect(await replies("Mail me: kai@example.com", "r2")).toEqual({
+			code: "blocked",
+			result: "refused",
+		});
+	});
+
+	it("nor where they had their card already, for another message", async () => {
+		inCrisis();
+		const { replies } = await onPhone();
+		await replies("It's bad tonight");
+		const asked = Date.now();
+		expect(await replies("Still bad", "r2")).toEqual({ result: "sent" });
+		// Nor does it wait for one.
+		expect(Date.now() - asked).toBeLessThan(1000);
+		calm();
+		expect(await replies("Thanks for asking", "r3")).toEqual({
+			result: "sent",
+		});
+	});
+
+	it("nor of a card beside it that an edit of another message brought", async () => {
+		const { chat, replies } = await onPhone();
+		const { itemId } = await say(chat.seeker, chat, "Fine, thanks");
+		await replies("On my way");
+		inCrisis();
+		await chat.seeker.t.mutation(api.chat.messages.edit, {
+			conversationId: chat.conversationId,
+			itemId,
+			text: "It's bad tonight",
+		});
+		await pass(NEVER);
+		expect(await readBy(chat.seeker, chat)).toContain("crisis_resources");
+		expect(await replies("On my way")).toEqual({ result: "sent" });
+	});
+
+	it("gives it away to nobody else", async () => {
+		inCrisis();
+		const { chat, replies } = await onPhone();
+		await phoneOf(chat.xolacer, "xolacer", "2.0.0");
+		const theirs = await credentialOf(chat.xolacer, "xolacer");
+		await replies("It's bad tonight");
+		const [last] = (await pageFor(chat.xolacer, chat)).filter(
+			({ type }) => type === "message"
+		);
+		const { answer } = await post(chat.root, "preview", theirs, {
+			itemId: last?.itemId,
+		});
+		expect(answer).toMatchObject({
+			result: "preview",
+			text: "It's bad tonight",
+		});
+		expect(
+			JSON.stringify([answer, await toldTo(chat.xolacer, chat)])
+		).not.toContain("openChat");
 	});
 });
 

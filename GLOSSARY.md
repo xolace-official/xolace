@@ -396,8 +396,8 @@ only whoever ended it is told that they did. Never counts as unread.
 _Avoid_: system message
 
 **ended** (a Xolacer chat):
-Over for good, because one side blocked or the Xolacer left. Still readable by both
-sides unless the seeker blocked the Xolacer.
+Over for good, because one side blocked or deleted their account, or the Xolacer left. Still
+readable by both sides unless the seeker blocked the Xolacer, or a side's account is gone.
 _Avoid_: closed (in copy), deleted
 
 **reaction**:
@@ -441,7 +441,8 @@ _Avoid_: suspension, mute (that is a person's own setting)
 
 **ban** (from chat):
 Xolace removing chat from a person's account for good, which ends all of their
-conversations. A banned Xolacer also leaves the roster.
+conversations. A banned Xolacer also leaves the roster. Once the account is deleted, the
+**ban record** keeps chat from a new account with the same sign-in, for a year from the ban.
 _Avoid_: block (that is a user's action)
 
 **archive** (a conversation):

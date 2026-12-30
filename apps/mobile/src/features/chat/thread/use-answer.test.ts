@@ -7,6 +7,8 @@ import { message, THREAD } from "../dev/fixtures";
 import { useAnswer } from "./use-answer";
 import { useItems } from "./use-items";
 
+vi.mock("@/lib/notification-tray", () => ({ clearChatFromTray: vi.fn() }));
+
 interface Query {
 	args: [{ now?: number }];
 	queryId: number;

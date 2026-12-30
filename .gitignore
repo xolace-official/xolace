@@ -119,3 +119,7 @@ ds-bundle/
 
 # Marketing screen recordings (large; shared outside git)
 docs/marketing/badges-footage/
+
+# `swift test` of a mobile module's shared Swift
+apps/mobile/modules/*/.build
+apps/mobile/modules/*/Package.resolved

@@ -17,6 +17,7 @@ import { blockedBetween, hasBlocked, takeAccess } from "./chat/core/blocks";
 import { lastItemAtOf } from "./chat/core/lifecycle";
 import { chatLive } from "./chat/live";
 import { sanctionOn } from "./chat/moderation/restrictions";
+import { isWaiting } from "./chat/moderation/returning";
 import {
 	createXolacerChannel,
 	deleteStreamUser,
@@ -86,6 +87,7 @@ import {
 	countOpen,
 	findRating,
 	getXolacerProfileByProfileId,
+	hasBoth,
 	isPaused,
 	loadPairBlocked,
 	loadPairRows,
@@ -183,7 +185,7 @@ async function participantIn(
 		"xolacer_conversations",
 		conversationId
 	);
-	if (!conversation) {
+	if (!(conversation && hasBoth(conversation))) {
 		return "Conversation not found";
 	}
 	const role = await sideOf(ctx, conversation, profile._id);
@@ -265,7 +267,10 @@ async function specialtyCandidates(
 	const now = serverNow();
 	const canTakePart = async (profileId: Id<"emotional_profiles">) =>
 		(await sanctionOn(ctx, profileId, now)) === null;
-	if (chatLive() && !(await canTakePart(callerId))) {
+	if (
+		chatLive() &&
+		(!(await canTakePart(callerId)) || (await isWaiting(ctx, callerId)))
+	) {
 		return [];
 	}
 	// `specialties` is an array field, so it can't be indexed — the specialty
@@ -497,7 +502,7 @@ export const myConversations = query({
 
 		// biome-ignore lint/suspicious/noEvolvingTypes: the pushed rows' union is the type clients get back; the validator's union is narrower and breaks mobile's thread hook.
 		const rows = [];
-		for (const conversation of asUser) {
+		for (const conversation of asUser.filter(hasBoth)) {
 			if (isBlocked(conversation.closedReason)) {
 				continue;
 			}
@@ -529,7 +534,7 @@ export const myConversations = query({
 				xolacerProfileId: conversation.xolacerProfileId,
 			});
 		}
-		for (const conversation of asXolacer) {
+		for (const conversation of asXolacer.filter(hasBoth)) {
 			if (isBlocked(conversation.closedReason)) {
 				continue;
 			}
@@ -800,7 +805,7 @@ export const markAccepted = internalMutation({
 			"xolacer_conversations",
 			args.conversationId
 		);
-		if (conversation?.status !== "requested") {
+		if (conversation?.status !== "requested" || !hasBoth(conversation)) {
 			return;
 		}
 		await requireOpenSlot(ctx, "xolacer", conversation.xolacerProfileId);
@@ -1283,7 +1288,7 @@ export const notifyNewMessage = internalMutation({
 			"xolacer_conversations",
 			conversationId
 		);
-		if (!conversation) {
+		if (!(conversation && hasBoth(conversation))) {
 			return null;
 		}
 

@@ -13,7 +13,7 @@ import { requireAdult } from "../age/gate";
 import { hasBlocked } from "../chat/core/blocks";
 import { readerOf, requireChat } from "../chat/live";
 import { requireNoSanction, requireUnlocked } from "../chat/policy";
-import { camperName, camperTagOf } from "../lib/camperTag";
+import { camperName, camperTagOf, DELETED_NAME } from "../lib/camperTag";
 import { requestExpiresAt, requestLapsed } from "../lib/conversationGating";
 import { queryNowArg, serverNow } from "../lib/queryClock";
 import { ERROR_CODES } from "../lib/shared";
@@ -162,6 +162,8 @@ const answeredValidator = v.object({
 	avatarUrl: v.optional(v.string()),
 	/** Whether the Xolacer's page is there to open. It isn't after a block, and never says so. */
 	canOpen: v.boolean(),
+	/** The Xolacer's account is deleted: `name` says that, and is no one's to say in a sentence. */
+	deleted: v.optional(v.boolean()),
 	name: v.string(),
 	requestId: v.id("xolacer_conversations"),
 	/** A phone has said it was shown (`answersShown`). */
@@ -169,7 +171,18 @@ const answeredValidator = v.object({
 	xolacerProfileId: v.id("emotional_profiles"),
 });
 
-async function xolacerIn(ctx: QueryCtx, { _id, xolacerProfileId }: Chat) {
+async function xolacerIn(
+	ctx: QueryCtx,
+	{ _id, xolacerDeletedAt, xolacerProfileId }: Chat
+) {
+	if (xolacerDeletedAt !== undefined) {
+		return {
+			deleted: true,
+			name: DELETED_NAME,
+			requestId: _id,
+			xolacerProfileId,
+		};
+	}
 	const xolacer = await getXolacerProfileByProfileId(ctx, xolacerProfileId);
 	return {
 		avatarUrl: xolacer?.photoUrl,
@@ -206,6 +219,7 @@ async function outgoingFrom(
 			answer,
 			canOpen:
 				page !== null &&
+				row.xolacerDeletedAt === undefined &&
 				!isPaused(page) &&
 				(await isXolacerNow(ctx, xolacerProfileId)) &&
 				!(await hasBlocked(ctx, xolacerProfileId, userProfileId)),
@@ -219,7 +233,8 @@ async function outgoingFrom(
 		)) {
 		if (requestLapsed(row, now)) {
 			await addAnswer(row, "expired");
-		} else {
+		} else if (row.xolacerDeletedAt === undefined) {
+			// Of a Xolacer who is gone nobody waits: the no comes with the end of their chat.
 			outgoing.push({
 				...(await xolacerIn(ctx, row)),
 				requestExpiresAt: requestExpiresAt(row),
@@ -338,6 +353,8 @@ async function requireWaiting(
 	if (
 		chat?.xolacerProfileId !== profile._id ||
 		chat.status !== "requested" ||
+		// The deletion of an account came to it, also of one that was signed in to again.
+		chat.erasingSince !== undefined ||
 		requestLapsed(chat, now) ||
 		!user.isXolacer ||
 		isPaused(await getXolacerProfileByProfileId(ctx, profile._id)) ||
@@ -395,11 +412,10 @@ export const accept = mutation({
 		const conversationId = await startConversation(ctx, chat, now);
 		await captureRequestAccepted(ctx, chat);
 		const xolacer = await getXolacerProfileByProfileId(ctx, profile._id);
-		// No id: a tap would open the chat by the request's, which is no conversation's (#1322).
 		await notifyConversation(
 			ctx,
 			"chat_accepted",
-			undefined,
+			chat._id,
 			chat.userProfileId,
 			xolacer?.displayName ?? "Xolacer"
 		);

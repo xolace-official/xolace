@@ -222,7 +222,8 @@ export async function requestedPair() {
 export const READS = { documentsRead: 250 };
 
 /** A new pair, where a function that reads more than `READS` fails. */
-export const pairWithLimits = () => newPair(asUnauthed(READS));
+export const pairWithLimits = (limits: Partial<typeof READS> = READS) =>
+	newPair(asUnauthed(limits));
 
 /** Rows enough that a function which reads them all fails under `READS`. */
 export async function manyOf<Table extends TableNames>(

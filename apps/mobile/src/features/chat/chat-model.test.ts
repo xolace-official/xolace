@@ -8,6 +8,7 @@ import {
 	canBlockIn,
 	closedIn,
 	closedOf,
+	readThrough,
 	stopsIn,
 	type Thread,
 	threadState,
@@ -420,6 +421,15 @@ describe("a chat that rests, comes back and ends", () => {
 		expect(notes([happened("rested", false, { quiet: true })])).toEqual([
 			"This chat went quiet, so it's resting",
 		]);
+	});
+
+	it("is read through as it comes back, which has the ordinal of the message before it", () => {
+		const theirs = message(7, false, "Goodnight");
+		const back = {
+			...happened("picked_back_up", false),
+			ordinal: theirs.ordinal,
+		};
+		expect(readThrough([back, theirs])).toBe(back.itemId);
 	});
 
 	it("shows the last of events with nothing between them, and its day once", () => {

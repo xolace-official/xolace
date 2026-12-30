@@ -14,7 +14,7 @@ export const pushNotifications = new PushNotifications<string>(
 	components.pushNotifications
 );
 
-type Notification = Parameters<
+export type Notification = Parameters<
 	typeof pushNotifications.sendPushNotification
 >[1]["notification"];
 
@@ -25,12 +25,16 @@ const PUSH_HISTORY_READ_LIMIT = 10;
 async function pushDeviceHistory(
 	ctx: MutationCtx,
 	deviceId: Id<"push_devices">
-): Promise<PushHistoryRow[]> {
+): Promise<(PushHistoryRow & { errorMessage?: string })[]> {
 	const rows = await pushNotifications.getNotificationsForUser(ctx, {
 		limit: PUSH_HISTORY_READ_LIMIT,
 		userId: deviceId,
 	});
-	return rows.map(({ state, _creationTime }) => ({ _creationTime, state }));
+	return rows.map(({ _creationTime, errorMessage, state }) => ({
+		_creationTime,
+		errorMessage,
+		state,
+	}));
 }
 
 /**
@@ -41,10 +45,7 @@ async function pushDeviceHistory(
  * every `PUSH_HISTORY_PRUNE_GRACE_MS`, clearing regardless after
  * `RETIRE_LIMIT_MS`. Registering again brings it back (`registerToken`).
  *
- * The clear runs through the same `decidePushHistoryPrune` veto as registration,
- * for the same reason: the component's delete takes in-flight rows with it, and
- * a sender that comes back to a missing document throws, rolling back the state
- * patches for up to 99 other users batched with it.
+ * The clear runs through the same `decidePushHistoryPrune` veto as registration.
  *
  * the component clears 1000 notifications per call and reschedules for the
  * rest, but that continuation resolves through the token row removed here, so a
@@ -62,7 +63,10 @@ export async function deletePushDevice(
 		return;
 	}
 	await pushNotifications.pauseNotificationsForUser(ctx, { userId: deviceId });
-	await ctx.db.patch("push_devices", deviceId, { retiringSince: Date.now() });
+	await ctx.db.patch("push_devices", deviceId, {
+		previewCredentialHash: undefined,
+		retiringSince: Date.now(),
+	});
 	await scheduleRetire(ctx, deviceId);
 }
 
@@ -180,7 +184,7 @@ async function reapDeadDevices(
 		const history = await pushDeviceHistory(ctx, device._id);
 		const verdict = classifyPushDevice({
 			lastRegisteredAt: device.lastRegisteredAt,
-			latestStates: history.map((row) => row.state),
+			latest: history[0],
 			now,
 		});
 
@@ -199,6 +203,49 @@ async function reapDeadDevices(
 	return live;
 }
 
+/** Has Chat v1 in it: only those say their version as they register (ADR 0019). */
+export const hasChatV1 = ({ appVersion }: Doc<"push_devices">) =>
+	appVersion !== undefined;
+
+/** This person's phones with Chat v1 in them. */
+export const chatV1DevicesOf = async (
+	ctx: QueryCtx,
+	emotionalProfileId: Id<"emotional_profiles">
+): Promise<Doc<"push_devices">[]> =>
+	(await profilePushDevices(ctx, emotionalProfileId)).filter(hasChatV1);
+
+/** What their phones' push code opens chat with (`chat/previewCredential.ts`) opens it no more. */
+export async function forgetPreviewCredentials(
+	ctx: MutationCtx,
+	emotionalProfileId: Id<"emotional_profiles">
+): Promise<void> {
+	for (const { _id } of await chatV1DevicesOf(ctx, emotionalProfileId)) {
+		await ctx.db.patch("push_devices", _id, {
+			previewCredentialHash: undefined,
+		});
+	}
+}
+
+/** Gives those it went to. A device that is gone isn't one, nor one that is paused. */
+export async function sendPushToDevices(
+	ctx: MutationCtx,
+	devices: Doc<"push_devices">[],
+	notificationFor: (device: Doc<"push_devices">) => Notification
+): Promise<Doc<"push_devices">[]> {
+	const live = await reapDeadDevices(ctx, devices);
+	if (live.length === 0) {
+		return [];
+	}
+	const ids = await pushNotifications.sendPushNotificationBatch(ctx, {
+		allowUnregisteredTokens: true,
+		notifications: live.map((device) => ({
+			notification: notificationFor(device),
+			userId: device._id,
+		})),
+	});
+	return live.filter((_, index) => ids[index] !== null);
+}
+
 /**
  * Expo's own send runs later in the component, so a transient Expo failure
  * never shows up here.
@@ -207,6 +254,8 @@ export async function sendPushToProfile(
 	ctx: MutationCtx,
 	args: {
 		emotionalProfileId: Id<"emotional_profiles">;
+		/** Leaves out phones with Chat v1 in them, which have pushes of their own. */
+		exceptChatV1?: boolean;
 		/** The body for a device whose build can draw a kit item (#1252). */
 		kitItemBody?: string;
 		notification: Notification;
@@ -228,21 +277,13 @@ export async function sendPushToProfile(
 		return id === null ? 0 : 1;
 	}
 
-	const live = await reapDeadDevices(ctx, devices);
-
-	if (live.length === 0) {
-		return 0;
-	}
-
-	const ids = await pushNotifications.sendPushNotificationBatch(ctx, {
-		allowUnregisteredTokens: true,
-		notifications: live.map((device) => ({
-			notification:
-				args.kitItemBody && device.canShowKitItem
-					? { ...args.notification, body: args.kitItemBody }
-					: args.notification,
-			userId: device._id,
-		})),
-	});
-	return ids.filter((id) => id !== null).length;
+	const sent = await sendPushToDevices(
+		ctx,
+		args.exceptChatV1 ? devices.filter((one) => !hasChatV1(one)) : devices,
+		(device) =>
+			args.kitItemBody && device.canShowKitItem
+				? { ...args.notification, body: args.kitItemBody }
+				: args.notification
+	);
+	return sent.length;
 }

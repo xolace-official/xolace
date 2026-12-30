@@ -399,6 +399,22 @@ describe("the sheet", () => {
 		expect(phone.went).toEqual(["back"]);
 	});
 
+	it("closes once when it was sent and a card came, both under another screen", async () => {
+		const sheet = await (await launch(ME)).openRating("river", true);
+		choose(sheet, 4);
+		phone.covered = true;
+		await send(sheet);
+		await cardComes(sheet);
+		expect(phone.went).toEqual([]);
+		phone.covered = false;
+		act(() => {
+			for (const then of phone.refocus) {
+				then();
+			}
+		});
+		expect(phone.went).toEqual(["back"]);
+	});
+
 	it("stays for a card when they opened it from the menu", async () => {
 		const sheet = await open();
 		await cardComes(sheet);

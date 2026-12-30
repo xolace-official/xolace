@@ -22,6 +22,12 @@ export const reachValidator = v.union(
 	v.literal("quiet")
 );
 
+/** The phones a push goes to. */
+export const pushPlatformValidator = v.union(
+	v.literal("ios"),
+	v.literal("android")
+);
+
 export const platformValidator = v.union(
 	v.literal("ios"),
 	v.literal("android"),
@@ -492,6 +498,13 @@ export const exploreHiddenContinueValidator = v.object({
 	item: exploreContinueItemValidator,
 });
 
+/** How much a chat push says (`docs/plan/chat-v1.md` §7.2). */
+export const chatPreviewsValidator = v.union(
+	v.literal("name_and_message"),
+	v.literal("name_only"),
+	v.literal("none")
+);
+
 export const chatPreferencesValidator = v.object({
 	/** When they first went on from the one-time intro to Chat v1. Missing: not yet. */
 	introSeenAt: v.optional(v.number()),
@@ -522,6 +535,7 @@ export const preferencesDocValidator = v.object({
 		achievement: v.optional(v.boolean()),
 		channelOrder: v.optional(v.array(outreachChannelValidator)),
 		chat: v.optional(v.boolean()),
+		chatPreviews: v.optional(chatPreviewsValidator),
 		dailyQuote: v.optional(dailyQuoteSettingValidator),
 		enabled: v.boolean(),
 		gentleReturn: v.boolean(),

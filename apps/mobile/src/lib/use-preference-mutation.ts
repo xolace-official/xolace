@@ -33,6 +33,10 @@ function motionPatchOf({
 	}
 }
 
+/**
+ * What they chose shows at once. Not `notificationChatPreviews`, which is what others can read on
+ * their lock screen: that must not look chosen before the server, which pushes by it, has it.
+ */
 export const usePreferenceMutation = () =>
 	useMutation(api.preferences.update).withOptimisticUpdate(
 		(localStore, args) => {

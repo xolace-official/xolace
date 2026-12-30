@@ -2,6 +2,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { currentOf } from "./announcements";
 import type { Reading } from "./conversations";
+import { moveOn } from "./departure";
 import { putReaction, reactionBy } from "./reactions";
 import { loadConversation } from "./timeline";
 
@@ -225,7 +226,7 @@ export async function dropTotals(
 
 /**
  * Account deletion: this person's reactions. The totals under announcements follow, by changes that
- * no longer say whose they were. Their chats have none, and go whole.
+ * no longer say whose they were. Chats have no totals, but the other's saved copy is behind.
  * `first`: as `reactToAnnouncement` returns.
  */
 export async function forgetReactionsBy(
@@ -237,13 +238,20 @@ export async function forgetReactionsBy(
 		.withIndex("by_profile", (q) => q.eq("profileId", profileId))
 		.take(ERASE_BATCH);
 	const announced = (await currentOf(ctx))?.conversationId;
+	const chats = new Set<Id<"chat_conversations">>();
 	let first = false;
 	for (const { _id, conversationId, emoji, itemId } of reactions) {
 		await ctx.db.delete("chat_reactions", _id);
 		const isCounted = conversationId === announced;
+		if (!isCounted) {
+			chats.add(conversationId);
+		}
 		if (isCounted && !(await changeBy(ctx, itemId, profileId))) {
 			first = (await leaveChange(ctx, { itemId, was: emoji })) || first;
 		}
+	}
+	for (const conversationId of chats) {
+		await moveOn(ctx, conversationId);
 	}
 	if (reactions.length === ERASE_BATCH) {
 		// A change must still say whose it is when their reaction goes, or that is counted twice.

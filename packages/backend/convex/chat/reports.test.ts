@@ -3,6 +3,7 @@ import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
+import { deleteAccounts } from "../test/deletion.helpers";
 import {
 	allScheduledCalls,
 	becomeXolacer,
@@ -362,15 +363,8 @@ describe("the evidence snapshot", () => {
 		await seeker.t.mutation(api.xolacers.lifecycle.block, {
 			conversationId: chat.conversationId,
 		});
-		for (const { userId } of [xolacer, seeker]) {
-			await root.run((ctx) =>
-				ctx.db.patch("users", userId, { accountStatus: "deleted" })
-			);
-			for (let run = 0; run < 3; run += 1) {
-				await root.mutation(internal.jobs.accountDeletion.purgeUser, {
-					userId,
-				});
-			}
+		for (const who of [xolacer, seeker]) {
+			await deleteAccounts(who);
 		}
 		expect(
 			await root.run((ctx) => ctx.db.query("chat_items").collect())

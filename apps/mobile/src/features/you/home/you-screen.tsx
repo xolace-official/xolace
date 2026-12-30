@@ -1,4 +1,5 @@
 import Settings from "@expo/material-symbols/settings.xml";
+import Stacks from "@expo/material-symbols/stacks.xml";
 import { Stack } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { View } from "react-native";
@@ -19,6 +20,7 @@ import { useTokenColor } from "@/lib/use-token-color";
 
 const INSIGHTS: YouTab = "insights";
 const FOLLOW_UPS: YouTab = "follow-ups";
+const IOS = process.env.EXPO_OS === "ios";
 // The screen draws under the bar on both platforms (the header's own band covers it once
 // scrolled). Android's bar is opaque unless told otherwise, which pushed the page down a bar's
 // height on top of the bar's height the header already leaves.
@@ -48,10 +50,18 @@ export function YouScreen() {
 					headerTitle: "",
 				}}
 			/>
+			{/* Side by side, iOS 26 draws the two in one glass capsule. */}
 			<Stack.Toolbar placement="right">
+				{state.showKits ? (
+					<Stack.Toolbar.Button
+						accessibilityLabel={COPY.screen.kits}
+						icon={IOS ? "square.stack.3d.up" : Stacks}
+						onPress={actions.openKits}
+					/>
+				) : null}
 				<Stack.Toolbar.Button
 					accessibilityLabel={COPY.screen.settings}
-					icon={process.env.EXPO_OS === "ios" ? "gearshape" : Settings}
+					icon={IOS ? "gearshape" : Settings}
 					onPress={actions.openSettings}
 				/>
 			</Stack.Toolbar>

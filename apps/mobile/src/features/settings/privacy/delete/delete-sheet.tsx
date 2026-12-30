@@ -69,7 +69,7 @@ export function DeleteSheetScreen() {
 		state.kind,
 		state.plus,
 		Platform.OS === "android" ? "android" : "ios",
-		state.kits
+		state
 	);
 	const left = state.deleted ? C.signOutLeft : null;
 	return (

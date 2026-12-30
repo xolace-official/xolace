@@ -22,6 +22,8 @@
     "start": "expo start",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "test:kotlin": "sh modules/chat-push/kotlin-tests/run.sh",
+    "test:swift": "swift test --package-path modules/chat-push --scratch-path node_modules/.cache/chat-push",
     "test:watch": "vitest",
     "themes": "bun scripts/gen-themes.ts",
     "web": "expo start --web",

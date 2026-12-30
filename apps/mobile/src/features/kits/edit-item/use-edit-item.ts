@@ -3,6 +3,7 @@ import { api } from "@xolace/backend/api";
 import { useMutation } from "convex/react";
 import { router, useNavigation } from "expo-router";
 import { toast } from "@/components/shared/toast";
+import { onceInFront } from "@/lib/age-ask";
 import { DAY_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { playAffirmativePress } from "@/lib/haptics";
@@ -42,7 +43,7 @@ export function useEditItem({
 			return { phase: "loading" };
 		}
 		return found
-			? { item: found.item, phase: "ready", saving: saving.busy }
+			? { item: found.item, kitId, phase: "ready", saving: saving.busy }
 			: { phase: "closed" };
 	};
 
@@ -58,9 +59,7 @@ export function useEditItem({
 						await correct({ itemId: found.toolId, ...correction(words) });
 						toast(EDIT_ITEM.saved, { haptic: playAffirmativePress });
 						// Swiped away meanwhile: back would close the page under it.
-						if (navigation.isFocused()) {
-							router.back();
-						}
+						onceInFront(navigation, router.back);
 					} catch (error) {
 						const refused = editRefusal(error);
 						if (!refused) {

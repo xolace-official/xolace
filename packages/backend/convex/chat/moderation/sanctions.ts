@@ -2,6 +2,7 @@ import type { Infer } from "convex/values";
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { forgetPreviewCredentials } from "../../lib/pushNotifications";
 import { CHAT_RESTRICTION_DAYS as DAYS } from "../../lib/shared";
 import { sanctionOn } from "./restrictions";
 import type { restrictionLengthValidator } from "./validators";
@@ -81,7 +82,7 @@ export async function restrict(
 	);
 }
 
-/** Takes chat off their account for good, and ends every chat they have (`xolacers/ban.ts`). */
+/** Takes chat off their account for good (`banRecord.ts` has what outlives it), and ends every chat they have (`xolacers/ban.ts`). */
 export async function ban(
 	ctx: MutationCtx,
 	profileId: ProfileId,
@@ -96,6 +97,7 @@ export async function ban(
 		profileId,
 		reportId,
 	});
+	await forgetPreviewCredentials(ctx, profileId);
 	await ctx.scheduler.runAfter(0, internal.xolacers.ban.endForBan, {
 		profileId,
 	});
@@ -114,11 +116,17 @@ export const isInForce = (
 const incidentOf = ({
 	_id,
 	conversationId,
+	incident,
 	itemId,
 	latestItemId,
 	reporterProfileId,
 }: Report): string =>
-	itemId ?? latestItemId ?? conversationId ?? reporterProfileId ?? _id;
+	itemId ??
+	latestItemId ??
+	conversationId ??
+	reporterProfileId ??
+	incident ??
+	_id;
 
 /**
  * Until when upholding this report stops them by itself, as the second thing upheld about them in
@@ -140,7 +148,7 @@ export async function autoRestrictionBy(
 		return null;
 	}
 	const countsFrom = (await newestOf(ctx, subjectProfileId).first())?.createdAt;
-	const upheld = await ctx.db
+	const upheld = ctx.db
 		.query("moderation_reports")
 		.withIndex("by_subject_status_and_resolvedAt", (q) =>
 			q
@@ -148,15 +156,20 @@ export async function autoRestrictionBy(
 				.eq("status", "actioned")
 				.gt("resolvedAt", now - WITHIN_MS)
 		)
-		.order("desc")
-		.take(MOST_UPHELD);
+		.order("desc");
 	const counted = new Set<string>();
 	const before = new Set<string>();
-	for (const one of upheld) {
-		if (one.reason !== "safety_concern" && one._id !== report._id) {
-			const isAfter =
-				countsFrom === undefined || (one.resolvedAt ?? 0) > countsFrom;
-			(isAfter ? counted : before).add(incidentOf(one));
+	let looked = 0;
+	for await (const one of upheld) {
+		if (one.reason === "safety_concern" || one._id === report._id) {
+			continue;
+		}
+		const isAfter =
+			countsFrom === undefined || (one.resolvedAt ?? 0) > countsFrom;
+		(isAfter ? counted : before).add(incidentOf(one));
+		looked += 1;
+		if (looked === MOST_UPHELD) {
+			break;
 		}
 	}
 	const incident = incidentOf(report);

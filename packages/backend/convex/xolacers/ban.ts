@@ -1,7 +1,11 @@
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { internalMutation, type MutationCtx } from "../_generated/server";
+import {
+	internalMutation,
+	type MutationCtx,
+	type QueryCtx,
+} from "../_generated/server";
 import { endConversation, statusOf } from "../chat/core/lifecycle";
 import { isBanned } from "../chat/moderation/restrictions";
 import { requestLapsed } from "../lib/conversationGating";
@@ -23,10 +27,11 @@ const BATCH = 25;
 /** Where a chat, or a request for one, isn't over. */
 const LIVE = ["open", "resting", "requested"] as const;
 
-/** Up to a batch of theirs that aren't over. */
-async function liveChatsOf(
-	ctx: MutationCtx,
-	profileId: ProfileId
+/** Theirs that aren't over, a batch of them unless told how many. */
+export async function liveChatsOf(
+	ctx: QueryCtx,
+	profileId: ProfileId,
+	most = BATCH
 ): Promise<Row[]> {
 	const rows: Row[] = [];
 	for (const status of LIVE) {
@@ -41,8 +46,8 @@ async function liveChatsOf(
 				q.eq("xolacerProfileId", profileId).eq("status", status)
 			);
 		for (const chats of [asSeeker, asXolacer]) {
-			rows.push(...(await chats.take(BATCH - rows.length)));
-			if (rows.length === BATCH) {
+			rows.push(...(await chats.take(most - rows.length)));
+			if (rows.length === most) {
 				return rows;
 			}
 		}
@@ -118,6 +123,22 @@ export const endForBan = internalMutation({
 			await ctx.scheduler.runAfter(0, internal.xolacers.ban.endForBan, {
 				profileId,
 			});
+		}
+		return null;
+	},
+	returns: v.null(),
+});
+
+/** One chat of theirs by itself, for the daily check: one that can't be ended keeps no other open. */
+export const endOneForBan = internalMutation({
+	args: {
+		chatId: v.id("xolacer_conversations"),
+		profileId: v.id("emotional_profiles"),
+	},
+	handler: async (ctx, { chatId, profileId }) => {
+		const row = await ctx.db.get("xolacer_conversations", chatId);
+		if (row && row.status !== "closed" && (await isBanned(ctx, profileId))) {
+			await endOne(ctx, row, { now: Date.now(), profileId });
 		}
 		return null;
 	},

@@ -3,14 +3,18 @@ import { api } from "@xolace/backend/api";
 import { chatNotificationsAllowed } from "@xolace/backend/convex/lib/chatNotifications";
 import { useMutation, useQuery } from "convex/react";
 import { router } from "expo-router";
+import { usePostHog } from "posthog-react-native";
 import { useEffect, useState } from "react";
 import { AppState, Linking } from "react-native";
+import { toast } from "@/components/shared/toast";
+import { NOTIFY_COPY as C } from "@/features/settings/notifications/copy";
 import type {
 	Notifications,
 	ReachMeOn,
 } from "@/features/settings/notifications/notifications-data";
 import {
 	chatChoice,
+	chatPreviewsOf,
 	dailyQuoteChoice,
 	dailyQuoteOf,
 	gentleChoice,
@@ -20,14 +24,22 @@ import {
 	quietWith,
 	toQuiet,
 } from "@/features/settings/notifications/notifications-model";
+import { trackChatPreviews } from "@/features/settings/notifications/previews/previews-analytics";
+import {
+	isSavingPreviews,
+	savePreviews,
+	useSavingPreviews,
+} from "@/features/settings/notifications/previews/saves";
 import { saveFailed } from "@/features/settings/use-save-failed";
+import { useConnected } from "@/lib/connection/use-connection";
+import {
+	NEEDS_CONNECTION,
+	useNeedsConnection,
+} from "@/lib/connection/use-needs-connection";
 import type { ComposedSwitch } from "@/lib/convex/use-push-switch";
 import { deviceTimezone, preparePushDelivery } from "@/lib/push-delivery";
-import {
-	getGrantedPushToken,
-	getPushPermissionState,
-	PUSH_BUILD,
-} from "@/lib/push-token";
+import { registerPhone, unregisterPhone } from "@/lib/push-registration";
+import { getGrantedPushToken, getPushPermissionState } from "@/lib/push-token";
 import { usePreferenceMutation } from "@/lib/use-preference-mutation";
 
 function useOsBlocked() {
@@ -57,12 +69,17 @@ function useOsBlocked() {
 
 export function useNotifications(
 	reachMeOn: ReachMeOn | null,
-	switches: Record<"gifts" | "letters" | "pieces", ComposedSwitch>
+	switches: Record<"gifts" | "letters" | "pieces", ComposedSwitch>,
+	appLockOn: boolean
 ): Notifications {
 	const preferences = useQuery(api.preferences.get);
 	const updatePreferences = usePreferenceMutation();
 	const registerToken = useMutation(api.notifications.registerToken);
 	const removeToken = useMutation(api.notifications.removeToken);
+	const posthog = usePostHog();
+	const connected = useConnected();
+	const needs = useNeedsConnection();
+	const savingPreviews = useSavingPreviews();
 	const [alertOpen, setAlertOpen] = useState(false);
 	const [osBlocked, setOsBlocked] = useOsBlocked();
 
@@ -90,8 +107,7 @@ export function useNotifications(
 
 	const readyToDeliver = async (autoEnable = true) => {
 		const readiness = await preparePushDelivery(delivering, (pushToken) =>
-			registerToken({
-				...PUSH_BUILD,
+			registerPhone(registerToken, {
 				...(autoEnable ? {} : { autoEnable }),
 				pushToken,
 			})
@@ -112,7 +128,7 @@ export function useNotifications(
 		try {
 			const token = await getGrantedPushToken();
 			if (token) {
-				await removeToken({ pushToken: token });
+				await unregisterPhone(removeToken, token);
 			}
 		} catch (error) {
 			// A token left on the server keeps sending pushes; worth knowing about.
@@ -180,6 +196,23 @@ export function useNotifications(
 					() => undefined
 				);
 			},
+			setChatPreviews: (previews) => {
+				// One that takes back another still being saved always goes after it, or that one stands.
+				if (!isSavingPreviews()) {
+					if (previews === chatPreviewsOf(notifications)) {
+						return;
+					}
+					if (!connected) {
+						// Convex would hold it, and lose it as the app closes.
+						toast(NEEDS_CONNECTION);
+						return;
+					}
+				}
+				trackChatPreviews(posthog, { value: previews });
+				savePreviews(() =>
+					updatePreferences({ notificationChatPreviews: previews })
+				).catch(saveFailed);
+			},
 			setDailyQuote: (on) => {
 				if (loading) {
 					return;
@@ -226,6 +259,10 @@ export function useNotifications(
 			alertOpen,
 			blocked: osBlocked,
 			chat: chatNotifications,
+			chatPreviews: chatNotifications ? chatPreviewsOf(notifications) : null,
+			chatPreviewsLocked: needs !== undefined && !savingPreviews,
+			chatPreviewsNeed: needs,
+			chatPreviewsNote: appLockOn ? C.chatPreviewsNote : null,
 			dailyQuote: { ...dailyQuote, on: dailyQuoteOn },
 			gifts: switchState(switches.gifts),
 			letters: switchState(switches.letters),

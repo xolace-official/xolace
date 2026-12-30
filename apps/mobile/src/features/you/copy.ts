@@ -122,11 +122,6 @@ export const COPY = {
 	insights: {
 		bring: "What you bring most",
 		chip: (word: string) => word,
-		kits: {
-			added: (n: number) => (n === 1 ? "1 kit" : `${n} kits`),
-			none: "Find what helped someone else",
-			title: "Your kits",
-		},
 		mood: {
 			heavier: "Some sessions surface things that feel heavier at close.",
 			lighter: "Most of your sessions end lighter.",
@@ -162,6 +157,7 @@ export const COPY = {
 		warming: "You're ready. Waiting on a few more people around the fire.",
 	},
 	screen: {
+		kits: "Your kits",
 		loading: "Loading your page",
 		settings: "Settings",
 		tabs: { followUps: "Follow-ups", insights: "Insights" },

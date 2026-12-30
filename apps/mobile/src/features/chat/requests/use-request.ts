@@ -85,7 +85,7 @@ export function useRequest(requestId: string): RequestScreenData {
 	const off = offOf(status);
 	const banned = off?.phase === "banned" ? off : undefined;
 	const isGone =
-		!(request || banned) && (requests !== undefined || off !== undefined);
+		!(request || banned) && (answered?.fresh === true || off !== undefined);
 	useGoneSaid(isGone);
 
 	const close = () => leave(router);

@@ -4,11 +4,21 @@ import {
 	chatNotificationRoute,
 	isChatNotificationType,
 } from "@xolace/backend/convex/lib/chatNotifications";
+import type { Waits } from "@/lib/connect-notice";
 import { isHeldRoute } from "@/lib/held-routes";
 import { isPieceNotice } from "@/lib/notification-suppression";
+import { isHelpOpen } from "@/lib/open-help";
+import {
+	isSame,
+	type Named,
+	type OpenScreens,
+	type SheetToClose,
+	sheetsOnTap,
+} from "@/lib/sheets-on-tap";
 
 export interface TapResponse {
 	notification: {
+		date: number;
 		request: {
 			identifier: string;
 			content: { body?: string | null; data?: Record<string, unknown> | null };
@@ -27,7 +37,10 @@ export function subscribeToNotificationTaps<R extends TapResponse>(
 	onTap: (response: R) => void
 ): () => void {
 	const launch = source.getLast();
-	const launchId = launch?.notification.request.identifier ?? null;
+	// By its date too: a chat push's identifier is what it is about, so a later one can have the same.
+	const isLaunch = ({ notification: { date, request } }: R) =>
+		launch?.notification.date === date &&
+		launch.notification.request.identifier === request.identifier;
 
 	// The native cache holds the most recent response, warm taps included, and is
 	// replayed to the next subscriber (every `(protected)` remount). Clear it once acted on.
@@ -37,7 +50,7 @@ export function subscribeToNotificationTaps<R extends TapResponse>(
 	};
 
 	const subscription = source.subscribe((response) => {
-		if (response.notification.request.identifier === launchId) {
+		if (isLaunch(response)) {
 			return;
 		}
 		consume(response);
@@ -63,10 +76,15 @@ type PieceNoticeParams = {
 
 export type TapNavigation =
 	| {
-			action: "navigate";
+			action: "dismissTo" | "navigate";
 			href:
 				| ReturnType<typeof chatNotificationRoute>
 				| "/connect"
+				| { params: { requests: string }; pathname: "/connect" }
+				| {
+						params: { requestId: string };
+						pathname: "/chat/request/[requestId]";
+				  }
 				| "/(protected)/achievements"
 				| "/(protected)/letters"
 				| "/(protected)/kits"
@@ -81,7 +99,7 @@ export type TapNavigation =
 	  }
 	| { action: "home" }
 	| {
-			action: "push";
+			action: "navigate" | "push";
 			href:
 				| "/(protected)/quotes"
 				| {
@@ -102,8 +120,12 @@ export type TapNavigation =
 
 export interface NotificationTapPlan {
 	banner?: { content: string; notificationId: string };
+	/** The sheets to close first, only ever with a `navigation`. */
+	closes?: readonly SheetToClose[];
 	logId?: string;
 	navigation?: TapNavigation;
+	/** The tap left them where they were, and this is there for them in Connect. */
+	waits?: Waits;
 }
 
 const HOME: TapNavigation = { action: "home" };
@@ -122,13 +144,105 @@ const GIFT_CLAIMED = "gift_claimed";
 
 const REFLECT = "/reflect";
 
+type Href = Extract<
+	TapNavigation,
+	{ action: "dismissTo" | "navigate" }
+>["href"];
+type ChatType = Parameters<typeof chatNotificationRoute>[0];
+
+const OPENS_CHAT: ReadonlySet<ChatType> = new Set([
+	"chat_accepted",
+	"chat_announcement",
+	"chat_message",
+	"chat_picked_back_up",
+]);
+
+/** What is in Connect for them, for those that can lead there. */
+const WAITS: Partial<Record<ChatType, Waits>> = {
+	chat_accepted: "answer",
+	chat_declined: "answer",
+	chat_expired: "news",
+	chat_request: "request",
+};
+
+/** Only Chat v1's pushes name a `requestId`. The older ones have it as `conversationId`. */
+function chatHref(
+	type: ChatType,
+	data: Record<string, unknown>,
+	tappedAt: number
+): Href | undefined {
+	const idIn = (key: string) =>
+		typeof data[key] === "string" ? data[key] : "";
+	const conversationId = idIn("conversationId");
+	const requestId = idIn("requestId");
+	if (requestId && type === "chat_request") {
+		return { params: { requestId }, pathname: "/chat/request/[requestId]" };
+	}
+	if (requestId && !OPENS_CHAT.has(type)) {
+		// What became of it is over the chats.
+		return { params: { requests: String(tappedAt) }, pathname: "/connect" };
+	}
+	if (conversationId || !OPENS_CHAT.has(type)) {
+		return chatNotificationRoute(type, conversationId, tappedAt);
+	}
+	// It names no chat: the new one is first in the list.
+	return type === "chat_accepted" ? "/connect" : undefined;
+}
+
+/** Where it leads, by the name its route has in `SHEETS_ON_TAP`. */
+function screenOf(navigation: TapNavigation): Named | undefined {
+	if (navigation.action === "home") {
+		return;
+	}
+	const { href } = navigation;
+	const { params, pathname } =
+		typeof href === "string" ? { params: undefined, pathname: href } : href;
+	return { name: pathname.replace("/(protected)", "").slice(1), params };
+}
+
+/**
+ * Where a tap leads, and what it closes on the way. `root` is the app's navigation state, which
+ * says what is open beneath `pathname`.
+ */
 export function notificationTapPlan(
 	data: Record<string, unknown> | null | undefined,
 	body: string | null | undefined,
 	tappedAt: number,
-	pathname: string
+	pathname: string,
+	root?: OpenScreens
+): NotificationTapPlan {
+	const plan = whereItLeads(data, body, tappedAt, pathname, root);
+	const { navigation } = plan;
+	if (!navigation) {
+		return plan;
+	}
+	const to = screenOf(navigation);
+	const { closes, front } = sheetsOnTap(root, to);
+	// `push` puts a second copy over the letter it is about.
+	const there = navigation.action === "push" && isSame(front, to);
+	return {
+		...plan,
+		...(closes.length > 0 && { closes }),
+		...(there && { navigation: { ...navigation, action: "navigate" } }),
+	};
+}
+
+function whereItLeads(
+	data: Record<string, unknown> | null | undefined,
+	body: string | null | undefined,
+	tappedAt: number,
+	pathname: string,
+	root: OpenScreens | undefined
 ): NotificationTapPlan {
 	const plan: NotificationTapPlan = {};
+	const { front, keeps, stays } = sheetsOnTap(root);
+	/** Crisis help drawn inside a page. */
+	const help = isHelpOpen();
+	const heldHere = !root && isHeldRoute(pathname);
+	/** That, a held screen or a sheet that stays: the tap takes nothing away here. */
+	const held = help || keeps || heldHere;
+	/** A tap that only opens the app takes them nowhere from here. */
+	const settled = held || [pathname, `/${front?.name}`].includes(REFLECT);
 
 	const logId = typeof data?.logId === "string" ? data.logId : undefined;
 	if (logId && data?.type !== "achievement") {
@@ -136,18 +250,20 @@ export function notificationTapPlan(
 	}
 
 	const type = data?.type;
-	if (isChatNotificationType(type)) {
-		const conversationId =
-			typeof data?.conversationId === "string" ? data.conversationId : "";
-		const opensThread = type === "chat_accepted" || type === "chat_message";
-		if (conversationId || !opensThread) {
-			plan.navigation = {
-				action: "navigate",
-				href: chatNotificationRoute(type, conversationId, tappedAt),
-			};
-		} else if (type === "chat_accepted") {
-			// From Chat v1, which has no chat to name in it yet: the chat is first in the list (#1322).
-			plan.navigation = { action: "navigate", href: "/connect" };
+	if (data && isChatNotificationType(type)) {
+		const href = chatHref(type, data, tappedAt);
+		if (href) {
+			const path = typeof href === "string" ? href : href.pathname;
+			const toChats = path === "/connect";
+			// Connect is a tab, at the bottom of the stack: `dismissTo` takes away what is over it, and
+			// `navigate` opens a second set of tabs, which iOS has no way back from. So over what must
+			// stay the tap goes nowhere. A chat may go: it keeps its words, and is in the list that opens.
+			const goesNowhere = toChats && (help || stays || heldHere);
+			if (goesNowhere) {
+				plan.waits = WAITS[type];
+			} else {
+				plan.navigation = { action: toChats ? "dismissTo" : "navigate", href };
+			}
 		}
 	} else if (data?.screen === "quotes") {
 		const quote = typeof data.quoteId === "string" ? data.quoteId : "";
@@ -157,7 +273,7 @@ export function notificationTapPlan(
 				? { params: { quote }, pathname: "/(protected)/quotes" }
 				: "/(protected)/quotes",
 		};
-	} else if (data?.type === "domain_unlock" && !isHeldRoute(pathname)) {
+	} else if (data?.type === "domain_unlock" && !held) {
 		plan.navigation = { action: "push", href: "/profile/insights" };
 	} else if (data?.type === LETTER_FOR_YOU) {
 		const letterId = typeof data.letterId === "string" ? data.letterId : "";
@@ -203,8 +319,7 @@ export function notificationTapPlan(
 		data?.type === "gentle_return" &&
 		typeof data.cardId === "string" &&
 		data.cardId &&
-		!isHeldRoute(pathname) &&
-		pathname !== REFLECT
+		!settled
 	) {
 		// An event check-in's push (#1249) opens its card's check-in; older
 		// builds land on Today, where the card waits.
@@ -220,8 +335,7 @@ export function notificationTapPlan(
 			data?.type === "pattern_nudge" ||
 			data?.type === "milestone" ||
 			data?.type === "streak_milestone") &&
-		!isHeldRoute(pathname) &&
-		pathname !== REFLECT
+		!settled
 	) {
 		plan.navigation = HOME;
 	}

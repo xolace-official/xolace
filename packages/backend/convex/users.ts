@@ -2,10 +2,12 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import { mutation, query } from "./_generated/server";
 import { awardAchievement } from "./achievements/award";
+import { askAtSignIn, askAtSignUp } from "./chat/moderation/returning";
 import { clerkDeletionInFlight } from "./jobs/clerkUserDeletion";
 import { rankInsert } from "./lib/aggregates";
 import { requireAuth } from "./lib/auth";
 import { generateDisplayName } from "./lib/displayName";
+import { forgetPreviewCredentials } from "./lib/pushNotifications";
 import { clientNow, queryNowArg } from "./lib/queryClock";
 import { rateLimiter } from "./lib/rateLimits";
 import { preferencesDocValidator } from "./lib/validators";
@@ -102,6 +104,7 @@ export const getOrCreate = mutation({
 					}
 				);
 			}
+			await askAtSignIn(ctx, existingUser);
 			return existingUser._id;
 		}
 
@@ -154,6 +157,7 @@ export const getOrCreate = mutation({
 			tokenIdentifier: identity.tokenIdentifier,
 			updatedAt: now,
 		});
+		await askAtSignUp(ctx, { _id: userId, emotionalProfileId: profileId });
 
 		const consentTypes = [
 			"reflection_pool_contribution",
@@ -305,13 +309,15 @@ export const getFullContext = query({
 export const requestDeletion = mutation({
 	args: {},
 	handler: async (ctx) => {
-		const { user } = await requireAuth(ctx);
+		const { profile, user } = await requireAuth(ctx);
 
 		await ctx.db.patch("users", user._id, {
 			accountStatus: "deleted",
 			deletionRequestedAt: Date.now(),
 			updatedAt: Date.now(),
 		});
+		// Signing in again before the purge brings the account back, but not these.
+		await forgetPreviewCredentials(ctx, profile._id);
 
 		return null;
 	},

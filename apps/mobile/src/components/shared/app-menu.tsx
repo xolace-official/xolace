@@ -13,6 +13,7 @@ import {
 	useLayerPortal,
 } from "@/components/shared/layer-portal";
 import { findVariant, themeVariant } from "@/design/themes";
+import { useClosesOnTap } from "@/lib/open-boxes";
 
 /** One row of an `AppMenu`. */
 export interface AppMenuItem<K extends string> {
@@ -91,6 +92,7 @@ export function AppMenu<K extends string>({
 		onOpen?.(next);
 	};
 	useCloseOnLayerBack(open, close);
+	useClosesOnTap(open, close);
 	return (
 		<Menu
 			isDisabled={isDisabled}

@@ -214,6 +214,13 @@ export interface ItemWords {
 export const wordsReady = (words: ItemWords) =>
 	words.name.trim() !== "" && words.whenToUse.trim() !== "";
 
+/** Nothing in it was changed. */
+export const isSameWords = (one: ItemWords, other: ItemWords) =>
+	one.name === other.name &&
+	one.whenToUse === other.whenToUse &&
+	one.howToTell === other.howToTell &&
+	(one.note ?? "") === (other.note ?? "");
+
 /** Picks or unpicks a need; a fourth is ignored. */
 export function toggleNeed(kit: MakeKit, slug: string): MakeKit {
 	if (kit.needs.includes(slug)) {

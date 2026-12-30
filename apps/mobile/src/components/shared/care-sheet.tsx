@@ -13,6 +13,7 @@ import { PressScale } from "@/components/shared/press-scale";
 import { useThemeFaces } from "@/design/fonts";
 import { REDUCED_FADE_MS } from "@/design/springs";
 import { CHAT_V1 } from "@/lib/chat-v1";
+import { useHoldsForHelp } from "@/lib/open-help";
 import { rosterHref } from "@/lib/xolacer-paths";
 import { SHEET_MS, SheetFade } from "./sheet-fade";
 
@@ -41,15 +42,15 @@ export function CareSheet({
 	open,
 	reduced,
 	onClose,
-	onLeave,
 }: {
 	copy: CareCopy;
 	from: "letter" | "piece" | "gift" | "kit_words";
 	open: boolean;
 	reduced: boolean;
+	/** Also as they go to any of the three, so nothing is held open behind them. */
 	onClose: () => void;
-	onLeave?: () => void;
 }) {
+	useHoldsForHelp(open);
 	const insets = useSafeAreaInsets();
 	const faces = useThemeFaces();
 	const title = useRef<ComponentRef<typeof AppText>>(null);
@@ -70,7 +71,7 @@ export function CareSheet({
 		return () => clearTimeout(t);
 	}, [open, reduced]);
 	const leave = (to: Href, dismiss = false) => {
-		onLeave?.();
+		onClose();
 		if (dismiss) {
 			router.dismissTo(to);
 		} else {

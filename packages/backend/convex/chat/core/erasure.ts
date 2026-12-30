@@ -2,6 +2,8 @@ import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 
 const PURGE_BATCH = 100;
+/** Of what holds a message's words, at up to 100,000 bytes each. */
+const WORDS_BATCH = 25;
 
 /** Deletes a conversation and all in it, a batch a call. False: call again for the rest. */
 export async function purgeConversation(
@@ -13,7 +15,7 @@ export async function purgeConversation(
 		.withIndex("by_conversation_and_seq", (q) =>
 			q.eq("conversationId", conversationId)
 		)
-		.take(PURGE_BATCH);
+		.take(WORDS_BATCH);
 	for (const item of items) {
 		await ctx.db.delete("chat_items", item._id);
 	}
@@ -22,14 +24,14 @@ export async function purgeConversation(
 		.withIndex("by_conversation_profile_and_open", (q) =>
 			q.eq("conversationId", conversationId)
 		)
-		.take(PURGE_BATCH);
+		.take(WORDS_BATCH);
 	for (const edit of edits) {
 		await ctx.db.delete("chat_edits", edit._id);
 	}
 	const removed = await ctx.db
 		.query("chat_removed_text")
 		.withIndex("by_conversation", (q) => q.eq("conversationId", conversationId))
-		.take(PURGE_BATCH);
+		.take(WORDS_BATCH);
 	for (const text of removed) {
 		await ctx.db.delete("chat_removed_text", text._id);
 	}
@@ -68,7 +70,8 @@ export async function purgeConversation(
 		await ctx.db.delete("chat_typing", row._id);
 	}
 	if (
-		[items, edits, removed, members, reactions, states, typing].some(
+		[items, edits, removed].some((rows) => rows.length === WORDS_BATCH) ||
+		[members, reactions, states, typing].some(
 			(rows) => rows.length === PURGE_BATCH
 		)
 	) {

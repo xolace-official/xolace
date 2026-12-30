@@ -1,5 +1,8 @@
 import { useState } from "react";
 import { create, type StoreApi, type UseBoundStore } from "zustand";
+import { clearChatFromTray } from "@/lib/notification-tray";
+import { wipeReplies } from "@/modules/chat-push";
+import { forgetCredential, takeUpCredential } from "../push/credential";
 import {
 	type ChatDb,
 	deleteChatDb,
@@ -136,9 +139,17 @@ function resetChatLocalData(stays: boolean): Promise<void> {
 	useOwner.setState(stays ? { closed: true } : { closed: false, is: null });
 	useGenerations.setState({ first: stays ? first : next, now: next });
 	useOpening.setState(false, true);
+	clearChatFromTray();
+	wipeReplies();
 	for (const part of parts) {
 		part.reset(stays);
 	}
+	// Until it is gone a message can still be shown to them, and a reply written: both go once more.
+	const credentialGone = forgetCredential().finally(() => {
+		clearChatFromTray();
+		wipeReplies();
+	});
+	credentialGone.catch(() => undefined);
 	// The last step deletes it again, and says so if it can't.
 	const forgotten = forgetChatKey().catch(() => undefined);
 	return after(async () => {
@@ -152,6 +163,8 @@ function resetChatLocalData(stays: boolean): Promise<void> {
 			// Deleting it says whether it is still open.
 		}
 		await deleteChatDb();
+		// Not deleted again, or it could be the next person's.
+		await credentialGone;
 	});
 }
 
@@ -210,6 +223,8 @@ function load(userId: string, mine: number): Promise<void> {
 		}
 	});
 	save();
+	// While the key store gives nothing out, nor does it to the push code.
+	takeUpCredential(userId).catch(() => undefined);
 	return loaded;
 }
 
@@ -219,6 +234,8 @@ export interface ChatPart<T> {
 	/** What is kept, once that of earlier runs has been read. */
 	kept: () => Promise<T>;
 	now: () => T;
+	/** What the database has of it, once it is done with what was asked of it. */
+	saved: () => Promise<T>;
 	use: UseBoundStore<StoreApi<T>>;
 }
 
@@ -291,6 +308,7 @@ export function chatPart<T extends object>({
 		},
 		kept: () => settled.then(use.getState),
 		now: use.getState,
+		saved: () => settled.then(() => saved),
 		use,
 	};
 }

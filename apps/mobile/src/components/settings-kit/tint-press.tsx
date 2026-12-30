@@ -14,6 +14,7 @@ const FADE_BACK = { duration: S.pressFadeMs, ...PLAY_AS_CHOSEN };
 
 export function TintPress({
 	children,
+	disabled,
 	onPress,
 	tint = "bg-surface-secondary",
 	className,
@@ -24,13 +25,18 @@ export function TintPress({
 	testID,
 }: {
 	children: ReactNode;
+	disabled?: boolean;
 	onPress?: () => void;
 	tint?: string;
 	className?: string;
 	style?: ViewStyle;
 	accessibilityLabel?: string;
 	accessibilityRole?: "button" | "radio";
-	accessibilityState?: { selected?: boolean; checked?: boolean };
+	accessibilityState?: {
+		checked?: boolean;
+		disabled?: boolean;
+		selected?: boolean;
+	};
 	/** For E2E flows (Argent selects by it). */
 	testID?: string;
 }) {
@@ -42,6 +48,7 @@ export function TintPress({
 			accessibilityRole={accessibilityRole}
 			accessibilityState={accessibilityState}
 			className={className}
+			disabled={disabled}
 			onPress={() => {
 				Presets.System.selection();
 				onPress?.();

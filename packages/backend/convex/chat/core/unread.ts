@@ -134,6 +134,21 @@ export async function stopCounting(
 }
 
 /**
+ * Takes that mark off for everyone, once nothing of what they hadn't read is left: the person who
+ * wrote it is gone. A mark they made themselves stays.
+ */
+export async function clearEndMarks(
+	ctx: MutationCtx,
+	conversationId: Id<"chat_conversations">
+): Promise<void> {
+	for await (const state of statesIn(ctx, conversationId)) {
+		if (state.unreadAtEnd) {
+			await ctx.db.patch("chat_states", state._id, UNMARKED);
+		}
+	}
+}
+
+/**
  * Counts afresh for everyone in the conversation, from where each had read to. Call it in the
  * mutation that reopens a chat or lets a member back in, once the rows say so. In a
  * chat that is still ended it does nothing. The mark that ending it left goes: the count says it.
@@ -278,7 +293,7 @@ export const receiptOf = async (
  * Neither position moves back. "Marked unread" goes too, unless someone else's message came after
  * the item: an ended chat has only that mark to say so. A read that was `queued` on a phone, and
  * takes them no further, leaves it: they may have marked the chat since. An item with no ordinal (still pending, blocked, or a private card)
- * or from another conversation changes nothing.
+ * or from another conversation changes nothing. True when it took them further.
  */
 export async function markReadThrough(
 	ctx: MutationCtx,
@@ -292,7 +307,7 @@ export async function markReadThrough(
 		receiptsSince: number | null;
 		throughItemId: Id<"chat_items">;
 	}
-): Promise<void> {
+): Promise<boolean> {
 	const item = await ctx.db.get("chat_items", throughItemId);
 	const state = await stateFor(ctx, conversation._id, member.profileId);
 	if (
@@ -300,7 +315,7 @@ export async function markReadThrough(
 		item?.conversationId !== conversation._id ||
 		item.ordinal === undefined
 	) {
-		return;
+		return false;
 	}
 	const isLast = item.ordinal === conversation.lastOrdinal;
 	const isFurther = item.ordinal > state.readOrdinal;
@@ -327,6 +342,7 @@ export async function markReadThrough(
 			receiptOrdinal: item.ordinal,
 		});
 	}
+	return isFurther;
 }
 
 /** Shows the conversation as unread in the person's own list. Their count doesn't change. */
@@ -339,6 +355,61 @@ export async function markUnreadFor(
 		await ctx.db.patch("chat_states", state._id, { markedUnread: true });
 	}
 }
+
+/** Whether pushes about it only change the number on their icon, for now or for good. */
+export const isMuted = (
+	state: Doc<"chat_states"> | null,
+	now: number
+): boolean =>
+	state?.mute !== undefined &&
+	(state.mute.until ?? Number.POSITIVE_INFINITY) > now;
+
+/** They were just told of this item with a push that sounds. */
+export const markPushed = (
+	ctx: MutationCtx,
+	{ _id }: Doc<"chat_states">,
+	now: number,
+	itemId: Id<"chat_items">
+): Promise<void> =>
+	ctx.db.patch("chat_states", _id, {
+		lastPushedAt: now,
+		lastPushedItemId: itemId,
+	});
+
+/**
+ * Whether someone who has read this far has read what that push was about. An event has the
+ * ordinal of the message before it: only between those two does `seq` say which came later.
+ */
+export async function isPushedRead(
+	ctx: QueryCtx,
+	{ conversationId, lastPushedItemId }: Doc<"chat_states">,
+	throughItemId: Id<"chat_items">
+): Promise<boolean> {
+	const through = await ctx.db.get("chat_items", throughItemId);
+	if (
+		through?.conversationId !== conversationId ||
+		through.ordinal === undefined
+	) {
+		return false;
+	}
+	const pushed =
+		lastPushedItemId && (await ctx.db.get("chat_items", lastPushedItemId));
+	const { ordinal = 0, seq = 0 } = pushed || {};
+	return (
+		through.ordinal > ordinal ||
+		(through.ordinal === ordinal && through.seq >= seq)
+	);
+}
+
+/** They have read what it was about, so the next may sound at once. */
+export const forgetPushed = (
+	ctx: MutationCtx,
+	{ _id }: Doc<"chat_states">
+): Promise<void> =>
+	ctx.db.patch("chat_states", _id, {
+		lastPushedAt: undefined,
+		lastPushedItemId: undefined,
+	});
 
 /** Mutes it, or with no `mute` turns it back on. It is counted as unread all the same. */
 export async function muteFor(

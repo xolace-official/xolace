@@ -21,7 +21,12 @@ export function ChatPeek({ row }: { row: ChatRow }) {
 	return (
 		<View className="gap-3 bg-background p-4" style={{ width: WIDTH }}>
 			<View className="flex-row items-center gap-3">
-				<PersonAvatar name={name} photoUrl={row.avatarUrl} size={FACE} />
+				<PersonAvatar
+					deleted={row.deleted}
+					name={name}
+					photoUrl={row.avatarUrl}
+					size={FACE}
+				/>
 				<View className="flex-1">
 					<AppText numberOfLines={1} variant="subhead" weight="semibold">
 						{name}

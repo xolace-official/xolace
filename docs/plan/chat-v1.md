@@ -111,7 +111,7 @@ thread is opened.
 | `access` | `"read_write" \| "read_only" \| "none"` | Projected from the kind's status by the kind. `none` and not-a-member read the same: not found |
 | `nameShown` | string | The name others see (a camper tag, a Xolacer's display name). Opaque to the core; the core never reads a real name |
 | `joinedAtSeq` | number | Lower bound of what this member sees |
-| `state` | `"active" \| "left" \| "removed"` | Kept after leaving |
+| `state` | `"active" \| "left" \| "removed" \| "account_deleted"` | Kept after leaving |
 
 Indexes: `by_conversation_and_profile`, `by_profile_and_state`, `by_conversation`.
 
@@ -129,6 +129,7 @@ mark-read never re-runs roster reads (ADR 0015).
 | `markedUnread` | optional boolean | Set by swipe-right "unread", and as a chat ends with something unread (§4); cleared by `markRead`. Shows the row as unread with no count |
 | `unreadAtEnd` | optional number | What `unread` was as the chat ended, when that alone set `markedUnread`. The mark goes once nothing is left to read, or the chat is reopened; one the person made themselves stays |
 | `lastPushedAt` | optional number | The 2-minute push window, per person per conversation |
+| `lastPushedItemId` | optional id | What sounded: a message, or the chat picked back up. Reading it ends the window (§7.2) |
 
 Indexes: `by_conversation_and_profile`, `by_profile_and_unread` (the badge).
 
@@ -235,10 +236,13 @@ Named `moderation_*`, not `chat_*`, so they sit outside the core's wall.
   `status` (`open | actioned | dismissed`), `action?`, `createdAt`, `resolvedAt?`,
   `resolvedByClerkUserId?`, `reporterToldAt?`, `countedFrom?` (the seeker, where it counts towards
   a pause), `raisedAt?` (when it last told staff of a worry), `alertedAt?` (when staff were sent
-  an email about it). Indexes:
+  an email about it), `purgeAfter?` (when the next of what a closed one keeps goes),
+  `heardIn?` (§5.6), `incident?` (what keeps a deleted reporter's reports of one person
+  counting as one). Indexes:
   `by_status_priority_and_createdAt`, `by_subject_and_createdAt`, `by_reporter_and_clientId`,
   `by_item_source_and_reason`, `by_reporter_status_and_said`,
-  `by_reporter_subject_conversation_and_raisedAt`, `by_subject_status_countedFrom_and_createdAt`.
+  `by_reporter_subject_conversation_and_raisedAt`, `by_subject_status_countedFrom_and_createdAt`,
+  `by_purgeAfter`.
   Whatever a new report looks up is found by one of these: reports are never read through, so
   that no number of them stops the next.
 - **`moderation_snapshots`**: the evidence snapshot. `reportId`, `editId?` (the edit a late check
@@ -248,23 +252,34 @@ Named `moderation_*`, not `chat_*`, so they sit outside the core's wall.
 - **`moderation_notes`**: staff notes on a report. `reportId`, `staffClerkUserId`, `text`,
   `at`. Never in the timeline.
 - **`moderation_restrictions`**: `profileId`, `kind` (`restrict | ban`), `until?` (none on
-  a ban), `endsAt?` (`until`, or infinity on a ban, so that those in force are one range),
-  `reportId?`, `by` (`staff | auto`), `byClerkUserId?`, `createdAt`, `liftedAt?`.
+  a ban, but for its year once its account is deleted or it came back), `endsAt?` (`until`, or
+  infinity on a ban that has none, so that those in force are one range),
+  `reportId?`, `by` (`staff | auto`), `byClerkUserId?`, `createdAt`, `liftedAt?`,
+  `accountDeletedAt?` (their account is gone: the row stays only while it holds their words, or a
+  ban has a record), `returnOf?` (the ban that this one came back from), `signInsRead?`.
   Every `restrict` row is a strike, unless it was lifted. Indexes:
-  `by_profile_and_createdAt`, `by_liftedAt_and_endsAt`.
+  `by_profile_and_createdAt`, `by_liftedAt_and_endsAt`, `by_accountDeletedAt`,
+  `by_profile_and_accountDeletedAt`, `by_returnOf`.
+- **`moderation_ban_codes`**: the record of a ban whose account is deleted (§5.6). `banId`,
+  `code`, `endsAt` (a year from the ban). Indexes: `by_code_and_ban`, `by_ban`, `by_endsAt`.
+- **`moderation_sign_in_checks`**: when someone was last held against those. `profileId`,
+  `askedAt`, `tries?`, `waitsUntil?` (chat is closed on a new account until then, or until Clerk
+  answers). Index: `by_profile`.
 
 ### 1.3 Widened existing tables
 
 - **`xolacer_conversations`** (`xolacers/tables.ts`): `conversationId?:
   v.id("chat_conversations")` (the core row, replacing `streamChannelId`, which is
   deprecated, not removed); `requestExpiresAt?` with index `by_status_and_requestExpiresAt`;
-  `blockedByProfileId?`; `closedReason` gains `account_deleted`.
+  `blockedByProfileId?`; `closedReason` gains `account_deleted`; `userDeletedAt?` and
+  `xolacerDeletedAt?` (that side's account is deleted), and `erasingSince?` while what they
+  left is being erased, with `wasOver?` where a block on Stream had ended the chat.
 - **`xolacer_profiles`**: `moderationPausedAt?` (two reports from different seekers, §5.4),
   `pauseLiftedAt?` (staff lifted it: reports from before don't count to the next),
   `chatBannedAt?`.
 - **`push_devices`** (`notifications/tables.ts`): `appVersion?`, `platform?`
-  (`ios | android`), `previewCredentialHash?`, `previewCredentialIssuedAt?`. Only rows
-  with `appVersion` get v1 chat pushes; only rows with `platform` get previews.
+  (`ios | android`), `canShowMessages?` (§7.3), `previewCredentialHash?`. Only rows with `appVersion` get v1 chat
+  pushes and may have a preview credential.
 - **`preferences`**: `notifications.chatPreviews?` (`name_and_message | name_only | none`,
   absent = `name_and_message`), written through `updateNotificationPrefs`;
   `chat?: { readReceipts?: boolean, introSeenAt?: number }`.
@@ -385,27 +400,24 @@ client treats an unknown `state` as `closed` and the conversation as readable. B
 ### 2.5 HTTP routes (`convex/http.ts`)
 
 For the native push code, which can't hold a Clerk session (ADR 0020,
-[Chat push previews and reply on Expo 58](https://github.com/xolace-official/xolace/issues/1288)).
-Both take `Authorization: Device <credential>`, are rate-limited per device, and refuse a
-credential whose `push_devices` row is retiring, removed, or re-registered by another
-user.
+[Chat push previews and reply on Expo 58](https://github.com/xolace-official/xolace/issues/1288)):
+`POST /chat/push/preview` and `POST /chat/push/reply`, with `Authorization: Device
+<credential>`. What each takes and answers is written beside the code, since store builds that
+never update call them: `convex/chat/pushRoutes.ts`.
 
-- `POST /chat/push/preview` `{ itemId }` → `{ senderName?, text?, avatarUrl?,
-  conversationId, canReply }`, trimmed to the person's preview setting. It re-checks that
-  the item is released, not deleted or hidden, and that the device's person can still see
-  it; otherwise it answers `fallback`. The text is the new text only, never a quoted
-  message; a card, or a part the build can't show, reads "Sent you something new" (ADR
-  0020).
-- `POST /chat/push/reply` `{ conversationId, clientId, text }` → calls the same internal
-  send as `api.chat.send`, so the reply is checked before delivery and deduped on
-  `clientId`. Answers `sent` or a refusal code.
+- **Preview** says no more than the chat would show that person at that moment, trimmed to their
+  preview setting. Whatever it can't show gets the same `fallback`, without why.
+- **Reply** goes through the same send as `api.chat.send`. It waits up to about 4 seconds for the
+  check before delivery and what follows from it, so that `sent` means it was delivered.
 
 ### 2.6 Push registration
 
-- `notifications.registerToken` gains optional `appVersion` and `platform` (ADR 0019).
+- `notifications.registerToken` gains optional `appVersion` and `platform` (ADR 0019), and
+  `canShowMessages`, which only an Android build that shows chat messages itself sends (§7.3).
 - New `notifications.issuePreviewCredential({ pushToken })` returns a fresh credential
-  once and stores only its hash. It rotates on every call. `removeToken`, retiring a
-  token, and a token re-registered by another user clear it.
+  once, with the address it is for, and stores only its hash. It rotates on every call.
+  `removeToken`, retiring a token, a token re-registered by another user or by a build from
+  before Chat v1, and a ban clear it (`convex/chat/previewCredential.ts`).
 
 ## 3. The send path
 
@@ -609,6 +621,10 @@ quiet.
   person it is an end like any other. Every query but `status`, which says `banned`, answers that there
   is nothing; every mutation refuses, but reporting, blocking and deleting one's own message. Lifting
   it gives chat back, and every chat that it ended stays ended.
+- **A ban outlives its account** by up to a year from its day (§5.6). A new account with the same
+  sign-in gets the same ban with that end, by itself. It is no strike, and lifting it on one account
+  lifts it on all, with any other ban tied to the same person by an account or a sign-in. `status` doesn't say that it ends.
+  Staff can still ban the new account for what was done there: that one is a ban like any other.
 - **Still being checked** when any of these lands: it never goes out (§6), and says why to its author.
 - **Nobody to act on:** no warning, restriction, ban or lock comes of a worry about someone's safety,
   nor a sanction of someone banned or whose account is deleted.
@@ -748,7 +764,7 @@ those of §5.2 and §5.4 with them. This is the record of that approval; the sou
 - **A report:** the snapshot (each open writes `chat_evidence_viewed`), the person's
   history (past reports, strikes, restrictions, Xolacer status), staff notes, and the
   actions: hide, warn, lock, restrict, ban, dismiss.
-- **Restrictions tab:** active restrictions, with Lift.
+- **Restrictions tab:** active restrictions, with Lift. A ban that came back is a row of its own.
 - **Alerts:** severe classifier hits and reports against a Xolacer email
   `ESCALATION_ALERT_TO`. Targets: 24 hours for those, 72 for the rest; the queue shows age.
 - The `admin` role is enough in v1.
@@ -761,19 +777,30 @@ those of §5.2 and §5.4 with them. This is the record of that approval; the sou
 - **Announcements** are kept indefinitely.
 - **Removed text** (`chat_removed_text`) is purged at `purgeAfter` by a daily sweep in
   `chat/moderation/` that first extends the hold while the author has an open report or
-  restriction (until resolved, plus 30 days), then asks the core to purge.
-- **A snapshot** is purged 30 days after its report resolves.
+  restriction (until resolved, plus 30 days; a ban has no end, so it counts from its day), then
+  asks the core to purge. An announcement has no author, so nothing extends it.
+- **A closed report** loses its snapshots and `otherText` together 30 days on, and its staff
+  notes a year on. Its row stays, with which words the check heard (`heardIn`).
+- **The same sweep** ends what a ban in force left open, while the switch is on.
 - **Account deletion** (switch on): the other person keeps the conversation and their own
   messages. The deleted person's messages move to `chat_removed_text` as
   `account_deleted` and show as tombstones; an `ended` timeline event is written;
   `closedReason: "account_deleted"`. This replaces today's purge of the whole
   `xolacer_conversations` row for both people (`lib/conversationErasure.ts`), which stays
-  in force while the switch is off.
+  in force while the switch is off. It is decided chat by chat, as the deletion comes to each,
+  and builds on Stream aren't shown one that was kept (`xolacers/accountDeletion.ts`). What
+  stopped the person (`moderation_restrictions`) stays as long as it holds their words. What the check said of a
+  message (`moderation_verdicts`, `chat_moderation_events`: no words, no name) goes with the chat.
+- **A banned person's sign-in** (`chat/moderation/banRecord.ts`): as their account is deleted, each
+  verified email and each Google and Apple account number is made into a code with
+  `CHAT_BAN_RECORD_KEY`, and nothing else of them is kept. It is made whatever the switch says. It
+  goes a year after the ban, or at once when staff lift it. Deleting the next account adds that
+  one's sign-ins to the same record, and its end stays.
 - **No AI but the check** (ADR 0016): chat never reaches Understanding, Memory, Xolacer
   suggestions, embeddings or model training. The boundary test enforces it: only
   `chat/core/` reads `chat_*`, and nothing under `ai/`, `memory/` or `understanding/`
   imports from `chat/`.
-- **"Delete all my data"** leaves chat alone, and the screen says so.
+- **"Delete all my data"** leaves chat alone, and the screen says so. A ban and its record stay too.
 - **Export** stays a request to privacy@ in v1; it covers what the person can still see,
   as the app shows it.
 - **Prod dashboard access:** the named people who can open the prod Convex dashboard are
@@ -835,7 +862,10 @@ and [Chat push previews and reply on Expo 58](https://github.com/xolace-official
 
 1. The master switch, then the existing chat toggle (chats, requests, announcements).
 2. Mute on the person's state row: a badge-only push.
-3. The 2-minute window (`lastPushedAt`): a message inside it sends a badge-only push.
+3. The 2-minute window (`lastPushedAt`): a message inside it sends a badge-only push. It ends
+   early once the person has read what sounded (`lastPushedItemId`), so the next message sounds
+   at once. Someone with two or more v1 phones keeps the full 2 minutes, or the
+   phone they aren't reading on would sound for every message (the owner, 29 December 2026).
 4. The preview setting: **Name and message** (default), **Name only**, **No name or
    message**. The server sends less when the setting asks for less.
 5. Only `push_devices` rows with `appVersion` (v1 builds) get the new types. Today's six
@@ -844,11 +874,14 @@ and [Chat push previews and reply on Expo 58](https://github.com/xolace-official
 ### 7.3 The payload
 
 - **iOS:** `mutableContent: true`, `categoryId` `chat_reply` when the composer state lets
-  the recipient send at push time (else `chat_message`), `threadId` = conversation id,
-  `collapseId` = item id. Title and body are today's fallback (the sender's name if the
+  the recipient send at push time (else `chat_message`), `collapseId` = item id. The push
+  component has no field for `threadId`: `data.conversationId` carries it, and the notification
+  service sets `threadIdentifier` (§7.4). Title and body are today's fallback (the sender's name if the
   setting allows it, and "Sent you a message").
-- **Android:** data-only, `priority: "high"`, with the same ids. The native service always
-  posts at least the fallback.
+- **Android:** data-only, `priority: "high"`, with the same ids, and only to a build that said
+  `canShowMessages` as it registered: any other would show nothing of it, so it gets an ordinary
+  notification. The native service always posts at least "Xolace", "You have a new message": the push
+  has no name in it, so neither has the fallback. A muted or quiet message is the badge push alone.
 - **Badge:** computed in the push job from Convex (§4).
 - **Read elsewhere:** moving your read position sends your other devices a badge-only push.
   Trays clear a conversation's notifications when the app comes to the foreground.
@@ -866,19 +899,48 @@ and [Chat push previews and reply on Expo 58](https://github.com/xolace-official
   declared under `extra.eas.build.experimental.ios.appExtensions`. It joins the widget's
   App Group, reads the credential from the shared keychain (`AFTER_FIRST_UNLOCK`), fetches
   `/chat/push/preview`, sets `threadIdentifier`, and returns an `INSendMessageIntent`
-  communication notification with the sender's picture. A Swift delegate wrapping
-  `expo-notifications` handles **Reply** in a background task and posts to
-  `/chat/push/reply`.
-- **Android:** a Kotlin `ChatMessagingService` subclassing `ExpoFirebaseMessagingService`
-  at a higher intent priority. It handles chat data-only pushes, fetches the preview, and
-  posts a `MessagingStyle` conversation notification with a `Person`, a shortcut and a
-  `RemoteInput` reply; every other push goes to `super`. A `BroadcastReceiver` plus a
-  WorkManager job posts the reply.
-- **Reply** needs the phone unlocked (`authenticationRequired` on iOS; the Android
-  equivalent). A refused or blocked reply posts a local notification: "Your message
-  wasn't sent. Open the chat to see why." It hands its `clientId` and text to the JS
-  outbox through a small shared store at next launch, where the bubble shows **Not sent**
-  or **Blocked**. Replying marks the chat read.
+  communication notification with the sender's picture. The intent is never donated, so iOS
+  learns of nobody they chat with. A Swift delegate wrapping `expo-notifications` handles
+  **Reply** in a background task and posts to `/chat/push/reply`. All of it is in
+  `modules/chat-push`; the plugin runs only where `EXPO_PUBLIC_CHAT_V1=1`, so other builds have no
+  extension and nothing new to sign.
+- **Android:** a Kotlin `ChatMessagingService` subclassing `ExpoFirebaseMessagingService`,
+  which asks to come last, so Firebase picks ours. It handles chat data-only pushes, fetches the
+  preview, and posts a `MessagingStyle` notification with a `Person` and a `RemoteInput` reply; every
+  other push goes to `super`. After 3 seconds it shows what it has, and puts the rest in its place
+  without a sound until 9; pushes that waited behind a slow one get less, since Firebase hands them
+  over one at a time. No shortcut goes with it, so it isn't under Android's "Conversations": a
+  shortcut would tell the phone's launcher, search and share sheet who they chat with. It stays off
+  watches (`setLocalOnly`). A `BroadcastReceiver` plus a WorkManager job posts the reply. The same
+  plugin puts both in the manifest, only where `EXPO_PUBLIC_CHAT_V1=1`.
+- **Reply** needs the phone unlocked (`authenticationRequired` on iOS, and on Android 12 and
+  later). An older Android may let one be written on a locked phone: it is neither sent nor kept, and
+  a notification says "Your message wasn't sent. Unlock your phone, then reply again." A refused or blocked reply posts a local notification: "Your message
+  wasn't sent. Open the chat to see why." One the server may have taken without the phone
+  hearing how it went is never called unsent (`convex/chat/pushRoutes.ts`). Once the phone has
+  stopped asking, one quiet notification says so: "Xolace", "We couldn't confirm your message was
+  sent. Open the chat to check." (the owner, 29 December 2026). It goes if the reply turns out to be
+  sent. On iOS it is set to come 30 seconds after the reply was written and called off when the end
+  is known, so it comes where the app was stopped halfway too. That one and a refused
+  one hand their `clientId` and text to the JS outbox through a small shared store, as soon as the
+  app is in front, never behind their back. The outbox sends it again under that `clientId`, and the bubble shows **Not sent** or
+  **Blocked** only once that says so. A blocked one isn't handed over: the server has it, and the
+  chat shows it. A reply carries the notification's `itemId`, and marks the chat read up to that
+  message once it is sent. Without one it marks nothing read.
+  On iOS each reply is a file of its own in the app's own folder from before it is sent until Xolace
+  has it, or else the outbox has it in its database. Where the phone can't write the file, it is
+  kept only while the app runs (`ReplyShelf.swift`).
+  Android does the same (`ReplyShelf.kt`), each file sealed with a key of the phone's key store. Its
+  job may run again after the phone stopped the app, maybe much later: it sends by itself only within 2
+  minutes of the writing, and otherwise says that it couldn't confirm and leaves the reply to the outbox.
+  Where the file can't be written it says so at once, until the end is known, and where it can't be
+  opened after a restart, once it has tried three times.
+- **A reply that is itself a crisis message** (the owner, 29 December 2026): its writer, and only
+  they, get a quiet notification on that phone, titled "Xolace": "There's something for you in
+  your chat." A tap opens the chat, where their help card waits. The reply route's answer says when
+  (`openChat`), and only where a card was given because of that reply. One that was blocked too
+  gets only "Your message wasn't sent. Open the chat to see why.", which leads to the same card.
+  Known: a card that comes after the route has answered brings no notification.
 - **The credential** is stored by JS after `issuePreviewCredential` into the App Group
   keychain (iOS) or encrypted shared preferences (Android), and removed by
   `resetChatLocalData` (§8.4).
@@ -1386,7 +1448,8 @@ Small gaps the tickets left. Change them in review if they're wrong.
 - **The text limit is 4,000 graphemes**, the same as an announcement's.
 - **Rate limits** (tune from logs): send, 60 a minute per author with a burst of 20, and
   20 a minute per author in one conversation; react, 60 a minute; report, 10 an hour; preview fetch, 120
-  a minute per device; reply, 20 a minute per device.
+  a minute per device; reply, 20 a minute per device, and 60
+  for asking again how one got on.
 - **Old builds get no session-end offer** after the flip, the same reasoning as `directory`
   returning `[]`.
 - **Chats blocked before the switch** carry over as pair blocks, hidden from both, since there
@@ -1399,8 +1462,8 @@ Small gaps the tickets left. Change them in review if they're wrong.
   trays remotely.
 - **The new code is mounted behind `EXPO_PUBLIC_CHAT_V1`** until M6, so `dev` stays
   releasable while v1 is built.
-- **The preview credential** comes from a new `issuePreviewCredential` mutation. This
-  overrides [Chat push previews and reply on Expo 58](https://github.com/xolace-official/xolace/issues/1288),
+- **The preview credential** comes from a new `issuePreviewCredential` action (a mutation's
+  random numbers come from a seed). This overrides [Chat push previews and reply on Expo 58](https://github.com/xolace-official/xolace/issues/1288),
   which said `registerToken` mints it: shipped builds already read `registerToken`'s
   return value, so changing it isn't additive.
 - **A deleted announcement** keeps its text in `chat_removed_text` for 30 days, like any

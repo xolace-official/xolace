@@ -1,5 +1,8 @@
 import { createContext, type ReactNode, use } from "react";
-import type { Reach } from "@/features/settings/notifications/copy";
+import type {
+	ChatPreviews,
+	Reach,
+} from "@/features/settings/notifications/copy";
 import type {
 	DailyQuote,
 	DailyQuoteSlot,
@@ -16,6 +19,7 @@ export interface Notifications {
 	actions: {
 		setReminders: (on: boolean) => void;
 		setChat: (on: boolean) => void;
+		setChatPreviews: (previews: ChatPreviews) => void;
 		setDailyQuote: (on: boolean) => void;
 		setDailyQuoteSlot: (slot: DailyQuoteSlot) => void;
 		setGifts: (on: boolean) => void;
@@ -33,6 +37,14 @@ export interface Notifications {
 		blocked: boolean;
 		reminders: boolean;
 		chat: boolean;
+		/** Null where there is nothing to choose: they aren't offered, or chat's pushes are off. */
+		chatPreviews: ChatPreviews | null;
+		/** Greys the choices: there is no connection, and none still being saved to take back. */
+		chatPreviewsLocked: boolean;
+		/** Why they can't choose now. */
+		chatPreviewsNeed?: string;
+		/** Under the choices: only for those with the app lock on. */
+		chatPreviewsNote: string | null;
 		dailyQuote: DailyQuote;
 		gifts: boolean | null;
 		letters: boolean | null;
@@ -57,12 +69,14 @@ export function NotificationsProvider({
 }
 
 export function NotificationsData({
+	appLockOn,
 	reachMeOn,
 	gifts,
 	letters,
 	pieces,
 	children,
 }: {
+	appLockOn: boolean;
 	reachMeOn: ReachMeOn | null;
 	gifts: ComposedSwitch;
 	letters: ComposedSwitch;
@@ -71,7 +85,7 @@ export function NotificationsData({
 }) {
 	return (
 		<NotificationsProvider
-			value={useNotifications(reachMeOn, { gifts, letters, pieces })}
+			value={useNotifications(reachMeOn, { gifts, letters, pieces }, appLockOn)}
 		>
 			{children}
 		</NotificationsProvider>

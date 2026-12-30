@@ -2,11 +2,14 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import {
+	action,
+	env,
 	internalMutation,
 	internalQuery,
 	mutation,
 	query,
 } from "./_generated/server";
+import { hashOf, mint } from "./chat/previewCredential";
 import { noteQuoteOpened } from "./dailyQuotes/opened";
 import { eventToAskAbout } from "./jobs/gentleReturnEvent";
 import { requireAuth } from "./lib/auth";
@@ -21,6 +24,7 @@ import {
 	pushNotifications,
 } from "./lib/pushNotifications";
 import { clientNow, queryNowArg } from "./lib/queryClock";
+import { pushPlatformValidator } from "./lib/validators";
 import { openMemory, readUnderstandings } from "./memory/gate";
 import { openEscalationCard } from "./outreach/escalationHold";
 import type { OutreachIntent } from "./outreach/validators";
@@ -172,6 +176,8 @@ export const schedule = internalMutation({
  */
 export const registerToken = mutation({
 	args: {
+		/** Only a build with Chat v1 in it says this: it is what its pushes go by (ADR 0019). */
+		appVersion: v.optional(v.string()),
 		/**
 		 * `false`: register this device and change no preference. Absent keeps
 		 * the first-grant auto-enable below, which shipped builds rely on.
@@ -179,6 +185,9 @@ export const registerToken = mutation({
 		autoEnable: v.optional(v.boolean()),
 		/** This build draws a `kitItem` on a check-in's next step (#1252). */
 		canShowKitItem: v.optional(v.literal(true)),
+		/** This build's own push code shows a chat message (Android, `chat/push.ts`). */
+		canShowMessages: v.optional(v.literal(true)),
+		platform: v.optional(pushPlatformValidator),
 		pushToken: v.string(),
 	},
 	handler: async (ctx, args) => {
@@ -207,16 +216,28 @@ export const registerToken = mutation({
 		);
 		if (deviceId) {
 			await ctx.db.patch("push_devices", deviceId, {
+				appVersion: args.appVersion,
+				// The app sets its own number as it opens.
+				badge: undefined,
 				canShowKitItem: args.canShowKitItem,
+				canShowMessages: args.canShowMessages,
 				lastRegisteredAt: now,
+				platform: args.platform,
+				// A build from before Chat v1 would leave it behind on the phone.
+				...(args.appVersion === undefined && {
+					previewCredentialHash: undefined,
+				}),
 				retiringSince: undefined,
 			});
 		} else {
 			deviceId = await ctx.db.insert("push_devices", {
+				appVersion: args.appVersion,
 				...(args.canShowKitItem && { canShowKitItem: true as const }),
+				...(args.canShowMessages && { canShowMessages: true as const }),
 				emotionalProfileId: profile._id,
 				expoPushToken: args.pushToken,
 				lastRegisteredAt: now,
+				platform: args.platform,
 			});
 		}
 
@@ -261,6 +282,34 @@ export const registerToken = mutation({
 		return null;
 	},
 	returns: v.null(),
+});
+
+/**
+ * What this phone's push code shows for itself, since it can't sign in: a new one each time, which
+ * takes the last one's place and is never told again (`chat/previewCredential.ts`). Null when the
+ * phone isn't registered to the caller, or has no Chat v1 in it. An action, as `mint` says.
+ */
+export const issuePreviewCredential = action({
+	args: { pushToken: v.string() },
+	handler: async (
+		ctx,
+		{ pushToken }
+	): Promise<{ credential: string; url: string } | null> => {
+		const credential = mint();
+		const isKept: boolean = await ctx.runMutation(
+			internal.chat.previewCredential.keep,
+			{ hash: await hashOf(credential), pushToken }
+		);
+		return isKept ? { credential, url: env.CONVEX_SITE_URL } : null;
+	},
+	returns: v.union(
+		v.null(),
+		v.object({
+			credential: v.string(),
+			/** Where its routes are (`chat/pushRoutes.ts`): it is only good there. */
+			url: v.string(),
+		})
+	),
 });
 
 /**

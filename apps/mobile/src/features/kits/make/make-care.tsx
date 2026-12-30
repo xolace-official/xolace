@@ -16,7 +16,6 @@ export function MakeCare() {
 			copy={MAKE_KIT.care}
 			from="kit_words"
 			onClose={actions.closeCare}
-			onLeave={actions.closeCare}
 			open={care && inFront}
 			reduced={useEffectiveReducedMotion()}
 		/>

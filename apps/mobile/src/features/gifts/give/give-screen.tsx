@@ -44,7 +44,6 @@ export function GiveScreen({ toGiven }: { toGiven?: string }) {
 				copy={GIFTS_COPY.give.care}
 				from="gift"
 				onClose={actions.closeCare}
-				onLeave={actions.closeCare}
 				open={state.care}
 				reduced={reduced}
 			/>

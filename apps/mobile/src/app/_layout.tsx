@@ -26,7 +26,6 @@ import { useRequiredUpdate } from "@/features/app-update/use-required-update";
 import { useUpdatePrompt } from "@/features/app-update/use-update-prompt";
 import { useSyncCountry } from "@/features/care/help/use-sync-country";
 import { useChatLocalData } from "@/features/chat/cache/use-chat-local-data";
-import { useDropDraftsWhileSignedOut } from "@/features/feedback/use-drop-drafts-while-signed-out";
 import { AppStatusBar } from "@/features/launch/app-status-bar";
 import { LaunchCover } from "@/features/launch/launch-cover";
 import { LaunchHold } from "@/features/launch/launch-hold";
@@ -43,6 +42,7 @@ import { ReflectDraftGuard } from "@/lib/reflect-draft";
 import { outsideSheet } from "@/lib/root-screen";
 import { OBSERVE_FILTERED_PARAMS, screenName } from "@/lib/screen-name";
 import { ChatLocalDataGuard } from "@/lib/stream-chat/chat-local-data-guard";
+import { useDropWordsWhileSignedOut } from "@/lib/use-kept-words";
 import { usePostHogIdentity } from "@/lib/use-posthog-identity";
 import { NavThemeProvider } from "@/providers/nav-theme-provider";
 import { RootProvider } from "@/providers/root-provider";
@@ -144,7 +144,7 @@ const AppContent = () => {
 	});
 	const rootSheet = outsideSheet(useThemeColor("surface"));
 	useClearWidgetWhileSignedOut(isClerkLoaded && !isSignedIn);
-	useDropDraftsWhileSignedOut(isClerkLoaded && !isSignedIn);
+	useDropWordsWhileSignedOut(isClerkLoaded && !isSignedIn);
 	useChatLocalData(isClerkLoaded ? (userId ?? null) : undefined);
 	useLetGoOutsideApp(
 		gate !== "loading" && gate !== "(protected)",

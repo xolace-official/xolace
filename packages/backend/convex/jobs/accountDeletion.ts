@@ -1,11 +1,13 @@
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
 import { drainListenProgress } from "../audio/progress";
 import { forgetAnnouncementsRead } from "../chat/core/announcements";
-import { drainChatBlocks } from "../chat/core/erasure";
+import { waitsForRecord } from "../chat/moderation/banRecord";
 import { drainReportsMade } from "../chat/moderation/reports";
 import { drainRestrictions } from "../chat/moderation/restrictions";
+import { drainSignInChecks } from "../chat/moderation/returning";
 import { drainReactions } from "../chat/reactionTotals";
 import { drainCreditRecords } from "../credits/erasure";
 import { drainFollowUpCards } from "../followUps/erasure";
@@ -21,6 +23,7 @@ import { drainKitNotices } from "../kits/notices";
 import { drainKitReports } from "../kits/reportCases";
 import { drainMakerStanding } from "../kits/standing";
 import { drainLettersForDeletion } from "../letters/erasure";
+import { brokeAt } from "../lib/brokeAt";
 import { drainMemoryCost } from "../memory/costLedger";
 import { drainMemoryItems } from "../memory/items";
 import { drainMemoryProfile } from "../memory/profileStore";
@@ -34,8 +37,8 @@ import {
 } from "../outreach/erasure";
 import { drainPieces } from "../pieces/erasure";
 import { drainTalkHolds } from "../talk/erasure";
+import { drainChats } from "../xolacers/accountDeletion";
 import {
-	drainConversations,
 	drainPushDevices,
 	drainRatingsGiven,
 	drainRatingsReceived,
@@ -64,33 +67,67 @@ import {
 } from "./accountDeletionSteps";
 
 const USER_BATCH_SIZE = 10;
+/** Every run of `purgeUser` says that it was there, so one quiet for this long has stopped. */
+const STOPPED_AFTER_MS = 3_600_000;
 
+/** The cron's: begins with the accounts marked deleted, and goes on with those that stopped. */
 export const purge = internalMutation({
 	args: {},
 	handler: async (ctx) => {
+		const now = Date.now();
+		const stopped = await ctx.db
+			.query("users")
+			.withIndex("by_accountStatus_and_updatedAt", (q) =>
+				q
+					.eq("accountStatus", "purging")
+					.lte("updatedAt", now - STOPPED_AFTER_MS)
+			)
+			.take(USER_BATCH_SIZE);
 		const deletedUsers = await ctx.db
 			.query("users")
 			.withIndex("by_deletion", (q) => q.eq("accountStatus", "deleted"))
 			.take(USER_BATCH_SIZE);
 
-		if (deletedUsers.length === 0) {
-			return;
-		}
-
 		for (const user of deletedUsers) {
-			await ctx.db.patch("users", user._id, { accountStatus: "purging" });
 			if (await ctx.db.get("emotional_profiles", user.emotionalProfileId)) {
 				await ctx.db.patch("emotional_profiles", user.emotionalProfileId, {
-					erasedAt: Date.now(),
+					erasedAt: now,
 				});
 			}
+		}
+		for (const { _id: userId } of [...deletedUsers, ...stopped]) {
+			// Written here too, as a run that fails takes back what it wrote: this puts one that
+			// always fails behind the others.
+			await ctx.db.patch("users", userId, {
+				accountStatus: "purging",
+				updatedAt: now,
+			});
 			await ctx.scheduler.runAfter(0, internal.jobs.accountDeletion.purgeUser, {
-				userId: user._id,
+				userId,
 			});
 		}
 	},
 	returns: v.null(),
 });
+
+/**
+ * Runs a step. Where it fails, says which account stopped at which step, then stops it, and tells
+ * nobody what the error said (`brokeAt`).
+ */
+async function runStep<T>(
+	userId: Id<"users">,
+	step: string,
+	run: () => Promise<T>
+): Promise<T> {
+	try {
+		return await run();
+	} catch (error) {
+		console.error(
+			`[account deletion] ${userId} stopped at ${step}: ${brokeAt(error)}`
+		);
+	}
+	throw new Error(`Account deletion stopped at ${step}`);
+}
 
 export const purgeUser = internalMutation({
 	args: { userId: v.id("users") },
@@ -123,12 +160,12 @@ export const purgeUser = internalMutation({
 			drainProductFeedback,
 			drainQuotes,
 			drainWaitlist,
-			drainConversations,
-			drainChatBlocks,
+			drainChats,
 			forgetAnnouncementsRead,
 			drainReactions,
 			drainReportsMade,
 			drainRestrictions,
+			drainSignInChecks,
 			drainRatingsGiven,
 			drainRatingsReceived,
 			drainSemanticVersions,
@@ -167,19 +204,28 @@ export const purgeUser = internalMutation({
 
 		let hasMore = false;
 		for (const step of steps) {
-			if (await step(ctx, profileId)) {
+			if (await runStep(user._id, step.name, () => step(ctx, profileId))) {
 				hasMore = true;
 			}
 		}
 
 		if (hasMore) {
+			await ctx.db.patch("users", user._id, { updatedAt: Date.now() });
 			await ctx.scheduler.runAfter(0, internal.jobs.accountDeletion.purgeUser, {
 				userId: args.userId,
 			});
 			return;
 		}
 
-		await finalizePurge(ctx, profileId, user);
+		// Their sign-in is gone right after, so what a ban is remembered by is made before.
+		if (
+			await runStep(user._id, "waitsForRecord", () => waitsForRecord(ctx, user))
+		) {
+			return;
+		}
+		await runStep(user._id, "finalizePurge", () =>
+			finalizePurge(ctx, profileId, user)
+		);
 	},
 	returns: v.null(),
 });

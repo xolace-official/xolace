@@ -78,8 +78,13 @@ export function standingBetween(
 	if (blocked) {
 		return { state: "blocked" };
 	}
-	// They ended it: for good, by this rule alone.
-	if (chat?.closedReason === "xolacer_left") {
+	// They ended it: for good, by this rule alone. So did the deletion of an account, also one that
+	// was signed in to again before it was all gone, and from when the deletion comes to the chat.
+	if (
+		chat?.erasingSince !== undefined ||
+		chat?.closedReason === "xolacer_left" ||
+		chat?.closedReason === "account_deleted"
+	) {
 		return { state: "left" };
 	}
 	// Before resting: a no to asking again in a chat that rests leaves it resting.
@@ -190,6 +195,8 @@ export async function sendRequest(
 			deletedByUser: undefined,
 			deletedByXolacer: undefined,
 			unseenAnswer: undefined,
+			// They were back in time.
+			xolacerDeletedAt: undefined,
 		});
 		name = await ensureCamperName(ctx, chat);
 	} else {

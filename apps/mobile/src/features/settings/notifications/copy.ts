@@ -13,6 +13,12 @@ export const NOTIFY_COPY = {
 	},
 	chatNote:
 		"When someone asks to talk, answers your request, or writes while you’re away. Never what was written.",
+	/** Chat v1's: a notification can show the message, and Xolace announces things. */
+	chatNotePreviews:
+		"When someone asks to talk, answers your request, or writes while you’re away, and when Xolace announces something. You choose how much they show.",
+	chatPreviews: "Message previews",
+	chatPreviewsNote:
+		"App lock doesn’t cover notifications. What you pick here can be seen without unlocking Xolace.",
 	chatRow: "Chat notifications",
 	checkIns: "Check-ins",
 	conversations: "Conversations",
@@ -67,6 +73,30 @@ export const NOTIFY_COPY = {
 	},
 } as const;
 
+export type ChatPreviews = "name_and_message" | "name_only" | "none";
+
+export const CHAT_PREVIEWS: readonly {
+	id: ChatPreviews;
+	label: string;
+	sub: string;
+}[] = [
+	{
+		id: "name_and_message",
+		label: "Name and message",
+		sub: "Shows who wrote and what they said, also on your lock screen.",
+	},
+	{
+		id: "name_only",
+		label: "Name only",
+		sub: "Shows who wrote, never what they said.",
+	},
+	{
+		id: "none",
+		label: "No name or message",
+		sub: "Says only that something is waiting for you.",
+	},
+];
+
 export type Reach = "warm" | "direct" | "quiet";
 
 export const REACH: readonly {
@@ -97,6 +127,7 @@ export const REACH: readonly {
 
 export const NOTIFY_ICONS = {
 	blocked: { android: "notifications_off", ios: "bell.slash" },
+	check: { android: "check", ios: "checkmark" },
 	moon: { android: "bedtime", ios: "moon.fill" },
 	pick: { android: "unfold_more", ios: "chevron.up.chevron.down" },
 	reachMeOn: { android: "send", ios: "paperplane" },

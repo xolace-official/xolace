@@ -313,3 +313,12 @@ export const anthropicMock = (reply: Lazy<string | Error>) => ({
 		},
 	}),
 });
+
+/** For what deletes an account: the push component isn't there in a test. */
+export const pushNotificationsMock = async (
+	original: () => Promise<typeof import("../lib/pushNotifications")>
+) => ({
+	...(await original()),
+	profilePushDevices: async () => [],
+	pushNotifications: { removeToken: async () => null },
+});

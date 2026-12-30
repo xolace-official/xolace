@@ -1,5 +1,6 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
+import { pushPlatformValidator } from "../lib/validators";
 
 export const notificationsTables = {
 	notification_log: defineTable({
@@ -71,15 +72,30 @@ export const notificationsTables = {
 
 	// The push component stores exactly one token per recipient key.
 	push_devices: defineTable({
+		// The last announcement it was told of (`chat/announcementPush.ts`), by its ordinal.
+		announcedOrdinal: v.optional(v.number()),
+		// Only a build with Chat v1 in it says its version, and only those get its
+		// pushes. Absent: an old build, which gets the six types it has always had.
+		appVersion: v.optional(v.string()),
+		// The number last sent for its icon, and when the one about what was read
+		// elsewhere goes out (`chat/push.ts`).
+		badge: v.optional(v.number()),
+		badgeDueAt: v.optional(v.number()),
 		// Its build draws a kit item on a check-in's next step (#1252), as it
 		// last registered. Absent on older builds, whose pushes never hint at one.
 		canShowKitItem: v.optional(v.literal(true)),
+		// Its build shows a chat message itself, as it last registered, so its push needs no words
+		// (`chat/push.ts`). Android's alone. Absent: the push has to say what to show.
+		canShowMessages: v.optional(v.literal(true)),
 		emotionalProfileId: v.id("emotional_profiles"),
 		expoPushToken: v.string(),
 		historyWatch: v.optional(
 			v.object({ fingerprint: v.string(), since: v.number() })
 		),
 		lastRegisteredAt: v.number(),
+		platform: v.optional(pushPlatformValidator),
+		// The hash of what this phone's push code shows for itself (`chat/previewCredential.ts`).
+		previewCredentialHash: v.optional(v.string()),
 		retiringSince: v.optional(v.number()),
 	})
 		.index("by_profile_live", [
@@ -87,5 +103,6 @@ export const notificationsTables = {
 			"retiringSince",
 			"lastRegisteredAt",
 		])
+		.index("by_previewCredentialHash", ["previewCredentialHash"])
 		.index("by_token", ["expoPushToken"]),
 };

@@ -15,6 +15,7 @@ import { updateNotificationPrefs } from "./lib/notificationPrefs";
 import { hasPremium, requirePremium } from "./lib/premium";
 import { validateSpaceName } from "./lib/spaceName";
 import {
+	chatPreviewsValidator,
 	dataRetentionPreferenceValidator,
 	mirrorToneValidator,
 	motionPreferenceValidator,
@@ -140,6 +141,8 @@ const updateArgs = {
 	dataRetentionPreference: v.optional(dataRetentionPreferenceValidator),
 	mirrorTone: v.optional(mirrorToneValidator),
 	motionPreference: v.optional(motionPreferenceValidator),
+	/** What a chat push says: by itself, so an older build's switches never reset it. */
+	notificationChatPreviews: v.optional(chatPreviewsValidator),
 	/** The daily quote push: on or off, and when. Clears a backoff pause. */
 	notificationDailyQuote: v.optional(dailyQuoteChoiceValidator),
 	notificationQuietWindow: v.optional(
@@ -156,6 +159,8 @@ const updateArgs = {
 			achievement: v.optional(v.boolean()),
 			channelOrder: v.optional(v.array(outreachChannelValidator)),
 			chat: v.optional(v.boolean()),
+			/** Ignored: a build that sends back all it got may have an older one. */
+			chatPreviews: v.optional(chatPreviewsValidator),
 			dailyQuote: v.optional(dailyQuoteSettingValidator),
 			enabled: v.boolean(),
 			gentleReturn: v.boolean(),
@@ -322,6 +327,7 @@ export async function updatePreferences(
 	if (args.notifications !== undefined) {
 		const {
 			channelOrder: _ignored,
+			chatPreviews: _echoedPreviews,
 			dailyQuote: _echoed,
 			...notifications
 		} = args.notifications;
@@ -342,11 +348,15 @@ export async function updatePreferences(
 	}
 
 	if (
+		args.notificationChatPreviews !== undefined ||
 		args.notificationReach !== undefined ||
 		args.notificationQuietWindow !== undefined ||
 		args.notificationTimezone !== undefined
 	) {
 		await updateNotificationPrefs(ctx, preferences.emotionalProfileId, {
+			...(args.notificationChatPreviews !== undefined && {
+				chatPreviews: args.notificationChatPreviews,
+			}),
 			...(args.notificationReach !== undefined && {
 				reach: args.notificationReach,
 			}),

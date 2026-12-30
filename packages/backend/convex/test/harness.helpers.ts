@@ -22,8 +22,9 @@ export const makeIdentity = (n = 1) => ({
 });
 
 /** With `documentsRead`, a function that reads more than that fails, as at Convex's own limit. */
+/** `limits`: what one transaction may do, and with `{}` what Convex allows. None unless given. */
 export function asUnauthed(limits?: {
-	documentsRead: number;
+	documentsRead?: number;
 }): TestConvex<typeof schema> {
 	const t = convexTest({ modules, schema, transactionLimits: limits });
 	registerCredits(t);

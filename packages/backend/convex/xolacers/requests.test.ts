@@ -2,8 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { drainConversations } from "../jobs/accountDeletionFinalize";
 import { declare, seedWith, stopped, strangers } from "../test/asking.helpers";
+import { settle } from "../test/deletion.helpers";
 import {
 	allScheduledCalls,
 	becomeXolacer,
@@ -15,6 +15,7 @@ import {
 	makeIdentity,
 	type SeededUser,
 } from "../test/harness.helpers";
+import { drainChats } from "./accountDeletion";
 
 // The deletion job loads some of these before this file's own imports are ready.
 const mocks = vi.hoisted(() => () => import("../test/mocks.helpers"));
@@ -970,21 +971,20 @@ describe("the answers a seeker hasn't seen yet", () => {
 		["blocks them", ({ xolacer }, c) => stopIn(xolacer, block, c)],
 		[
 			"deletes their account",
-			({ root, xolacer }) =>
-				root.run((ctx) => drainConversations(ctx, xolacer.profileId)),
+			async ({ root, xolacer }) => {
+				vi.useFakeTimers({ now: Date.now() });
+				await root.run((ctx) => drainChats(ctx, xolacer.profileId));
+				await settle();
+			},
 		],
 	])(
 		"say it ran out when the Xolacer %s after its 48 hours, swept or not",
 		async (_, stop) => {
-			const { conversationId, requestId, root, seeker, xolacer } =
-				await askedAgain();
+			const { conversationId, root, seeker, xolacer } = await askedAgain();
 			vi.setSystemTime(NOW + 48 * HOUR);
 			await stop({ root, seeker, xolacer }, conversationId);
 			expect(await pushesTo(seeker)).toEqual(["chat_accepted", "chat_expired"]);
-			// With the account, the request goes too.
-			if (await rowOf(seeker, requestId)) {
-				expect(await kindsTo(seeker)).toEqual(["expired"]);
-			}
+			expect(await kindsTo(seeker)).toEqual(["expired"]);
 			await root.mutation(internal.xolacers.expiry.sweep, {});
 			expect(await pushesTo(seeker)).toHaveLength(2);
 		}
@@ -1047,7 +1047,7 @@ describe("the answers a seeker hasn't seen yet", () => {
 			const { root, seeker, xolacer } = await waiting();
 			vi.stubEnv("CHAT_V1_LIVE", live);
 			for (let round = 0; round < 2; round++) {
-				await root.run((ctx) => drainConversations(ctx, xolacer.profileId));
+				await root.run((ctx) => drainChats(ctx, xolacer.profileId));
 			}
 			expect(await pushesTo(seeker)).toEqual(pushes);
 		}
@@ -1057,7 +1057,7 @@ describe("the answers a seeker hasn't seen yet", () => {
 		const pair = await waiting();
 		const { requestId, root, seeker, xolacer } = pair;
 		await xolacer.t.mutation(accept, { requestId });
-		await root.run((ctx) => drainConversations(ctx, xolacer.profileId));
+		await root.run((ctx) => drainChats(ctx, xolacer.profileId));
 		expect(await pushesTo(seeker)).toEqual(["chat_accepted"]);
 	});
 });

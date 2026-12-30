@@ -10,6 +10,12 @@ export const WAITING = {
 		sheet: "You can ask someone else whenever you're ready.",
 		title: (name: string) => `${name} couldn't take this one on`,
 	},
+	/** The same of a Xolacer whose account is deleted, who has no name to say. */
+	deleted: {
+		declined: "This Xolacer couldn't take this one on",
+		expired: "Your request ran out",
+		expiredSheet: "There was no answer in 48 hours.",
+	},
 	expired: {
 		line: "There was no answer in 48 hours.",
 		sheet: (name: string) =>

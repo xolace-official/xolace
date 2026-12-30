@@ -16,7 +16,23 @@ import {
  */
 
 export const chatModerationTables = {
-	/** What staff write on a report for each other. Never changed, and nobody else is shown it. */
+	/**
+	 * How the ban on a deleted account knows its owner again: a row for each way they signed in, as a
+	 * code that only we can make (`signIns.ts`). Never sent to anyone, nor logged.
+	 */
+	moderation_ban_codes: defineTable({
+		banId: v.id("moderation_restrictions"),
+		code: v.string(),
+		/** A year from the ban. */
+		endsAt: v.number(),
+	})
+		.index("by_ban", ["banId"])
+		.index("by_code_and_ban", ["code", "banId"])
+		.index("by_endsAt", ["endsAt"]),
+	/**
+	 * What staff write on a report for each other. Never changed, and nobody else is shown it. Kept
+	 * for a year after its report was closed (`retention.ts`).
+	 */
 	moderation_notes: defineTable({
 		at: v.number(),
 		reportId: v.id("moderation_reports"),
@@ -39,13 +55,23 @@ export const chatModerationTables = {
 		/** The seeker who made it, where it counts towards a pause (`xolacers/pause.ts`). */
 		countedFrom: v.optional(v.id("emotional_profiles")),
 		createdAt: v.number(),
+		/**
+		 * On the check's, once its evidence is deleted: which words that showed, by the edit that brought
+		 * them, or null as they were sent. Heard again, they open no other report (`late.ts`).
+		 */
+		heardIn: v.optional(v.array(v.union(v.null(), v.id("chat_edits")))),
+		/**
+		 * On one with nothing in the chat to go by: the same on all this reporter made of this person, so
+		 * that they still count as one once `reporterProfileId` is gone (`sanctions.ts`).
+		 */
+		incident: v.optional(v.string()),
 		/** The message reported. Absent on a report of a person. */
 		itemId: v.optional(v.id("chat_items")),
 		/** On a report of a person: the latest message there was, if any. */
 		latestItemId: v.optional(v.id("chat_items")),
 		/** Of the restriction it was closed with. That one may end sooner, for another. */
 		length: v.optional(restrictionLengthValidator),
-		/** What they wrote under `something_else`. */
+		/** What they wrote under `something_else`. It goes with the evidence. */
 		otherText: v.optional(v.string()),
 		/** The order of the queue: a `severe` result of the check, a report of a Xolacer, the rest. */
 		priority: v.union(
@@ -53,6 +79,11 @@ export const chatModerationTables = {
 			v.literal("xolacer"),
 			v.literal("normal")
 		),
+		/**
+		 * On a closed one: when the next of what it keeps goes (`retention.ts`), the evidence and
+		 * `otherText` first, then the notes. None once nothing is left.
+		 */
+		purgeAfter: v.optional(v.number()),
 		/** When it last told staff that someone may not be safe. */
 		raisedAt: v.optional(v.number()),
 		reason: reportReasonValidator,
@@ -91,6 +122,7 @@ export const chatModerationTables = {
 			"latestItemId",
 			"reason",
 		])
+		.index("by_purgeAfter", ["purgeAfter"])
 		.index("by_resolvedAt", ["resolvedAt"])
 		.index("by_status_priority_and_createdAt", [
 			"status",
@@ -112,12 +144,14 @@ export const chatModerationTables = {
 
 	/** Every `restrict` row is a strike, unless it was lifted (`sanctions.ts`). */
 	moderation_restrictions: defineTable({
+		/** When the deletion of their account came to it. The daily sweep does the rest. */
+		accountDeletedAt: v.optional(v.number()),
 		/** `auto`: two reports of them were upheld within 90 days. */
 		by: v.union(v.literal("staff"), v.literal("auto")),
 		/** The Clerk id of the staff member. None on an automatic one. */
 		byClerkUserId: v.optional(v.string()),
 		createdAt: v.number(),
-		/** `until`, or infinity on a ban: those in force are all the ones past now. */
+		/** `until`, or infinity on a ban without one: those in force are all the ones past now. */
 		endsAt: v.optional(v.number()),
 		kind: v.union(v.literal("restrict"), v.literal("ban")),
 		liftedAt: v.optional(v.number()),
@@ -126,11 +160,29 @@ export const chatModerationTables = {
 		profileId: v.id("emotional_profiles"),
 		/** The report it came from. */
 		reportId: v.optional(v.id("moderation_reports")),
-		/** None on a ban. */
+		/** On a ban that came back with a new account: the one it came from (`returning.ts`). */
+		returnOf: v.optional(v.id("moderation_restrictions")),
+		/** On a ban, as its account goes: how reading its sign-ins went (`banRecord.ts`). */
+		signInsRead: v.optional(
+			v.object({ at: v.number(), isDone: v.boolean(), tries: v.number() })
+		),
+		/** None on a ban, but for one of a deleted account or that came back: its year. */
 		until: v.optional(v.number()),
 	})
+		.index("by_accountDeletedAt", ["accountDeletedAt"])
 		.index("by_liftedAt_and_endsAt", ["liftedAt", "endsAt"])
-		.index("by_profile_and_createdAt", ["profileId", "createdAt"]),
+		.index("by_profile_and_accountDeletedAt", ["profileId", "accountDeletedAt"])
+		.index("by_profile_and_createdAt", ["profileId", "createdAt"])
+		.index("by_returnOf", ["returnOf", "profileId"]),
+
+	/** When someone's sign-ins were last held against those codes (`returning.ts`). */
+	moderation_sign_in_checks: defineTable({
+		askedAt: v.number(),
+		profileId: v.id("emotional_profiles"),
+		tries: v.optional(v.number()),
+		/** On a new account nobody could check yet: chat is closed until then, at the latest. */
+		waitsUntil: v.optional(v.number()),
+	}).index("by_profile", ["profileId"]),
 
 	/**
 	 * What staff may read of a chat (ADR 0016): copied as it was reported, never changed after, and
@@ -184,6 +236,7 @@ export const chatModerationTables = {
 		purgeAfter: v.optional(v.number()),
 		reportId: v.id("moderation_reports"),
 	})
+		.index("by_purgeAfter", ["purgeAfter"])
 		.index("by_report_and_edit", ["reportId", "editId"])
 		.index("by_report_and_purgeAfter", ["reportId", "purgeAfter"]),
 

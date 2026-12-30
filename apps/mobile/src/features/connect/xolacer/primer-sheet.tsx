@@ -3,6 +3,7 @@ import type { SymbolViewProps } from "expo-symbols";
 import { BottomSheet, Button } from "heroui-native";
 import { useWindowDimensions, View } from "react-native";
 import { BottomSheetBlurOverlay } from "@/components/bottom-sheet-blur-overlay";
+import { useClosesOnTap } from "@/lib/open-boxes";
 import { Fact } from "../parts/fact-row";
 
 const LINES: { id: string; icon: SymbolViewProps["name"]; body: string }[] = [
@@ -40,6 +41,7 @@ export function XolacerPrimerSheet({
 	isConfirming?: boolean;
 }) {
 	const { height: screenHeight } = useWindowDimensions();
+	useClosesOnTap(isOpen, onClose);
 
 	return (
 		<BottomSheet

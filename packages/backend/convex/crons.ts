@@ -54,6 +54,13 @@ crons.interval(
 );
 
 crons.interval(
+	"go on erasing chats of deleted accounts",
+	{ hours: 2 },
+	internal.xolacers.accountDeletion.resume,
+	{}
+);
+
+crons.interval(
 	"retry clerk user deletions",
 	isProd ? { hours: 1 } : { hours: 12 },
 	internal.jobs.clerkUserDeletion.sweep,
@@ -102,6 +109,13 @@ crons.interval(
 	"release stuck chat messages",
 	isProd ? { minutes: 1 } : { minutes: 5 },
 	internal.chat.moderation.check.releaseStuck,
+	{}
+);
+
+crons.interval(
+	"delete what chat no longer keeps",
+	{ hours: 24 },
+	internal.chat.moderation.retention.run,
 	{}
 );
 

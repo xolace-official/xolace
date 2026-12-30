@@ -71,10 +71,14 @@ const BY_HAND: readonly Action[] = ["warn", "restrict", "ban"];
 export const canAlsoHide = (action: Action, { message }: Report) =>
 	message === "shown" && BY_HAND.includes(action);
 
-/** Whether closing it like this restricts them by itself, as the second upheld in 90 days. */
-const restrictsToo = (action: Action, { acts }: Report) =>
-	acts.restrictsToo &&
-	(action === "hide" || action === "uphold" || action === "warn");
+/**
+ * Whether closing it like this restricts them by itself, as the second upheld in 90 days. Undefined
+ * for a decision that never does.
+ */
+export const restrictsToo = (action: Action, { acts }: Report) =>
+	action === "hide" || action === "uphold" || action === "warn"
+		? acts.restrictsToo
+		: undefined;
 
 const WHY_NOBODY = {
 	banned: "They're banned from chat already.",
@@ -99,7 +103,7 @@ export function offeredOn({ acts, message }: Report): {
 	if (acts.person !== "here") {
 		return {
 			actions: [about, "dismiss"],
-			canBan: false,
+			canBan: acts.canBanAnew,
 			why: WHY_NOBODY[acts.person],
 		};
 	}
@@ -127,7 +131,7 @@ function toldOf(action: Action, report: Report) {
 	const isAct =
 		action === "hide" ||
 		BY_HAND.includes(action) ||
-		restrictsToo(action, report);
+		restrictsToo(action, report) === true;
 	return TOLD[isAct ? "acted" : "reviewed"];
 }
 
