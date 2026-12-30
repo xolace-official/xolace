@@ -209,9 +209,19 @@ export const choose = mutation({
  * doesn't come back to the greeting either.
  */
 export const clearCarried = mutation({
-	args: { eventId: v.id("monthlyEvents") },
-	handler: async (ctx, { eventId }) => {
-		const { profile } = await requireAuth(ctx);
+	args: {
+		/**
+		 * Whose card it is, when the app says: sent once they are back online, it can
+		 * arrive as the next account, who may carry the same prompt.
+		 */
+		clerkUserId: v.optional(v.string()),
+		eventId: v.id("monthlyEvents"),
+	},
+	handler: async (ctx, { clerkUserId, eventId }) => {
+		const { identity, profile } = await requireAuth(ctx);
+		if (clerkUserId && clerkUserId !== identity.subject) {
+			return null;
+		}
 		const state = await stateFor(ctx, profile._id, eventId);
 		if (state?.carryUntil !== undefined) {
 			await ctx.db.patch("monthly_event_states", state._id, {

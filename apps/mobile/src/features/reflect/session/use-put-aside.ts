@@ -1,3 +1,4 @@
+import { useAuth } from "@clerk/expo";
 import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
 import { useMutation } from "convex/react";
@@ -13,6 +14,7 @@ const { clearCarried, getCarried } = api.monthlyEvents.prompt;
  * own record, so that goes too, at once.
  */
 export function usePutAside(): (opening: Opening) => void {
+	const { userId } = useAuth();
 	const clear = useMutation(clearCarried).withOptimisticUpdate(
 		(store, { eventId }) => {
 			if (store.getQuery(getCarried, {})?.eventId === eventId) {
@@ -31,9 +33,10 @@ export function usePutAside(): (opening: Opening) => void {
 			setPendingEventPrompt(null);
 		}
 		if (opening.source === "monthly" && opening.ref) {
-			clear({ eventId: opening.ref as Id<"monthlyEvents"> }).catch(
-				reportFailure
-			);
+			clear({
+				clerkUserId: userId ?? undefined,
+				eventId: opening.ref as Id<"monthlyEvents">,
+			}).catch(reportFailure);
 		}
 	};
 }

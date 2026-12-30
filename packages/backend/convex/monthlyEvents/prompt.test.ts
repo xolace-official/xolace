@@ -2,7 +2,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { asNewUser, type SeededUser } from "../test/harness.helpers";
+import {
+	asNewUser,
+	makeIdentity,
+	type SeededUser,
+} from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
 
 const NOT_AUTHENTICATED_EITHER_CASE = /not_authenticated|Not authenticated/;
@@ -110,6 +114,21 @@ describe("auth", () => {
 		expect(await carried(ama)).toMatchObject({ choice: "read", eventId });
 		await kofi.t.mutation(api.monthlyEvents.prompt.clearCarried, { eventId });
 		expect(await carried(ama)).not.toBeNull();
+	});
+
+	it("keeps their card when the account before set its own aside offline", async () => {
+		const user = await asNewUser();
+		const eventId = await addEvent(user);
+		await choose(user, eventId, "written");
+		const sentAs = (n: number) =>
+			user.t.mutation(api.monthlyEvents.prompt.clearCarried, {
+				clerkUserId: makeIdentity(n).subject,
+				eventId,
+			});
+		await sentAs(2);
+		expect(await carried(user)).not.toBeNull();
+		await sentAs(1);
+		expect(await carried(user)).toBeNull();
 	});
 });
 

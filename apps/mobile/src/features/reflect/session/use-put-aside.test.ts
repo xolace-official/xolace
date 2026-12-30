@@ -28,6 +28,7 @@ vi.mock("convex/react", () => ({
 		},
 	}),
 }));
+vi.mock("@clerk/expo", () => ({ useAuth: () => ({ userId: "user_1" }) }));
 vi.mock("./report-failure", () => ({ reportFailure: vi.fn() }));
 
 const text = "Who do you call?";
@@ -58,7 +59,12 @@ beforeEach(() => {
 
 describe("a question they swapped away", () => {
 	it.each([
-		["the month's", MONTHLY, { eventId: "e1" }, [[{ eventId: "e1" }]]],
+		[
+			"the month's",
+			MONTHLY,
+			{ eventId: "e1" },
+			[[{ clerkUserId: "user_1", eventId: "e1" }]],
+		],
 		["a library read's", LIBRARY, { fromEntryId: "l1" }, []],
 	])("is gone after a restart too: %s", async (_, opening, chosen, told) => {
 		putAside(opening, waiting(chosen));
