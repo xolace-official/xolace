@@ -3,6 +3,8 @@ export type ToastVariant = "default" | "success" | "warning" | "danger";
 export interface ToastOptions {
 	action?: { label: string; onPress: () => void };
 	description?: string;
+	/** Crisis help's own, read out at once: any other waits until help is closed. */
+	fromHelp?: boolean;
 	haptic?: (() => void) | false;
 	/** How long it stays, for words that take longer to read. */
 	ms?: number;

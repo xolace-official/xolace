@@ -17,7 +17,7 @@ import {
 	toastHaptic,
 } from "@/components/shared/toast-model";
 import { REDUCED_FADE_MS } from "@/design/springs";
-import { announce } from "@/lib/announce";
+import { announce, announceAfterHelp } from "@/lib/announce";
 import { cn } from "@/lib/cn";
 import { playErrorNotice } from "@/lib/haptics";
 
@@ -64,7 +64,8 @@ export function toast(message: string, opts: ToastOptions = {}) {
 		});
 		toastHaptic(opts, playErrorNotice)?.();
 		if (!opts.silent) {
-			announce(toastAnnouncement(message, opts));
+			const say = opts.fromHelp ? announce : announceAfterHelp;
+			say(toastAnnouncement(message, opts));
 		}
 	});
 }

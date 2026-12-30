@@ -76,7 +76,9 @@ describe("useHelp", () => {
 		hook.result().actions.reportError();
 		await settle();
 		expect(phone.openURL).toHaveBeenCalledWith(`mailto:${COPY.supportEmail}`);
-		expect(phone.toast).toHaveBeenCalledWith(COPY.toast.noMail);
+		expect(phone.toast).toHaveBeenCalledWith(COPY.toast.noMail, {
+			fromHelp: true,
+		});
 		expect(hook.result().state.notice).toBeNull();
 		expect(phone.announceAboveLock).not.toHaveBeenCalled();
 	});

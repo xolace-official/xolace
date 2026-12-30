@@ -12,6 +12,7 @@ afterAll(() => {
 
 const nothing = vi.hoisted(() => () => null);
 
+vi.mock("expo-router/react-navigation", () => ({ useIsFocused: () => true }));
 vi.mock("react-native-pulsar", () => ({ Presets: { peal: vi.fn() } }));
 vi.mock("react-native-reanimated", () => {
 	const spring = {
