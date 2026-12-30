@@ -12,8 +12,8 @@ const GENTLE: ReadonlySet<Topic> = new Set(["a_loss", "health", "identity"]);
 /**
  * What they told onboarding is weighing on them, in the order to try: as saved, what
  * they said first leads. Beside a gentle one the others are left out, even when it has
- * no question: asking about work would step around it. "Can't name it" or "prefer not
- * to say", even beside a topic, is no topic.
+ * no question: asking about work would step around it. "Can't name it" is no topic, even
+ * beside another, unless that one is gentle. "Prefer not to say" always is no topic.
  */
 async function topicsOf(
 	ctx: QueryCtx,
@@ -29,14 +29,22 @@ async function topicsOf(
 		return [];
 	}
 	const topics: Topic[] = [];
+	let cantNameIt = false;
 	for (const said of intake.weighingOn ?? []) {
-		if (said === "cant_name_yet" || said === "prefer_not_to_say") {
+		if (said === "prefer_not_to_say") {
 			return [];
 		}
-		topics.push(said);
+		if (said === "cant_name_yet") {
+			cantNameIt = true;
+		} else {
+			topics.push(said);
+		}
 	}
 	const gentle = topics.filter((topic) => GENTLE.has(topic));
-	return gentle.length > 0 ? gentle : topics;
+	if (gentle.length > 0) {
+		return gentle;
+	}
+	return cantNameIt ? [] : topics;
 }
 
 /**

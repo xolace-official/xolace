@@ -223,6 +223,23 @@ describe("a first reflection", () => {
 		["prefer not to say", ["prefer_not_to_say"], ORDINARY],
 		["can't name it yet", ["cant_name_yet"], ORDINARY],
 		["can't name it, beside a topic", ["work", "cant_name_yet"], ORDINARY],
+		["can't name it, beside a loss", ["cant_name_yet", "a_loss"], "a_loss"],
+		["can't name it, beside health", ["health", "cant_name_yet"], "health"],
+		[
+			"can't name it, beside identity and work",
+			["work", "cant_name_yet", "identity"],
+			"identity",
+		],
+		[
+			"prefer not to say, beside a loss",
+			["a_loss", "prefer_not_to_say"],
+			ORDINARY,
+		],
+		[
+			"prefer not to say, beside can't name it and health",
+			["health", "cant_name_yet", "prefer_not_to_say"],
+			ORDINARY,
+		],
 		["no answer", undefined, ORDINARY],
 	])("is picked for %s", async (_, weighingOn, text) => {
 		await addTopics("work", "money", "family", "a_loss", "health", "identity");
