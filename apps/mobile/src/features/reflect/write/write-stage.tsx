@@ -1,13 +1,15 @@
 import { useIsFocused } from "expo-router";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { type TextInputInstance, View, type ViewInstance } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { Presets } from "react-native-pulsar";
 import Animated, {
+	useAnimatedReaction,
 	useAnimatedStyle,
 	useSharedValue,
 	withTiming,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { AppText } from "@/components/shared/app-text";
 import { XolaceFace } from "@/components/xolace-face/xolace-face";
 import { fadeUp } from "@/design/entering";
@@ -41,6 +43,7 @@ const KEYBOARD_BOTTOM_OFFSET = KEYBOARD_GAP + BAR.height + CARET_CLEAR;
  * button's reach below it (`REACH`).
  */
 const ASK_ELSE_IN_GAP = { marginBottom: 1 - W.gap } as const;
+const KEYBOARD_DOWN = 0.01;
 
 export function WriteStage() {
 	const { state, actions } = useReflect();
@@ -54,6 +57,20 @@ export function WriteStage() {
 	const boxRef = useRef<ViewInstance | null>(null);
 	const boxTop = useSharedValue(0);
 	const { face, onWriting } = useComposeFace(focused, text, listening, late);
+
+	/** Over the keyboard with words picked, the button would take the feeling words' room. */
+	const [crowded, setCrowded] = useState(false);
+	// Only as the keyboard moves: a first pick sends it down, and the button stays put.
+	const onKeyboard = (up: boolean) => setCrowded(up && picks.length > 0);
+	useAnimatedReaction(
+		() => lift.progress.get() > KEYBOARD_DOWN,
+		(up, was) => {
+			if (up !== was) {
+				scheduleOnRN(onKeyboard, up);
+			}
+		}
+	);
+	const askElse = state.canAskElse && !crowded;
 
 	const bar = useSharedValue(1);
 	const barStyle = useAnimatedStyle(() => ({ opacity: bar.get() }));
@@ -89,7 +106,7 @@ export function WriteStage() {
 					className="flex-row items-center"
 					style={[
 						{ gap: W.faceGap },
-						state.canAskElse && picks.length === 0 && ASK_ELSE_IN_GAP,
+						askElse && picks.length === 0 && ASK_ELSE_IN_GAP,
 					]}
 				>
 					<XolaceFace
@@ -97,7 +114,7 @@ export function WriteStage() {
 						palette={late ? "ember" : undefined}
 						size={W.face}
 					/>
-					<Question />
+					<Question askElse={askElse} />
 				</View>
 				<PickedChips words={picks} />
 				<View

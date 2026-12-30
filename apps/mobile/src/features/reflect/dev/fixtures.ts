@@ -85,5 +85,6 @@ export const QUESTIONS: readonly string[] = [
 	"What is today asking of you?",
 	LONGEST_QUESTION,
 	"What would you like a little more of in the days ahead, and what a little less of?",
+	"Is there something you’ve been meaning to say?",
 	"What stands out?",
 ];

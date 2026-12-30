@@ -20,7 +20,7 @@ const QUESTION = {
 const REACH = { bottom: 1, left: 12, right: 12, top: 25 } as const;
 
 /** What Reflect opened with and, under a question, the quiet way to another. */
-export function Question() {
+export function Question({ askElse }: { askElse: boolean }) {
 	const { state, actions } = useReflect();
 	const { reduced } = useReflectDraw();
 	const [swaps, setSwaps] = useState(0);
@@ -52,7 +52,7 @@ export function Question() {
 					</AppText>
 				</Animated.View>
 			</View>
-			{state.canAskElse ? (
+			{askElse ? (
 				<PressScale
 					className="self-start"
 					haptic={playSoftPress}
