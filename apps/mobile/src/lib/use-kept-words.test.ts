@@ -1,9 +1,20 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { dropAllWords, holdWords, keyOf, wordsFor } from "./kept-words";
+import {
+	canLetGo,
+	dropAllWords,
+	holdWords,
+	keyOf,
+	wordsFor,
+} from "./kept-words";
 import { renderHook } from "./test/mount-hook";
-import { useWordsBack } from "./use-kept-words";
+import { useKeepsWords, useWordsBack } from "./use-kept-words";
 
-vi.mock("@clerk/expo", () => ({ useAuth: () => ({ userId: "user_a" }) }));
+const who = vi.hoisted(() => ({ userId: "user_a" as string | null }));
+vi.mock("react", async (original) => {
+	const { withEffectEventShim } = await import("@/lib/test/effect-event-shim");
+	return withEffectEventShim(await original<typeof import("react")>());
+});
+vi.mock("@clerk/expo", () => ({ useAuth: () => who }));
 vi.mock("expo-router", () => ({ useRoute: () => ({ key: "route-1" }) }));
 
 const SHEET = "xolacer-edit";
@@ -23,4 +34,14 @@ it("holds on to their words while the sheet still loads, for when it closes firs
 	expect(sheet.result()).toBe("I listen");
 	expect(wordsFor(key)).toBeUndefined();
 	sheet.unmount();
+});
+
+it("leaves a sheet open whose words it couldn't keep for anyone", () => {
+	const sheet = renderHook(() => useKeepsWords(SHEET, () => "I listen"), null);
+	expect(canLetGo("route-1")).toBe(true);
+	who.userId = null;
+	sheet.rerender(null);
+	expect(canLetGo("route-1")).toBe(false);
+	sheet.unmount();
+	who.userId = "user_a";
 });
