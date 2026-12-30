@@ -713,16 +713,45 @@ describe("a tapped notification closes it", () => {
 		}
 	);
 
-	it("leaves it open while it sends, and while it says where to find help", async () => {
-		const { app, mayClose } = await opened();
+	it("leaves it open while it shows help for a worry, also before Send", async () => {
+		const { app, mayClose, tapOver } = await opened();
 		const sheet = await app.openReport(PERSON);
 		await say(sheet, "safety_concern");
-		const { resolve } = waits(sheet);
-		sheet.rerender(null);
 		expect(mayClose()).toBe(false);
-		resolve({ blocked: false });
-		await settle();
-		expect(sheet.result().state.phase).toBe("sent");
-		expect(mayClose()).toBe(false);
+		await say(sheet, "something_else", words);
+		expect(mayClose()).toBe(true);
+		expect(tapOver(sheet)).toBe(true);
 	});
+
+	it.each(["chat_not_found", "message_unavailable"])(
+		"closes once that help is gone, refused as %s",
+		async (code) => {
+			const { app, mayClose } = await opened();
+			const sheet = await app.openReport(MESSAGE);
+			await say(sheet, "safety_concern");
+			refuse(code);
+			await send(sheet);
+			expect(sheet.result().state.phase).not.toBe("asking");
+			expect(mayClose()).toBe(true);
+		}
+	);
+
+	it.each([
+		["harassment", true],
+		["safety_concern", false],
+	] as const)(
+		"leaves it open while it sends %s, then only if it shows help",
+		async (reason, closes) => {
+			const { app, mayClose } = await opened();
+			const sheet = await app.openReport(PERSON);
+			await say(sheet, reason);
+			const { resolve } = waits(sheet);
+			sheet.rerender(null);
+			expect(mayClose()).toBe(false);
+			resolve({ blocked: false });
+			await settle();
+			expect(sheet.result().state.phase).toBe("sent");
+			expect(mayClose()).toBe(closes);
+		}
+	);
 });

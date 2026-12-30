@@ -118,14 +118,17 @@ export function useReport(route: ReportRoute): ReportScreenData {
 	const reported = sending ?? found;
 	/** What it was about is gone, so nothing opens this sheet again. */
 	const gone = refused === "gone" || reported === null;
+	/** Under that reason, or once sent, it says where to find help for whoever they worry about. */
+	const showsHelp = sent
+		? sent.concern
+		: reason === "safety_concern" && Boolean(reported) && !refused;
 	useKeepsWords<Unsent>(
 		sheet,
 		() =>
 			!(sent || gone) && (reason || text.trim() || wantsBlock)
 				? { lastTry: lastTry.current, ofPerson, reason, text, wantsBlock }
 				: undefined,
-		// Sent, it says where to find help for whoever they worry about.
-		{ stays: sending !== undefined || sent?.concern === true }
+		{ stays: sending !== undefined || showsHelp }
 	);
 	const isHere = useRef<boolean>(true);
 	// biome-ignore lint/plugin/no-unreasoned-effect: remembers that the native sheet has gone, for an answer that comes after it.
