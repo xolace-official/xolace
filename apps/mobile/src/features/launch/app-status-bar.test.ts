@@ -1,6 +1,5 @@
-import type { StatusBarProps } from "expo-status-bar";
-import { createElement } from "react";
-import { Platform } from "react-native";
+import { createElement, Fragment } from "react";
+import { Platform, StatusBar } from "react-native";
 import { afterAll, afterEach, expect, it, vi } from "vitest";
 import { renderTree } from "@/lib/test/mount-hook";
 import { AppStatusBar } from "./app-status-bar";
@@ -12,28 +11,39 @@ afterAll(() => {
 });
 
 const app = vi.hoisted(() => ({
-	drawn: [] as (string | undefined)[],
+	/** The mounted bars in the order they mounted. The last one wins, as in React Native. */
+	bars: [] as { barStyle?: string }[],
 	launch: { phase: "gone", scheme: "light" },
 	phone: "light",
 	picked: { colorThemeId: "default", theme: "light" },
 	theme: "light",
 }));
 
-vi.mock("react-native", () => ({
-	Platform: { OS: "ios" },
-	useColorScheme: () => app.phone,
-}));
+vi.mock("react-native", async () => {
+	const { useEffect, useRef } = await import("react");
+	return {
+		Platform: { OS: "ios" },
+		StatusBar: ({ barStyle }: { barStyle?: string }) => {
+			const bar = useRef<{ barStyle?: string }>({}).current;
+			useEffect(() => {
+				app.bars.push(bar);
+				return () => {
+					app.bars.splice(app.bars.indexOf(bar), 1);
+				};
+			}, [bar]);
+			useEffect(() => {
+				bar.barStyle = barStyle;
+			}, [bar, barStyle]);
+			return null;
+		},
+		useColorScheme: () => app.phone,
+	};
+});
 vi.mock("@/store/store", () => ({
 	useAppStore: (pick: (state: typeof app.picked) => unknown) =>
 		pick(app.picked),
 }));
 
-vi.mock("expo-status-bar", () => ({
-	StatusBar: ({ style }: StatusBarProps) => {
-		app.drawn.push(style);
-		return null;
-	},
-}));
 vi.mock("@/design/scheme", () => ({ useScheme: () => app.theme }));
 vi.mock("./launch-store", () => ({
 	useLaunch: (pick: (state: typeof app.launch) => unknown) => pick(app.launch),
@@ -48,9 +58,10 @@ afterEach(() => {
 function iconsOver(theme: string, launch: typeof app.launch) {
 	app.theme = theme;
 	app.launch = launch;
-	app.drawn = [];
-	renderTree(createElement(AppStatusBar)).unmount();
-	return app.drawn.at(-1);
+	const tree = renderTree(createElement(AppStatusBar));
+	const icons = app.bars.at(-1)?.barStyle;
+	tree.unmount();
+	return icons;
 }
 
 it.each(["ios", "android"] as const)(
@@ -58,8 +69,10 @@ it.each(["ios", "android"] as const)(
 	(os) => {
 		Platform.OS = os;
 		const gone = { phase: "gone", scheme: "light" };
-		expect(iconsOver("dark", gone)).toBe("light");
-		expect(iconsOver("light", { ...gone, scheme: "dark" })).toBe("dark");
+		expect(iconsOver("dark", gone)).toBe("light-content");
+		expect(iconsOver("light", { ...gone, scheme: "dark" })).toBe(
+			"dark-content"
+		);
 	}
 );
 
@@ -68,28 +81,53 @@ it.each(["ios", "android"] as const)(
 	(os) => {
 		Platform.OS = os;
 		expect(iconsOver("light", { phase: "cover", scheme: "dark" })).toBe(
-			"light"
+			"light-content"
 		);
-		expect(iconsOver("dark", { phase: "cover", scheme: "light" })).toBe("dark");
+		expect(iconsOver("dark", { phase: "cover", scheme: "light" })).toBe(
+			"dark-content"
+		);
 	}
 );
 
 it("leaves the icons to iOS while the app looks as the phone does, and takes them back for the night theme", () => {
 	const gone = { phase: "gone", scheme: "light" };
 	app.picked = { colorThemeId: "default", theme: "system" };
-	expect(iconsOver("light", gone)).toBeUndefined();
-	expect(iconsOver("dark", gone)).toBe("light");
+	expect(iconsOver("light", gone)).toBe("default");
+	expect(iconsOver("dark", gone)).toBe("light-content");
 	app.phone = "dark";
-	expect(iconsOver("dark", gone)).toBeUndefined();
+	expect(iconsOver("dark", gone)).toBe("default");
 	// A theme of its own doesn't follow the phone, which then says what the app itself forced.
 	app.picked = { colorThemeId: "reverie", theme: "system" };
-	expect(iconsOver("dark", gone)).toBe("light");
+	expect(iconsOver("dark", gone)).toBe("light-content");
 	app.picked = { colorThemeId: "default", theme: "dark" };
-	expect(iconsOver("dark", gone)).toBe("light");
+	expect(iconsOver("dark", gone)).toBe("light-content");
 });
 
 it("never leaves them to Android", () => {
 	Platform.OS = "android";
 	app.picked = { colorThemeId: "default", theme: "system" };
-	expect(iconsOver("light", { phase: "gone", scheme: "light" })).toBe("dark");
+	expect(iconsOver("light", { phase: "gone", scheme: "light" })).toBe(
+		"dark-content"
+	);
+});
+
+it("stays under a screen's own bar when the theme turns while that screen is open", () => {
+	app.theme = "light";
+	app.launch = { phase: "gone", scheme: "light" };
+	app.picked = { colorThemeId: "default", theme: "system" };
+	const screen = () =>
+		createElement(
+			Fragment,
+			null,
+			createElement(AppStatusBar),
+			createElement(StatusBar, { barStyle: "dark-content" })
+		);
+	const tree = renderTree(screen());
+	app.theme = "dark";
+	tree.rerender(screen());
+	expect(app.bars.map((bar) => bar.barStyle)).toEqual([
+		"light-content",
+		"dark-content",
+	]);
+	tree.unmount();
 });
