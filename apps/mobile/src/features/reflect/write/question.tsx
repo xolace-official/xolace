@@ -16,8 +16,12 @@ const QUESTION = {
 	letterSpacing: -0.65,
 	lineHeight: 29,
 } as const;
-/** 44 pt tall for a finger, mostly over the question: the field below takes its own taps. */
-const REACH = { bottom: 1, left: 12, right: 12, top: 25 } as const;
+/**
+ * A stray tap swaps the question for good, so this covers only the foot of its last
+ * line, and stops short of the field. 31 pt tall, or 44 with picked words below.
+ */
+const REACH = { bottom: 1, left: 12, right: 12, top: 12 } as const;
+const REACH_OVER_PICKS = { ...REACH, bottom: 14 } as const;
 
 /** What Reflect opened with and, under a question, the quiet way to another. */
 export function Question({ askElse }: { askElse: boolean }) {
@@ -56,7 +60,7 @@ export function Question({ askElse }: { askElse: boolean }) {
 				<PressScale
 					className="self-start"
 					haptic={playSoftPress}
-					hitSlop={REACH}
+					hitSlop={state.picks.length > 0 ? REACH_OVER_PICKS : REACH}
 					onPress={() => {
 						setSwaps((n) => n + 1);
 						actions.askSomethingElse();
