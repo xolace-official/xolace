@@ -36,10 +36,10 @@ afterEach(() => {
 	}
 });
 
-it("keeps their words before it closes the sheets, the one on top first", () => {
+it("keeps their words before it closes the sheets, the lowest first", () => {
 	writes(true);
 	makeWay(SHEETS, pop);
-	expect(done).toEqual(["kept", "closed report-1", "closed xolacers-1"]);
+	expect(done).toEqual(["kept", "closed xolacers-1", "closed report-1"]);
 	expect(toast).toHaveBeenCalledExactlyOnceWith(KEPT.title, {
 		description: KEPT.body,
 	});

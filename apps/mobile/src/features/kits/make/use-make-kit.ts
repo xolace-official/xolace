@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Keyboard } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { forLine } from "@/components/support-kit/support-kit-model";
+import { onceInFront } from "@/lib/age-ask";
 import { playAffirmativePress, playSoftPress } from "@/lib/haptics";
 import { askForKitPiece } from "@/lib/piece-for-kit";
 import { useSingleFlight } from "@/lib/use-single-flight";
@@ -137,22 +138,22 @@ export function useMakeKit(openedAs: MakeWay): MakeKitScreenData {
 					return;
 				}
 				// Gone back mid-save: the kit is in Your kits, and going to the maker
-				// would open a new one. Not isFocused: the badge moment may be on top.
+				// would open a new one. Not isFocused: the badge moment, or
+				// a screen a tapped notification opened, may be on top.
 				if (!stillOpen()) {
 					return;
 				}
 				if (!result.saved) {
 					// Changed: back to its page, which says if the link is still behind.
 					toast(MAKE_KIT.saved.changes, { haptic: playAffirmativePress });
-					router.dismissTo({
-						params: changed,
-						pathname: "/kits/[kitId]",
-					});
+					onceInFront(navigation, () =>
+						router.dismissTo({ params: changed, pathname: "/kits/[kitId]" })
+					);
 					return;
 				}
 				setSaved(result.saved);
 				playAffirmativePress();
-				router.dismissTo("/kits/make");
+				onceInFront(navigation, () => router.dismissTo("/kits/make"));
 			} catch (error) {
 				captureException(error);
 				toast(MAKE_KIT.save.failed, { variant: "danger" });
