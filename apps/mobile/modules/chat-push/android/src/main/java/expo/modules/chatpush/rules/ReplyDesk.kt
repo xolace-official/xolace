@@ -5,9 +5,9 @@ import kotlin.math.min
 
 /** The notifications this app shows now. */
 interface Tray {
-  /** Under [clientId], so a later one takes the place of the one before. A tap opens the chat. */
-  fun show(notice: ReplyNotice, conversationId: String, clientId: String)
-  fun clearNotices(clientIds: List<String>)
+  /** Under [key], so a later one takes the place of the one before. A tap opens the chat. */
+  fun show(notice: ReplyNotice, conversationId: String, key: String)
+  fun clearNotices(keys: List<String>)
 
   /** The message's own notification. */
   fun clear(push: ChatMessagePush)
@@ -54,9 +54,11 @@ class ReplyDesk(
     val clientId = UUID.randomUUID().toString()
     if (isLocked) {
       // Whoever holds a locked phone can't write into someone's chat.
-      tray.show(ReplyNotice.LOCKED, push.conversationId, clientId)
+      tray.show(ReplyNotice.LOCKED, push.conversationId, push.itemId)
       return false
     }
+    // They have unlocked it and written again.
+    tryTo { tray.clearNotices(listOf(push.itemId)) }
     val owner = store.read()?.owner ?: shelf.owner
     if (owner == null) {
       // Nobody is signed in, so there is nobody to keep it for.
@@ -72,7 +74,14 @@ class ReplyDesk(
       text = text,
       writtenAt = now()
     )
-    shelf.start(reply)
+    if (!shelf.start(reply)) {
+      // If the phone stops the app now nobody is left to say it. `finish` puts the end in its place.
+      tryTo { tray.show(ReplyNotice.UNCONFIRMED, reply.conversationId, clientId) }
+      // As in `finish`: they may have signed out as it was shown.
+      if (!shelf.isStill(clientId)) {
+        tryTo { tray.clearNotices(listOf(clientId)) }
+      }
+    }
     try {
       schedule(clientId)
     } catch (_: Exception) {
@@ -105,10 +114,12 @@ class ReplyDesk(
     // First, or one that was sent could still be said to be unconfirmed.
     if (shelf.isStill(clientId)) {
       val notice = noticeAfter(end)
-      if (notice == null) {
-        tray.clearNotices(listOf(clientId))
-      } else {
-        tray.show(notice, reply.conversationId, clientId)
+      tryTo {
+        if (notice == null) {
+          tray.clearNotices(listOf(clientId))
+        } else {
+          tray.show(notice, reply.conversationId, clientId)
+        }
       }
     }
     // Whoever wrote it may have signed out meanwhile: nothing about it is for the next person. Asked
@@ -116,19 +127,30 @@ class ReplyDesk(
     val isStill = shelf.isStill(clientId)
     shelf.end(clientId, isDone = end == ReplyEnd.Blocked || end is ReplyEnd.Sent)
     if (!isStill) {
-      tray.clearNotices(listOf(clientId))
+      tryTo { tray.clearNotices(listOf(clientId)) }
       return
     }
-    ended()
+    tryTo(ended)
     val since = now() - reply.writtenAt
     if (since in 0 until SETTLES_MS) {
       pause(SETTLES_MS - since)
     }
-    if (end is ReplyEnd.Sent) {
-      // Replying marks the chat read up to the message it answers.
-      tray.clearReadWith(reply.push)
-    } else {
-      tray.clear(reply.push)
+    tryTo {
+      if (end is ReplyEnd.Sent) {
+        // Replying marks the chat read up to the message it answers.
+        tray.clearReadWith(reply.push)
+      } else {
+        tray.clear(reply.push)
+      }
+    }
+  }
+
+  /** What can't be shown or cleared stops neither this reply's end nor those that wait behind it. */
+  private fun tryTo(step: () -> Unit) {
+    try {
+      step()
+    } catch (_: Exception) {
+      // It only shows less.
     }
   }
 }

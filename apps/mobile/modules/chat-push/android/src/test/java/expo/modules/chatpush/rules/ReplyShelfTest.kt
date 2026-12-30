@@ -73,6 +73,18 @@ class ReplyShelfTest {
   }
 
   @Test
+  fun `is not written down again where the app took it over while it was sent`() {
+    shelf().start(reply("a"))
+    val shelf = shelf()
+    assertEquals(listOf("a"), keys(shelf))
+    shelf.take("a")
+    shelf.drop(listOf("a"))
+    shelf.end("a", isDone = false)
+    assertEquals(emptyList<String>(), keys(shelf))
+    assertEquals(emptyList<String>(), keys(shelf()))
+  }
+
+  @Test
   fun `gives nobody else's, and deletes them`() {
     shelf().start(reply("a", "them"))
     val shelf = shelf()

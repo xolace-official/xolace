@@ -83,13 +83,13 @@ internal class ChatNotifications(private val context: Context) : Tray {
     post(push.itemId, Notification.Builder.recoverBuilder(context, there).setOnlyAlertOnce(true).build())
   }
 
-  override fun show(notice: ReplyNotice, conversationId: String, clientId: String) {
+  override fun show(notice: ReplyNotice, conversationId: String, key: String) {
     if (isInFront(conversationId)) {
       // The chat itself says how their message ended.
       return
     }
     val data = JSONObject().put("type", CHAT_MESSAGE).put("conversationId", conversationId)
-    val identifier = NOTICE + clientId
+    val identifier = NOTICE + key
     val builder = builder(identifier, data, System.currentTimeMillis())
       .setContentTitle(PLAIN.title)
       .setContentText(notice.words)
@@ -101,7 +101,7 @@ internal class ChatNotifications(private val context: Context) : Tray {
     post(identifier, builder.build())
   }
 
-  override fun clearNotices(clientIds: List<String>) = clientIds.forEach { manager.cancel(NOTICE + it, EXPO_ID) }
+  override fun clearNotices(keys: List<String>) = keys.forEach { manager.cancel(NOTICE + it, EXPO_ID) }
 
   fun clearAllNotices() = manager.activeNotifications
     .mapNotNull { it.tag }

@@ -41,39 +41,44 @@ interface Sealer {
 class ReplyShelf(private val folder: File, private val sealer: Sealer) {
   private class Row(val reply: WrittenReply, val hasEnded: Boolean)
 
-  /** Waiting to be sent, or being sent, by this run of the app. */
-  private val going = mutableSetOf<String>()
+  /**
+   * Waiting to be sent, or being sent, by this run of the app: also where the key store can't open its
+   * file again. Null once the app has it, so that it isn't written down again.
+   */
+  private val going = mutableMapOf<String, WrittenReply?>()
   private val unwritten = mutableMapOf<String, Row>()
 
   /** Whose chats this phone has, as the app last said. */
   val owner: String?
     @Synchronized get() = read(ownerFile)
 
+  /** False: it isn't on disk, so it is lost if the phone stops the app now. */
   @Synchronized
-  fun start(reply: WrittenReply) {
-    going += reply.clientId
-    put(Row(reply, hasEnded = false))
+  fun start(reply: WrittenReply): Boolean {
+    going[reply.clientId] = reply
+    return put(Row(reply, hasEnded = false))
   }
 
   /** To send it. Null once the app has it, it was tried to the end, or its writer left the phone. */
   @Synchronized
   fun take(clientId: String): WrittenReply? {
-    val row = rowOf(clientId)?.takeUnless { it.hasEnded } ?: return null
-    going += clientId
-    return row.reply
+    val reply = going[clientId] ?: rowOf(clientId)?.takeUnless { it.hasEnded }?.reply ?: return null
+    going[clientId] = reply
+    return reply
   }
 
   /** [isDone]: Xolace has it, so the app needn't send it. */
   @Synchronized
   fun end(clientId: String, isDone: Boolean) {
     // Gone in a wipe: nothing of it is written again.
-    if (!going.remove(clientId)) {
+    if (clientId !in going) {
       return
     }
+    val reply = going.remove(clientId)
     if (isDone) {
       delete(clientId)
-    } else {
-      rowOf(clientId)?.let { put(Row(it.reply, hasEnded = true)) }
+    } else if (reply != null) {
+      put(Row(reply, hasEnded = true))
     }
   }
 
@@ -116,17 +121,22 @@ class ReplyShelf(private val folder: File, private val sealer: Sealer) {
   private fun rowOf(clientId: String): Row? =
     unwritten[clientId] ?: file(clientId)?.let(::read)?.let(::rowFrom)
 
-  private fun put(row: Row) {
+  private fun put(row: Row): Boolean {
     val clientId = row.reply.clientId
-    try {
-      write(file(clientId) ?: return, jsonOf(row))
+    return try {
+      write(file(clientId) ?: return false, jsonOf(row))
       unwritten -= clientId
+      true
     } catch (_: Exception) {
       unwritten[clientId] = row
+      false
     }
   }
 
   private fun delete(clientId: String) {
+    if (clientId in going) {
+      going[clientId] = null
+    }
     unwritten -= clientId
     file(clientId)?.delete()
   }

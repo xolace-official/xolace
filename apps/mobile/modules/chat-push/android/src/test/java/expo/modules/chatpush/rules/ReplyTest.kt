@@ -21,6 +21,7 @@ class ReplyTest {
   private val asked = mutableListOf<Map<String, String>>()
   private var asks: () -> Unit = {}
   private var ended = 0
+  private var onEnded: () -> Unit = {}
   private val tray = FakeTray()
 
   /** Notices by the key of their reply, and which messages' notifications went. */
@@ -28,18 +29,21 @@ class ReplyTest {
     val notices = mutableMapOf<String, ReplyNotice>()
     val cleared = mutableListOf<String>()
     var showing: () -> Unit = {}
-    override fun show(notice: ReplyNotice, conversationId: String, clientId: String) {
+    var clearing: () -> Unit = {}
+    override fun show(notice: ReplyNotice, conversationId: String, key: String) {
       assertEquals("river", conversationId)
       showing()
-      notices[clientId] = notice
+      notices[key] = notice
     }
-    override fun clearNotices(clientIds: List<String>) {
-      notices -= clientIds.toSet()
+    override fun clearNotices(keys: List<String>) {
+      notices -= keys.toSet()
     }
     override fun clear(push: ChatMessagePush) {
+      clearing()
       cleared += "${push.itemId} at $clock"
     }
     override fun clearReadWith(push: ChatMessagePush) {
+      clearing()
       cleared += "up to ${push.ordinal} at $clock"
     }
   }
@@ -63,7 +67,10 @@ class ReplyTest {
       asks()
       answers.firstOrNull().also { answers = answers.drop(1) }
     },
-    ended = { ended += 1 }
+    ended = {
+      ended += 1
+      onEnded()
+    }
   )
 
   private fun take(text: String = "On my way", isLocked: Boolean = false): Pair<Boolean, String?> {
@@ -176,6 +183,7 @@ class ReplyTest {
     val key = take().second
     for (now in listOf(null, theirs)) {
       restart()
+      tray.notices.clear()
       store.kept = now
       send(key)
       assertEquals(emptyList<Any>(), asked)
@@ -204,6 +212,44 @@ class ReplyTest {
     assertNull(key)
     assertEquals(listOf(ReplyNotice.LOCKED), tray.notices.values.toList())
     assertEquals(emptyList<String>(), left())
+    // Once, however often they try, and gone once they have unlocked it.
+    take(isLocked = true)
+    assertEquals(1, tray.notices.size)
+    take()
+    assertTrue(tray.notices.isEmpty())
+  }
+
+  @Test
+  fun `is sent, and left for the app, though its file no longer opens`() {
+    val key = take().second
+    sealer.forget()
+    answers = listOf(refused("cant_send"))
+    send(key)
+    assertEquals(listOf(key), asked.map { it["clientId"] })
+    assertEquals(ReplyNotice.NOT_SENT, tray.notices[key])
+    assertEquals(listOf("On my way"), left())
+  }
+
+  @Test
+  fun `says at once that nobody knows where the phone can't keep it, until the end is known`() {
+    sealer.isBroken = true
+    val key = take().second
+    assertEquals(mapOf(key to ReplyNotice.UNCONFIRMED), tray.notices.toMap())
+    answers = listOf(done)
+    send(key)
+    assertTrue(tray.notices.isEmpty())
+  }
+
+  @Test
+  fun `ends all the same where nothing can be shown or cleared, and holds up none behind it`() {
+    tray.showing = { throw SecurityException() }
+    tray.clearing = { throw SecurityException() }
+    onEnded = { throw IllegalStateException() }
+    sent(refused("cant_send"))
+    assertEquals(listOf("On my way"), left())
+    sent(done)
+    assertEquals(listOf("On my way"), left())
+    assertEquals(2, ended)
   }
 
   @Test
@@ -297,6 +343,10 @@ class ReplyTest {
   fun `takes a notice back where they sign out as it is shown`() {
     tray.showing = { shelf.wipe() }
     sent(refused("cant_send"))
+    assertTrue(tray.notices.isEmpty())
+    // Also the one that is there before it is sent.
+    sealer.isBroken = true
+    take()
     assertTrue(tray.notices.isEmpty())
   }
 

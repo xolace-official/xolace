@@ -20,10 +20,14 @@ private const val KEY = "clientId"
 internal class ReplyWorker(context: Context, parameters: WorkerParameters) : Worker(context, parameters) {
   override fun doWork(): Result {
     val clientId = inputData.getString(KEY)
-    if (clientId != null) {
-      ChatPush.desk(applicationContext).send(clientId, isAgain = runAttemptCount > 0) { isStopped }
+    try {
+      if (clientId != null) {
+        ChatPush.desk(applicationContext).send(clientId, isAgain = runAttemptCount > 0) { isStopped }
+      }
+    } catch (_: Throwable) {
+      // The reply is still on the shelf, for the app.
     }
-    // Never "failed": it would take those that wait with it.
+    // Never "failed", as one that throws is too: it would take those that wait with it.
     return Result.success()
   }
 
