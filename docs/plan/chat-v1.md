@@ -412,7 +412,8 @@ never update call them: `convex/chat/pushRoutes.ts`.
 
 ### 2.6 Push registration
 
-- `notifications.registerToken` gains optional `appVersion` and `platform` (ADR 0019).
+- `notifications.registerToken` gains optional `appVersion` and `platform` (ADR 0019), and
+  `canShowMessages`, which only an Android build that shows chat messages itself sends (§7.3).
 - New `notifications.issuePreviewCredential({ pushToken })` returns a fresh credential
   once, with the address it is for, and stores only its hash. It rotates on every call.
   `removeToken`, retiring a token, a token re-registered by another user or by a build from
@@ -922,7 +923,7 @@ and [Chat push previews and reply on Expo 58](https://github.com/xolace-official
   sent. On iOS it is set to come 30 seconds after the reply was written and called off when the end
   is known, so it comes where the app was stopped halfway too. That one and a refused
   one hand their `clientId` and text to the JS outbox through a small shared store, as soon as the
-  app is open. The outbox sends it again under that `clientId`, and the bubble shows **Not sent** or
+  app is in front, never behind their back. The outbox sends it again under that `clientId`, and the bubble shows **Not sent** or
   **Blocked** only once that says so. A blocked one isn't handed over: the server has it, and the
   chat shows it. A reply carries the notification's `itemId`, and marks the chat read up to that
   message once it is sent. Without one it marks nothing read.
@@ -932,6 +933,7 @@ and [Chat push previews and reply on Expo 58](https://github.com/xolace-official
   Android does the same (`ReplyShelf.kt`), each file sealed with a key of the phone's key store. Its
   job may run again after the phone stopped the app, maybe much later: it sends by itself only within 2
   minutes of the writing, and otherwise says that it couldn't confirm and leaves the reply to the outbox.
+  Where the file can't be written it says so at once, until the end is known.
 - **A reply that is itself a crisis message** (the owner, 29 December 2026): its writer, and only
   they, get a quiet notification on that phone, titled "Xolace": "There's something for you in
   your chat." A tap opens the chat, where their help card waits. The reply route's answer says when
