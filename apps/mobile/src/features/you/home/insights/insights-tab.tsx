@@ -7,7 +7,6 @@ import {
 } from "react-native-collapsible-tab";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DaysCard } from "@/features/you/home/insights/days-card";
-import { KitsRow } from "@/features/you/home/insights/kits-row";
 import { Chips, Patterns } from "@/features/you/home/insights/patterns";
 import { PlusRow, RankCard } from "@/features/you/home/insights/rank-card";
 import { RememberRow } from "@/features/you/home/insights/remember-row";
@@ -76,9 +75,6 @@ export function InsightsTab({ minHeader }: { minHeader: number }) {
 				onPress={actions.openRemember}
 				waiting={state.guessesToCheck}
 			/>
-			{state.kits === null ? null : (
-				<KitsRow added={state.kits} onPress={actions.openKits} />
-			)}
 			{state.plusRow ? <PlusRow onPress={actions.openPlus} /> : null}
 		</Tabs.ScrollView>
 	);

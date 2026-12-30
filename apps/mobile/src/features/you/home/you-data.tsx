@@ -55,8 +55,8 @@ export interface YouHome {
 		steadiness: SteadinessCard | undefined;
 		intensity: IntensityWeek | null | undefined;
 		plusRow: boolean;
-		/** Kits added, for the "Your kits" row; null hides it (kits off, or loading). */
-		kits: number | null;
+		/** The header's way into "Your kits": false while kits are off, or loading. */
+		showKits: boolean;
 		/** Guesses waiting on What Xolace remembers (#1080); undefined while it loads. */
 		guessesToCheck: number | undefined;
 		followUps: {

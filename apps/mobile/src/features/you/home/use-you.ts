@@ -140,12 +140,12 @@ export function useYou(): YouHome {
 				showWeek,
 				week.state
 			),
-			kits: kits ? kits.installed.length : null,
 			patterns: summary
 				? patternRows(summary.sessionCount, mood, summary.typicalUsagePattern)
 				: [],
 			plusRow: plus === "free",
 			rank: rankState(),
+			showKits: Boolean(kits),
 			steadiness,
 			streak: summary ? streakView(summary) : undefined,
 			week: indexed ? weekDays(indexed) : undefined,
