@@ -26,7 +26,7 @@ Convex), from weeks before to 30 days after. Work through it from top to bottom.
 
 **The server first, with the switch off**
 
-- [ ] 7\. Build today's app for the rehearsal, then release the server without mobile (Release)
+- [ ] 7\. Build today's app for the rehearsal, then release the server without mobile, and keep mobile skipped until 12 (Release)
 - [ ] 8\. Set the keys and the Clerk setting on production (Release)
 - [ ] 9\. Carry the chats over, first run (Release)
 
@@ -157,8 +157,17 @@ from `main` has the new chat. On `main` as it is now (`c1fc25ca7`), in `apps/mob
 bunx eas-cli build --profile preview
 ```
 
-Then merge `dev` into `main` with mobile skipped ([how](./release.md#releasing-without-mobile)).
-Nobody sees a change: the switch is off.
+Then turn mobile off for every release, and leave it off until step 12:
+
+```sh
+gh variable set RELEASE_MOBILE_DEFAULT --body skip
+```
+
+Merge `dev` into `main`. Nobody sees a change: the switch is off.
+
+- **Don't delete that variable after this release.** Until step 12, **every** merge of `dev` into `main` must skip
+  mobile, a small fix too. Without it, the next one builds 1.20.0 without the new chat and sends it to testers. If you
+  run the Release workflow by hand, pick `skip` there: a run by hand doesn't read the variable.
 
 - **There is no way back past this release for notifications.** It moves the push component to 0.4.4,
   and once one push of any kind was sent, 0.3.1 no longer deploys. Fix forward.
@@ -166,7 +175,8 @@ Nobody sees a change: the switch is off.
 - From here, over-the-air updates built from `dev` don't reach the app people have today. An
   urgent fix for it has to be built from the code before #1423.
 
-**Look for:** the release is green, and reminders still arrive on a phone.
+**Look for:** the release is green and its mobile job says "Mobile release skipped", `gh variable list` still shows
+`RELEASE_MOBILE_DEFAULT` as `skip`, and reminders still arrive on a phone.
 
 ### 8. Production's keys
 
@@ -223,6 +233,8 @@ First, in a PR to `dev`:
 
 - **The version:** check that `apps/mobile/app.config.ts` says 1.20.0. If a store version went out as 1.20.0 without the
   new chat, `<v1>` needs a higher number: the minimum in step 21 stops only what is below it.
+- **"What's New" in the app:** check that the newest entry, the first in `apps/mobile/src/lib/release-notes.ts`, is the
+  one for 1.20.0, with the words the owner approved.
 - **The new chat:** as long as `apps/mobile/src/lib/chat-v1.ts` reads `EXPO_PUBLIC_CHAT_V1`, set it to `"1"` in the
   `production` profile of `apps/mobile/eas.json`, and in every job of `apps/mobile/.eas/workflows/release.yml` that sets
   `APP_VARIANT`. Without the first, the build has the old chat, no extension to sign and no new notifications.
@@ -254,7 +266,8 @@ plutil -p ipa/Payload/*.app/PlugIns/*NotificationService.appex/Info.plist | grep
 ### 12. Build for the stores, and hold both
 
 1. In `apps/mobile`, run `bun run test:swift` and `bun run test:kotlin`. CI doesn't.
-2. Merge `dev` into `main` with [new store builds forced](./release.md#forcing-new-store-builds). Delete the variable afterwards.
+2. Merge `dev` into `main` with [new store builds forced](./release.md#forcing-new-store-builds): `native` takes the
+   place of the `skip` from step 7. Delete the variable afterwards. From here on, releases ship mobile again.
 3. Install both from TestFlight and Play's internal track on real phones. **Look for:** the app opens, and
    Connect says "Chat is moving in". Do this on Android above all: a build of this kind once crashed at launch.
 4. Send both for review, saying in the notes that Connect stays closed until the release. **Hold both:** App Store Connect

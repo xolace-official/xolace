@@ -205,8 +205,9 @@ gh variable set RELEASE_MOBILE_DEFAULT --body skip
 gh variable delete RELEASE_MOBILE_DEFAULT
 ```
 
-Delete it afterwards, or the next release skips mobile too. `always` works the same
-way. A manual Run workflow ignores the variable and uses its own `mobile` input.
+Delete it afterwards, or the next release skips mobile too. **One exception, the switch to
+the new chat:** from step 7 to step 12 of [its guide](./chat-switch-day.md) it stays `skip`
+for every release. `always` works the same way. A manual Run workflow ignores the variable and uses its own `mobile` input.
 
 ### Forcing new store builds
 
@@ -232,7 +233,7 @@ gh variable delete RELEASE_MOBILE_DEFAULT
 | Vercel deployed Production straight from a push | Production branch isn't `main`, or `git.deploymentEnabled` was removed from that app's `vercel.json`. |
 | `VERCEL_DEPLOY_HOOK_… is not set` warning | Step 6. |
 | Mobile job says "no mobile-relevant changes" | Expected for backend- or web-only releases. Use Run workflow with `mobile: always` to force one. |
-| Mobile job says "Mobile release skipped" on a merge | The `RELEASE_MOBILE_DEFAULT` variable is `skip`; delete it once that release is done. |
+| Mobile job says "Mobile release skipped" on a merge | The `RELEASE_MOBILE_DEFAULT` variable is `skip`; delete it once that release is done, but not between steps 7 and 12 of [the switch to the new chat](./chat-switch-day.md). |
 | `Mobile mode '…' is not auto, always, native or skip` | Fix or delete the `RELEASE_MOBILE_DEFAULT` variable. |
 | Clerk sign-in fails on the production domain | The domain isn't allowed in the Clerk production instance (Step 4). |
 | Android EAS build: `"google-services.json" is missing` | The `GOOGLE_SERVICES_JSON` file env var isn't set in that EAS environment (Step 6). |
