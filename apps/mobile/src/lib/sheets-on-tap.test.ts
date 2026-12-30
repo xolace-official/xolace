@@ -261,6 +261,18 @@ describe("a tap with something open that must stay", () => {
 		expect(tap(insight, over(), "/today").navigation).toBeDefined();
 	});
 
+	it.each([
+		["a nudge", NUDGE],
+		["a new insight", { logId: "n1", type: "domain_unlock" }],
+	])("closes the player for %s, though its path is a held one", (_, data) => {
+		const plan = tap(data, over("player"), "/player");
+		expect(closed(plan)).toEqual(["player-1"]);
+		expect(plan.navigation).toBeDefined();
+		expect(tap(data, over(chat("c1"), "player"), "/player").navigation).toBe(
+			undefined
+		);
+	});
+
 	it("closes what is over a sheet that stays", () => {
 		expect(
 			closed(tap(MESSAGE, over("check-in", "check-in-tool"), "/check-in-tool"))

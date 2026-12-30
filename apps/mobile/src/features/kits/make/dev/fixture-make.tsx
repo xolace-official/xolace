@@ -76,6 +76,7 @@ export function FixtureMakeKit({
 				},
 				care,
 				from,
+				kitKey: "kit",
 				share: NO_SHARE,
 				state: state(),
 			}}

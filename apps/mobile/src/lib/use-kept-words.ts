@@ -16,17 +16,20 @@ export function useWordsKey(sheet: string): string | undefined {
 	return userId ? keyOf(userId, sheet) : undefined;
 }
 
-/** What they wrote here before a tapped notification closed it, for the sheet to start from. */
-export function useWordsBack<T>(sheet: string): T | undefined {
+/**
+ * What they wrote here before a tapped notification closed it, for the sheet to start from. Held on
+ * to until it is `shown`: a sheet that still loads can be closed before they see their words.
+ */
+export function useWordsBack<T>(sheet: string, shown = true): T | undefined {
 	const key = useWordsKey(sheet);
 	const [back] = useState(() => (key ? wordsFor<T>(key) : undefined));
 	// biome-ignore lint/plugin/no-unreasoned-effect: removes this sheet's words, and other accounts' words, from the module store once read.
 	useEffect(() => {
-		if (key) {
+		if (key && shown) {
 			dropWords(key);
 			forgetOtherAccounts(key);
 		}
-	}, [key]);
+	}, [key, shown]);
 	return back;
 }
 

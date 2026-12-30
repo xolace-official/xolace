@@ -4,8 +4,8 @@ import { canLetGo } from "@/lib/kept-words";
 /**
  * What a tapped notification does to each sheet and modal, by its route's name (#1420):
  * - `closes`: it holds nothing they'd miss.
- * - `keeps words`: it closes too, and what they wrote is back when they open it again. Its data
- *   hook needs `useWordsBack` and `useKeepsWords`, without which it stays.
+ * - `keeps words`: it closes too, and what they wrote is back when they open it again. It needs
+ *   `useWordsBack` and `useKeepsWords`, without which it stays.
  * - `stays`: it runs something, comes only once, or shows crisis help. The new screen opens over it,
  *   and Back returns to it.
  *

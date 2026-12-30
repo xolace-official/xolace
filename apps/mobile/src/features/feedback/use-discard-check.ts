@@ -40,8 +40,6 @@ export function useDiscardCheck(
 			close();
 		});
 
-	const forget = useEffectEvent(onDiscard);
-
 	// expo-router's hook: `repeat` lifts the guard and retries the close; a
 	// plain dispatch of the action is stopped by the guard again.
 	usePreventRemove(!ANDROID && guarded, ({ repeat }) => ask(repeat));
@@ -55,17 +53,17 @@ export function useDiscardCheck(
 				return;
 			}
 			const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-				// Discard goes back once the guard is down, on the next render.
 				askToDiscard(() => {
 					setDiscarded(true);
-					forget();
-					// Never the screen a tapped notification has put in its place.
+					onDiscard();
+					// Once the guard is down, on the next render. Never the screen a tapped notification
+					// has put in its place.
 					setTimeout(() => onceInFront(navigation, router.back), 0);
 				});
 				return true;
 			});
 			return () => sub.remove();
-		}, [guarded, navigation])
+		}, [guarded, navigation, onDiscard])
 	);
 
 	// Read at unmount: whatever the sheet held when Android closed it.

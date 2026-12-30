@@ -76,8 +76,8 @@ export function useMakeKit(openedAs: MakeWay): MakeKitScreenData {
 	const checkLine = useAction(api.kits.care.check);
 	const saveKit = useSaveKit(way);
 	const needs = useQuery(api.kits.make.needs);
-	/** Names this kit to the composer, which keeps its piece's words under it. */
-	const [pieceKey] = useState(randomUUID);
+	/** Names this kit to the composer and the item sheet, which keep words under it. */
+	const [kitKey] = useState(randomUUID);
 	const [saved, setSaved] = useState<Saved | null>(null);
 	const [walking, setWalking] = useState(false);
 	const saving = useSingleFlight();
@@ -184,13 +184,10 @@ export function useMakeKit(openedAs: MakeWay): MakeKitScreenData {
 				}
 			},
 			makePiece: () => {
-				askForKitPiece(
-					pieceKey,
-					kit?.forWhen.trim() ? forLine(kit.forWhen) : ""
-				);
+				askForKitPiece(kitKey, kit?.forWhen.trim() ? forLine(kit.forWhen) : "");
 				// The sheet goes first: the composer opens over the maker, not under it.
 				router.back();
-				router.push({ params: { kit: pieceKey }, pathname: "/pieces/compose" });
+				router.push({ params: { kit: kitKey }, pathname: "/pieces/compose" });
 			},
 			openStep: (step) => {
 				setWalking(false);
@@ -235,6 +232,7 @@ export function useMakeKit(openedAs: MakeWay): MakeKitScreenData {
 		},
 		care,
 		from,
+		kitKey,
 		share,
 		state: stateOf(phase, kit, saved, {
 			needs,

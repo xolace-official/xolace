@@ -224,11 +224,10 @@ function whereItLeads(
 ): NotificationTapPlan {
 	const plan: NotificationTapPlan = {};
 	const { front, keeps } = sheetsOnTap(root);
+	/** A held screen, or a sheet that stays: the tap takes nothing away here. */
+	const held = root ? keeps : isHeldRoute(pathname);
 	/** A tap that only opens the app takes them nowhere from here. */
-	const settled =
-		isHeldRoute(pathname) ||
-		keeps ||
-		[pathname, `/${front?.name}`].includes(REFLECT);
+	const settled = held || [pathname, `/${front?.name}`].includes(REFLECT);
 
 	const logId = typeof data?.logId === "string" ? data.logId : undefined;
 	if (logId && data?.type !== "achievement") {
@@ -241,8 +240,7 @@ function whereItLeads(
 		if (href) {
 			const path = typeof href === "string" ? href : href.pathname;
 			// Connect is a tab, at the bottom of the stack: `navigate` opens a second set of tabs over a
-			// page. That is what keeps a held screen, or a sheet that stays.
-			const held = root ? keeps : isHeldRoute(pathname);
+			// page. That is what keeps what is held.
 			const action = path === "/connect" && !held ? "dismissTo" : "navigate";
 			plan.navigation = { action, href };
 		}
@@ -254,10 +252,7 @@ function whereItLeads(
 				? { params: { quote }, pathname: "/(protected)/quotes" }
 				: "/(protected)/quotes",
 		};
-	} else if (
-		data?.type === "domain_unlock" &&
-		!(isHeldRoute(pathname) || keeps)
-	) {
+	} else if (data?.type === "domain_unlock" && !held) {
 		plan.navigation = { action: "push", href: "/profile/insights" };
 	} else if (data?.type === LETTER_FOR_YOU) {
 		const letterId = typeof data.letterId === "string" ? data.letterId : "";

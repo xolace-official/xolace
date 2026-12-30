@@ -639,13 +639,31 @@ describe("a tapped notification closes it", () => {
 
 	it("keeps it for that report, and never for the next account", async () => {
 		const { app, tapOver } = await opened();
+		/** What it starts with. They close it again themselves. */
+		const startsWith = async (about: ReportRoute) => {
+			const sheet = await app.openReport(about);
+			const { text } = now(sheet);
+			sheet.unmount();
+			return text;
+		};
 		const sheet = await app.openReport(PERSON);
 		await say(sheet, "something_else", words);
 		tapOver(sheet);
-		expect(now(await app.openReport(MESSAGE)).text).toBe("");
+		expect(await startsWith(MESSAGE)).toBe("");
 		await app.signedInAs(SOMEONE_ELSE);
-		expect(now(await app.openReport(PERSON)).text).toBe("");
+		expect(await startsWith(PERSON)).toBe("");
 		await app.signedInAs(ME);
+		expect(await startsWith(PERSON)).toBe("");
+	});
+
+	it("has it back once, not after they closed the sheet themselves", async () => {
+		const { app, tapOver } = await opened();
+		const sheet = await app.openReport(PERSON);
+		await say(sheet, "something_else", words);
+		tapOver(sheet);
+		const again = await app.openReport(PERSON);
+		expect(now(again).text).toBe(words);
+		again.unmount();
 		expect(now(await app.openReport(PERSON)).text).toBe("");
 	});
 

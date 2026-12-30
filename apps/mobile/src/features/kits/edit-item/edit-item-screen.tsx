@@ -36,7 +36,8 @@ function Fields({
 	saving: boolean;
 }) {
 	const { actions } = useEditItemScreen();
-	const sheet = `kits/edit-item|${kitId}|${item.itemKey}`;
+	// With what it says now, so words over something memory has since forgotten never come back.
+	const sheet = `kits/edit-item|${kitId}|${item.itemKey}|${JSON.stringify(wordsOf(item))}`;
 	const back = useWordsBack<EditedWords>(sheet);
 	const [words, setWords] = useState(() => back ?? wordsOf(item));
 	useKeepsWords(sheet, () => (isEdited(words, item) ? words : undefined), {

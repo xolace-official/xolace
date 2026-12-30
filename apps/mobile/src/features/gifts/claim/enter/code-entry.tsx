@@ -18,8 +18,10 @@ type CodeEntryState = ReturnType<typeof useCodeEntry>;
  * What's typed into a gift code field (#1025, #1027). A code that can be one
  * goes to `onCode` (normalized) and the field clears, so it isn't left behind.
  */
-export function useCodeEntry(onCode: (code: string) => void, start = "") {
-	const [typed, setTyped] = useState(start);
+export function useCodeEntry(onCode: (code: string) => void) {
+	// The sheet is offered once, so what it kept also comes back in Settings › Claim a gift.
+	const back = useWordsBack<string>(SHEET);
+	const [typed, setTyped] = useState(back ?? "");
 	const [tried, setTried] = useState(false);
 	const { code, hint } = enteredCode(typed);
 
@@ -108,8 +110,7 @@ export function CodeEntry({
 	onCode: (code: string) => void;
 	footnote?: string;
 }) {
-	const back = useWordsBack<string>(SHEET);
-	const entry = useCodeEntry(onCode, back);
+	const entry = useCodeEntry(onCode);
 	useKeepsWords(SHEET, () => (entry.empty ? undefined : entry.typed));
 	return (
 		<>

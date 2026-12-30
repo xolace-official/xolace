@@ -53,7 +53,7 @@ export function useSetup(): SetupScreenData {
 	const setXolacerActive = useMutation(api.xolacerChat.setXolacerActive);
 
 	const [step, setStep] = useState<number | null>(null);
-	const back = useWordsBack<Unsaved>(SHEET);
+	const back = useWordsBack<Unsaved>(SHEET, saved !== undefined);
 	const [edits, setEdits] = useState<TextEdits>(back?.edits ?? {});
 	const [picked, setPicked] = useState(back?.picked ?? null);
 	const [activeEdit, setActiveEdit] = useState<boolean | null>(null);
