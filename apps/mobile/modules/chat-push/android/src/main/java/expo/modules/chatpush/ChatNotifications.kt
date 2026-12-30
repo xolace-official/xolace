@@ -67,6 +67,16 @@ internal class ChatNotifications(private val context: Context) : Tray {
     post(push.itemId, notification)
   }
 
+  /** Puts [plain] in place of the words it has just shown, without a sound. */
+  fun takeBack(push: ChatMessagePush, plain: Shown<Bitmap>, sentAt: Long) {
+    if (posted(push) == null) {
+      // Gone already, or so new that Android doesn't list it yet: then it goes, words and all.
+      clear(push)
+    } else {
+      post(push.itemId, messageOf(push, plain, sentAt))
+    }
+  }
+
   /**
    * Ends the "sending" that Android shows on a notification once a reply is written on it. With
    * [isTaken] it offers no second one.

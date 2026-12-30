@@ -55,7 +55,7 @@ fun <Content> showInTime(
   store: CredentialStore,
   limits: Limits,
   show: (content: Content, isUpdate: Boolean) -> Unit,
-  takeBack: () -> Unit,
+  takeBack: (plain: Content) -> Unit,
   fill: (keep: (Owned<Content>) -> Unit) -> Unit
 ) {
   val best = AtomicReference<Owned<Content>?>(null)
@@ -69,7 +69,7 @@ fun <Content> showInTime(
       done.countDown()
     }
   }
-  /** What it showed, or null where they signed out meanwhile and it took it back. */
+  /** What it showed, or null where they signed out meanwhile and it took the words back. */
   fun showBest(isUpdate: Boolean, before: Content? = null): Content? {
     val found = best.get()?.takeIf { store.isStill(it.owner) }
     val content = found?.content ?: plain
@@ -77,8 +77,9 @@ fun <Content> showInTime(
       show(content, isUpdate)
     }
     // Asked again once it is there: a sign-out before this may have missed it, and one after finds it.
+    // Something still shows: a key store that fails for a moment looks the same.
     if (found != null && !store.isStill(found.owner)) {
-      takeBack()
+      takeBack(plain)
       return null
     }
     return content

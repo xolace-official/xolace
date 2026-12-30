@@ -22,7 +22,7 @@ class ShowInTimeTest {
       shown += content to isUpdate
       during()
       firstIsShown.countDown()
-    }, { shown += "taken back" to true }, fill)
+    }, { plain -> shown += "$plain, taken back" to true }, fill)
     return shown
   }
 
@@ -81,7 +81,7 @@ class ShowInTimeTest {
   @Test(timeout = 10_000)
   fun `takes the words back where they sign out as they are shown`() {
     assertEquals(
-      listOf("words" to false, "taken back" to true),
+      listOf("words" to false, "plain, taken back" to true),
       shows(firstMs = long, during = { store.kept = null }) { it(Owned("words", "me")) }
     )
   }
@@ -90,7 +90,7 @@ class ShowInTimeTest {
   fun `takes the picture back too, where someone else has signed in as it is shown`() {
     var times = 0
     assertEquals(
-      listOf("words" to false, "picture" to true, "taken back" to true),
+      listOf("words" to false, "picture" to true, "plain, taken back" to true),
       shows(firstMs = 500, during = { if (++times == 2) store.kept = theirs }) {
         it(Owned("words", "me"))
         firstIsShown.await()
