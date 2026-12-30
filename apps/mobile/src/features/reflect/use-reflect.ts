@@ -11,7 +11,6 @@ import { toast } from "@/components/shared/toast";
 import { useSessionMode } from "@/context/session-mode-context";
 import { usePaywall } from "@/features/purchases/use-paywall";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
-import { announce } from "@/lib/announce";
 import { useReach } from "@/lib/connection/use-connection";
 import { playSoftPress } from "@/lib/haptics";
 import { isBegun } from "@/lib/reflect-draft";
@@ -180,7 +179,6 @@ export function useReflectData(): ReflectValue {
 				if (another) {
 					left.swapAway(opening);
 					ask(another);
-					announce(another.text, { queue: true });
 				}
 			},
 			cancelSpeaking: takes.cancel,

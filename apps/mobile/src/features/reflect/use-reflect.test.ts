@@ -27,7 +27,6 @@ afterAll(() => {
 });
 
 const app = vi.hoisted(() => ({
-	announce: vi.fn(),
 	called: [] as [string, unknown][],
 	/** The mutations that wait for a connection: each lands, or fails, when a test says. */
 	landing: null as
@@ -101,7 +100,6 @@ vi.mock("@/features/purchases/use-paywall", () => ({
 vi.mock("@/features/purchases/use-plus-entitlement", () => ({
 	usePlusEntitlement: () => ({ isPlus: false, status: "free" }),
 }));
-vi.mock("@/lib/announce", () => ({ announce: app.announce }));
 vi.mock("@/lib/connection/use-connection", () => ({
 	useReach: () => "reachable",
 }));
@@ -870,7 +868,6 @@ describe("ask me something else", () => {
 		expect(state()).toMatchObject({ canAskElse: true, prompt: "one?" });
 		swap();
 		expect(state()).toMatchObject({ canAskElse: true, prompt: "two?" });
-		expect(app.announce).toHaveBeenCalledWith("two?", { queue: true });
 		expect(marked()).toEqual(["q1", "q2"]);
 		swap();
 		expect(state()).toMatchObject({ canAskElse: false, prompt: "three?" });

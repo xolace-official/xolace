@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { View } from "react-native";
+import { useRef, useState } from "react";
+import { View, type ViewInstance } from "react-native";
 import Animated from "react-native-reanimated";
 import { AppText } from "@/components/shared/app-text";
 import { PressScale } from "@/components/shared/press-scale";
@@ -9,6 +9,7 @@ import { COPY } from "../copy";
 import { SWAP } from "../motion";
 import { useReflect } from "../reflect-data";
 import { useReflectDraw } from "../reflect-draw";
+import { useSayQuestion } from "./use-say-question";
 
 const QUESTION = {
 	fontSize: 26,
@@ -23,19 +24,34 @@ export function Question() {
 	const { state, actions } = useReflect();
 	const { reduced } = useReflectDraw();
 	const [swaps, setSwaps] = useState(0);
+	const heading = useRef<ViewInstance | null>(null);
+	useSayQuestion({
+		heading,
+		last: !state.canAskElse,
+		prompt: state.prompt,
+		swaps,
+	});
 
 	return (
 		<View className="flex-1 gap-0.5">
-			<Animated.View
-				entering={
-					swaps > 0 ? fadeUp(0, SWAP.ms, SWAP.rise, reduced) : undefined
-				}
-				key={swaps}
+			{/* Stands still around the fade: a screen reader can't move to what isn't seen yet. */}
+			<View
+				accessibilityLabel={state.prompt}
+				accessibilityRole="header"
+				accessible
+				ref={heading}
 			>
-				<AppText accessibilityRole="header" style={QUESTION} variant="title">
-					{state.prompt}
-				</AppText>
-			</Animated.View>
+				<Animated.View
+					entering={
+						swaps > 0 ? fadeUp(0, SWAP.ms, SWAP.rise, reduced) : undefined
+					}
+					key={swaps}
+				>
+					<AppText style={QUESTION} variant="title">
+						{state.prompt}
+					</AppText>
+				</Animated.View>
+			</View>
 			{state.canAskElse ? (
 				<PressScale
 					className="self-start"
