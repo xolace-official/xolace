@@ -225,8 +225,10 @@ function whereItLeads(
 ): NotificationTapPlan {
 	const plan: NotificationTapPlan = {};
 	const { front, keeps } = sheetsOnTap(root);
-	/** A held screen, a sheet that stays or crisis help in a page: the tap takes nothing away here. */
-	const held = isHelpOpen() || (root ? keeps : isHeldRoute(pathname));
+	/** Crisis help drawn inside a page. */
+	const help = isHelpOpen();
+	/** That, a held screen or a sheet that stays: the tap takes nothing away here. */
+	const held = help || (root ? keeps : isHeldRoute(pathname));
 	/** A tap that only opens the app takes them nowhere from here. */
 	const settled = held || [pathname, `/${front?.name}`].includes(REFLECT);
 
@@ -240,10 +242,14 @@ function whereItLeads(
 		const href = chatHref(type, data, tappedAt);
 		if (href) {
 			const path = typeof href === "string" ? href : href.pathname;
+			const toChats = path === "/connect";
 			// Connect is a tab, at the bottom of the stack: `navigate` opens a second set of tabs over a
-			// page. That is what keeps what is held.
-			const action = path === "/connect" && !held ? "dismissTo" : "navigate";
-			plan.navigation = { action, href };
+			// page. That is what keeps what is held. But iOS has no way back from those tabs, so with
+			// crisis help open they stay where they are.
+			if (!(toChats && help)) {
+				const action = toChats && !held ? "dismissTo" : "navigate";
+				plan.navigation = { action, href };
+			}
 		}
 	} else if (data?.screen === "quotes") {
 		const quote = typeof data.quoteId === "string" ? data.quoteId : "";

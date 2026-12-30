@@ -368,35 +368,44 @@ describe("crisis help drawn inside a page", () => {
 		["a milestone", { logId: "n1", type: "milestone" }],
 		["a streak", { logId: "n1", type: "streak_milestone" }],
 	];
-	/** What removes the page: going home, or back to the tabs. */
-	const removes = (plan: ReturnType<typeof tap>) =>
-		["home", "dismissTo"].includes(plan.navigation?.action ?? "");
+	it.each(TAKES_AWAY)(
+		"stays in front for %s, on every such page",
+		(_, data) => {
+			const close = addHelp();
+			const plans = PAGES.map((page) => tap(data, over(page), `/${page}`));
+			plans.push(
+				tap(data, over("pieces/compose", "kindling"), "/kindling"),
+				tap(data, over("pieces/compose", "xolacers"), "/xolacers")
+			);
+			close();
+			// Not under the chats either: a second set of tabs has no way back.
+			for (const plan of plans) {
+				expect(plan.navigation).toBeUndefined();
+				expect(plan.closes).toBeUndefined();
+			}
+		}
+	);
 
-	it.each(TAKES_AWAY)("stays for %s, on every such page", (_, data) => {
-		const close = addHelp();
-		const kept = PAGES.map((page) => tap(data, over(page), `/${page}`));
-		const under = tap(data, over("pieces/compose", "kindling"), "/kindling");
-		close();
-		expect([...kept, under].some(removes)).toBe(false);
-	});
-
-	it("is under the chats for a no, and leaves a nudge as a banner", () => {
+	it("leaves a nudge as a banner, and lets a chat open over it", () => {
 		const close = addHelp();
 		const open = over("pieces/compose");
-		const [no, nudge] = [DECLINED, NUDGE].map((data) =>
-			tap(data, open, "/pieces/compose")
-		);
+		const nudge = tap(NUDGE, open, "/pieces/compose");
+		const message = tap(MESSAGE, open, "/pieces/compose");
 		close();
-		expect(no?.navigation).toMatchObject({ action: "navigate" });
-		expect(nudge?.navigation).toBeUndefined();
-		expect(nudge?.banner).toBeDefined();
+		expect(nudge.banner).toBeDefined();
+		expect(message.navigation?.action).toBe("navigate");
 	});
 
 	it("holds the page only while it is open", () => {
 		addHelp()();
 		const open = over("pieces/compose");
-		expect(removes(tap(DECLINED, open, "/pieces/compose"))).toBe(true);
-		expect(removes(tap(NUDGE, open, "/pieces/compose"))).toBe(true);
+		for (const [data, action] of [
+			[DECLINED, "dismissTo"],
+			[NUDGE, "home"],
+		] as const) {
+			const plan = tap(data, open, "/pieces/compose");
+			expect(plan.navigation?.action).toBe(action);
+		}
 	});
 });
 

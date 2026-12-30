@@ -45,4 +45,4 @@ check-in on its own. Where a screen PR adds to the shell:
   `src/lib/held-routes.ts`, where a tap tears nothing down but a sheet that may close). A
   tap closes the sheets on the way first. **A new sheet needs its line in `SHEETS_ON_TAP`** (`src/lib/sheets-on-tap.ts`):
   `keeps words` if it can hold words, `stays` if it runs something or shows crisis help.
-  **Crisis help drawn inside a page** calls `useHoldsForHelp` (`src/lib/open-help.ts`), or a tap can take the page away.
+  **Crisis help drawn inside a page** calls `useHoldsForHelp` (`src/lib/open-help.ts`), or a tap can take the page away or strand them above it.
