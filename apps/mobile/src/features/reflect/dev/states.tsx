@@ -72,6 +72,15 @@ export const devStates: readonly DevState[] = [
 		...reflect({ canAskElse: true, prompt: QUESTIONS[0] }),
 	},
 	{
+		id: "ask-something-else-picks",
+		title: "Ask me something else, over a kept draft with feelings picked",
+		...reflect({
+			canAskElse: true,
+			picks: ["heavy"],
+			prompt: QUESTIONS[0],
+		}),
+	},
+	{
 		id: "ask-something-else-dark",
 		title: "Ask me something else, dark, with words written",
 		...reflect({
