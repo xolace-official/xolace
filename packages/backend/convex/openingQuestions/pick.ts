@@ -1,8 +1,9 @@
 import { type Infer, v } from "convex/values";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { type MutationCtx, mutation, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
 import { hourlyNow, queryNowArg } from "../lib/queryClock";
+import { firstQuestion } from "./firstQuestion";
 import { openingTimeValidator } from "./validators";
 
 const DAY_MS = 86_400_000;
@@ -28,15 +29,28 @@ const pickedValidator = v.object({
 /**
  * The questions Reflect may open with now, the next one first: switched on, for
  * any time or this one, and not shown to them in the last 14 days. None left is
- * an empty list, and Reflect asks its built-in question.
+ * an empty list, and Reflect asks its built-in question. For a first reflection, one
+ * built on what they told onboarding leads (`firstQuestion`), looking like any other.
  */
 export const waiting = query({
-	args: { now: queryNowArg, timeOfDay: openingTimeValidator },
+	args: {
+		/**
+		 * Who it is for: their Clerk user ID. As an account changes, a phone can still hold
+		 * the last answer for the same arguments, so one built on onboarding goes only to an
+		 * app that says who is asking. Older apps don't, and get ordinary questions.
+		 */
+		clerkUserId: v.optional(v.string()),
+		now: queryNowArg,
+		timeOfDay: openingTimeValidator,
+	},
 	handler: async (
 		ctx,
-		{ now, timeOfDay }
+		{ clerkUserId, now, timeOfDay }
 	): Promise<Infer<typeof pickedValidator>[]> => {
-		const { profile } = await requireAuth(ctx);
+		const { identity, profile } = await requireAuth(ctx);
+		if (clerkUserId && clerkUserId !== identity.subject) {
+			return [];
+		}
 		// Both reads are bounded by how many questions staff wrote.
 		const general = (time: typeof timeOfDay | undefined) =>
 			ctx.db
@@ -54,11 +68,22 @@ export const waiting = query({
 			)
 			.collect();
 		const seenIds = new Set(seen.map((view) => view.questionId));
-		return [...(await general(undefined)), ...(await general(timeOfDay))]
+		const order = (a: Doc<"opening_questions">, b: Doc<"opening_questions">) =>
+			placeFor(profile._id, a._id) - placeFor(profile._id, b._id);
+		const first = clerkUserId
+			? await firstQuestion(ctx, profile, {
+					order,
+					seen: [...seenIds],
+					timeOfDay,
+				})
+			: null;
+		const ordinary = [
+			...(await general(undefined)),
+			...(await general(timeOfDay)),
+		]
 			.filter((question) => !seenIds.has(question._id))
-			.sort(
-				(a, b) => placeFor(profile._id, a._id) - placeFor(profile._id, b._id)
-			)
+			.sort(order);
+		return [...(first ? [first] : []), ...ordinary]
 			.slice(0, HANDED_OUT)
 			.map(({ _id, text }) => ({ questionId: _id, text }));
 	},
@@ -67,9 +92,19 @@ export const waiting = query({
 
 /** They saw this question. Again only moves the time. */
 export const markShown = mutation({
-	args: { questionId: v.id("opening_questions") },
-	handler: async (ctx, { questionId }) => {
-		const { profile } = await requireAuth(ctx);
+	args: {
+		/**
+		 * Who saw it, when the app says: sent once they are back online, it can arrive
+		 * as the next account, whose own question it would use up.
+		 */
+		clerkUserId: v.optional(v.string()),
+		questionId: v.id("opening_questions"),
+	},
+	handler: async (ctx, { clerkUserId, questionId }) => {
+		const { identity, profile } = await requireAuth(ctx);
+		if (clerkUserId && clerkUserId !== identity.subject) {
+			return null;
+		}
 		if (!(await ctx.db.get("opening_questions", questionId))) {
 			return null;
 		}

@@ -3,15 +3,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { OPENING_QUESTION_MAX_CHARS } from "../lib/shared";
-import { asAdmin, asNewUser, type SeededUser } from "../test/harness.helpers";
+import { seedSession } from "../test/fixtures.helpers";
+import {
+	asAdmin,
+	asNewUser,
+	makeIdentity,
+	type SeededUser,
+} from "../test/harness.helpers";
 import {
 	aggregatesMock,
+	ragMock,
 	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
 import { FIRST_SET } from "./firstSet";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
+vi.mock("../rag", () => ragMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
 vi.mock("../lib/rateLimits", async (orig) => ({
 	...(await orig<typeof import("../lib/rateLimits")>()),
@@ -32,6 +40,8 @@ const FORBIDDEN = /forbidden|Admin role required/;
 const NOT_AUTHENTICATED = /not_authenticated|Not authenticated/;
 const TOO_LONG = /at most 120 characters/;
 const NO_WORDS = /needs its words/;
+const NAMES_IT =
+	/\b(loss|los[et]|gone|grie\w*|miss\w*|di(e|ed|ath)|health\w*|ill\w*|sick\w*|body|pain|identity|who you are|yourself|belong)\b/i;
 const HERE_ALREADY = /questions here already/;
 
 type Fields = Partial<
@@ -149,6 +159,189 @@ describe("the pick", () => {
 		await expect(
 			user.root.mutation(api.openingQuestions.pick.markShown, { questionId })
 		).rejects.toThrow(NOT_AUTHENTICATED);
+	});
+});
+
+describe("a first reflection", () => {
+	type WeighingOn = Doc<"intake_responses">["weighingOn"];
+	const ORDINARY = "Which moment stands out?";
+	/** What Reflect opens with, on an app that says who is asking. */
+	const asked = async (who = user, n = 1) => {
+		const [next] = await who.t.query(api.openingQuestions.pick.waiting, {
+			clerkUserId: makeIdentity(n).subject,
+			now: Date.now(),
+			timeOfDay: "morning",
+		});
+		return next;
+	};
+	const onboard = (weighingOn: WeighingOn, who = user) =>
+		who.t.mutation(api.intake.v2.complete, {
+			displayName: "Wren",
+			...(weighingOn ? { weighingOn } : {}),
+		});
+	const setMemory = (personalMemoryEnabled: boolean) =>
+		user.t.mutation(api.preferences.update, { personalMemoryEnabled });
+	const addTopics = async (
+		...topics: NonNullable<Doc<"opening_questions">["topic"]>[]
+	) => {
+		for (const topic of topics) {
+			await add({ text: topic, topic });
+		}
+	};
+
+	beforeEach(async () => {
+		await add({ text: ORDINARY });
+	});
+
+	it("opens with the topic's question as soon as onboarding is saved, and ordinary ones follow", async () => {
+		await addTopics("work", "money");
+		await add({ text: "other work", topic: "work" });
+		expect((await asked()).text).toBe(ORDINARY);
+		await onboard(["work"]);
+		const list = await user.t.query(api.openingQuestions.pick.waiting, {
+			clerkUserId: makeIdentity().subject,
+			timeOfDay: "morning",
+		});
+		expect(["work", "other work"]).toContain(list[0].text);
+		expect(list.slice(1).map((q) => q.text)).toEqual([ORDINARY]);
+		// The topic itself never goes with it.
+		expect(Object.keys(list[0]).sort()).toEqual(["questionId", "text"]);
+	});
+
+	it("follows the time of day", async () => {
+		await add({ text: "tonight", timeOfDay: "evening", topic: "work" });
+		await onboard(["work"]);
+		expect((await asked()).text).toBe(ORDINARY);
+	});
+
+	it.each<[string, WeighingOn, string]>([
+		["a loss, beside others", ["work", "money", "a_loss"], "a_loss"],
+		["health, beside others", ["family", "health"], "health"],
+		["identity, beside others", ["work", "identity"], "identity"],
+		["the one they said first", ["money", "work"], "money"],
+		["the next one with a question", ["purpose", "work"], "work"],
+		["prefer not to say", ["prefer_not_to_say"], ORDINARY],
+		["can't name it yet", ["cant_name_yet"], ORDINARY],
+		["can't name it, beside a topic", ["work", "cant_name_yet"], ORDINARY],
+		["no answer", undefined, ORDINARY],
+	])("is picked for %s", async (_, weighingOn, text) => {
+		await addTopics("work", "money", "family", "a_loss", "health", "identity");
+		await onboard(weighingOn);
+		expect((await asked()).text).toBe(text);
+	});
+
+	it.each(["a_loss", "health", "identity"] as const)(
+		"never steps around %s to another topic when it has no question on",
+		async (topic) => {
+			await addTopics("work");
+			await add({ active: false, text: "off", topic });
+			await onboard(["work", topic]);
+			expect((await asked()).text).toBe(ORDINARY);
+		}
+	);
+
+	it("never names a loss, health or identity in the first set", () => {
+		const gentle = FIRST_SET.filter(({ topic }) =>
+			["a_loss", "health", "identity"].includes(topic ?? "")
+		);
+		expect(new Set(gentle.map((q) => q.topic)).size).toBe(3);
+		expect(gentle.filter((q) => NAMES_IT.test(q.text))).toEqual([]);
+	});
+
+	it("uses no topic with personal memory off, nor one from before it came back on", async () => {
+		await addTopics("work");
+		await onboard(["work"]);
+		expect((await asked()).text).toBe("work");
+		await setMemory(false);
+		expect((await asked()).text).toBe(ORDINARY);
+		vi.setSystemTime(NOW + HOUR_MS);
+		await setMemory(true);
+		expect((await asked()).text).toBe(ORDINARY);
+	});
+
+	it("asks one topic question, never a second after it was seen or swapped away", async () => {
+		await addTopics("work");
+		await add({ text: "work", topic: "work" });
+		await onboard(["work"]);
+		const first = await asked();
+		expect(first.text).toBe("work");
+		await show(first.questionId);
+		expect((await asked()).text).toBe(ORDINARY);
+	});
+
+	it.each<[string, Partial<Doc<"sessions">>, string]>([
+		["one that never got their words", { state: "abandoned" }, "work"],
+		["one they left", { rawInputLength: 9, state: "abandoned" }, ORDINARY],
+		[
+			"a crisis",
+			{
+				rawInputLength: 9,
+				safeguardLevel: "crisis",
+				state: "mirror_delivered",
+			},
+			ORDINARY,
+		],
+		["one that failed", { rawInputLength: 9, state: "error" }, ORDINARY],
+	])("after %s", async (_, session, text) => {
+		await addTopics("work");
+		await onboard(["work"]);
+		await seedSession(user.root, user.profileId, session);
+		expect((await asked()).text).toBe(text);
+	});
+
+	it("isn't a first one again once their sessions are deleted", async () => {
+		await addTopics("work");
+		await onboard(["work"]);
+		const sessionId = await seedSession(user.root, user.profileId, {
+			rawInputLength: 9,
+		});
+		const { purgeSessions } = await import("../lib/sessionCascade");
+		await user.root.run(async (ctx) => {
+			await ctx.db.patch("emotional_profiles", user.profileId, {
+				sessionCount: 1,
+			});
+			const session = await ctx.db.get("sessions", sessionId);
+			await purgeSessions(ctx, user.profileId, session ? [session] : []);
+			expect(await ctx.db.query("sessions").collect()).toEqual([]);
+		});
+		expect((await asked()).text).toBe(ORDINARY);
+	});
+
+	it("still comes to someone who onboarded long ago and never reflected", async () => {
+		await addTopics("work");
+		await onboard(["work"]);
+		vi.setSystemTime(NOW + 20 * FOURTEEN_DAYS_MS);
+		expect((await asked()).text).toBe("work");
+	});
+
+	it("sends an app that doesn't say who is asking no topic question", async () => {
+		await addTopics("work");
+		await onboard(["work"]);
+		expect(await waiting()).toEqual([ORDINARY]);
+	});
+
+	it("answers only the account that asks, whoever the phone still thinks it is", async () => {
+		const kofi = await asNewUser(2, user.root);
+		await addTopics("work");
+		await onboard(["work"]);
+		await onboard(undefined, kofi);
+		expect((await asked(kofi, 2)).text).toBe(ORDINARY);
+		expect(await asked(user, 2)).toBeUndefined();
+	});
+
+	it("isn't used up by the account before, whose view of it arrives late", async () => {
+		await addTopics("work");
+		await onboard(["work"]);
+		const { questionId } = await asked();
+		const sentAs = (n: number) =>
+			user.t.mutation(api.openingQuestions.pick.markShown, {
+				clerkUserId: makeIdentity(n).subject,
+				questionId,
+			});
+		await sentAs(2);
+		expect((await asked()).text).toBe("work");
+		await sentAs(1);
+		expect((await asked()).text).toBe(ORDINARY);
 	});
 });
 
