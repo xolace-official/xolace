@@ -21,7 +21,8 @@ import { useReplyPlaces } from "./use-reply-places";
 /**
  * Takes over the replies written on a notification that Xolace isn't known to have: from here on
  * each is a message like any other in the outbox, under the key it was sent with, which says in the
- * chat if it can't be sent. It looks as the app starts, comes to the front, and hears that one ended.
+ * chat if it can't be sent. It looks as the app starts, comes to the front, and hears that one
+ * ended, but only in front of them: their words don't go out later without them there to see it.
  */
 export function useReplies() {
 	useReplyNotices();
@@ -35,9 +36,9 @@ export function useReplies() {
 	useEffect(() => onReplyEnded(() => setEnded((times) => times + 1)), []);
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: takes what the phone's push code left on disk.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `active` and `ended` say when to look again.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `ended` says when to look again.
 	useEffect(() => {
-		if (CHAT_V1_MOUNTED && !opening) {
+		if (CHAT_V1_MOUNTED && active && !opening) {
 			// Never logged: it can carry what they wrote.
 			takeReplies(mine).catch(() => undefined);
 		}
