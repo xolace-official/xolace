@@ -37,9 +37,10 @@ const KEYBOARD_BOTTOM_OFFSET = KEYBOARD_GAP + BAR.height + CARET_CLEAR;
 
 /**
  * "Ask me something else" sits in the gap above the field, so it hardly moves it: the
- * feeling words need that room over the keyboard (`bandFits`).
+ * feeling words need that room over the keyboard (`bandFits`). The 1 pt left is the
+ * button's reach below it (`REACH`).
  */
-const SWAP_IN_GAP = { marginBottom: 1 - W.gap } as const;
+const ASK_ELSE_IN_GAP = { marginBottom: 1 - W.gap } as const;
 
 export function WriteStage() {
 	const { state, actions } = useReflect();
@@ -88,7 +89,7 @@ export function WriteStage() {
 					className="flex-row items-center"
 					style={[
 						{ gap: W.faceGap },
-						state.canAskElse && picks.length === 0 && SWAP_IN_GAP,
+						state.canAskElse && picks.length === 0 && ASK_ELSE_IN_GAP,
 					]}
 				>
 					<XolaceFace
