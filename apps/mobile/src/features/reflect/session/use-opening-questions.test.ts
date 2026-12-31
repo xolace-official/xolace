@@ -2,6 +2,7 @@
  * Failure modes: a failed read takes the app down where the built-in question
  * should show; a question seen with no connection is asked again on reopening.
  */
+import { useState } from "react";
 import {
 	afterAll,
 	afterEach,
@@ -39,6 +40,7 @@ vi.mock("convex/react", () => ({
 		return { questions: server.answer };
 	},
 }));
+vi.mock("@clerk/expo", () => ({ useAuth: () => ({ userId: "user_1" }) }));
 // The test renderer's React is older than useEffectEvent.
 vi.mock("react", async (original) => ({
 	...(await original<typeof import("react")>()),
@@ -90,18 +92,25 @@ describe("the questions Reflect may ask", () => {
 	});
 });
 
+const markShown = (opening: Opening | null) => {
+	const [marked, noteMarked] = useState<string[]>([]);
+	useMarkShown(opening, { marked, noteMarked, swappedAway: [] });
+};
+
 describe("marking a question shown", () => {
 	it("tells Xolace once, and only about a picked one", () => {
-		const hook = renderHook(useMarkShown, null as Opening | null);
+		const hook = renderHook(markShown, null as Opening | null);
 		hook.rerender({ ...PICKED, ref: "e1", source: "library" });
 		expect(server.mark).not.toHaveBeenCalled();
 		hook.rerender(PICKED);
 		hook.rerender({ ...PICKED });
-		expect(server.mark.mock.calls).toEqual([[{ questionId: "q1" }]]);
+		expect(server.mark.mock.calls).toEqual([
+			[{ clerkUserId: "user_1", questionId: "q1" }],
+		]);
 	});
 
 	it("takes it off the phone's list before Xolace answers", () => {
-		renderHook(useMarkShown, PICKED as Opening | null);
+		renderHook(markShown, PICKED as Opening | null);
 		const setQuery = vi.fn();
 		server.update?.(
 			{

@@ -34,6 +34,7 @@ import { useLaunchLink } from "@/features/navigation/launch-link";
 import { isPresentedRoute } from "@/features/navigation/presented-routes";
 import { isGroupOpen } from "@/features/navigation/root-gate";
 import { useRootGate } from "@/features/navigation/use-root-gate";
+import { OpeningQuestionsHost } from "@/features/reflect/session/use-opening-questions";
 import { useClearWidgetWhileSignedOut } from "@/features/widgets/widget-sync-host";
 import { useCantReachXolace } from "@/lib/connection/use-connection";
 import { useFullContext } from "@/lib/convex/use-full-context";
@@ -78,6 +79,7 @@ Settings.preloadPresets([
 	"Bloom",
 	"Feather",
 	"Propel",
+	"Push",
 	"Strike",
 	"Cascade",
 	"BellToll",
@@ -207,6 +209,10 @@ const AppContent = () => {
 		<>
 			<ChatLocalDataGuard />
 			<ReflectDraftGuard />
+			{/* Not a root host: those mount after onboarding, too late for its question. */}
+			{gate === "(intake)" || gate === "(protected)" ? (
+				<OpeningQuestionsHost />
+			) : null}
 			<Stack screenOptions={ROOT_SCREEN_OPTIONS}>
 				<Stack.Protected guard={isGroupOpen(gate, "(first-run)")}>
 					<Stack.Screen name="(first-run)" options={NO_HEADER} />

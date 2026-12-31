@@ -390,7 +390,9 @@ export const intakeAnswerValidators = {
 		v.literal("not_sure")
 	),
 	// Q3 multi-select, max 3 — capped in the mutation; a validator can't
-	// express a length bound. Order carries no meaning.
+	// express a length bound. A first reflection's question tries them in this
+	// order, a loss, health or identity before any other
+	// (`topicsOf`, `openingQuestions/firstQuestion.ts`).
 	weighingOn: v.array(
 		v.union(
 			v.literal("work"),

@@ -10,6 +10,8 @@ export const openingQuestionsTables = {
 	 */
 	opening_question_views: defineTable({
 		emotionalProfileId: v.id("emotional_profiles"),
+		/** It was their one question with a topic. Staff can change the question's own. */
+		hadTopic: v.optional(v.literal(true)),
 		questionId: v.id("opening_questions"),
 		shownAt: v.number(),
 	})

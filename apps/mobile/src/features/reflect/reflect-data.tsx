@@ -19,6 +19,8 @@ export interface Reflect {
 		setText: (text: string) => void;
 		setSet: (set: TextureSetId) => void;
 		togglePick: (word: string) => void;
+		/** Swaps the question for another. What they have written stays. */
+		askSomethingElse: () => void;
 		send: () => boolean;
 
 		startSpeaking: () => void;
@@ -69,6 +71,8 @@ export interface Reflect {
 		set: TextureSetId;
 		picks: string[];
 		prompt: string;
+		/** There is another question to swap this one for. */
+		canAskElse: boolean;
 		nudge: boolean;
 		listening: boolean;
 		sheetOpen: boolean;

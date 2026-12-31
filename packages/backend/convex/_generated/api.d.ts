@@ -586,6 +586,7 @@ import type * as monthlyEvents_prompt from "../monthlyEvents/prompt.js";
 import type * as monthlyEvents_tables from "../monthlyEvents/tables.js";
 import type * as notifications from "../notifications.js";
 import type * as notifications_tables from "../notifications/tables.js";
+import type * as openingQuestions_firstQuestion from "../openingQuestions/firstQuestion.js";
 import type * as openingQuestions_firstSet from "../openingQuestions/firstSet.js";
 import type * as openingQuestions_pick from "../openingQuestions/pick.js";
 import type * as openingQuestions_tables from "../openingQuestions/tables.js";
@@ -1353,6 +1354,7 @@ declare const fullApi: ApiFromModules<{
   "monthlyEvents/tables": typeof monthlyEvents_tables;
   notifications: typeof notifications;
   "notifications/tables": typeof notifications_tables;
+  "openingQuestions/firstQuestion": typeof openingQuestions_firstQuestion;
   "openingQuestions/firstSet": typeof openingQuestions_firstSet;
   "openingQuestions/pick": typeof openingQuestions_pick;
   "openingQuestions/tables": typeof openingQuestions_tables;

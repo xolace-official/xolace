@@ -36,7 +36,8 @@ check-in on its own. Where a screen PR adds to the shell:
   a route and has no options; a host that opens a screen navigates to that screen's route.
   Hosts are siblings after the native stack, so they can't draw over a natively presented
   screen (the player, a form sheet) and position themselves absolutely. The layout maps
-  the list; don't edit its lines.
+  the list; don't edit its lines. `OpeningQuestionsHost` is the exception, in the root
+  layout: it has to be listening before onboarding ends.
 - **A path that moved:** an entry in `MOVED` (`moved-paths.ts`), its `MovedRoute` shim at
   the old path (plus `[...rest]` for subpaths) and an entry in `screens.ts`;
   `moved-paths.test.ts` checks all three.

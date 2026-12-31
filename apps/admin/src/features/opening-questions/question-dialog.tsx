@@ -134,7 +134,7 @@ function QuestionForm({
 				/>
 				<AnyOrOne
 					any="No topic"
-					help="Onboarding topics. A question with one is kept, but the app doesn't ask it yet."
+					help="What people told onboarding. A question with one is only asked for their first reflection."
 					label="Topic"
 					labels={TOPIC_LABEL}
 					onPick={setTopic}

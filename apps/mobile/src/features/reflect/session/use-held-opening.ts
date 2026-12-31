@@ -49,13 +49,14 @@ const NOTHING = { held: null, passed: null, seen: null };
  * saved draft, until they are sent: only a question they chose to answer since
  * replaces it. With nothing written, or their words cleared, it is what they are
  * looking at, until they bring something else, or come back to the app in another
- * part of the day.
+ * part of the day. `ask` puts another question there, over their words too.
  */
 export function useHeldOpening({
 	asked,
 	current,
 	looking,
 	draft,
+	nothingNew,
 	part,
 	pickedAt,
 	unsent,
@@ -68,13 +69,15 @@ export function useHeldOpening({
 	draft: Draft;
 	/** The write screen is up. */
 	looking: boolean;
+	/** `current` is one they swapped away: what is on screen stays, whatever the time. */
+	nothingNew: boolean;
 	/** Which part of which day it is (`dayPartAt`). */
 	part: string;
 	/** Tells one pick from another. Never compared as a time: clocks move back. */
 	pickedAt: number | undefined;
 	/** The words are still a draft, even with an open session on screen. */
 	unsent: boolean;
-}): Opening {
+}): { ask: (question: Opening) => void; opening: Opening } {
 	const { userId } = useAuth();
 	const restore = (): HeldOpening => {
 		const kept = readReflectDraft(userId);
@@ -104,7 +107,7 @@ export function useHeldOpening({
 		passed = sameOpening(passed, current) ? passed : current;
 	} else {
 		held = null;
-		if (returns !== stored.returns && part !== stored.seenIn) {
+		if (!nothingNew && returns !== stored.returns && part !== stored.seenIn) {
 			seen = null;
 		}
 		passed = sameOpening(passed, current) ? passed : null;
@@ -124,5 +127,15 @@ export function useHeldOpening({
 		setStored({ held, passed, returns, seen, seenIn, userId });
 	}
 	usePersistReflectDraft(userId, draft, held, unsent);
-	return held?.opening ?? seen ?? current;
+	return {
+		ask: (question) =>
+			setStored((s) => ({
+				...s,
+				// Words already there are held under `seen` from the next render.
+				held: null,
+				seen: question,
+				seenIn: part,
+			})),
+		opening: held?.opening ?? seen ?? current,
+	};
 }

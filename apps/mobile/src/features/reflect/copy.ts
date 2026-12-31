@@ -181,6 +181,7 @@ export const COPY = {
 		yourWords: "YOUR WORDS",
 	},
 	write: {
+		askElse: "Ask me something else",
 		cancelled: "Cancelled. Nothing was kept.",
 		cancelTake: "Cancel, nothing is kept",
 		draftKept: "Draft kept on the card",

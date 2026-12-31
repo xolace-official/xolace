@@ -65,6 +65,7 @@ const props = (current: Opening, text: string, pickedAt?: number) => ({
 	current,
 	draft: { picks: [] as string[], text },
 	looking: true,
+	nothingNew: false,
 	part: "morning",
 	pickedAt,
 });
@@ -75,7 +76,8 @@ const over = (asked: Opening, text: string, pickedAt?: number) => ({
 });
 const mount = (first: ReturnType<typeof props>) =>
 	renderHook(
-		(p: ReturnType<typeof props>) => useHeldOpening({ ...p, unsent: true }),
+		(p: ReturnType<typeof props>) =>
+			useHeldOpening({ ...p, unsent: true }).opening,
 		first
 	);
 /** Writes under `opening`, then leaves Reflect, which saves the draft. */
@@ -169,6 +171,24 @@ describe("coming back to a question left open", () => {
 		expect(hook.result()).toEqual(ASKED);
 		go(hook, ["inactive", "active"], evening());
 		expect(hook.result()).toEqual(ASKED);
+	});
+
+	it("holds one they swapped to later in the day, for the rest of that part", () => {
+		const hook = renderHook(
+			(p: ReturnType<typeof props>) => useHeldOpening({ ...p, unsent: true }),
+			props(DEFAULT, "")
+		);
+		hook.rerender(evening());
+		act(() => hook.result().ask(ASKED));
+		act(() => {
+			for (const state of AWAY) {
+				for (const listener of phone.listeners) {
+					listener(state);
+				}
+			}
+			hook.rerender(evening());
+		});
+		expect(hook.result().opening).toEqual(ASKED);
 	});
 
 	it("never changes once they have written or picked a word", () => {

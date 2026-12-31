@@ -25,23 +25,27 @@ import { useReflect } from "../reflect-data";
 import { useReflectDraw } from "../reflect-draw";
 import { BottomBar } from "./bottom-bar";
 import { DictationUpsell } from "./dictation-upsell";
+import { Question } from "./question";
 import { TextureBand } from "./texture-band";
 import { useComposeFace } from "./use-compose-face";
+import { useCrowded } from "./use-crowded";
 import { WritingBox } from "./writing-box";
 
 const W = LAYOUT.write;
 const BAR = LAYOUT.bar;
 const HEADER_BOTTOM = LAYOUT.header.top + LAYOUT.header.height;
 const KEYBOARD_BOTTOM_OFFSET = KEYBOARD_GAP + BAR.height + CARET_CLEAR;
-const QUESTION = {
-	fontSize: 26,
-	letterSpacing: -0.65,
-	lineHeight: 29,
-} as const;
+
+/**
+ * "Ask me something else" sits in the gap above the field, so it hardly moves it: the
+ * feeling words need that room over the keyboard (`bandFits`). The 1 pt left is the
+ * button's reach below it (`REACH`).
+ */
+const ASK_ELSE_IN_GAP = { marginBottom: 1 - W.gap } as const;
 
 export function WriteStage() {
 	const { state, actions } = useReflect();
-	const { text, picks, listening, nudge, prompt, late, take } = state;
+	const { text, picks, listening, nudge, late, take } = state;
 	const { reduced, live, liftFrom } = useReflectDraw();
 	const y = useBoardY();
 	const focused = useIsFocused();
@@ -51,6 +55,9 @@ export function WriteStage() {
 	const boxRef = useRef<ViewInstance | null>(null);
 	const boxTop = useSharedValue(0);
 	const { face, onWriting } = useComposeFace(focused, text, listening, late);
+
+	const crowded = useCrowded(lift.progress, picks.length > 0);
+	const askElse = state.canAskElse && !crowded;
 
 	const bar = useSharedValue(1);
 	const barStyle = useAnimatedStyle(() => ({ opacity: bar.get() }));
@@ -82,20 +89,19 @@ export function WriteStage() {
 				showsVerticalScrollIndicator={false}
 				style={{ marginTop: y(HEADER_BOTTOM) }}
 			>
-				<View className="flex-row items-center" style={{ gap: W.faceGap }}>
+				<View
+					className="flex-row items-center"
+					style={[
+						{ gap: W.faceGap },
+						askElse && picks.length === 0 && ASK_ELSE_IN_GAP,
+					]}
+				>
 					<XolaceFace
 						face={face}
 						palette={late ? "ember" : undefined}
 						size={W.face}
 					/>
-					<AppText
-						accessibilityRole="header"
-						className="flex-1"
-						style={QUESTION}
-						variant="title"
-					>
-						{prompt}
-					</AppText>
+					<Question askElse={askElse} />
 				</View>
 				<PickedChips words={picks} />
 				<View
