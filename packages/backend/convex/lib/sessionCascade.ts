@@ -6,6 +6,7 @@ import { purgeCard } from "../followUps/erasure";
 import { purgeSessionItems } from "../memory/items";
 import { purgeSessionSignatures } from "../memory/profileStore";
 import { purgeSessionOutcomes } from "../memory/tools";
+import { retireSessionLine } from "../reflections/lineSource";
 
 export const SESSION_CASCADE_TABLES = [
 	"session_turns",
@@ -172,6 +173,8 @@ export async function purgeSessions(
 		if (kept) {
 			await ctx.db.delete("kept_questions", kept._id);
 		}
+
+		await retireSessionLine(ctx, session);
 
 		await ctx.db.delete("sessions", session._id);
 	}

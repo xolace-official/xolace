@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Presets } from "react-native-pulsar";
 import Animated, {
 	useAnimatedStyle,
@@ -33,6 +33,40 @@ function hintFor(pickMode: boolean, atCap: boolean, outOfTalkTime: boolean) {
 	return outOfTalkTime ? COPY.mirror.outOfTalkTime : COPY.mirror.hint;
 }
 
+/**
+ * Fades its children up after a wait, and takes no touch until then: Android gives
+ * taps to a view at opacity 0, so a button still waiting could be pressed unseen.
+ */
+function Entrance({
+	afterMs,
+	children,
+	className,
+	reduced,
+}: {
+	afterMs: number;
+	children: ReactNode;
+	className?: string;
+	reduced: boolean;
+}) {
+	// The fade reads its delay once, on mount, so the touches do too.
+	const [delay] = useState(reduced ? 0 : afterMs);
+	const [showing, setShowing] = useState(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that lets touches in when the fade (a Reanimated entering animation) starts.
+	useEffect(() => {
+		const id = setTimeout(() => setShowing(true), delay);
+		return () => clearTimeout(id);
+	}, [delay]);
+	return (
+		<Animated.View
+			className={className}
+			entering={fadeUp(delay, ACTIONS.ms, ACTIONS.rise, reduced, ACTIONS.ease)}
+			pointerEvents={showing ? "auto" : "none"}
+		>
+			{children}
+		</Animated.View>
+	);
+}
+
 export function MirrorActions({ startMs }: { startMs: number }) {
 	const { state, actions } = useReflect();
 	const { reduced } = useReflectDraw();
@@ -64,14 +98,7 @@ export function MirrorActions({ startMs }: { startMs: number }) {
 		opacity: 1 - away.get(),
 		transform: [{ translateY: reduced ? 0 : HIDE.drop * away.get() }],
 	}));
-	const enter = (i: number) =>
-		fadeUp(
-			startMs + ACTIONS.stepMs * i,
-			ACTIONS.ms,
-			ACTIONS.rise,
-			reduced,
-			ACTIONS.ease
-		);
+	const at = (step: number) => startMs + ACTIONS.stepMs * step;
 
 	return (
 		<Animated.View
@@ -80,7 +107,7 @@ export function MirrorActions({ startMs }: { startMs: number }) {
 			pointerEvents={hidden ? "none" : "box-none"}
 			style={style}
 		>
-			<Animated.View entering={enter(STEP.hint)}>
+			<Entrance afterMs={at(STEP.hint)} reduced={reduced}>
 				<AppText
 					accessibilityLiveRegion="polite"
 					center
@@ -90,8 +117,8 @@ export function MirrorActions({ startMs }: { startMs: number }) {
 				>
 					{hintFor(pickMode, atCap, outOfTalkTime)}
 				</AppText>
-			</Animated.View>
-			<Animated.View entering={enter(STEP.button)}>
+			</Entrance>
+			<Entrance afterMs={at(STEP.button)} reduced={reduced}>
 				<GlassButton
 					accessibilityRole="button"
 					className="h-14 items-center justify-center rounded-full"
@@ -109,10 +136,11 @@ export function MirrorActions({ startMs }: { startMs: number }) {
 						{COPY.mirror.thatsIt}
 					</AppText>
 				</GlassButton>
-			</Animated.View>
-			<Animated.View
+			</Entrance>
+			<Entrance
+				afterMs={at(STEP.row)}
 				className="flex-row items-center gap-2.5"
-				entering={enter(STEP.row)}
+				reduced={reduced}
 			>
 				{atCap ? (
 					<PressScale
@@ -184,7 +212,7 @@ export function MirrorActions({ startMs }: { startMs: number }) {
 						</PressScale>
 					</>
 				)}
-			</Animated.View>
+			</Entrance>
 		</Animated.View>
 	);
 }

@@ -174,8 +174,9 @@ the agent's **Voice settings** in ElevenLabs. Every agent needs it, prod's inclu
 | `STREAM_GONE` | `true` once the Stream app has been deleted (ADR 0019): nothing calls Stream any more | Leave unset while old builds are tested here |
 | `KITS_ENABLED` | Support kits switch; unset means on, `false` hides kits | Leave unset |
 | `KEPT_QUESTIONS_ENABLED` | `true` lets people keep a question to come back to (#1392); unset means off | `true` once its questions are approved and switched on in admin |
+| `PEER_LINE_ENABLED` | `true` puts one close peer reflection on the "You're not alone" card ([events and rules](../analytics/peer-line.md)); unset means off. It needs `REFLECTION_AUTHOR_KEY`: without it no line is shown. Only peer reflections shared since #1396 shipped can be a line (`reflections.mayBeLine`); read those before turning it on | `true` once the card is approved |
 
-That's **43 names**. Not in the list on purpose: `CONVEX_SITE_URL` (Convex sets it),
+That's **44 names**. Not in the list on purpose: `CONVEX_SITE_URL` (Convex sets it),
 and `EVAL_OUT` / `TALK_EVAL_MODEL` (local eval runs only).
 
 Telegram is outside that count: staging gets its own shared bot, never prod's or a

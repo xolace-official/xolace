@@ -95,6 +95,11 @@ export const COPY = {
 				title: "I just needed to say it",
 			},
 		],
+		/** On "You're not alone" when someone's words are close (#1396). */
+		peerLine: (line: string) => `“${line}”`,
+		/** The whole line, as a screen reader isn't short of room. */
+		peerLineA11y: (line: string) =>
+			`You're not alone, someone shared: “${line}”`,
 		spaceName: {
 			cancel: "Not now",
 			desc: "A soft label, just for you. You can change it anytime in settings.",

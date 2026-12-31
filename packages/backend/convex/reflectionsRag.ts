@@ -8,6 +8,7 @@ import {
 	internalQuery,
 } from "./_generated/server";
 import { notContributedBy } from "./lib/reflectionAuthor";
+import { SIMILAR_INTENSITY } from "./lib/reflectionMatching";
 import { isUnread } from "./lib/understandingVocab";
 import { NO_GRANULAR_LABEL, REFLECTION_POOL_NAMESPACE, rag } from "./rag";
 
@@ -144,7 +145,7 @@ export const finalizeSemanticMatches = internalMutation({
 			}
 			if (
 				args.intensity !== null &&
-				Math.abs(r.intensity - args.intensity) > 3
+				Math.abs(r.intensity - args.intensity) > SIMILAR_INTENSITY
 			) {
 				continue;
 			}

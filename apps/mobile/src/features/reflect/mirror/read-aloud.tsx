@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Animated, {
 	Easing,
 	useAnimatedStyle,
@@ -37,10 +37,13 @@ export function ReadAloud({ landN }: { landN: number }) {
 	const shown = useSharedValue(0);
 	const scale = useSharedValue<number>(IN.from);
 	const on = audio.ready && !heavy;
+	// Android gives taps to a button at opacity 0, so it takes none until it shows.
+	const [showing, setShowing] = useState(false);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: landN retriggers this each time a mirror lands, even when nothing else changed.
-	// biome-ignore lint/plugin/no-unreasoned-effect: brings in the read-aloud button (Reanimated shared values) each time a mirror lands.
+	// biome-ignore lint/plugin/no-unreasoned-effect: brings in the read-aloud button (Reanimated shared values) each time a mirror lands, and a timer lets touches in.
 	useEffect(() => {
+		setShowing(false);
 		shown.set(0);
 		scale.set(IN.from);
 		if (!on) {
@@ -61,6 +64,8 @@ export function ReadAloud({ landN }: { landN: number }) {
 						withTiming(1, { duration: IN.scaleMs, easing: IN.ease })
 					)
 		);
+		const id = setTimeout(() => setShowing(true), delay);
+		return () => clearTimeout(id);
 	}, [landN, on, reduced, shown, scale]);
 	const style = useAnimatedStyle(() => ({
 		opacity: shown.get(),
@@ -75,7 +80,11 @@ export function ReadAloud({ landN }: { landN: number }) {
 		actions.toggleAudio();
 	};
 	return (
-		<Animated.View className="ml-auto" style={style}>
+		<Animated.View
+			className="ml-auto"
+			pointerEvents={showing ? "auto" : "none"}
+			style={style}
+		>
 			{audio.playing ? (
 				<GlassButton
 					accessibilityLabel={COPY.mirror.pause}

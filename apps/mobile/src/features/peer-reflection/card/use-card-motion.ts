@@ -61,19 +61,17 @@ export function useCardMotion({ arrive, start, on, gone, reduced, h }: Args) {
 			withTiming(to, timed(reduced ? REDUCED_FADE_MS : outer, EASE.easeOut))
 		);
 	}, [on, reduced, lit, edgeOn]);
-	// biome-ignore lint/plugin/no-unreasoned-effect: plays the card out (Reanimated shared values) once it's gone.
+	// biome-ignore lint/plugin/no-unreasoned-effect: plays the card out (Reanimated shared values) once it's gone, and back in if its hide failed.
 	useEffect(() => {
-		if (!gone) {
-			return;
-		}
+		const to = gone ? 1 : 0;
 		leave.set(
 			withTiming(
-				1,
+				to,
 				timed(reduced ? REDUCED_FADE_MS : MOTION.leaveMs, EASE.leave)
 			)
 		);
 		fade.set(
-			withTiming(1, timed(reduced ? REDUCED_FADE_MS : MOTION.leaveFadeMs))
+			withTiming(to, timed(reduced ? REDUCED_FADE_MS : MOTION.leaveFadeMs))
 		);
 	}, [gone, reduced, leave, fade]);
 

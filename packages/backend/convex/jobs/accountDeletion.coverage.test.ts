@@ -86,6 +86,7 @@ const ERASED: Record<string, string> = {
 	preferences: "jobs/accountDeletionFinalize.ts",
 	product_feedback: "jobs/accountDeletionSteps.ts",
 	push_devices: "lib/pushNotifications.ts",
+	reflection_hides: "jobs/accountDeletionSteps.ts",
 	reflection_reports: "jobs/accountDeletionSteps.ts",
 	reflection_resonances: "jobs/accountDeletionSteps.ts",
 	semantic_profiles: "jobs/accountDeletionFinalize.ts",

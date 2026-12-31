@@ -50,6 +50,8 @@ export async function loadSemanticMatches(
 }
 
 const CASCADE_READ = 10;
+/** How far apart two intensities, out of 10, still count as similar. */
+export const SIMILAR_INTENSITY = 3;
 
 export async function matchByTags(
 	ctx: QueryCtx,
@@ -125,6 +127,6 @@ export async function matchByTags(
 	}
 
 	return reflections.filter(
-		(r) => Math.abs(r.intensity - metadata.intensity) <= 3
+		(r) => Math.abs(r.intensity - metadata.intensity) <= SIMILAR_INTENSITY
 	);
 }
