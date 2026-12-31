@@ -13,6 +13,7 @@ import {
 } from "@/features/launch/launch-store";
 import { ROOT_HOSTS } from "@/features/navigation/hosts";
 import { ROOT_SCREENS } from "@/features/navigation/root-screens";
+import { useLaunchStep } from "@/lib/launch-steps";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { NO_GESTURE, screenOptions } from "@/lib/root-screen";
 import {
@@ -33,7 +34,9 @@ const SCREEN_OPTIONS = {
 
 /** A cold start with the lock on keeps the launch cover up until the setting is read. */
 function AppLockLaunchHold() {
-	useLaunchHold(useAppLock().state.status === "loading", "app-lock");
+	const loading = useAppLock().state.status === "loading";
+	useLaunchHold(loading, "app-lock");
+	useLaunchStep("app_lock", !loading);
 	return null;
 }
 

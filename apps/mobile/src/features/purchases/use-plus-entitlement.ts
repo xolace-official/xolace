@@ -11,7 +11,7 @@ export function usePlusEntitlement(): { status: PlusStatus; isPlus: boolean } {
 		api.premium.getEntitlement,
 		isAuthenticated && !accountPending ? {} : "skip"
 	);
-	const { isProUser, isLoading: storeLoading } = useRevenueCat();
+	const { isProUser, customerLoading: storeLoading } = useRevenueCat();
 	const status = plusStatus({
 		authLoading,
 		serverPlus: entitlement?.isPlus,

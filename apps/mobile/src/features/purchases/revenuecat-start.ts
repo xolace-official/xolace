@@ -4,36 +4,38 @@ interface StartSdk {
 	configure: () => void;
 	getCustomerInfo: () => Promise<CustomerInfo>;
 	getOfferings: () => Promise<PurchasesOfferings>;
+	onError: (error: unknown) => void;
 }
 
+/** Neither read rejects: one that fails is reported and answers null. */
 interface RevenueCatStart {
 	configured: boolean;
-	customerInfo: CustomerInfo | null;
-	errors: unknown[];
-	offerings: PurchasesOfferings | null;
+	customerInfo: Promise<CustomerInfo | null>;
+	offerings: Promise<PurchasesOfferings | null>;
 }
 
-export async function startRevenueCat(sdk: StartSdk): Promise<RevenueCatStart> {
+/**
+ * Starts both reads at once and hands them back apart: who has Plus, which Today waits for at
+ * launch, must not wait for the store's products.
+ */
+export function startRevenueCat(sdk: StartSdk): RevenueCatStart {
+	const orNull = (error: unknown) => {
+		sdk.onError(error);
+		return null;
+	};
 	try {
 		sdk.configure();
 	} catch (error) {
+		orNull(error);
 		return {
 			configured: false,
-			customerInfo: null,
-			errors: [error],
-			offerings: null,
+			customerInfo: Promise.resolve(null),
+			offerings: Promise.resolve(null),
 		};
 	}
-	const [info, offerings] = await Promise.allSettled([
-		sdk.getCustomerInfo(),
-		sdk.getOfferings(),
-	]);
 	return {
 		configured: true,
-		customerInfo: info.status === "fulfilled" ? info.value : null,
-		errors: [info, offerings].flatMap((r) =>
-			r.status === "rejected" ? [r.reason] : []
-		),
-		offerings: offerings.status === "fulfilled" ? offerings.value : null,
+		customerInfo: sdk.getCustomerInfo().catch(orNull),
+		offerings: sdk.getOfferings().catch(orNull),
 	};
 }

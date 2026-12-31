@@ -8,7 +8,12 @@ import { useIntroEligibility } from "@/features/purchases/use-intro-eligibility"
 const PAYMENTS: boolean = appConfig.features.payments;
 
 export function usePlans() {
-	const { isLoading, offerings, purchase, refreshOfferings } = useRevenueCat();
+	const {
+		offerings,
+		offeringsLoading: isLoading,
+		purchase,
+		refreshOfferings,
+	} = useRevenueCat();
 	const annual = offerings?.current?.annual ?? null;
 	const monthly = offerings?.current?.monthly ?? null;
 	const plans: Plans = {

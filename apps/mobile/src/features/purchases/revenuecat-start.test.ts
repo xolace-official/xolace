@@ -14,19 +14,29 @@ const sdk = (
 	configure: () => undefined,
 	getCustomerInfo: () => Promise.resolve(info),
 	getOfferings: () => Promise.resolve(offerings),
+	onError: () => undefined,
 	...overrides,
 });
 
 describe("startRevenueCat", () => {
 	it("stays configured when offerings fail, so the user still gets logged in", async () => {
-		const start = await startRevenueCat(
-			sdk({ getOfferings: () => Promise.reject(offline) })
+		const errors: unknown[] = [];
+		const start = startRevenueCat(
+			sdk({
+				getOfferings: () => Promise.reject(offline),
+				onError: (error) => errors.push(error),
+			})
 		);
-		expect(start).toEqual({
-			configured: true,
-			customerInfo: info,
-			errors: [offline],
-			offerings: null,
-		});
+		expect(start.configured).toBe(true);
+		expect(await start.customerInfo).toBe(info);
+		expect(await start.offerings).toBeNull();
+		expect(errors).toEqual([offline]);
+	});
+
+	it("answers who the customer is while the offerings are still loading", async () => {
+		const start = startRevenueCat(
+			sdk({ getOfferings: () => new Promise(() => undefined) })
+		);
+		expect(await start.customerInfo).toBe(info);
 	});
 });

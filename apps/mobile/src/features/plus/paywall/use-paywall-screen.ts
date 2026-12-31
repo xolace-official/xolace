@@ -58,8 +58,13 @@ export function usePaywallScreen({
 	const defaultClose = usePaywall((s) => s.close);
 	const navigation = useNavigation();
 	const closePaywall = onExit ?? (() => onceInFront(navigation, defaultClose));
-	const { offerings, purchase, isLoading, refreshOfferings, restorePurchases } =
-		useRevenueCat();
+	const {
+		offerings,
+		offeringsLoading: isLoading,
+		purchase,
+		refreshOfferings,
+		restorePurchases,
+	} = useRevenueCat();
 	const { isPlus } = usePlusEntitlement();
 	const requestKindling = useMutation(api.paths.requestKindling);
 	const { isAuthenticated } = useConvexAuth();

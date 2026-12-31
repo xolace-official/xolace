@@ -20,6 +20,7 @@ import { toast } from "@/components/shared/toast";
 import { appConfig } from "@/config/app";
 import { trackGiftPurchase } from "@/lib/gift-analytics";
 import { playAffirmativePress } from "@/lib/haptics";
+import { useLaunchStep } from "@/lib/launch-steps";
 import { useAppStore } from "@/store/store";
 import {
 	type PackPurchaseResult,
@@ -48,6 +49,9 @@ function getApiKey(): string {
 	return Platform.OS === "ios" ? keys.ios : keys.android;
 }
 
+/** Without payments or a key nothing is ever read, so nothing is loading. */
+const CAN_START = PAYMENTS && getApiKey() !== "";
+
 interface RevenueCatContextType {
 	/**
 	 * Buys a gift for someone else (#1024): a one-time purchase like a pack,
@@ -64,9 +68,12 @@ interface RevenueCatContextType {
 		surface?: PackSurface
 	) => Promise<PackPurchaseResult>;
 	customerInfo: CustomerInfo | null;
-	isLoading: boolean;
+	/** The first read of `customerInfo` is out: Plus isn't known from the store yet. */
+	customerLoading: boolean;
 	isProUser: boolean;
 	offerings: PurchasesOfferings | null;
+	/** The first read of `offerings` is out. It can outlast `customerLoading`. */
+	offeringsLoading: boolean;
 	purchase: (pkg: PurchasesPackage, surface?: string) => Promise<boolean>;
 	/**
 	 * Reads the customer from RevenueCat again, past the SDK's cache: for
@@ -82,9 +89,10 @@ const RevenueCatContext = createContext<RevenueCatContextType>({
 	buyGift: () => Promise.resolve("failed"),
 	buyPack: () => Promise.resolve("failed"),
 	customerInfo: null,
-	isLoading: true,
+	customerLoading: true,
 	isProUser: false,
 	offerings: null,
+	offeringsLoading: true,
 	purchase: () => Promise.resolve(false),
 	refreshCustomerInfo: () => Promise.resolve(),
 	refreshOfferings: () => Promise.resolve(false),
@@ -111,8 +119,11 @@ export function RevenueCatProvider({
 
 	const [customerInfo, setCustomerInfo] = useState<CustomerInfo | null>(null);
 	const [offerings, setOfferings] = useState<PurchasesOfferings | null>(null);
-	const [isLoading, setIsLoading] = useState(PAYMENTS && getApiKey() !== "");
+	const [customerLoading, setCustomerLoading] = useState(CAN_START);
+	const [offeringsLoading, setOfferingsLoading] = useState(CAN_START);
 	const [configured, setConfigured] = useState(false);
+
+	useLaunchStep("store_customer", !customerLoading);
 
 	const isProUser = PAYMENTS
 		? hasActiveEntitlement(customerInfo)
@@ -132,33 +143,37 @@ export function RevenueCatProvider({
 		}
 
 		let cancelled = false;
-		async function init() {
-			const start = await startRevenueCat({
-				configure: () => {
-					if (__DEV__) {
-						Purchases.setLogLevel(LOG_LEVEL.VERBOSE);
-					}
-					Purchases.configure({ apiKey: getApiKey() });
-				},
-				getCustomerInfo: () => Purchases.getCustomerInfo(),
-				getOfferings: () => Purchases.getOfferings(),
-			});
-			for (const error of start.errors) {
-				console.error("[RevenueCat] init failed:", error);
-			}
+		const start = startRevenueCat({
+			configure: () => {
+				if (__DEV__) {
+					Purchases.setLogLevel(LOG_LEVEL.VERBOSE);
+				}
+				Purchases.configure({ apiKey: getApiKey() });
+			},
+			getCustomerInfo: () => Purchases.getCustomerInfo(),
+			getOfferings: () => Purchases.getOfferings(),
+			onError: (error) => console.error("[RevenueCat] init failed:", error),
+		});
+		start.customerInfo.then((info) => {
 			if (cancelled) {
 				return;
 			}
-			if (start.customerInfo) {
-				setCustomerInfo(start.customerInfo);
+			if (info) {
+				setCustomerInfo(info);
 			}
-			if (start.offerings) {
-				setOfferings(start.offerings);
-			}
+			// Only now, so the login's customer is never overwritten by this first read.
 			setConfigured(start.configured);
-			setIsLoading(false);
-		}
-		init();
+			setCustomerLoading(false);
+		});
+		start.offerings.then((offers) => {
+			if (cancelled) {
+				return;
+			}
+			if (offers) {
+				setOfferings(offers);
+			}
+			setOfferingsLoading(false);
+		});
 
 		const listener = (info: CustomerInfo) => setCustomerInfo(info);
 		Purchases.addCustomerInfoUpdateListener(listener);
@@ -336,9 +351,10 @@ export function RevenueCatProvider({
 			buyGift,
 			buyPack,
 			customerInfo,
-			isLoading,
+			customerLoading,
 			isProUser,
 			offerings,
+			offeringsLoading,
 			purchase,
 			refreshCustomerInfo,
 			refreshOfferings,
@@ -348,9 +364,10 @@ export function RevenueCatProvider({
 			buyGift,
 			buyPack,
 			customerInfo,
+			customerLoading,
 			offerings,
+			offeringsLoading,
 			isProUser,
-			isLoading,
 			purchase,
 			refreshCustomerInfo,
 			restorePurchases,
