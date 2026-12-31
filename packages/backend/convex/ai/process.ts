@@ -309,6 +309,7 @@ export const generateMirror = internalAction({
 					spaceName: context.preferences?.spaceName,
 					textures: session.textures,
 					useAudioTags: context.isPremium,
+					wasAtRisk: context.session.escalationTriggered === true,
 					...(session.textures?.length
 						? {
 								writtenChars: ownWords({

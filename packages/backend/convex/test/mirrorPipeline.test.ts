@@ -337,6 +337,21 @@ describe("what the mirror never rules on (#1391)", () => {
 			}
 		}
 	);
+
+	it("keeps only that rule when a session that was at risk is mirrored from the start again", async () => {
+		const { user, sessionId } = await seedPipeline();
+		await user.root.run((ctx) =>
+			ctx.db.patch("sessions", sessionId, { escalationTriggered: true })
+		);
+
+		await run(user, sessionId);
+
+		const [prompt] = stub.prompts;
+		expect(prompt).toContain(ON_THEM);
+		for (const rule of ORDINARY) {
+			expect(prompt).not.toContain(rule);
+		}
+	});
 });
 
 describe("an entry the classifier wouldn't read", () => {
