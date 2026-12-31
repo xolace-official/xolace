@@ -27,6 +27,13 @@ export const COPY = {
 		thanks: "Thank you. We hear you.",
 	},
 	heavier: "heavier",
+	keep: {
+		keep: "Keep it",
+		kept: "Kept. It’s waiting on Today.",
+		label: "A question for next time, if you want it",
+		notNow: "Not now",
+		replaces: "It takes the place of the one you kept before.",
+	},
 	late: {
 		line: "It’ll still be here tomorrow if you need it.",
 		title: ["You can put", "it down now."],

@@ -114,6 +114,26 @@ export const devStates: readonly DevState[] = [
 		...today({ monthPrompt: true, phase: "day", theme: "dark" }),
 	},
 	{
+		id: "kept",
+		title: "The question they kept (Let it go takes it away)",
+		...today({ kept: "alone", phase: "day" }),
+	},
+	{
+		id: "kept-dark",
+		title: "The question they kept, dark",
+		...today({ kept: "alone", phase: "evening", theme: "dark" }),
+	},
+	{
+		id: "kept-follow-up",
+		title: "The question they kept, an older follow-up waiting above it",
+		...today({ kept: "with-follow-up", phase: "day" }),
+	},
+	{
+		id: "kept-late",
+		title: "The question they kept, late",
+		...today({ kept: "alone", phase: "late" }),
+	},
+	{
 		id: "draft",
 		title: "Unsent words waiting (the card says so)",
 		...today({ draft: true, phase: "day" }),

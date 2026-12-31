@@ -1,4 +1,3 @@
-import { useAuth } from "@clerk/expo";
 import { api } from "@xolace/backend/api";
 import {
 	REFINEMENT_MAX_TURNS,
@@ -16,7 +15,7 @@ import { useReach } from "@/lib/connection/use-connection";
 import { playSoftPress } from "@/lib/haptics";
 import { isBegun } from "@/lib/reflect-draft";
 import { shownOpening } from "@/lib/shown-opening";
-import { pendingPromptOf, useAppStore } from "@/store/store";
+import { useAppStore } from "@/store/store";
 import { COPY } from "./copy";
 import { useMirrorAudio } from "./mirror/use-mirror-audio";
 import { useTalkSayMore } from "./mirror/use-talk-say-more";
@@ -35,6 +34,7 @@ import {
 	waitStageOf,
 } from "./reflect-model";
 import { reportFailure } from "./session/report-failure";
+import { useChosen } from "./session/use-chosen";
 import { useHeldOpening } from "./session/use-held-opening";
 import { useLanding } from "./session/use-landing";
 import { useMirrorVersions } from "./session/use-mirror-versions";
@@ -72,10 +72,7 @@ export function useReflectData(): ReflectValue {
 	const setTextureSet = useAppStore((st) => st.setTextureSetId);
 	const posthog = usePostHog();
 	const replySeed = useAppStore((st) => st.replySeed);
-	const { userId } = useAuth();
-	const pending = useAppStore((st) =>
-		pendingPromptOf(st.pendingEventPrompt, userId)
-	);
+	const chosen = useChosen();
 	const sheetOpen = useAppStore((st) => st.homeSheetOpen);
 	const submitFeedback = useMutation(api.feedback.submit);
 	const audio = useMirrorAudio(m.sessionId);
@@ -131,7 +128,6 @@ export function useReflectData(): ReflectValue {
 		: null;
 	const shownLines = versions.mv === 2 && revised ? revised : first;
 	const paired = pairPhrases(scaffold ? "" : sent, shownLines);
-	const chosen = pending && pending.expiresAt > Date.now() ? pending : null;
 	const left = useLeftToAsk(late);
 	const looking = stage === "write";
 	const part = useDayPart(late);

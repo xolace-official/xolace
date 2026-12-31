@@ -32,6 +32,7 @@ vi.mock("@/lib/haptics", () => ({ playSoftPress: vi.fn() }));
 vi.mock("@/lib/profile-summary", () => ({ useProfileSummary: () => null }));
 vi.mock("@/lib/use-push-once", () => ({ usePushOnce: () => vi.fn() }));
 vi.mock("./finding/use-finding", () => ({ useFinding: () => ({}) }));
+vi.mock("./kept/use-kept-question", () => ({ useKeptQuestion: () => ({}) }));
 vi.mock("./rekindle/use-rekindle", () => ({ useRekindle: () => ({}) }));
 vi.mock("./use-today-actions", () => ({ useTodayActions: () => ({}) }));
 vi.mock("./use-today-modules", () => ({

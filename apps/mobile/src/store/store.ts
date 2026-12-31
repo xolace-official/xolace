@@ -48,6 +48,7 @@ export interface PendingEventPrompt {
 	eventId?: Id<"monthlyEvents">;
 	expiresAt: number;
 	fromEntryId?: Id<"library_entries">;
+	keptId?: Id<"kept_questions">;
 	label?: string;
 	/** When they chose to answer it; unset if they only read it. A new one replaces a draft's opening. */
 	pickedAt?: number;

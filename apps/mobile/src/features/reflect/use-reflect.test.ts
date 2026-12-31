@@ -904,6 +904,31 @@ describe("ask me something else", () => {
 		expect(state().prompt).toBe(DEFAULT);
 	});
 
+	const KEPT = "keptQuestions/keep:get";
+	const keptOne = () =>
+		chosen({ eventId: undefined, keptId: "k1", text: "What changed?" });
+
+	it("sends a kept question as one, and is done with it", async () => {
+		app.store.pendingEventPrompt = keptOne();
+		await open({ [ACTIVE]: null, [KEPT]: { keptId: "k1" } });
+		expect(state().prompt).toBe("What changed?");
+		write("a lot");
+		await send();
+		expect(sentUnder()).toMatchObject({
+			opening: { ref: "k1", source: "kept", text: "What changed?" },
+		});
+		expect(app.store.pendingEventPrompt).toBeNull();
+	});
+
+	it.each([
+		["let go, or switched off", null],
+		["replaced", { keptId: "k2" }],
+	])("doesn't ask a kept question since %s", async (_, answered) => {
+		app.store.pendingEventPrompt = keptOne();
+		await open({ [ACTIVE]: null, [KEPT]: answered });
+		expect(state().prompt).toBe(DEFAULT);
+	});
+
 	/** Leaves the app, and comes back to it four hours later. */
 	const comeBackLater = async () => {
 		await act(async () => vi.advanceTimersByTimeAsync(4 * 3_600_000));

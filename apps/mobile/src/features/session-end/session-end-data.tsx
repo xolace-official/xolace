@@ -62,6 +62,8 @@ export interface SessionEnd {
 			onClosed: (answer: string | null) => void
 		) => void;
 		share: (contributed: boolean) => void;
+		keepQuestion: () => void;
+		questionShown: () => void;
 		nextShown: (key: NextKey) => void;
 		openNext: (key: NextKey) => void;
 		done: () => void;
@@ -72,6 +74,8 @@ export interface SessionEnd {
 		late: boolean;
 		from: SessionFrom | null;
 		words: string | null;
+		/** One to keep for next time. */
+		question: { kept: boolean; replaces: boolean; text: string } | null;
 		day: { from: number; to: number } | null;
 		slot: Omit<NextInput, "late" | "step">;
 		cards: NextCards;

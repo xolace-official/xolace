@@ -20,6 +20,7 @@ import type { NextKey, SessionFrom } from "../session-end-model";
 import { LAYOUT, T2 } from "../session-look";
 import { appear } from "../timeline";
 import { Band } from "./band";
+import { KeepCard } from "./keep-card";
 import { NextCard } from "./next-card";
 import { PointOfLight } from "./point-of-light";
 import { ShareCard } from "./share-card";
@@ -149,6 +150,7 @@ export function MomentTwo(p: Props) {
 							/>
 						</View>
 					) : null}
+					<KeepCard c2={c2} reduced={reduced} />
 					<NextCard
 						c2={c2}
 						cards={p.cards}

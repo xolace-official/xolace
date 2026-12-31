@@ -13,6 +13,7 @@ import { goHome } from "@/lib/landing";
 import { xolacerHref } from "@/lib/xolacer-paths";
 import { useAppStore } from "@/store/store";
 import { useFollowUpAsk } from "./follow-up/follow-up-ask";
+import { useKeepQuestion } from "./moment-two/use-keep-question";
 import { followUpBucket } from "./mood-scale";
 import type { EndLetters, NextParts, SessionEnd } from "./session-end-data";
 import {
@@ -71,6 +72,7 @@ export function useSessionEndData({
 	const markUnlockSeen = useMutation(api.compounding.unlocks.markSeen);
 	const markUpsellShown = useMutation(api.compounding.upsell.markShown);
 	const next = useNextStep(sessionId, session, letters);
+	const toKeep = useKeepQuestion(sessionId);
 	const openPaywall = usePaywall((s) => s.open);
 	const { userId } = useAuth();
 	const clearPendingPrompt = useAppStore((s) => s.clearPendingPrompt);
@@ -219,8 +221,10 @@ export function useSessionEndData({
 				router.push("/session-follow-up");
 			},
 			done: () => leave({ action: "dismiss" }, () => goHome()),
+			keepQuestion: toKeep.keep,
 			nextShown,
 			openNext,
+			questionShown: toKeep.shown,
 			saveMood: (mood) => {
 				saved.current.mood = mood;
 				save(mood);
@@ -246,6 +250,7 @@ export function useSessionEndData({
 			late: isNight,
 			letterTile: letters.tile,
 			parts,
+			question: toKeep.question,
 			ready,
 			slot: next.slot,
 			words: wordsToShare(path, session?.distilledText),

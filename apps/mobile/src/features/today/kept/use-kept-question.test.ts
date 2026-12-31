@@ -1,0 +1,66 @@
+/**
+ * The kept question on Today. Failure modes: a tap opens Reflect with something else;
+ * one they let go is still asked there; letting it go drops another question they chose.
+ */
+import { act } from "react";
+import { afterAll, beforeEach, expect, it, vi } from "vitest";
+import { renderHook } from "@/lib/test/mount-hook";
+import { useAppStore } from "@/store/store";
+import { useKeptQuestion } from "./use-kept-question";
+
+// Files in a worker share loaded modules, which keep the mocks they loaded with.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+	vi.resetModules();
+});
+
+const letGo = vi.hoisted(() => vi.fn(() => Promise.resolve(null)));
+const KEPT = {
+	expiresAt: 5_000_000_000_000,
+	keptId: "k1",
+	text: "What changed?",
+};
+vi.mock("@clerk/expo", () => ({ useAuth: () => ({ userId: "user_1" }) }));
+vi.mock("convex/react", () => ({
+	useMutation: () => ({ withOptimisticUpdate: () => letGo }),
+	useQuery: () => KEPT,
+}));
+vi.mock("@/lib/convex/use-query-now", () => ({
+	HOUR_MS: 3_600_000,
+	useQueryNow: () => 0,
+}));
+
+const pending = () => useAppStore.getState().pendingEventPrompt;
+const run = (what: "choose" | "letGo") => {
+	const hook = renderHook(() => useKeptQuestion(), undefined);
+	act(() => hook.result()[what]());
+	hook.unmount();
+};
+
+beforeEach(() => {
+	letGo.mockClear();
+	useAppStore.setState({ pendingEventPrompt: null });
+});
+
+it("hands Reflect the question as theirs, picked just now", () => {
+	run("choose");
+	expect(pending()).toEqual({
+		...KEPT,
+		pickedAt: expect.any(Number),
+		userId: "user_1",
+	});
+});
+
+it("takes it back from Reflect when they let it go", () => {
+	run("choose");
+	run("letGo");
+	expect(pending()).toBeNull();
+	expect(letGo).toHaveBeenCalledWith({ clerkUserId: "user_1", keptId: "k1" });
+});
+
+it("leaves another question they chose", () => {
+	const other = { expiresAt: 1, text: "Who do you call?", userId: "user_1" };
+	useAppStore.setState({ pendingEventPrompt: other });
+	run("letGo");
+	expect(pending()).toEqual(other);
+});

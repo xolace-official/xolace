@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ScopedTheme } from "uniwind";
 import { NIGHT_VARIANT, type ThemeMode, themeVariant } from "@/design/themes";
+import { followUpPill } from "@/dev/follow-up-pill";
 import { type Today, TodayProvider } from "../today-data";
 import { type CardMode, headerCopy, type TodayPhase } from "../today-model";
 import { TodayScreen } from "../today-screen";
@@ -11,6 +12,7 @@ import {
 	FIXTURE_CAMPFIRE,
 	FIXTURE_DAY,
 	FIXTURE_HOUR,
+	FIXTURE_KEPT,
 	FIXTURE_LONG_WORD,
 	FIXTURE_MONTH_PROMPT,
 	FIXTURE_NAME,
@@ -56,6 +58,8 @@ export type FixtureProps = FixtureKindling & {
 	cycle?: boolean;
 	monthPrompt?: boolean;
 	draft?: boolean;
+	/** The question they kept: waiting, or with an older follow-up waiting above it. */
+	kept?: "alone" | "with-follow-up";
 	reflect?: CardMode;
 	campfire?: keyof typeof FIXTURE_CAMPFIRE | "none";
 	free?: boolean;
@@ -78,6 +82,7 @@ export function FixtureToday({
 	cycle = false,
 	monthPrompt = false,
 	draft = false,
+	kept,
 	reflect = "idle",
 	campfire = "count",
 	modules = "board",
@@ -118,6 +123,7 @@ export function FixtureToday({
 		FIXTURE_WEEKDAY,
 		noData ? null : FIXTURE_NAME
 	);
+	const [letGo, setLetGo] = useState(false);
 	const kindling = useFixtureKindling(kindlingProps);
 	const state: Today["state"] = {
 		campfire: campfire === "none" ? null : FIXTURE_CAMPFIRE[campfire],
@@ -132,6 +138,7 @@ export function FixtureToday({
 		findingDue: finding,
 		greeting,
 		intro,
+		kept: kept && !letGo ? { text: FIXTURE_KEPT } : null,
 		...kindling,
 		kindlingPlusLine: plusLine,
 		...lowerModules(noData ? "loading" : modules, covers),
@@ -159,8 +166,15 @@ export function FixtureToday({
 					: themeVariant("default", theme)
 			}
 		>
-			<TodayProvider value={{ actions: FIXTURE_ACTIONS, state }}>
-				<TodayScreen />
+			<TodayProvider
+				value={{
+					actions: { ...FIXTURE_ACTIONS, letGoKept: () => setLetGo(true) },
+					state,
+				}}
+			>
+				<TodayScreen
+					pill={kept === "with-follow-up" ? followUpPill : undefined}
+				/>
 			</TodayProvider>
 		</ScopedTheme>
 	);

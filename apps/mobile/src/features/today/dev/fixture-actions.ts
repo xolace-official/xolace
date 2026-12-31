@@ -9,7 +9,9 @@ const DOOR_HREF = {
 
 export const FIXTURE_ACTIONS: Today["actions"] = {
 	answerFinding: () => undefined,
+	answerKept: () => router.push("/dev/reflect/first-open"),
 	dismissFinding: () => undefined,
+	letGoKept: () => undefined,
 	markPlusLineSeen: () => undefined,
 	openDoor: (door) => router.push(DOOR_HREF[door]),
 	openExplore: () => undefined,
