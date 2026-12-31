@@ -16,12 +16,6 @@ export function ChatRowView({ row }: { row: ChatRow }) {
 	const hot = row.unread !== undefined && !row.muted;
 	return (
 		<View className="flex-row items-center gap-3 bg-background pl-4">
-			{hot ? (
-				<View
-					className="absolute inset-0 bg-accent-wash/60"
-					pointerEvents="none"
-				/>
-			) : null}
 			<View className={cn(row.ended && "opacity-60")}>
 				<PersonAvatar
 					deleted={row.deleted}
