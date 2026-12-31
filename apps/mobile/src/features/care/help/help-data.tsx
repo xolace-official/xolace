@@ -5,6 +5,10 @@ import type {
 	LineView,
 } from "@/features/care/help/help-model";
 import { type HelpOptions, useHelp } from "@/features/care/help/use-help";
+import {
+	useHoldsLateLines,
+	useHoldsLateLinesInFront,
+} from "@/lib/use-holds-for-help";
 
 export interface HelpScreenData {
 	actions: {
@@ -38,7 +42,24 @@ export function HelpData({
 	children,
 	...options
 }: HelpOptions & { children: ReactNode }) {
-	return <HelpProvider value={useHelp(options)}>{children}</HelpProvider>;
+	return (
+		<HelpProvider value={useHelp(options)}>
+			{options.says === "toast" ? <RouteHolds /> : <LockHolds />}
+			{children}
+		</HelpProvider>
+	);
+}
+
+/** While its route is in front, what comes late isn't read out over the lines. */
+function RouteHolds() {
+	useHoldsLateLinesInFront(true);
+	return null;
+}
+
+/** The same above the app lock, where there is no route to be in front. */
+function LockHolds() {
+	useHoldsLateLines(true);
+	return null;
 }
 
 export function useHelpScreen(): HelpScreenData {

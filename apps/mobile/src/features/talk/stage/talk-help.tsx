@@ -8,6 +8,7 @@ import Animated, {
 import { AppText } from "@/components/shared/app-text";
 import { PressScale } from "@/components/shared/press-scale";
 import { PLAY_AS_CHOSEN } from "@/design/springs";
+import { useHoldsForHelp } from "@/lib/use-holds-for-help";
 import { TALK_COPY } from "../copy";
 import type { TalkGeometry } from "../motion/talk-geometry";
 import { LAYOUT } from "../motion/talk-motion";
@@ -28,6 +29,7 @@ interface Props {
 }
 
 export function TalkHelp({ help, geo, lift, onOpen, onResource }: Props) {
+	useHoldsForHelp(help.level !== "elevated");
 	const ride = useAnimatedStyle(() => ({
 		transform: [{ translateY: -lift.get() }],
 	}));

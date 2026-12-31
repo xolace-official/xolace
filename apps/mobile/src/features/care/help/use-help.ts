@@ -31,7 +31,7 @@ export function useHelp({ from, says }: HelpOptions): HelpScreenData {
 	const [notice, setNotice] = useState<string | null>(null);
 	const say = (message: string) => {
 		if (says === "toast") {
-			toast(message);
+			toast(message, { fromHelp: true });
 			return;
 		}
 		setNotice(message);

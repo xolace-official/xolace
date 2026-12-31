@@ -13,7 +13,7 @@ import { PressScale } from "@/components/shared/press-scale";
 import { useThemeFaces } from "@/design/fonts";
 import { REDUCED_FADE_MS } from "@/design/springs";
 import { CHAT_V1 } from "@/lib/chat-v1";
-import { useHoldsForHelp } from "@/lib/open-help";
+import { useHoldsForHelp } from "@/lib/use-holds-for-help";
 import { rosterHref } from "@/lib/xolacer-paths";
 import { SHEET_MS, SheetFade } from "./sheet-fade";
 

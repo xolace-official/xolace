@@ -1,5 +1,5 @@
 /** The glass field, on a native text that tells its listener of a change as it is set, as Expo's does. */
-import { createElement, createRef } from "react";
+import { createElement, createRef, type ReactNode } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { renderTree } from "@/lib/test/mount-hook";
 import type { TimelineItem } from "../../item-text";
@@ -51,6 +51,12 @@ const selection = vi.hoisted(() => {
 	};
 });
 
+/** The row's width beside its full one, and the keyboard coming to rest. */
+const row = vi.hoisted(() => ({
+	narrower: (): number => 0,
+	rest: (_height: number) => undefined as unknown,
+}));
+
 vi.mock("@expo/ui/swift-ui", () => ({
 	Button: () => null,
 	GlassEffectContainer: () => null,
@@ -80,9 +86,25 @@ vi.mock("@expo/ui/swift-ui/modifiers", () => {
 	};
 });
 vi.mock("expo-glass-effect", () => ({ isLiquidGlassAvailable: () => true }));
+vi.mock("react-native", () => ({ StyleSheet: { hairlineWidth: 1 / 3 } }));
+vi.mock("react-native-keyboard-controller", () => ({
+	useKeyboardHandler: (on: { onEnd: (at: { height: number }) => void }) => {
+		row.rest = (height) => on.onEnd({ height });
+	},
+}));
 vi.mock("react-native-reanimated", async () => {
 	const { useState } = await import("react");
 	return {
+		default: {
+			View: (view: {
+				children: ReactNode;
+				style: () => { paddingRight: number };
+			}) => {
+				row.narrower = () => view.style().paddingRight;
+				return view.children;
+			},
+		},
+		useAnimatedStyle: <T>(style: () => T) => style,
 		useSharedValue: <T>(first: T) =>
 			useState(() => {
 				let now = first;
@@ -116,7 +138,7 @@ describe("the glass field", () => {
 		const field = createRef<FieldHandle>();
 		const onChange = vi.fn();
 		native.set(text);
-		const row = renderTree(
+		const tree = renderTree(
 			createElement(ComposerRow, {
 				canSend: true,
 				field,
@@ -126,7 +148,7 @@ describe("the glass field", () => {
 				starts: { key: A, text },
 			})
 		);
-		onTestFinished(row.unmount);
+		onTestFinished(tree.unmount);
 		return { field, onChange };
 	};
 
@@ -170,5 +192,26 @@ describe("the glass field", () => {
 		selection.report(9);
 		field.current?.insert("🙏");
 		expect(native.get()).toBe("Call me 👍🏽🙏");
+	});
+
+	it("lays its buttons out again wherever the keyboard comes to rest, so VoiceOver finds them there", async () => {
+		await glassField("");
+		const widths = [336, 336, 291, 0].map((height) => {
+			row.rest(height);
+			return row.narrower();
+		});
+		const [opened, again, shorter, closed] = widths;
+		expect(opened).not.toBe(0);
+		// The keyboard can say twice that it rests in one place.
+		expect(again).toBe(opened);
+		expect(shorter).not.toBe(again);
+		expect(closed).not.toBe(shorter);
+	});
+
+	it("lays them out again as the keyboard closes under a chat opened with it up", async () => {
+		await glassField("");
+		const before = row.narrower();
+		row.rest(0);
+		expect(row.narrower()).not.toBe(before);
 	});
 });

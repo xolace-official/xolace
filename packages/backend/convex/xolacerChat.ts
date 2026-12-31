@@ -1316,8 +1316,8 @@ export const notifyNewMessage = internalMutation({
 			);
 		}
 
-		// Once chat has moved, only the two old builds that still write there are left on Stream. What
-		// they say is counted, and checked for a crisis, but no longer pushed.
+		// Once chat has moved, only old builds with a chat open still write on Stream. What they
+		// say is counted, and checked for a crisis, but no longer pushed.
 		if (conversation.status !== "open" || chatLive()) {
 			return delivery;
 		}

@@ -3,7 +3,7 @@ import { CHAT_EDIT_WINDOW_MS, ERROR_CODES } from "@xolace/backend/shared";
 import { useMutation } from "convex/react";
 import { useEffect, useRef } from "react";
 import { toast } from "@/components/shared/toast";
-import { announce } from "@/lib/announce";
+import { announceAfterHelp } from "@/lib/announce";
 import { NEEDS_CONNECTION } from "@/lib/connection/use-needs-connection";
 import { convexErrorCode } from "@/lib/convex-error-code";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
@@ -195,7 +195,7 @@ export function useEdits(
 				if (covered.current) {
 					said.editRefused(itemId);
 				} else {
-					announce(COPY.unsentEdit.spoken(editReasonText(refusal)));
+					announceAfterHelp(COPY.unsentEdit.spoken(editReasonText(refusal)));
 				}
 			}
 		},

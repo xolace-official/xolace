@@ -14,7 +14,7 @@ import { PressScale } from "@/components/shared/press-scale";
 import { PLAY_AS_CHOSEN, REDUCED_FADE_MS } from "@/design/springs";
 import { FONTS } from "@/design/type";
 import { playAffirmativePress, playSoftPress } from "@/lib/haptics";
-import { useHoldsForHelp } from "@/lib/open-help";
+import { useHoldsForHelp } from "@/lib/use-holds-for-help";
 import { useTokenColor } from "@/lib/use-token-color";
 import { COPY } from "../copy";
 import { LAYOUT } from "../layout";

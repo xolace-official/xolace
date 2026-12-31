@@ -1,5 +1,6 @@
 import { createElement, type ReactNode } from "react";
 import { afterAll, expect, it, vi } from "vitest";
+import { announceAfterHelp } from "@/lib/announce";
 import { isHelpOpen } from "@/lib/open-help";
 import { renderTree } from "@/lib/test/mount-hook";
 import { type CareCopy, CareSheet } from "./care-sheet";
@@ -17,13 +18,17 @@ const inside = vi.hoisted(
 			children
 );
 const button = vi.hoisted(() => vi.fn((_: Button) => null));
+const said = vi.hoisted(() => vi.fn());
 interface Button {
 	onPress: () => void;
 	testID: string;
 }
 
 vi.mock("react-native", () => ({
-	AccessibilityInfo: {},
+	AccessibilityInfo: {
+		announceForAccessibility: said,
+		announceForAccessibilityWithOptions: said,
+	},
 	findNodeHandle: vi.fn(),
 	Platform: { OS: "ios" },
 	Pressable: nothing,
@@ -32,6 +37,7 @@ vi.mock("react-native", () => ({
 vi.mock("expo-router", () => ({
 	router: { dismissTo: vi.fn(), push: vi.fn() },
 }));
+vi.mock("expo-router/react-navigation", () => ({ useIsFocused: () => true }));
 vi.mock("react-native-safe-area-context", () => ({
 	useSafeAreaInsets: () => ({ bottom: 0 }),
 }));
@@ -53,8 +59,11 @@ it("holds its page for as long as it is open", () => {
 		});
 	const tree = renderTree(sheet(false));
 	expect(isHelpOpen()).toBe(false);
+	announceAfterHelp("Read at once.");
 	tree.rerender(sheet(true));
 	expect(isHelpOpen()).toBe(true);
+	announceAfterHelp("Waits for it to close.");
+	expect(said.mock.calls).toEqual([["Read at once."]]);
 	tree.rerender(sheet(false));
 	expect(isHelpOpen()).toBe(false);
 	tree.rerender(sheet(true));

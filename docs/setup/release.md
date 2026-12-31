@@ -64,12 +64,8 @@ old repo deployed to prod Convex; after that, never deploy Convex from the old
 - Telegram: prod's bot is set up by hand once (`TELEGRAM_BOT_TOKEN`, then
   `configureBot`), never by the release. See [telegram.md](./telegram.md).
 
-- Chat v1: before `CHAT_V1_LIVE` goes on, a person carries the chats over from Stream, by
-  hand. See [chat-carry-over.md](./chat-carry-over.md).
-- Chat v1 also needs, on prod before `CHAT_V1_LIVE` goes on and in this order: a random
-  `CHAT_BAN_RECORD_KEY` of its own (32 characters or more, kept in the password manager, never changed),
-  and in Clerk's user settings, "Allow users to delete their accounts" off. An account deleted
-  there never comes past us, so a ban on it would leave no record. Do both on staging too.
+- Chat v1: everything a person does before, on and after the day `CHAT_V1_LIVE` goes on,
+  its keys and the Clerk setting included, is in [chat-switch-day.md](./chat-switch-day.md).
 
 ## Step 1: Convex deploy key → GitHub
 
@@ -209,8 +205,9 @@ gh variable set RELEASE_MOBILE_DEFAULT --body skip
 gh variable delete RELEASE_MOBILE_DEFAULT
 ```
 
-Delete it afterwards, or the next release skips mobile too. `always` works the same
-way. A manual Run workflow ignores the variable and uses its own `mobile` input.
+Delete it afterwards, or the next release skips mobile too. **One exception, the switch to
+the new chat:** from step 7 to step 12 of [its guide](./chat-switch-day.md) it stays `skip`
+for every release. `always` works the same way. A manual Run workflow ignores the variable and uses its own `mobile` input.
 
 ### Forcing new store builds
 
@@ -221,9 +218,13 @@ last build. `native` builds and submits new binaries for both platforms instead
 
 ```sh
 gh variable set RELEASE_MOBILE_DEFAULT --body native
-# merge dev into main; EAS builds and submits both platforms
+# merge dev into main, then wait for the run's mobile job to say
+# "Mobile release forced to new store builds"; EAS builds and submits both platforms
 gh variable delete RELEASE_MOBILE_DEFAULT
 ```
+
+The mobile job reads the variable when it starts, after the backend deploy. Deleted before that, the
+release falls back to `auto`, which can publish an OTA and submit nothing.
 
 ## Troubleshooting
 
@@ -236,7 +237,7 @@ gh variable delete RELEASE_MOBILE_DEFAULT
 | Vercel deployed Production straight from a push | Production branch isn't `main`, or `git.deploymentEnabled` was removed from that app's `vercel.json`. |
 | `VERCEL_DEPLOY_HOOK_… is not set` warning | Step 6. |
 | Mobile job says "no mobile-relevant changes" | Expected for backend- or web-only releases. Use Run workflow with `mobile: always` to force one. |
-| Mobile job says "Mobile release skipped" on a merge | The `RELEASE_MOBILE_DEFAULT` variable is `skip`; delete it once that release is done. |
+| Mobile job says "Mobile release skipped" on a merge | The `RELEASE_MOBILE_DEFAULT` variable is `skip`; delete it once that release is done, but not between steps 7 and 12 of [the switch to the new chat](./chat-switch-day.md). |
 | `Mobile mode '…' is not auto, always, native or skip` | Fix or delete the `RELEASE_MOBILE_DEFAULT` variable. |
 | Clerk sign-in fails on the production domain | The domain isn't allowed in the Clerk production instance (Step 4). |
 | Android EAS build: `"google-services.json" is missing` | The `GOOGLE_SERVICES_JSON` file env var isn't set in that EAS environment (Step 6). |

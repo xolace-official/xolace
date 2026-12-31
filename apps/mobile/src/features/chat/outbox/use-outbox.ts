@@ -4,7 +4,7 @@ import { type ReactMutation, useMutation, useQuery } from "convex/react";
 import { usePostHog } from "posthog-react-native";
 import { useEffect } from "react";
 import { create } from "zustand";
-import { announce } from "@/lib/announce";
+import { announceAfterHelp } from "@/lib/announce";
 import { useConnected } from "@/lib/connection/use-connection";
 import { trackChat } from "../analytics";
 import { useCachedChats } from "../cache/chat-cache";
@@ -184,7 +184,7 @@ async function deliver(
 			markRefused(mine, clientId, { reason: ERROR_CODES.chatEnded });
 		} else if (markRefused(mine, clientId, after.refusal)) {
 			const { reason } = after.refusal;
-			announce(COPY.notSent.spoken(reasonText(after.refusal)));
+			announceAfterHelp(COPY.notSent.spoken(reasonText(after.refusal)));
 			trackChat(posthog, "chat_message_not_sent", { reason });
 		}
 		hold(key, 0);
