@@ -575,6 +575,11 @@ export function cutLine(text: string): string {
 		return line;
 	}
 	const space = line.lastIndexOf(" ", LINE_MAX);
-	const words = line.slice(0, space > 0 ? space : LINE_MAX);
-	return `${words.replace(LOOSE_END, "")}…`;
+	if (space > 0) {
+		return `${line.slice(0, space).replace(LOOSE_END, "")}…`;
+	}
+	const chars = graphemes(line);
+	return chars.length > LINE_MAX
+		? `${chars.slice(0, LINE_MAX).join("").replace(LOOSE_END, "")}…`
+		: line;
 }

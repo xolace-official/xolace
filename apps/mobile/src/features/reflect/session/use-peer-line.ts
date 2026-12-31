@@ -23,19 +23,22 @@ export function usePeerLine(
 ): PeerLine | null {
 	const posthog = usePostHog();
 	const now = useQueryNow(HOUR_MS);
-	/** Settled as the tiles are drawn: undefined before them. */
-	const [drawn, setDrawn] = useState<PeerLine | null | undefined>();
+	/** Settled as this session's tiles are drawn: undefined before them. */
+	const [settled, setSettled] = useState<
+		{ line: PeerLine | null; sessionId: Id<"sessions"> | null } | undefined
+	>();
+	const drawn = settled?.sessionId === sessionId ? settled.line : undefined;
 	const asks = stage === "mirror" || (stage === "next" && drawn !== null);
 	const answer = useQuery(
 		api.reflections.line.get,
 		sessionId && asks ? { lineId: drawn?.id, now, sessionId } : "skip"
 	);
 	if (stage === "next" && drawn === undefined) {
-		setDrawn(answer ?? null);
+		setSettled({ line: answer ?? null, sessionId });
 	} else if (stage === "next" && drawn && answer === null) {
-		setDrawn(null);
-	} else if (stage !== "next" && stage !== "heard" && drawn !== undefined) {
-		setDrawn(undefined);
+		setSettled({ line: null, sessionId });
+	} else if (stage !== "next" && stage !== "heard" && settled !== undefined) {
+		setSettled(undefined);
 	}
 
 	const shown = stage === "next" && Boolean(drawn);

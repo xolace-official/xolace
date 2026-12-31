@@ -39,6 +39,7 @@ export function usePeerReflectionData(): PeerReflection {
 	const finishing = useRef<boolean>(false);
 	const gone = useGoneStore((s) => s.gone);
 	const leave = useGoneStore((s) => s.leave);
+	const back = useGoneStore((s) => s.back);
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: starts the session's path on the server (Convex) once it's selected.
 	useEffect(() => {
@@ -173,9 +174,10 @@ export function usePeerReflectionData(): PeerReflection {
 			hide: (id) => {
 				leave(id, "hidden");
 				toast(COPY.toast.hidden);
-				hide({ reflectionId: id as Id<"reflections"> }).catch(() =>
-					toast(COPY.toast.failed, { variant: "danger" })
-				);
+				hide({ reflectionId: id as Id<"reflections"> }).catch(() => {
+					back(id);
+					toast(COPY.toast.failed, { variant: "danger" });
+				});
 				posthog.capture("peer_reflection_hidden", {
 					is_fallback: set === "recent",
 					reflection_index: rows.findIndex((r) => r._id === id),

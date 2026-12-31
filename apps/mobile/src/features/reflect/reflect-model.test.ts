@@ -212,4 +212,7 @@ it("cuts a long peer line at a word, with no loose punctuation before the dots",
 		"I keep telling everyone that I am doing perfectly fine, at work, and then no…"
 	);
 	expect(cutLine(said)).toBe(said);
+	// With no spaces to cut at, an emoji is kept whole or left out.
+	const unspaced = `${"我".repeat(79)}😔`;
+	expect(cutLine(`${unspaced}${"我".repeat(10)}`)).toBe(`${unspaced}…`);
 });

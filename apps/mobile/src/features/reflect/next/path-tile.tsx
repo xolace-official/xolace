@@ -47,8 +47,8 @@ interface Props {
 	/** What a screen reader says, when it isn't the title and the sub. */
 	label?: string;
 	onPress: () => void;
-	/** The sub is someone's words. */
-	quote?: boolean;
+	/** Someone's words, shown in place of the sub. */
+	quote?: string;
 	reduced: boolean;
 	sub: string;
 	testID: string;
@@ -62,7 +62,7 @@ export function PathTile({
 	chosen,
 	label,
 	onPress,
-	quote = false,
+	quote,
 	reduced,
 	testID,
 }: Props) {

@@ -33,6 +33,7 @@ vi.mock("@/lib/convex/use-query-now", () => ({
 }));
 
 const LINE = { id: "r1", text: "Tired of being the strong one." };
+let session = "s1";
 let hook: RenderedHook<ReflectStage, ReturnType<typeof usePeerLine>>;
 const at = (stage: ReflectStage, answer: unknown) => {
 	app.answer = answer;
@@ -41,10 +42,11 @@ const at = (stage: ReflectStage, answer: unknown) => {
 };
 
 beforeEach(() => {
+	session = "s1";
 	app.answer = undefined;
 	app.capture.mockClear();
 	hook = renderHook(
-		(stage: ReflectStage) => usePeerLine("s1" as Id<"sessions">, stage),
+		(stage: ReflectStage) => usePeerLine(session as Id<"sessions">, stage),
 		"mirror" as ReflectStage
 	);
 });
@@ -69,6 +71,14 @@ it("drops one the server takes back, for good, and keeps it through a lost conne
 	at("next", LINE);
 	expect(at("next", undefined)).toEqual(LINE);
 	expect(at("next", null)).toBeNull();
+	expect(at("next", LINE)).toBeNull();
+});
+
+it("never carries one over to another session that takes this one's place", () => {
+	at("mirror", LINE);
+	expect(at("next", LINE)).toEqual(LINE);
+	session = "s2";
+	expect(at("next", undefined)).toBeNull();
 	expect(at("next", LINE)).toBeNull();
 });
 

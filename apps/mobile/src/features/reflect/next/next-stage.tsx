@@ -130,7 +130,6 @@ export function NextStage() {
 				{COPY.next.paths.map((p, i) => {
 					const offer = p.id === "solo" ? kitOffer : null;
 					const line = p.id === "peers" ? peerLine : null;
-					const sub = line ? COPY.next.peerLine(cutLine(line.text)) : p.sub;
 					return (
 						<PathTile
 							chosen={nextPick === p.id}
@@ -138,9 +137,9 @@ export function NextStage() {
 							key={p.id}
 							label={line ? COPY.next.peerLineA11y(line.text) : undefined}
 							onPress={() => choose(p.id)}
-							quote={line !== null}
+							quote={line ? COPY.next.peerLine(cutLine(line.text)) : undefined}
 							reduced={reduced}
-							sub={offer ? offerSub(offer) : sub}
+							sub={offer ? offerSub(offer) : p.sub}
 							testID={offer ? "reflect-try-kit-item" : `reflect-path-${p.id}`}
 							title={offer ? COPY.next.kitItem(offer.name) : p.title}
 						/>
