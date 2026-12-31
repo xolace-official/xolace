@@ -37,6 +37,7 @@ export function ActItems({
 	return (
 		<>
 			<Section title={connected ? undefined : NEEDS_CONNECTION}>
+				{chat.profile ? one("profile") : null}
 				{chat.reading ? one(readAct(chat.reading)) : null}
 				{chat.muted ? one("unmute") : null}
 				{chat.muted || !connected ? null : (

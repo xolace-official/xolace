@@ -44,12 +44,6 @@ function Look({ row: { text, time, title, unread } }: { row: Row }) {
 	const color = unread ? "foreground" : "muted";
 	return (
 		<View className="flex-row items-center gap-3 bg-background pl-4">
-			{unread ? (
-				<View
-					className="absolute inset-0 bg-accent-wash/60"
-					pointerEvents="none"
-				/>
-			) : null}
 			<XolaceMark size={LEAD} />
 			<Lined>
 				<View className="flex-row items-center gap-1.5">

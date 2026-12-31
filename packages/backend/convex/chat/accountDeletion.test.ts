@@ -198,6 +198,7 @@ describe.each<[Side, Side]>([
 			deleted: true,
 			nameShown: "Deleted account",
 		});
+		expect(thread?.xolacerProfileId).toBeUndefined();
 		expect(await chat[stays].t.query(api.chat.reads.inbox, {})).toMatchObject([
 			{
 				counterpart: { deleted: true, nameShown: "Deleted account" },

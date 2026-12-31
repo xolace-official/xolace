@@ -69,6 +69,7 @@ const server = vi.hoisted(() => ({
 	status: "Exhausted",
 	threadStatus: "open",
 	typing: null as object | null,
+	xolacerProfileId: undefined as string | undefined,
 	youBlocked: undefined as true | undefined,
 }));
 
@@ -150,6 +151,7 @@ vi.mock("convex/react", () => ({
 				revision: server.revision,
 				role: server.role,
 				status: server.threadStatus,
+				xolacerProfileId: server.xolacerProfileId,
 				youBlocked: server.youBlocked,
 			},
 		};
@@ -231,6 +233,7 @@ vi.mock("@/lib/notification-tray", () => ({
 vi.mock("@/lib/day-clock", () => ({ useLocalNow: () => NOW }));
 
 vi.mock("../mounted", () => ({ CHAT_V1_MOUNTED: true }));
+vi.mock("@/lib/chat-v1", () => ({ CHAT_V1: true }));
 
 const UNTIL = /^You can't send messages until .*15/;
 
@@ -349,6 +352,7 @@ beforeEach(async () => {
 	server.live = true;
 	server.composer = { state: "can_send" };
 	server.threadStatus = "open";
+	server.xolacerProfileId = undefined;
 	server.youBlocked = undefined;
 	server.revision = 1;
 	server.role = "seeker";
@@ -2533,6 +2537,18 @@ describe("what they sent, changed or taken back", () => {
 		expect(own()?.reports).toBe("River");
 		server.youBlocked = true;
 		expect(own()).toMatchObject({ canBlock: false, reports: "River" });
+	});
+
+	it("opens their Xolacer's page from the chat's menu, where they have one", async () => {
+		expect(open().result().state.own?.profile).toBe(false);
+		server.xolacerProfileId = "river";
+		const thread = open();
+		expect(thread.result().state.own?.profile).toBe(true);
+		await start(() => thread.result().actions.act("profile"));
+		expect(phone.push).toHaveBeenCalledWith({
+			params: { profileId: "river" },
+			pathname: "/xolacers/[profileId]",
+		});
 	});
 
 	it("opens the report sheet on the person from the chat's menu", async () => {

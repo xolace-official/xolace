@@ -34,7 +34,13 @@ export type ThreadScreenState = ThreadState & {
 	/** What they did with this chat in their own list. Not here until it is known, nor of what Xolace tells everyone. */
 	own?: Pick<
 		ActsOn,
-		"archived" | "canBlock" | "muted" | "rates" | "reports" | "stops"
+		| "archived"
+		| "canBlock"
+		| "muted"
+		| "profile"
+		| "rates"
+		| "reports"
+		| "stops"
 	>;
 	/** What the timeline shows. */
 	part: Part;
@@ -50,7 +56,7 @@ export type ThreadScreenState = ThreadState & {
 
 export interface ThreadScreenData {
 	actions: {
-		/** Mutes, archives or rates this chat, or rests or ends it for both. It asks before an end. */
+		/** Mutes, archives or rates this chat, opens its Xolacer's page, or rests or ends it for both. It asks before an end. */
 		act: (act: Act) => void;
 		/** Whether the server can be asked now. Says what is missing when it can't. */
 		canAsk: () => boolean;

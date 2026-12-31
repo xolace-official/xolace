@@ -35,6 +35,15 @@ describe("the menu in a Xolacer's chat", () => {
 		expect(seekers.at(-1)).toMatchObject({ disabled: true, label: "Block" });
 	});
 
+	it("has their Xolacer's page first, for a seeker", () => {
+		const flat = flatActs({ ...CHAT, profile: true });
+		expect(flat).toEqual(["profile", "unmute", "archive"]);
+		expect(menuOf(flat, false)[0]).toMatchObject({
+			disabled: true,
+			label: "View profile",
+		});
+	});
+
 	it("has the rating after what is only theirs, and before Block", () => {
 		const flat = flatActs({ ...CHAT, canBlock: true, rates: "rate" });
 		expect(flat).toEqual(["unmute", "archive", "rate", "block"]);

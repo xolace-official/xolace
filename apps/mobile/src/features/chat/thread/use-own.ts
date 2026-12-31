@@ -52,7 +52,10 @@ export function useOwn(
 	return {
 		act: async (what: Act) => {
 			if (id) {
-				await act({ id, seen }, what);
+				await act(
+					{ id, seen, xolacerProfileId: thread?.xolacerProfileId },
+					what
+				);
 			}
 		},
 		connected,
@@ -61,6 +64,7 @@ export function useOwn(
 			archived: known.archived,
 			canBlock: thread ? canBlockIn(thread) : false,
 			muted: isMuted(known, new Date(now)),
+			profile: thread?.xolacerProfileId !== undefined,
 			rates,
 			reports: thread ? nameIn(thread, "later") : undefined,
 			stops: thread ? stopsIn(thread) : [],

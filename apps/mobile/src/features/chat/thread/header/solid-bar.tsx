@@ -13,6 +13,11 @@ import { useThreadScreen } from "../thread-data";
 import { backLabel } from "./back-label";
 
 const BACK = { android: "arrow_back", ios: "chevron.left" } as const;
+/** After the name, where tapping it opens a menu. */
+export const OPENS = {
+	android: "chevron_right",
+	ios: "chevron.right",
+} as const;
 const HELP = { android: "support", ios: "lifepreserver" } as const;
 
 export function SolidBar() {
@@ -79,10 +84,18 @@ export interface NamePillProps {
 	name: string;
 	/** It is Xolace itself. */
 	official?: boolean;
+	/** Tapping it opens the menu, so it shows a chevron. */
+	opens?: boolean;
 	subtitle?: string;
 }
 
-export function SolidName({ muted, name, official, subtitle }: NamePillProps) {
+export function SolidName({
+	muted,
+	name,
+	official,
+	opens,
+	subtitle,
+}: NamePillProps) {
 	const quiet = useTokenColor("muted");
 	const accent = useTokenColor("accent");
 	return (
@@ -98,6 +111,7 @@ export function SolidName({ muted, name, official, subtitle }: NamePillProps) {
 				</AppText>
 				{official ? <Icon color={accent} name={VERIFIED} size={12} /> : null}
 				{muted ? <Icon color={quiet} name={MUTED_ICON} size={12} /> : null}
+				{opens ? <Icon color={quiet} name={OPENS} size={12} /> : null}
 			</View>
 			{subtitle ? (
 				<AppText

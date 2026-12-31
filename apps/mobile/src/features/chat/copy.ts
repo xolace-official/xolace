@@ -44,6 +44,7 @@ export const COPY = {
 			hour: "For 1 hour",
 			week: "For 1 week",
 		},
+		profile: "View profile",
 		rate: "Rate this chat",
 		read: "Mark as read",
 		report: (name: string) => `Report ${name}`,

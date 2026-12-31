@@ -30,7 +30,7 @@ import { MUTED_ICON } from "../../acts/acts";
 import { COPY } from "../../copy";
 import { useThreadScreen } from "../thread-data";
 import { backLabel } from "./back-label";
-import { type NamePillProps, SolidBar, SolidName } from "./solid-bar";
+import { type NamePillProps, OPENS, SolidBar, SolidName } from "./solid-bar";
 
 const GLASS = isLiquidGlassAvailable();
 const FULL_WIDTH = { width: "100%" } as const;
@@ -136,6 +136,7 @@ function GlassName({
 	muted: isMuted,
 	name,
 	official,
+	opens,
 	subtitle,
 }: NamePillProps) {
 	const foreground = useTokenColor("foreground");
@@ -166,6 +167,9 @@ function GlassName({
 					) : null}
 					{isMuted ? (
 						<Image color={muted} size={10} systemName={MUTED_ICON.ios} />
+					) : null}
+					{opens ? (
+						<Image color={muted} size={10} systemName={OPENS.ios} />
 					) : null}
 				</HStack>
 				{subtitle ? (
