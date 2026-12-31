@@ -1,4 +1,6 @@
 import "@/lib/clerk-online-polyfill";
+// Early: opens the connection to Convex while the rest loads.
+import "@/lib/convex/client";
 import "@/global.css";
 import "@/lib/theme-bootstrap";
 

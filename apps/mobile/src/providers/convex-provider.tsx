@@ -3,28 +3,22 @@
 import "@/lib/clerk-online-polyfill";
 
 import { ClerkProvider } from "@clerk/expo";
-import { ConvexReactClient } from "convex/react";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
 import { type ReactNode, useState } from "react";
 import { ConnectionProvider } from "@/lib/connection/connection-provider";
+import { convex } from "@/lib/convex/client";
 import { instrumentedTokenCache } from "@/lib/instrumented-token-cache";
 import { AccountBootstrapBoundary } from "./account-bootstrap-boundary";
 import { AuthSyncGuard } from "./auth-sync-guard";
 import { ClerkLoadRetry } from "./clerk-load-retry";
 import { useResilientClerkAuth } from "./use-resilient-clerk-auth";
 
-const CONVEX_URL = process.env.EXPO_PUBLIC_CONVEX_URL;
-if (!CONVEX_URL) {
-	throw new Error("EXPO_PUBLIC_CONVEX_URL is not set: the app has no backend.");
-}
 const clerkKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
 if (!clerkKey) {
 	throw new Error("EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY is not set: no sign-in.");
 }
 // Narrowed above; a module-level check doesn't narrow inside the component.
 const CLERK_PUBLISHABLE_KEY: string = clerkKey;
-
-const convex = new ConvexReactClient(CONVEX_URL);
 
 export function ConvexClientProvider({ children }: { children: ReactNode }) {
 	// Each retry of a failed Clerk load is a fresh ClerkProvider (see ClerkLoadRetry).
