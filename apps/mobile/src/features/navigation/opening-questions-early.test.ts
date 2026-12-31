@@ -105,6 +105,7 @@ vi.mock("@/features/widgets/widget-sync-host", () => ({
 vi.mock("@/lib/connection/use-connection", () => ({
 	useCantReachXolace: () => false,
 }));
+vi.mock("@/lib/convex/client", () => ({}));
 vi.mock("@/lib/convex/use-full-context", () => ({
 	useFullContext: () => undefined,
 }));
