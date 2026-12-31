@@ -15,6 +15,7 @@ import { EaseView } from "@/design/ease";
 import { loopOrSettle } from "@/design/ease-loops";
 import { breathPeriod } from "@/design/motion";
 import { BREATH, PLAY_AS_CHOSEN } from "@/design/springs";
+import { launchTimes } from "@/lib/launch-steps";
 import { useOSReducedMotion } from "@/lib/motion/os-reduced-motion";
 import { releaseNativeAppearance } from "@/lib/native-appearance";
 import { useAppStore } from "@/store/store";
@@ -64,7 +65,7 @@ function CoverClock() {
 		reports.coverTimedOut(holds)
 	);
 	const interactive = useEffectEvent((coverTimedOut: boolean) =>
-		markInteractive({ params: { coverTimedOut } })
+		markInteractive({ params: { ...launchTimes(), coverTimedOut } })
 	);
 	// biome-ignore lint/plugin/no-unreasoned-effect: runs the launch cover's clock (native splash, timers, store) for this launch (a dev replay remounts it).
 	useEffect(

@@ -110,6 +110,7 @@ vi.mock("@/lib/navigation-gate", () => ({
 	useNavigationHeld: () => false,
 }));
 vi.mock("@/lib/reflect-draft", () => ({ ReflectDraftGuard: app.nothing }));
+vi.mock("@/lib/launch-steps", () => ({ useLaunchStep: app.nothing }));
 vi.mock("@/lib/root-screen", () => ({ outsideSheet: () => ({}) }));
 vi.mock("@/lib/screen-name", () => ({
 	OBSERVE_FILTERED_PARAMS: [],

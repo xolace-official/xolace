@@ -9,6 +9,7 @@ import {
 import { TodayData, useToday } from "@/features/today/today-data";
 import { TodayScreen } from "@/features/today/today-screen";
 import { useTodayHolds } from "@/features/today/use-today-hold";
+import { useLaunchStep } from "@/lib/launch-steps";
 
 export default function TodayRoute() {
 	const revealed = useLaunchRevealed();
@@ -33,5 +34,6 @@ export default function TodayRoute() {
 function HoldForToday() {
 	const { state } = useToday();
 	useLaunchHold(useTodayHolds(state.ready), "today");
+	useLaunchStep("today", state.ready);
 	return null;
 }

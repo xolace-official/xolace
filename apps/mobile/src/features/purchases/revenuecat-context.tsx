@@ -20,6 +20,7 @@ import { toast } from "@/components/shared/toast";
 import { appConfig } from "@/config/app";
 import { trackGiftPurchase } from "@/lib/gift-analytics";
 import { playAffirmativePress } from "@/lib/haptics";
+import { useLaunchStep } from "@/lib/launch-steps";
 import { useAppStore } from "@/store/store";
 import {
 	type PackPurchaseResult,
@@ -121,6 +122,8 @@ export function RevenueCatProvider({
 	const [customerLoading, setCustomerLoading] = useState(CAN_START);
 	const [offeringsLoading, setOfferingsLoading] = useState(CAN_START);
 	const [configured, setConfigured] = useState(false);
+
+	useLaunchStep("store_customer", !customerLoading);
 
 	const isProUser = PAYMENTS
 		? hasActiveEntitlement(customerInfo)

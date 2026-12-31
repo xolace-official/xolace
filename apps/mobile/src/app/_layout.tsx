@@ -38,6 +38,7 @@ import { OpeningQuestionsHost } from "@/features/reflect/session/use-opening-que
 import { useClearWidgetWhileSignedOut } from "@/features/widgets/widget-sync-host";
 import { useCantReachXolace } from "@/lib/connection/use-connection";
 import { useFullContext } from "@/lib/convex/use-full-context";
+import { useLaunchStep } from "@/lib/launch-steps";
 import { useLetGoOutsideApp, useNavigationHeld } from "@/lib/navigation-gate";
 import { ReflectDraftGuard } from "@/lib/reflect-draft";
 import { outsideSheet } from "@/lib/root-screen";
@@ -131,6 +132,10 @@ const AppContent = () => {
 		seatHeld,
 		updateRequired,
 	});
+	useLaunchStep("clerk", isClerkLoaded);
+	useLaunchStep("convex_auth", isAuthenticated);
+	useLaunchStep("context", context !== undefined);
+	useLaunchStep("gate", gate !== "loading" && gate !== "(cant-reach)");
 	const revealed = useLaunchRevealed();
 	const navigationHeld = useNavigationHeld();
 	// A root sheet can't present over a group's own sheet or modal, so the notice waits for it.
@@ -249,6 +254,7 @@ const AppContent = () => {
 
 function RootLayout() {
 	const fontsReady = useLaunchFonts();
+	useLaunchStep("fonts", fontsReady);
 
 	return (
 		<>
