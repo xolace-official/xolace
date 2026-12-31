@@ -302,8 +302,10 @@ export const anthropicMock = (
 ) => ({
 	getAnthropicClient: () => ({
 		messages: {
-			create: ({ system }: { system: string }) => {
-				asked(system);
+			create: (request?: { system: string }) => {
+				if (request) {
+					asked(request.system);
+				}
 				const value = unwrap(reply);
 				if (value instanceof Error) {
 					return Promise.reject(value);
