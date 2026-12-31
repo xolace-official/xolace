@@ -1,13 +1,9 @@
-import {
-	AtkinsonHyperlegibleNext_400Regular,
-	AtkinsonHyperlegibleNext_400Regular_Italic,
-	AtkinsonHyperlegibleNext_700Bold,
-} from "@expo-google-fonts/atkinson-hyperlegible-next";
-import {
-	Literata_400Regular,
-	Literata_400Regular_Italic,
-	Literata_700Bold,
-} from "@expo-google-fonts/literata";
+import { AtkinsonHyperlegibleNext_400Regular } from "@expo-google-fonts/atkinson-hyperlegible-next/400Regular";
+import { AtkinsonHyperlegibleNext_400Regular_Italic } from "@expo-google-fonts/atkinson-hyperlegible-next/400Regular_Italic";
+import { AtkinsonHyperlegibleNext_700Bold } from "@expo-google-fonts/atkinson-hyperlegible-next/700Bold";
+import { Literata_400Regular } from "@expo-google-fonts/literata/400Regular";
+import { Literata_400Regular_Italic } from "@expo-google-fonts/literata/400Regular_Italic";
+import { Literata_700Bold } from "@expo-google-fonts/literata/700Bold";
 import { useFonts } from "expo-font";
 import type { ReadingModeKey } from "@/store/store";
 
