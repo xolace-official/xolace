@@ -217,12 +217,15 @@ describe("isn't sent", () => {
 	it("on a day another reminder used up", async () => {
 		await ask();
 		await until(DUE - HOUR_MS);
+		// The limiter starts a person's first day at a random point in it. At 0, it starts now.
+		const random = vi.spyOn(Math, "random").mockReturnValue(0);
 		await user.root.mutation(internal.outreach.enqueue.enqueue, {
 			content: { body: "Still here." },
 			emotionalProfileId: user.profileId,
 			intent: "gentle_return",
 			provenance: { triggerReason: "gentle_return" },
 		});
+		random.mockRestore();
 		await until(DUE + HOUR_MS);
 		expect(pushes.map((p) => p.notification.body)).toEqual(["Still here."]);
 	});
