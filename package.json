@@ -53,6 +53,7 @@
     "test": "turbo run test"
   },
   "overrides": {
+    "@gorhom/bottom-sheet": "^5.2.14",
     "@next/env": "npm:@varlock/nextjs-integration@1.2.2",
     "convex-helpers": "^0.1.128",
     "cross-spawn": "^7.1.2",
