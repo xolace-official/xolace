@@ -39,3 +39,18 @@ export function trackOpeningAnswered(
 		console.error("[reflect] opening_answered capture failed", error);
 	}
 }
+
+/**
+ * Someone's words were on "You're not alone", or were tapped there. Nothing else: not whose,
+ * which or what. The server shows none in a crisis, so neither is sent in one.
+ */
+export function trackPeerLine(
+	posthog: Capture,
+	event: "peer_line_shown" | "peer_line_opened"
+) {
+	try {
+		posthog.capture(event);
+	} catch (error) {
+		console.error(`[reflect] ${event} capture failed`, error);
+	}
+}

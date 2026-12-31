@@ -55,6 +55,7 @@ const FIXTURE_DEFAULTS: FixtureState = {
 	nqText: "",
 	nudge: false,
 	outOfTalkTime: false,
+	peerLine: null,
 	pickMode: false,
 	picks: [],
 	prompt: COPY.write.prompt.evening,

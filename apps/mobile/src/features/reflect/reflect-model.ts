@@ -564,3 +564,17 @@ export function waitError(
 	}
 	return { body, kind: "failed" };
 }
+
+const LINE_MAX = 80;
+const LOOSE_END = /[\s,.;:!?…–—-]+$/u;
+
+/** A peer line short enough for its tile, ending on a whole word. */
+export function cutLine(text: string): string {
+	const line = text.trim().replace(/\s+/g, " ");
+	if (line.length <= LINE_MAX) {
+		return line;
+	}
+	const space = line.lastIndexOf(" ", LINE_MAX);
+	const words = line.slice(0, space > 0 ? space : LINE_MAX);
+	return `${words.replace(LOOSE_END, "")}…`;
+}

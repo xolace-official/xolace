@@ -10,8 +10,10 @@ import {
 	HEAVY_SAMPLE,
 	LIMIT_MESSAGE,
 	LONG_MIRROR_TEXT,
+	LONG_PEER_LINE,
 	LONG_TEXT,
 	LONGEST_QUESTION,
+	PEER_LINE,
 	QUESTIONS,
 	REVISED_TEXT,
 	SAMPLE,
@@ -249,6 +251,46 @@ export const devStates: readonly DevState[] = [
 		id: "where-next-dark",
 		title: "Where next, dark",
 		...reflect({ ...SENT, stage: "next", theme: "dark" }),
+	},
+	{
+		id: "where-next-line-light",
+		title: "Where next: someone's line on You're not alone, light",
+		...reflect({ ...SENT, peerLine: PEER_LINE, stage: "next", theme: "light" }),
+	},
+	{
+		id: "where-next-line-dark",
+		title: "Where next: someone's line on You're not alone, dark",
+		...reflect({ ...SENT, peerLine: PEER_LINE, stage: "next", theme: "dark" }),
+	},
+	{
+		id: "where-next-long-line-light",
+		title: "Where next: a long line, cut, light",
+		...reflect({
+			...SENT,
+			peerLine: LONG_PEER_LINE,
+			stage: "next",
+			theme: "light",
+		}),
+	},
+	{
+		id: "where-next-long-line-dark",
+		title: "Where next: a long line, cut, dark",
+		...reflect({
+			...SENT,
+			peerLine: LONG_PEER_LINE,
+			stage: "next",
+			theme: "dark",
+		}),
+	},
+	{
+		id: "gave-up-next-line",
+		title: "Where next after Leave it here, with a long line",
+		...reflect({
+			...SENT,
+			peerLine: LONG_PEER_LINE,
+			stage: "next",
+			whatHappened: true,
+		}),
 	},
 	{
 		id: "where-next-kit-item",

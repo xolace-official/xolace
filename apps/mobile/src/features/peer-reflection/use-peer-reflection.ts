@@ -1,11 +1,12 @@
 import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
 import { useMutation, useQuery } from "convex/react";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "@/components/shared/toast";
 import { useSessionMode } from "@/context/session-mode-context";
+import { HOUR_MS, queryNow } from "@/lib/convex/use-query-now";
 import { goHome } from "@/lib/landing";
 import { useSessionEndHref } from "@/lib/path-session/session-end-href";
 import { usePathSession } from "@/lib/path-session/use-path-session";
@@ -62,9 +63,14 @@ export function usePeerReflectionData(): PeerReflection {
 		}
 	}, [isLoading, sessionId]);
 
+	// The peer line they tapped to get here, which the server checks again. The time holds
+	// still, so what is on screen isn't asked for anew each hour.
+	const { lineId } = useLocalSearchParams<{ lineId?: string }>();
+	const [now] = useState(() => queryNow(HOUR_MS));
+	const line = lineId ? { lineId, now } : {};
 	const matched = useQuery(
 		api.reflections.matchForSession,
-		sessionId ? { sessionId } : "skip"
+		sessionId ? { ...line, sessionId } : "skip"
 	);
 	const [kept, setKept] = useState<Ready | null>(null);
 	const recent = useQuery(
@@ -73,7 +79,9 @@ export function usePeerReflectionData(): PeerReflection {
 	);
 	let first = kept;
 	if (first === null) {
-		first = firstOf(resultsOf(matched, recent), gone);
+		// With nothing matched, the line they tapped has gone: it isn't a recent one either.
+		const others = recent?.filter((r) => r._id !== lineId);
+		first = firstOf(resultsOf(matched, others), gone);
 		if (first) {
 			setKept(first);
 		}
@@ -88,6 +96,7 @@ export function usePeerReflectionData(): PeerReflection {
 		reflectionIds.length > 0 ? { reflectionIds } : "skip"
 	);
 
+	const hide = useMutation(api.reflections.hide.hide);
 	const toggleResonance = useMutation(
 		api.reflections.toggleResonance
 	).withOptimisticUpdate((store, { reflectionId }) => {
@@ -104,11 +113,14 @@ export function usePeerReflectionData(): PeerReflection {
 			flipped(mine, reflectionId)
 		);
 		if (sessionId) {
-			const m = store.getQuery(api.reflections.matchForSession, { sessionId });
+			const m = store.getQuery(api.reflections.matchForSession, {
+				...line,
+				sessionId,
+			});
 			if (m) {
 				store.setQuery(
 					api.reflections.matchForSession,
-					{ sessionId },
+					{ ...line, sessionId },
 					recount(m, reflectionId, on)
 				);
 			}
@@ -161,6 +173,9 @@ export function usePeerReflectionData(): PeerReflection {
 			hide: (id) => {
 				leave(id, "hidden");
 				toast(COPY.toast.hidden);
+				hide({ reflectionId: id as Id<"reflections"> }).catch(() =>
+					toast(COPY.toast.failed, { variant: "danger" })
+				);
 				posthog.capture("peer_reflection_hidden", {
 					is_fallback: set === "recent",
 					reflection_index: rows.findIndex((r) => r._id === id),

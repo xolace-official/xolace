@@ -16,6 +16,7 @@ import { LAYOUT } from "../layout";
 import { TILES } from "../motion";
 import { MarkTrace, RUN_S } from "./mark-trace";
 import { MARKS } from "./marks";
+import { TileSub } from "./tile-sub";
 
 const WELL = LAYOUT.next.mark;
 const ICON = 34;
@@ -43,7 +44,11 @@ function liftSpring(age: number) {
 interface Props {
 	chosen: boolean;
 	index: number;
+	/** What a screen reader says, when it isn't the title and the sub. */
+	label?: string;
 	onPress: () => void;
+	/** The sub is someone's words. */
+	quote?: boolean;
 	reduced: boolean;
 	sub: string;
 	testID: string;
@@ -55,7 +60,9 @@ export function PathTile({
 	title,
 	sub,
 	chosen,
+	label,
 	onPress,
+	quote = false,
 	reduced,
 	testID,
 }: Props) {
@@ -112,7 +119,7 @@ export function PathTile({
 				]}
 			>
 				<PressScale
-					accessibilityLabel={`${title}. ${sub}`}
+					accessibilityLabel={label ?? `${title}. ${sub}`}
 					accessibilityRole="button"
 					accessibilityState={{ selected: chosen }}
 					className="flex-row items-center gap-4 py-4 pr-4.5 pl-3.5"
@@ -150,9 +157,7 @@ export function PathTile({
 						>
 							{title}
 						</AppText>
-						<AppText className="text-[13.5px]" color="muted" variant="detail">
-							{sub}
-						</AppText>
+						<TileSub quote={quote} text={sub} />
 					</View>
 				</PressScale>
 			</Animated.View>

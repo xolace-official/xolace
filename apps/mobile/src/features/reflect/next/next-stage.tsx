@@ -13,6 +13,7 @@ import { LAYOUT, useBoardY } from "../layout";
 import { TILES } from "../motion";
 import { useReflect } from "../reflect-data";
 import { useReflectDraw } from "../reflect-draw";
+import { cutLine } from "../reflect-model";
 import { PathTile } from "./path-tile";
 import { SpaceName } from "./space-name";
 import { WhatHappened } from "./what-happened";
@@ -40,7 +41,7 @@ export function NextStage() {
 	const face = useFace(FACE.tiles, focused && live);
 	const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 	const picked = useRef(state.nextPick);
-	const { heavy, kitOffer, mirror, mv, nextPick } = state;
+	const { heavy, kitOffer, mirror, mv, nextPick, peerLine } = state;
 	const pick = COPY.next.paths.findIndex((p) => p.id === nextPick);
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: poses the Xolace face (its engine) for the picked path.
@@ -128,14 +129,18 @@ export function NextStage() {
 			>
 				{COPY.next.paths.map((p, i) => {
 					const offer = p.id === "solo" ? kitOffer : null;
+					const line = p.id === "peers" ? peerLine : null;
+					const sub = line ? COPY.next.peerLine(cutLine(line.text)) : p.sub;
 					return (
 						<PathTile
 							chosen={nextPick === p.id}
 							index={i}
 							key={p.id}
+							label={line ? COPY.next.peerLineA11y(line.text) : undefined}
 							onPress={() => choose(p.id)}
+							quote={line !== null}
 							reduced={reduced}
-							sub={offer ? offerSub(offer) : p.sub}
+							sub={offer ? offerSub(offer) : sub}
 							testID={offer ? "reflect-try-kit-item" : `reflect-path-${p.id}`}
 							title={offer ? COPY.next.kitItem(offer.name) : p.title}
 						/>

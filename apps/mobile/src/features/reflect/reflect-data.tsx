@@ -10,6 +10,7 @@ import type {
 	Seg,
 	WaitError,
 } from "./reflect-model";
+import type { PeerLine } from "./session/use-peer-line";
 import type { TextureSetId } from "./texture-sets";
 import { useReflectData } from "./use-reflect";
 
@@ -123,6 +124,8 @@ export interface Reflect {
 		nextPick: PathId | null;
 		/** A kit item to try, in place of Sit with this (#1251); null: today's tiles. */
 		kitOffer: KitOffer | null;
+		/** Someone's words, in place of the peers tile's own (#1396); null: today's tile. */
+		peerLine: PeerLine | null;
 		spaceNameOpen: boolean;
 		whatHappened: boolean;
 

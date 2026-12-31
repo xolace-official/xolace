@@ -4,6 +4,7 @@ import { shownOpening } from "@/lib/shown-opening";
 import { COPY } from "./copy";
 import { BUSY_MESSAGE, LIMIT_MESSAGE, RESOURCES } from "./dev/fixtures";
 import {
+	cutLine,
 	dayPartAt,
 	openingFor,
 	resourceRows,
@@ -199,4 +200,16 @@ describe("waitError", () => {
 			waitError("Slow down a little.", "plus", "reflection_rate_limited").kind
 		).toBe("failed");
 	});
+});
+
+it("cuts a long peer line at a word, with no loose punctuation before the dots", () => {
+	const said =
+		"I keep telling everyone that I am doing perfectly fine, at work,";
+	expect(cutLine(`${said} and then nobody ever asks`)).toBe(
+		"I keep telling everyone that I am doing perfectly fine, at work, and then nobody…"
+	);
+	expect(cutLine(`${said} and then no, unbelievably so`)).toBe(
+		"I keep telling everyone that I am doing perfectly fine, at work, and then no…"
+	);
+	expect(cutLine(said)).toBe(said);
 });

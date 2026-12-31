@@ -1,4 +1,5 @@
 import type { Resource } from "@xolace/backend/convex/lib/crisisResources";
+import type { Id } from "@xolace/backend/dataModel";
 
 export const SAMPLE =
 	"I keep replaying the meeting and what I should have said, and my head won’t let it go. Everyone else seemed fine. I’m just tired of always feeling one step behind.";
@@ -88,3 +89,12 @@ export const QUESTIONS: readonly string[] = [
 	"Is there something you’ve been meaning to say?",
 	"What stands out?",
 ];
+
+export const PEER_LINE = {
+	id: "m1" as Id<"reflections">,
+	text: "Nobody tells you that being the dependable one is its own kind of lonely.",
+};
+export const LONG_PEER_LINE = {
+	id: "m2" as Id<"reflections">,
+	text: "I replay conversations from hours ago like I can still fix them. By the time I get home I’m already one step behind tomorrow, and I’m so tired of running to stand still.",
+};
