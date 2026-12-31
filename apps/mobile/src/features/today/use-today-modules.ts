@@ -66,13 +66,18 @@ function useCampfireStatsOnce(wanted: boolean): {
 	return read;
 }
 
+/** The kindling Today can show, for `paths.getActive`. */
+export const KINDLING_KINDS = {
+	withFree: true,
+	withRead: true,
+	withTry: true,
+} as const;
+
 export function useModules() {
 	const now = useQueryNow(HOUR_MS);
 	const active = useStableQuery(api.paths.getActive, {
 		now,
-		withFree: true,
-		withRead: true,
-		withTry: true,
+		...KINDLING_KINDS,
 	});
 	const { status } = usePlusEntitlement();
 	const plusLine = usePlusLine(active, status);
@@ -110,7 +115,7 @@ export function useModules() {
 }
 
 const HOURS_IN_DAY = 24;
-const utcClock = () => {
+export const utcClock = () => {
 	const hour = Math.floor(Date.now() / HOUR_MS);
 	return { day: Math.floor(hour / HOURS_IN_DAY), hour };
 };

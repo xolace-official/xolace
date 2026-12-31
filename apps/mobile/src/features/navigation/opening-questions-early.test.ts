@@ -80,6 +80,9 @@ vi.mock("@/features/app-update/use-required-update", () => ({
 vi.mock("@/features/app-update/use-update-prompt", () => ({
 	useUpdatePrompt: app.nothing,
 }));
+vi.mock("@/features/today/use-early-today", () => ({
+	useEarlyToday: app.nothing,
+}));
 vi.mock("@/features/care/help/use-sync-country", () => ({
 	useSyncCountry: app.nothing,
 }));
