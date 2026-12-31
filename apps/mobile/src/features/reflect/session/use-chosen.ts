@@ -9,11 +9,15 @@ import {
 } from "@/store/store";
 
 /**
- * The question they chose to answer, while it holds. A kept one stops holding once
+ * The question they chose to answer, while it holds, and when they picked it: that stays
+ * even while it can't be asked, so its coming back isn't taken for a new pick. A kept one stops holding once
  * Xolace no longer has it: let go or replaced on another phone, or switched off. Nor
  * for a while after a hard session.
  */
-export function useChosen(): PendingEventPrompt | null {
+export function useChosen(): {
+	chosen: PendingEventPrompt | null;
+	pickedAt: number | undefined;
+} {
 	const { userId } = useAuth();
 	const pending = useAppStore((s) =>
 		pendingPromptOf(s.pendingEventPrompt, userId)
@@ -25,9 +29,9 @@ export function useChosen(): PendingEventPrompt | null {
 		pending?.keptId ? { clerkUserId: userId ?? undefined, now } : "skip"
 	);
 	if (!pending || pending.expiresAt <= Date.now()) {
-		return null;
+		return { chosen: null, pickedAt: undefined };
 	}
 	const gone =
 		pending.keptId && kept !== undefined && kept?.keptId !== pending.keptId;
-	return gone ? null : pending;
+	return { chosen: gone ? null : pending, pickedAt: pending.pickedAt };
 }

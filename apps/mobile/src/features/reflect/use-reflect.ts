@@ -72,7 +72,7 @@ export function useReflectData(): ReflectValue {
 	const setTextureSet = useAppStore((st) => st.setTextureSetId);
 	const posthog = usePostHog();
 	const replySeed = useAppStore((st) => st.replySeed);
-	const chosen = useChosen();
+	const { chosen, pickedAt } = useChosen();
 	const sheetOpen = useAppStore((st) => st.homeSheetOpen);
 	const submitFeedback = useMutation(api.feedback.submit);
 	const audio = useMirrorAudio(m.sessionId);
@@ -144,7 +144,8 @@ export function useReflectData(): ReflectValue {
 		looking,
 		nothingNew: left.noDefault && current.source === "default",
 		part,
-		pickedAt: chosen?.pickedAt,
+		pickedAt,
+		pickHeld: chosen === null,
 		unsent: s.unsent || s.heldSend !== null || WRITE_SCREENS.has(s.screen),
 	});
 	// A session being picked up again passes through "write" before its own screen.

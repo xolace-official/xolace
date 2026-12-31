@@ -59,6 +59,7 @@ export function useHeldOpening({
 	nothingNew,
 	part,
 	pickedAt,
+	pickHeld = false,
 	unsent,
 }: {
 	/** The question Reflect would ask now. Words already there never get a line. */
@@ -75,6 +76,8 @@ export function useHeldOpening({
 	part: string;
 	/** Tells one pick from another. Never compared as a time: clocks move back. */
 	pickedAt: number | undefined;
+	/** That pick can't be asked for now, so `asked` isn't it. */
+	pickHeld?: boolean;
 	/** The words are still a draft, even with an open session on screen. */
 	unsent: boolean;
 }): { ask: (question: Opening) => void; opening: Opening } {
@@ -101,7 +104,7 @@ export function useHeldOpening({
 			? restore()
 			: (held ?? { opening: seen ?? current, pickedAt });
 		if (pickedAt !== undefined && pickedAt !== held.pickedAt) {
-			held = { opening: asked, pickedAt };
+			held = { opening: pickHeld ? held.opening : asked, pickedAt };
 		}
 		seen = held.opening;
 		passed = sameOpening(passed, current) ? passed : current;

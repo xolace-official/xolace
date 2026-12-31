@@ -945,6 +945,35 @@ describe("ask me something else", () => {
 		expect(state().prompt).toBe(DEFAULT);
 	});
 
+	it.each(["Reflect still open", "the draft reopened"])(
+		"never puts a kept question back over words written while it was held back, with %s",
+		async (how) => {
+			app.store.pendingEventPrompt = keptOne();
+			await open({ [ACTIVE]: null, [KEPT]: null });
+			write("a lot");
+			if (how === "the draft reopened") {
+				await open({ [ACTIVE]: null, [KEPT]: { keptId: "k1" } });
+			} else {
+				await answer({ [KEPT]: { keptId: "k1" } });
+			}
+			expect(state()).toMatchObject({ prompt: DEFAULT, text: "a lot" });
+			await send();
+			expect(sentUnder()).toMatchObject({ opening: { text: DEFAULT } });
+		}
+	);
+
+	it("leaves a draft's question alone when a pick made since is held back", async () => {
+		app.store.pendingEventPrompt = chosen();
+		await open();
+		write("a lot");
+		app.store.pendingEventPrompt = { ...keptOne(), pickedAt: 6 };
+		await open({ [ACTIVE]: null, [KEPT]: null });
+		const theirs = { prompt: "Who do you call?", text: "a lot" };
+		expect(state()).toMatchObject(theirs);
+		await answer({ [KEPT]: { keptId: "k1" } });
+		expect(state()).toMatchObject(theirs);
+	});
+
 	/** Leaves the app, and comes back to it four hours later. */
 	const comeBackLater = async () => {
 		await act(async () => vi.advanceTimersByTimeAsync(4 * 3_600_000));
