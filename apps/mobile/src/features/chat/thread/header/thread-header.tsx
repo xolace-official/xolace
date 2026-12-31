@@ -120,6 +120,7 @@ function Who({
 					muted={own?.muted}
 					name={name}
 					official={official}
+					opens={own !== undefined}
 					subtitle={connection ?? (typing ? COPY.typing : undefined)}
 				/>
 			</View>
