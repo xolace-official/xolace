@@ -8,8 +8,9 @@ import {
 
 /**
  * Whether it's too soon after a hard session to offer a question or show the one they
- * kept, as with kit offers (`kits/stressExperiment.ts` `calmEnough`). A session nobody
- * has read yet doesn't end the hold: only a calmer one does.
+ * kept, as with kit offers (`kits/stressExperiment.ts` `calmEnough`). A talk counts from
+ * what was heard live. A session not read in full doesn't end the hold: only a calmer
+ * one does.
  */
 export async function heldBack(
 	ctx: QueryCtx,
@@ -21,10 +22,12 @@ export async function heldBack(
 		.withIndex("by_profile_time", (q) => q.eq("emotionalProfileId", profileId))
 		.order("desc");
 	for await (const session of sessions) {
-		if (safeguardActiveOn(session)) {
+		const { safeguardLevel, talkSafety, wordsUnread } = session;
+		const heardLive = talkSafety?.level && !talkSafety.fromHistory;
+		if (heardLive || safeguardActiveOn(session)) {
 			return true;
 		}
-		if (session.safeguardLevel) {
+		if (safeguardLevel && !wordsUnread) {
 			break;
 		}
 	}

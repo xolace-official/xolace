@@ -23,7 +23,11 @@ Reflect stays open until the mirror arrives. Read `kept_question_answered` here.
 **Never sent:** which question, its words, a session id, or an onboarding topic. An
 elevated or crisis session is never offered one, and an answer in one isn't counted, even if
 a later reading was calmer or the last words went unread, so it sends none of the backend's
-five. A question let go, replaced or lapsed before the send isn't counted as answered. `opening_answered` is not sent for a crisis session.
+five. `opening_answered` is not sent for a crisis session.
+
+**Not counted as answered:** a question let go, replaced or lapsed before the send, and one
+whose reflection was left while a "Say more" or "Not quite" was still waiting for its mirror,
+or after it failed.
 
 ## Dashboard
 

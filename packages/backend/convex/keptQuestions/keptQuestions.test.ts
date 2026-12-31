@@ -408,6 +408,42 @@ describe("after a hard session", () => {
 		expect((await waiting())?.text).toBe("What has changed?");
 	});
 
+	const keepOneThen = async (session: Partial<Doc<"sessions">>) => {
+		await add("What has changed?");
+		await user.t.mutation(keep.keep, { sessionId: await reflect() });
+		later(HOUR_MS);
+		await seedSession(user.root, user.profileId, session);
+	};
+	const peak = {
+		level: "crisis" as const,
+		triggerConfidence: 1,
+		triggerEvidence: "",
+		triggerType: "explicit_crisis_language" as const,
+	};
+
+	it("a talk counts from what was heard live, but not from earlier sessions", async () => {
+		await keepOneThen({
+			entryType: "talk",
+			state: "initiated",
+			talkSafety: { ...peak, fromHistory: true },
+		});
+		expect(await waiting()).not.toBeNull();
+		later(HOUR_MS);
+		await seedSession(user.root, user.profileId, {
+			entryType: "talk",
+			state: "initiated",
+			talkSafety: peak,
+		});
+		expect(await waiting()).toBeNull();
+	});
+
+	it("a session whose last words went unread doesn't end it", async () => {
+		await keepOneThen({ safeguardLevel: "elevated", state: "completed" });
+		later(HOUR_MS);
+		await reflect({ wordsUnread: true });
+		expect(await waiting()).toBeNull();
+	});
+
 	it("a calm session within 72 hours offers nothing, and shows no kept question", async () => {
 		await add("one");
 		await add("two");
