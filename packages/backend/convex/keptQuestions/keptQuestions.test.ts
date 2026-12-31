@@ -321,6 +321,31 @@ describe("the kept question", () => {
 		expect(await offered(sessionId)).toBeNull();
 	});
 
+	it.each(["a data wipe", "account deletion"])(
+		"goes with %s even when its session is already gone",
+		async (how) => {
+			const sessionId = await keepOne();
+			await user.root.run((ctx) => ctx.db.delete("sessions", sessionId));
+			expect(await rows()).toHaveLength(1);
+			if (how === "a data wipe") {
+				await user.root.mutation(internal.jobs.dataWipe.wipe, {
+					emotionalProfileId: user.profileId,
+				});
+			} else {
+				await user.root.run((ctx) =>
+					ctx.db.patch("users", user.userId, { accountStatus: "purging" })
+				);
+				await user.root.mutation(internal.jobs.accountDeletion.purgeUser, {
+					userId: user.userId,
+				});
+				// Short of the 14 days: its own lapse would hide a job that left it.
+				vi.setSystemTime(NOW + 1000);
+			}
+			await user.root.finishInProgressScheduledFunctions();
+			expect(await rows()).toEqual([]);
+		}
+	);
+
 	it("goes with the session it came from, a data wipe and the account", async () => {
 		const sessionId = await keepOne();
 		const { purgeSessions } = await import("../lib/sessionCascade");
