@@ -311,16 +311,23 @@ export const letterPassed = (shown: NextKey | null, taken: boolean): boolean =>
 
 export const slotEmpty = (key: NextKey): boolean => key === "none";
 
-/** `out-of-reach`: none could arrive, so none is offered. Null until that is known. */
+/** `out-of-reach`: none could arrive, so none is offered. Null until known, or when it's too late to ask. */
 export type Reminder = "on" | "off" | "out-of-reach" | null;
 
 /** Whether one is on, can be asked for, or couldn't arrive: Xolace knows all but this phone's say. */
 export function reminderOf(
-	{ remindBy, reminder }: { remindBy: string[]; reminder: boolean },
+	{
+		remindable,
+		remindBy,
+		reminder,
+	}: { remindable: boolean; remindBy: string[]; reminder: boolean },
 	pushAllowed: boolean | undefined
 ): Reminder {
 	if (reminder) {
 		return "on";
+	}
+	if (!remindable) {
+		return null;
 	}
 	if (remindBy.some((channel) => channel !== "push")) {
 		return "off";

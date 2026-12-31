@@ -12,7 +12,7 @@ import { placeFor } from "../openingQuestions/order";
 import { outreachChannelValidator } from "../outreach/validators";
 import { captureKeptQuestion } from "./analytics";
 import { heldBack } from "./hold";
-import { reminderChannels } from "./remind";
+import { remindable, reminderChannels, reminderWaiting } from "./remind";
 import { keptQuestionsEnabled } from "./switch";
 
 type Level = Doc<"sessions">["safeguardLevel"];
@@ -157,7 +157,8 @@ export const get = query({
 		if (clerkUserId && clerkUserId !== identity.subject) {
 			return null;
 		}
-		const offer = await offeredBy(ctx, profile._id, sessionId, hourlyNow(now));
+		const hour = hourlyNow(now);
+		const offer = await offeredBy(ctx, profile._id, sessionId, hour);
 		if (!offer) {
 			return null;
 		}
@@ -165,8 +166,10 @@ export const get = query({
 		const kept = waiting?.sessionId === sessionId;
 		return {
 			kept,
+			remindable: !kept || (await remindable(ctx, waiting, hour)),
 			remindBy: await reminderChannels(ctx, profile),
-			reminder: kept && waiting.remindAt !== undefined,
+			reminder:
+				kept && (await reminderWaiting(ctx, profile, waiting, hour)) !== null,
 			replaces: !kept && (await replacesOne(ctx, waiting)),
 			text: offer.question.text,
 		};
@@ -174,9 +177,11 @@ export const get = query({
 	returns: v.union(
 		v.object({
 			kept: v.boolean(),
+			/** Asking for one would still bring one. */
+			remindable: v.boolean(),
 			/** Where a reminder could reach them. None: one can't be offered. */
 			remindBy: v.array(outreachChannelValidator),
-			/** They asked for one. */
+			/** They asked for one, and it can still go. */
 			reminder: v.boolean(),
 			replaces: v.boolean(),
 			text: v.string(),

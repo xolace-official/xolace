@@ -42,7 +42,7 @@ export const checkGentleReturn = internalMutation({
 			}
 			if (
 				(await onEventCheckInDay(ctx, profile._id, now)) ||
-				(await reminderDueSoon(ctx, profile._id, now))
+				(await reminderDueSoon(ctx, profile, now))
 			) {
 				continue;
 			}
@@ -118,7 +118,7 @@ export const checkPatternNudge = internalMutation({
 			) {
 				continue;
 			}
-			if (await reminderDueSoon(ctx, profile._id, now)) {
+			if (await reminderDueSoon(ctx, profile, now)) {
 				continue;
 			}
 

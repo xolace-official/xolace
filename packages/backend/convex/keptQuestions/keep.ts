@@ -18,6 +18,7 @@ import {
 	offeredBy,
 	replacesOne,
 } from "./offer";
+import { reminderWaiting } from "./remind";
 import { keptQuestionsEnabled } from "./switch";
 
 const DAY_MS = 86_400_000;
@@ -43,26 +44,29 @@ export const get = query({
 		) {
 			return null;
 		}
+		const now = hourlyNow(args.now);
 		const kept = await keptBy(ctx, profile._id);
-		if (!kept || (await heldBack(ctx, profile._id, hourlyNow(args.now)))) {
+		if (!kept || (await heldBack(ctx, profile._id, now))) {
 			return null;
 		}
 		const question = await askable(ctx, kept.questionId);
-		return (
-			question && {
-				expiresAt: kept.expiresAt,
-				keptId: kept._id,
-				...(kept.remindAt !== undefined && { remindAt: kept.remindAt }),
-				sessionId: kept.sessionId,
-				text: question.text,
-			}
-		);
+		if (!question) {
+			return null;
+		}
+		const remindAt = await reminderWaiting(ctx, profile, kept, now);
+		return {
+			expiresAt: kept.expiresAt,
+			keptId: kept._id,
+			...(remindAt !== null && { remindAt }),
+			sessionId: kept.sessionId,
+			text: question.text,
+		};
 	},
 	returns: v.union(
 		v.object({
 			expiresAt: v.number(),
 			keptId: v.id("kept_questions"),
-			/** When the reminder they asked for goes. */
+			/** When the reminder they asked for goes, while it still can. */
 			remindAt: v.optional(v.number()),
 			sessionId: v.id("sessions"),
 			text: v.string(),

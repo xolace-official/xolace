@@ -94,6 +94,15 @@ const until = async (at: number) => {
 		await vi.advanceTimersByTimeAsync(500);
 	}
 };
+/** A reflection with words since they kept it. */
+const comeBack = () =>
+	seedSession(user.root, user.profileId, {
+		createdAt: Date.now(),
+		rawInputLength: 12,
+		safeguardLevel: "none",
+		updatedAt: Date.now(),
+	});
+const onToday = () => user.t.query(keep.get, {});
 const kept = () =>
 	user.root.run((ctx) => ctx.db.query("kept_questions").first());
 
@@ -166,16 +175,7 @@ describe("isn't sent", () => {
 			}
 		});
 	it.each<[string, () => Promise<unknown>]>([
-		[
-			"once they reflected since",
-			() =>
-				seedSession(user.root, user.profileId, {
-					createdAt: Date.now(),
-					rawInputLength: 12,
-					safeguardLevel: "none",
-					updatedAt: Date.now(),
-				}),
-		],
+		["once they reflected since", comeBack],
 		[
 			"once they let it go",
 			async () => {
@@ -262,6 +262,13 @@ describe.each(["checkGentleReturn", "checkPatternNudge"] as const)(
 			expect(await nudges()).toBe(0);
 		});
 
+		it("nudges as ever once they came back, when the reminder can't go", async () => {
+			await ask();
+			await until(NOW + HOUR_MS);
+			await comeBack();
+			expect(await nudges()).toBe(1);
+		});
+
 		it("nudges as ever when they asked for none", async () => {
 			expect(await nudges()).toBe(1);
 		});
@@ -283,6 +290,7 @@ describe("due in their quiet hours", () => {
 
 	it("waits until they end", async () => {
 		expect((await kept())?.remindAt).toBe(MORNING);
+		expect(await onToday()).toMatchObject({ remindAt: MORNING });
 		await until(MORNING);
 		expect(pushes).toHaveLength(1);
 	});
@@ -305,6 +313,80 @@ describe("due in their quiet hours", () => {
 		await change();
 		await until(MORNING + HOUR_MS);
 		expect(pushes).toEqual([]);
+	});
+});
+
+describe("a question gets one at most", () => {
+	it("so turned off as it waits for the morning, it can't be asked for again", async () => {
+		await setNotifications({
+			quietWindow: { dontReachAfter: 21, dontReachBefore: 8 },
+			timezone: "Pacific/Auckland",
+		});
+		await ask();
+		await until(DUE + HOUR_MS);
+		await ask(false);
+		await ask();
+		expect((await kept())?.remindAt).toBeUndefined();
+		expect(await user.t.query(offer.get, { sessionId })).toMatchObject({
+			remindable: false,
+			reminder: false,
+		});
+		await until(DUE + 9 * HOUR_MS);
+		expect(pushes).toEqual([]);
+	});
+
+	it("so once it has come, it is neither on nor offered", async () => {
+		await ask();
+		await until(DUE + HOUR_MS);
+		expect(pushes).toHaveLength(1);
+		await ask(false);
+		await ask();
+		expect((await kept())?.remindAt).toBeUndefined();
+		expect(await user.t.query(offer.get, { sessionId })).toMatchObject({
+			remindable: false,
+			reminder: false,
+		});
+	});
+});
+
+it("isn't offered with under three days before the question lapses", async () => {
+	vi.setSystemTime(NOW + 11 * 24 * HOUR_MS - HOUR_MS);
+	expect(await user.t.query(offer.get, { sessionId })).toMatchObject({
+		remindable: true,
+	});
+	vi.setSystemTime(NOW + 11 * 24 * HOUR_MS);
+	expect(await user.t.query(offer.get, { sessionId })).toMatchObject({
+		remindable: false,
+	});
+	await ask();
+	expect((await kept())?.remindAt).toBeUndefined();
+});
+
+describe("on Today", () => {
+	it("says one is coming only while it can still go", async () => {
+		await ask();
+		expect(await onToday()).toMatchObject({ remindAt: DUE });
+		await setNotifications({ enabled: false });
+		expect(await onToday()).not.toHaveProperty("remindAt");
+		await setNotifications({ enabled: true });
+		expect(await onToday()).toMatchObject({ remindAt: DUE });
+		await comeBack();
+		expect(await onToday()).toMatchObject({ text: QUESTION });
+		expect(await onToday()).not.toHaveProperty("remindAt");
+	});
+
+	it("shows nothing after a hard session, and both again if that hold lifts in time", async () => {
+		await ask();
+		await until(NOW + HOUR_MS);
+		const hard = await seedSession(user.root, user.profileId, {
+			createdAt: Date.now(),
+			safeguardLevel: "elevated",
+		});
+		expect(await onToday()).toBeNull();
+		await user.root.run((ctx) => ctx.db.delete("sessions", hard));
+		expect(await onToday()).toMatchObject({ remindAt: DUE, text: QUESTION });
+		await until(DUE + HOUR_MS);
+		expect(pushes).toHaveLength(1);
 	});
 });
 

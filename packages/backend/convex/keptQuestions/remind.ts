@@ -3,7 +3,6 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
 	internalMutation,
-	type MutationCtx,
 	mutation,
 	type QueryCtx,
 } from "../_generated/server";
@@ -37,6 +36,8 @@ export const REMINDER_LINES = {
 	string
 >;
 
+const dedupeKeyOf = (keptId: Id<"kept_questions">) => `kept_question:${keptId}`;
+
 /** Where a reminder could reach them now. A phone that refuses notifications is the app's to know. */
 export async function reminderChannels(
 	ctx: QueryCtx,
@@ -67,6 +68,33 @@ export async function reminderChannels(
 	return open;
 }
 
+/** What became of this question's reminder, once its time came. Null until then. */
+const routed = (
+	ctx: QueryCtx,
+	keptId: Id<"kept_questions">
+): Promise<Doc<"outreach"> | null> =>
+	ctx.db
+		.query("outreach")
+		.withIndex("by_dedupe", (q) => q.eq("dedupeKey", dedupeKeyOf(keptId)))
+		.first();
+
+/**
+ * Whether asking for one now would bring one: a question gets one at most, it takes three
+ * days, and only someone who hasn't come back is reminded.
+ */
+export async function remindable(
+	ctx: QueryCtx,
+	kept: Doc<"kept_questions">,
+	now: number
+): Promise<boolean> {
+	return (
+		keptQuestionsEnabled() &&
+		now + REMIND_AFTER_MS < kept.expiresAt &&
+		(await routed(ctx, kept._id)) === null &&
+		!(await cameBackSince(ctx, kept.emotionalProfileId, kept.keptAt))
+	);
+}
+
 /**
  * Turns the one reminder on or off for the question this session kept. By its session, so
  * a choice made offline works right behind the keep it follows.
@@ -84,19 +112,16 @@ export const choose = mutation({
 			return null;
 		}
 		const kept = await keptBy(ctx, profile._id);
-		if (
-			kept?.sessionId !== sessionId ||
-			on === (kept.remindAt !== undefined) ||
-			(on && !keptQuestionsEnabled())
-		) {
+		if (kept?.sessionId !== sessionId || on === (kept.remindAt !== undefined)) {
 			return null;
 		}
 		if (!on) {
 			await ctx.db.patch("kept_questions", kept._id, { remindAt: undefined });
 			return null;
 		}
-		const remindAt = Date.now() + REMIND_AFTER_MS;
-		if (remindAt < kept.expiresAt) {
+		const now = Date.now();
+		if (await remindable(ctx, kept, now)) {
+			const remindAt = now + REMIND_AFTER_MS;
 			await ctx.db.patch("kept_questions", kept._id, { remindAt });
 			await ctx.scheduler.runAt(remindAt, internal.keptQuestions.remind.send, {
 				keptId: kept._id,
@@ -109,7 +134,7 @@ export const choose = mutation({
 
 /** Why the reminder for this question mustn't go now, or null. Asked again as it is sent. */
 export async function reminderHeld(
-	ctx: MutationCtx,
+	ctx: QueryCtx,
 	keptId: Id<"kept_questions">,
 	now: number
 ): Promise<SuppressedReason | null> {
@@ -130,22 +155,43 @@ export async function reminderHeld(
 		: null;
 }
 
+/** When the reminder they asked for goes, or null once it can't or has. */
+export async function reminderWaiting(
+	ctx: QueryCtx,
+	profile: Doc<"emotional_profiles">,
+	kept: Doc<"kept_questions">,
+	now: number
+): Promise<number | null> {
+	const { _id, remindAt } = kept;
+	if (
+		remindAt === undefined ||
+		remindAt <= now ||
+		(await reminderHeld(ctx, _id, now)) ||
+		(await reminderChannels(ctx, profile)).length === 0
+	) {
+		return null;
+	}
+	// Routed, it waits only for their quiet hours to end.
+	const outreach = await routed(ctx, _id);
+	const waits =
+		!outreach ||
+		(outreach.outcome === "queued" && outreach.sendAt !== undefined);
+	return waits ? remindAt : null;
+}
+
 /**
  * Their reminder goes within a day, so a nudge nobody asked for lets it have the one
- * notification that day allows. An hour over, for a nudge still being written.
+ * notification that day allows. An hour over, for a nudge still being written. One that
+ * can't go holds nothing back.
  */
 export async function reminderDueSoon(
 	ctx: QueryCtx,
-	profileId: Id<"emotional_profiles">,
+	profile: Doc<"emotional_profiles">,
 	now: number
 ): Promise<boolean> {
-	const remindAt = (await keptBy(ctx, profileId))?.remindAt;
-	return (
-		keptQuestionsEnabled() &&
-		remindAt !== undefined &&
-		remindAt > now &&
-		remindAt <= now + CLEAR_BEFORE_MS
-	);
+	const kept = await keptBy(ctx, profile._id);
+	const remindAt = kept && (await reminderWaiting(ctx, profile, kept, now));
+	return remindAt !== null && remindAt <= now + CLEAR_BEFORE_MS;
 }
 
 /** Three days on. Once a question, whatever became of it: held, it isn't tried again. */
@@ -168,7 +214,7 @@ export const send = internalMutation({
 			internal.outreach.enqueue.enqueue,
 			{
 				content: { body: REMINDER_LINES[reach] },
-				dedupeKey: `kept_question:${keptId}`,
+				dedupeKey: dedupeKeyOf(keptId),
 				emotionalProfileId,
 				intent: "kept_question",
 				moment: { keptId, kind: "kept_question" },

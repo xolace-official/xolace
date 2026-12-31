@@ -119,6 +119,7 @@ describe("the offer", () => {
 		});
 		expect(await offered(sessionId)).toEqual({
 			kept: false,
+			remindable: true,
 			remindBy: [],
 			reminder: false,
 			replaces: false,

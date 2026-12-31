@@ -90,10 +90,19 @@ describe("the reminder of a question they kept", () => {
 		],
 		["never promises one Xolace can't send", [], true, "out-of-reach"],
 	])("%s", (_, remindBy, allowed, expected) => {
-		expect(reminderOf({ remindBy, reminder: false }, allowed)).toBe(expected);
+		const question = { remindable: true, remindBy, reminder: false };
+		expect(reminderOf(question, allowed)).toBe(expected);
+	});
+
+	it("says nothing once asking for one would bring none", () => {
+		for (const remindBy of [["push"], []]) {
+			const question = { remindable: false, remindBy, reminder: false };
+			expect(reminderOf(question, true)).toBeNull();
+		}
 	});
 
 	it("can always be turned off again", () => {
-		expect(reminderOf({ remindBy: [], reminder: true }, false)).toBe("on");
+		const question = { remindable: false, remindBy: [], reminder: true };
+		expect(reminderOf(question, false)).toBe("on");
 	});
 });
