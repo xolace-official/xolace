@@ -393,51 +393,113 @@ describe("the events", () => {
 		]);
 	});
 
-	const answerOne = async (
-		mirror: {
-			escalationTriggered?: boolean;
-			safeguardLevel?: "none" | "elevated" | "crisis";
-		},
-		source: "kept" | "library" = "kept"
+	type Mirror = Pick<Doc<"sessions">, "escalationTriggered" | "safeguardLevel">;
+	const calm: Mirror = { safeguardLevel: "none" };
+
+	/** Keeps a question and answers it in a new reflection, up to its last mirror. */
+	const answerIt = async (
+		mirrors: Mirror[],
+		beforeSend?: (keptId: Id<"kept_questions">) => Promise<unknown>
 	) => {
-		const sessionId = await seedSession(user.root, user.profileId, {
-			opening: { kind: "question", source, text: "?" },
-			state: "processing",
+		await add("What has changed?");
+		await user.t.mutation(keep.keep, { sessionId: await reflect() });
+		const [{ _id: keptId }] = await rows();
+		const sessionId = await user.t.mutation(api.sessions.initiate, {
+			entryType: "open_prompt",
+			opening: { kind: "question", ref: keptId, source: "kept", text: "?" },
 		});
-		const deliver = () =>
-			user.root.mutation(internal.sessions.deliverMirror, {
+		await beforeSend?.(keptId);
+		await user.t.mutation(api.sessions.submitInput, {
+			freezeOccurred: false,
+			rawInput: "long day",
+			sessionId,
+		});
+		await seedMetadata(user.root, sessionId, user.profileId);
+		for (const [turn, mirror] of mirrors.entries()) {
+			if (turn > 0) {
+				await user.t.mutation(api.sessionTurns.submitFeedback, {
+					sessionId,
+					userFeedback: turn % 2 ? "say_more" : "not_quite",
+					userInput: "and more",
+				});
+			}
+			await user.root.mutation(internal.sessions.deliverMirror, {
 				mirrorModelVersion: "test",
 				mirrorText: "You had a long day.",
 				sessionId,
 				toneUsed: "gentle",
 				...mirror,
 			});
-		await deliver();
-		await deliver();
-		return events();
+		}
+		return sessionId;
 	};
+	const finish = async (sessionId: Id<"sessions">) => {
+		await user.t.mutation(api.sessions.confirmMirror, {
+			confirmationState: "confirmed",
+			sessionId,
+		});
+		await user.t.mutation(api.sessions.completeSession, { sessionId });
+	};
+	const answered = () =>
+		events().filter(([event]) => event === "kept_question_answered");
+	const ONCE = [["kept_question_answered", {}]];
 
-	it("count an answer once, when its mirror arrives", async () => {
-		expect(await answerOne({ safeguardLevel: "none" })).toEqual([
-			["kept_question_answered", {}],
-		]);
+	it("count an answer once, as its reflection closes, however often it was refined", async () => {
+		const sessionId = await answerIt([calm, calm, calm]);
+		expect(answered()).toEqual([]);
+		await finish(sessionId);
+		expect(answered()).toEqual(ONCE);
+	});
+
+	it.each(["mirror_delivered", "path_selected"] as const)(
+		"count an answer they left at %s, once that is closed for them",
+		async (state) => {
+			const sessionId = await answerIt([calm]);
+			await user.root.run((ctx) =>
+				ctx.db.patch("sessions", sessionId, { state, updatedAt: 0 })
+			);
+			await user.root.mutation(internal.sessions.checkAbandoned, {});
+			await user.root.mutation(internal.sessions.checkAbandoned, {});
+			expect(answered()).toEqual(ONCE);
+		}
+	);
+
+	it("count an answer they walked away from, unless its last words had no mirror yet", async () => {
+		const sessionId = await answerIt([calm]);
+		await user.t.mutation(api.sessions.abandon, { sessionId });
+		expect(answered()).toEqual(ONCE);
+		const waitingFor = await answerIt([calm]);
+		await user.t.mutation(api.sessionTurns.submitFeedback, {
+			sessionId: waitingFor,
+			userFeedback: "say_more",
+			userInput: "and more",
+		});
+		await user.t.mutation(api.sessions.abandon, { sessionId: waitingFor });
+		expect(answered()).toEqual(ONCE);
 	});
 
 	it.each([
-		["in a crisis session", { safeguardLevel: "crisis" }],
-		["in an elevated one", { safeguardLevel: "elevated" }],
+		["in a crisis session", [{ safeguardLevel: "crisis" }]],
+		["that turned to a crisis later", [calm, { safeguardLevel: "crisis" }]],
+		["in a session lowered since", [{ safeguardLevel: "elevated" }, calm]],
 		[
 			"in one that escalated",
-			{ escalationTriggered: true, safeguardLevel: "none" },
+			[{ escalationTriggered: true, safeguardLevel: "none" }, calm],
 		],
-		["nobody could read", {}],
-		["to another question", { safeguardLevel: "none" }, "library"],
-	] as [string, ...Parameters<typeof answerOne>][])(
-		"count no answer %s",
-		async (_, ...answer) => {
-			expect(await answerOne(...answer)).toEqual([]);
-		}
-	);
+		["nobody could read", [{}]],
+	] as [string, Mirror[]][])("count no answer %s", async (_, mirrors) => {
+		await finish(await answerIt(mirrors));
+		expect(answered()).toEqual([]);
+	});
+
+	it("count no answer to a question that was gone by the time they sent", async () => {
+		await finish(
+			await answerIt([calm], (keptId) =>
+				user.t.mutation(keep.letGo, { keptId })
+			)
+		);
+		expect(answered()).toEqual([]);
+	});
 
 	it("carry nothing that isn't on the list", async () => {
 		const { captureKeptQuestion } = await import("./analytics");

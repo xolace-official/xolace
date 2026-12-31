@@ -9,7 +9,13 @@ import {
 } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
 import { captureKeptQuestion } from "./analytics";
-import { askable, keptBy, offeredBy, replacesOne } from "./offer";
+import {
+	askable,
+	calmThroughout,
+	keptBy,
+	offeredBy,
+	replacesOne,
+} from "./offer";
 import { keptQuestionsEnabled } from "./switch";
 
 const DAY_MS = 86_400_000;
@@ -133,7 +139,7 @@ export const lapse = internalMutation({
 /** A reflection opened with it was sent: it has done its work. */
 export async function spendKept(
 	ctx: MutationCtx,
-	{ emotionalProfileId, opening }: Doc<"sessions">
+	{ _id, emotionalProfileId, opening }: Doc<"sessions">
 ): Promise<void> {
 	const keptId =
 		opening?.source === "kept" && opening.ref
@@ -142,6 +148,37 @@ export async function spendKept(
 	const kept = keptId && (await ctx.db.get("kept_questions", keptId));
 	if (kept && kept.emotionalProfileId === emotionalProfileId) {
 		await ctx.db.delete("kept_questions", kept._id);
+		await ctx.db.patch("sessions", _id, { spentKeptQuestion: true });
+	}
+}
+
+/** With a mirror to their newest words, none on its way or failed. */
+const MIRRORED: ReadonlySet<Doc<"sessions">["state"]> = new Set([
+	"mirror_delivered",
+	"confirmed",
+	"path_selected",
+	"path_in_progress",
+]);
+
+/**
+ * Counts an answered question as its reflection closes, when nothing more can be said
+ * in it: only then is it known to have stayed calm. `session` is as it was just before.
+ */
+export async function countAnswered(
+	ctx: MutationCtx,
+	session: Doc<"sessions">
+): Promise<void> {
+	if (
+		session.spentKeptQuestion &&
+		MIRRORED.has(session.state) &&
+		(await calmThroughout(ctx, session))
+	) {
+		await captureKeptQuestion(
+			ctx,
+			"kept_question_answered",
+			session.emotionalProfileId,
+			{}
+		);
 	}
 }
 

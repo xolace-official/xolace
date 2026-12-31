@@ -11,9 +11,7 @@ import {
 } from "./_generated/server";
 import { awardAchievement } from "./achievements/award";
 import { memoryConnected } from "./ai/routing";
-import { captureKeptQuestion } from "./keptQuestions/analytics";
-import { spendKept } from "./keptQuestions/keep";
-import { isCalm } from "./keptQuestions/offer";
+import { countAnswered, spendKept } from "./keptQuestions/keep";
 import { keptQuestionsEnabled } from "./keptQuestions/switch";
 import { requireAuth, requireSessionOwnership } from "./lib/auth";
 import { deriveClaimStrength } from "./lib/claimStrength";
@@ -199,6 +197,7 @@ async function finalizeCompletion(
 	}
 
 	await finalizeFollowUp(ctx, session, requiresFollowUp);
+	await countAnswered(ctx, session);
 }
 
 async function applyPostSessionFeedback(
@@ -704,6 +703,7 @@ export const abandon = mutation({
 		});
 
 		await finalizeFollowUp(ctx, session, abandonRequiresFollowUp(session));
+		await countAnswered(ctx, session);
 
 		return null;
 	},
@@ -1035,18 +1035,6 @@ export const deliverMirror = internalMutation({
 				talkMirrorLater: undefined,
 			});
 		}
-		if (
-			session.opening?.source === "kept" &&
-			isCalm(args.safeguardLevel ?? session.safeguardLevel) &&
-			!(args.escalationTriggered || session.escalationTriggered)
-		) {
-			await captureKeptQuestion(
-				ctx,
-				"kept_question_answered",
-				session.emotionalProfileId,
-				{}
-			);
-		}
 	},
 });
 
@@ -1315,6 +1303,7 @@ export const checkAbandoned = internalMutation({
 						session,
 						abandonRequiresFollowUp(session)
 					);
+					await countAnswered(ctx, session);
 				}
 			}
 		}

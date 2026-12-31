@@ -28,7 +28,7 @@ const CRISIS = "crisis";
 
 /**
  * No crisis session gets this far: it is never offered a question (`offer.ts`), and
- * `deliverMirror` counts an answer only in a calm one.
+ * `countAnswered` counts an answer only once its session closed calm.
  */
 export async function captureKeptQuestion<E extends KeptQuestionEvent>(
 	ctx: Parameters<typeof posthog.capture>[0],

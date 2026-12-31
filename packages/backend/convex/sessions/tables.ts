@@ -188,6 +188,9 @@ export const sessionsTables = {
 
 		sessionMode: v.optional(v.union(v.literal("day"), v.literal("night"))),
 
+		/** It answered the question they had kept, and took it (`keptQuestions/keep.ts` `spendKept`). */
+		spentKeptQuestion: v.optional(v.boolean()),
+
 		state: v.union(
 			v.literal("initiated"),
 			v.literal("input_received"),

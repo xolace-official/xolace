@@ -14,19 +14,14 @@ import { keptQuestionsEnabled } from "./switch";
 type Level = Doc<"sessions">["safeguardLevel"];
 
 /** Read, and as neither elevated nor crisis. One nobody read may have been either. */
-export const isCalm = (level: Level) => level === "none" || level === "gentle";
+const isCalm = (level: Level) => level === "none" || level === "gentle";
 
-/** Whether this is a finished reflection that opened no follow-up and was never heavy. */
-async function mayOffer(
+/** Whether all of it was read, and none of it, even for a while, as heavy. */
+export async function calmThroughout(
 	ctx: QueryCtx,
 	session: Doc<"sessions">
 ): Promise<boolean> {
 	if (
-		session.state !== "completed" ||
-		session.entryType === "talk" ||
-		session.kept === false ||
-		session.requiresFollowUp === true ||
-		session.followUpWorkflowId ||
 		session.escalationTriggered === true ||
 		session.flagLoweredAt !== undefined ||
 		!isCalm(session.safeguardLevel)
@@ -39,6 +34,18 @@ async function mayOffer(
 		.unique();
 	return reading !== null && isCalm(reading.safeguardLevel ?? "none");
 }
+
+/** Whether this is a finished, calm reflection that opened no follow-up. */
+const mayOffer = async (
+	ctx: QueryCtx,
+	session: Doc<"sessions">
+): Promise<boolean> =>
+	session.state === "completed" &&
+	session.entryType !== "talk" &&
+	session.kept !== false &&
+	session.requiresFollowUp !== true &&
+	!session.followUpWorkflowId &&
+	(await calmThroughout(ctx, session));
 
 export const keptBy = (
 	ctx: QueryCtx,
