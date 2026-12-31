@@ -3,12 +3,12 @@ import type { Doc } from "../_generated/dataModel";
 import { type QueryCtx, query } from "../_generated/server";
 import { heldBack } from "../keptQuestions/hold";
 import { MIRRORED } from "../keptQuestions/keep";
-import { calmThroughout } from "../keptQuestions/offer";
 import { requireSessionOwnership } from "../lib/auth";
 import { hourlyNow, queryNowArg } from "../lib/queryClock";
 import { authorTagFor } from "../lib/reflectionAuthor";
 import { SIMILAR_INTENSITY } from "../lib/reflectionMatching";
 import { isUnread } from "../lib/understandingVocab";
+import { knownCalm } from "./lineSource";
 import { peerLineEnabled } from "./lineSwitch";
 
 /**
@@ -40,7 +40,7 @@ async function readerOf(
 	if (!(peerLineEnabled() && authorTag && MIRRORED.has(session.state))) {
 		return null;
 	}
-	const calm = await calmThroughout(ctx, session);
+	const calm = await knownCalm(ctx, session);
 	if (!calm || (await heldBack(ctx, profileId, now))) {
 		return null;
 	}

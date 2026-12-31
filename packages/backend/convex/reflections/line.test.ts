@@ -57,13 +57,29 @@ afterEach(() => {
 type Session = Partial<Doc<"sessions">>;
 type Feels = Partial<Doc<"emotional_metadata">>;
 
+/** A "Say more" they answered in words. */
+const addWords = (sessionId: Id<"sessions">) =>
+	reader.root.run((ctx) =>
+		ctx.db.insert("session_turns", {
+			createdAt: NOW,
+			modelVersion: "",
+			revisedMirrorText: "You sound worn down.",
+			sessionId,
+			turnNumber: 1,
+			userFeedback: "say_more",
+			userInput: "and I never say so",
+		})
+	);
+
 /** Shared the way the end of a session shares one. */
 async function share({
+	added = false,
 	feels,
 	session,
 	text = TEXT,
 	who = sharer,
 }: {
+	added?: boolean;
 	feels?: Feels;
 	session?: Session;
 	text?: string;
@@ -78,6 +94,9 @@ async function share({
 		...session,
 	});
 	await seedMetadata(who.root, sessionId, who.profileId, feels);
+	if (added) {
+		await addWords(sessionId);
+	}
 	await who.root.action(internal.jobs.reflectionAnonymizer.anonymize, {
 		sessionId,
 	});
@@ -214,6 +233,27 @@ describe("a hard session shows none, and takes back the one it showed", () => {
 	});
 });
 
+describe("words added after the first mirror", () => {
+	it.each([
+		["read, and calm", false, true],
+		["not on record as read", undefined, false],
+	])("%s", async (_, wordsUnread, shows) => {
+		await share({ added: true, session: { wordsUnread } });
+		expect((await line(await reflect())) !== null).toBe(shows);
+	});
+
+	it("show their own session no line either, unless on record as read", async () => {
+		await share();
+		const sessionId = await reflect();
+		await addWords(sessionId);
+		expect(await line(sessionId)).toBeNull();
+		await reader.root.run((ctx) =>
+			ctx.db.patch("sessions", sessionId, { wordsUnread: false })
+		);
+		expect(await line(sessionId)).not.toBeNull();
+	});
+});
+
 describe("whose words are never a line", () => {
 	const none = async () => expect(await line(await reflect())).toBeNull();
 
@@ -285,6 +325,18 @@ describe("a line that has gone since", () => {
 				}),
 		],
 		[
+			"its contributor took the share back, then deleted the session",
+			({ sessionId }) =>
+				sharer.root.run(async (ctx) => {
+					const { purgeSessions } = await import("../lib/sessionCascade");
+					await ctx.db.patch("sessions", sessionId, {
+						contributedReflection: false,
+					});
+					const session = await ctx.db.get("sessions", sessionId);
+					await purgeSessions(ctx, sharer.profileId, session ? [session] : []);
+				}),
+		],
+		[
 			"its contributor asked to leave",
 			() => sharer.t.mutation(api.users.requestDeletion, {}),
 		],
@@ -343,29 +395,4 @@ describe("the screen the card opens", () => {
 		const sessionId = await reflect({ state: "path_selected" });
 		expect(await onScreen(sessionId, "nonsense")).toEqual([lineId]);
 	});
-});
-
-it("migrations:allowPeerLines lets in what was pooled before, but not from who has left", async () => {
-	const left = await asNewUser(3, reader.root);
-	const { lineId } = await share();
-	await share({ text: "left", who: left });
-	await reader.root.run(async (ctx) => {
-		for (const r of await ctx.db.query("reflections").collect()) {
-			await ctx.db.patch("reflections", r._id, { mayBeLine: undefined });
-		}
-		await ctx.db.patch("users", left.userId, { accountStatus: "deleted" });
-	});
-	const sessionId = await reflect();
-	expect(await line(sessionId)).toBeNull();
-	await reader.root.mutation(internal.migrations.allowPeerLines, {
-		batchSize: 100,
-		cursor: null,
-		dryRun: false,
-		oneBatchOnly: true,
-	});
-	expect((await line(sessionId))?.id).toBe(lineId);
-	const allowed = await reader.root.run((ctx) =>
-		ctx.db.query("reflections").collect()
-	);
-	expect(allowed.filter((r) => r.mayBeLine)).toHaveLength(1);
 });

@@ -1,5 +1,5 @@
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { calmThroughout } from "../keptQuestions/offer";
 import { isPoolable } from "../lib/poolability";
 import { authorTagFor } from "../lib/reflectionAuthor";
@@ -7,11 +7,30 @@ import { authorTagFor } from "../lib/reflectionAuthor";
 /**
  * Which pooled peer reflections may be a peer line (`mayBeLine`). The card shows one to
  * someone who hasn't asked for it, so it asks more of a line than the pool does: distilled
- * from a session that is still there, calm throughout, by someone who hasn't left.
+ * from a session that is still there, read and calm throughout, by someone who hasn't left.
+ * What was pooled before `mayBeLine` was written is never one.
  */
 
 /** More than anyone has shared. What is left, their sessions' erasure retires. */
 const LINES_READ = 500;
+
+/** `calmThroughout`, and known to be: whatever they added is on record as read. */
+export async function knownCalm(
+	ctx: QueryCtx,
+	session: Doc<"sessions">
+): Promise<boolean> {
+	if (!(await calmThroughout(ctx, session))) {
+		return false;
+	}
+	if (session.wordsUnread === false) {
+		return true;
+	}
+	const turns = await ctx.db
+		.query("session_turns")
+		.withIndex("by_session", (q) => q.eq("sessionId", session._id))
+		.collect();
+	return !turns.some((turn) => turn.userInput?.trim());
+}
 
 /** Whether `text`, pooled from this session, may be one. */
 export async function mayBeLine(
@@ -29,9 +48,7 @@ export async function mayBeLine(
 			q.eq("emotionalProfileId", session.emotionalProfileId)
 		)
 		.unique();
-	return (
-		user?.accountStatus === "active" && (await calmThroughout(ctx, session))
-	);
+	return user?.accountStatus === "active" && (await knownCalm(ctx, session));
 }
 
 /** What this session put in the pool: the same words, with its author's tag. */
@@ -39,11 +56,8 @@ async function pooledFrom(
 	ctx: MutationCtx,
 	session: Doc<"sessions">
 ): Promise<Doc<"reflections">[]> {
-	const { contributedReflection, distilledText, emotionalProfileId } = session;
-	const tag =
-		contributedReflection && distilledText
-			? await authorTagFor(emotionalProfileId)
-			: null;
+	const { distilledText, emotionalProfileId } = session;
+	const tag = distilledText ? await authorTagFor(emotionalProfileId) : null;
 	if (!(tag && distilledText)) {
 		return [];
 	}
@@ -59,21 +73,6 @@ async function pooledFrom(
 		}
 	}
 	return pooled;
-}
-
-/** For what was pooled before `mayBeLine` was written (`migrations.allowPeerLines`). */
-export async function allowSessionLine(
-	ctx: MutationCtx,
-	session: Doc<"sessions">
-): Promise<void> {
-	for (const { _id, displayText, mayBeLine: may } of await pooledFrom(
-		ctx,
-		session
-	)) {
-		if (!may && (await mayBeLine(ctx, session, displayText))) {
-			await ctx.db.patch("reflections", _id, { mayBeLine: true });
-		}
-	}
 }
 
 /** The session is being deleted: what it shared stays in the pool, but is no line. */
