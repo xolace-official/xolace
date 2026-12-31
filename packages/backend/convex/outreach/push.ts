@@ -77,7 +77,7 @@ export const pushAdapter: Omit<MutationAdapter, "pool"> = {
 				? { cardId: outreach.followUpId }
 				: {};
 
-		// New builds open Reflect with the question; on shipped ones it waits on Today.
+		// Opens Reflect with the question. A build from before it reads a gentle return, and opens Today.
 		const keptTap =
 			outreach.moment?.kind === "kept_question"
 				? { keptId: outreach.moment.keptId }
