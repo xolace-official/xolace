@@ -316,7 +316,7 @@ describe("a first reflection", () => {
 		expect((await asked()).text).toBe("work");
 	});
 
-	it("never comes back once swapped away, and its view goes once they reflect", async () => {
+	it("never comes back once swapped away, and its view goes once a reflection completes", async () => {
 		await addTopics("work", "money");
 		await onboard(["work", "money"]);
 		await show((await asked()).questionId);
@@ -325,10 +325,32 @@ describe("a first reflection", () => {
 		await show((await asked()).questionId);
 		vi.setSystemTime(NOW + 4 * FOURTEEN_DAYS_MS);
 		expect((await asked()).text).toBe(ORDINARY);
-		await seedSession(user.root, user.profileId, { rawInputLength: 9 });
+		await user.root.run((ctx) =>
+			ctx.db.patch("emotional_profiles", user.profileId, { sessionCount: 1 })
+		);
 		const { questionId } = await asked();
 		await show(questionId);
 		expect((await views()).map((v) => v.questionId)).toEqual([questionId]);
+	});
+
+	it("never comes back once a reflection they left is deleted", async () => {
+		await addTopics("work");
+		await onboard(["work"]);
+		await show((await asked()).questionId);
+		const sessionId = await seedSession(user.root, user.profileId, {
+			rawInputLength: 9,
+			state: "abandoned",
+		});
+		vi.setSystemTime(NOW + 2 * FOURTEEN_DAYS_MS);
+		await show((await asked()).questionId);
+		const { purgeSessions } = await import("../lib/sessionCascade");
+		await user.root.run(async (ctx) => {
+			const session = await ctx.db.get("sessions", sessionId);
+			await purgeSessions(ctx, user.profileId, session ? [session] : []);
+			expect(await ctx.db.query("sessions").collect()).toEqual([]);
+		});
+		vi.setSystemTime(NOW + 4 * FOURTEEN_DAYS_MS);
+		expect((await asked()).text).toBe(ORDINARY);
 	});
 
 	it.each<[string, Partial<Doc<"sessions">>, string]>([

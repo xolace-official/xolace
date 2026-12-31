@@ -74,15 +74,13 @@ async function hasReflected(
 
 /**
  * Whether an old view still holds back a question for a first reflection: one with a
- * topic, for someone still to reflect. Kept, so one they swapped away never comes back.
+ * topic. Kept until a reflection completes: that count is never lost, while one they
+ * left counts only until its session is deleted.
  */
-export async function holdsBackFirst(
-	ctx: QueryCtx,
-	profile: Doc<"emotional_profiles">,
+export const holdsBackFirst = (
+	{ sessionCount }: Doc<"emotional_profiles">,
 	{ hadTopic }: Doc<"opening_question_views">
-): Promise<boolean> {
-	return hadTopic === true && !(await hasReflected(ctx, profile));
-}
+): boolean => hadTopic === true && sessionCount === 0;
 
 /**
  * The question for a first reflection, picked by what they told onboarding. None when
