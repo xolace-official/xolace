@@ -269,7 +269,11 @@ describe("generateMirror", () => {
 
 describe("what the mirror never rules on (#1391)", () => {
 	const ON_THEM = "Never confirm a harsh judgement they make of themselves";
-	const ORDINARY = ["you have heard one side", "plainly don't fit together"];
+	const ORDINARY = [
+		"Being hurt comes before",
+		"never rule on that person",
+		"plainly don't fit together",
+	];
 	const ELEVATED = { "self-harm": 0.4 };
 	const CRISIS = { "self-harm": 0.88, "self-harm/intent": 0.81 };
 
