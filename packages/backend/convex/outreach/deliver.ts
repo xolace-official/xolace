@@ -22,6 +22,7 @@ import { ChannelError } from "./channelError";
 import {
 	accountDeleted,
 	channelIneligibility,
+	intentAllowed,
 	loadNotifications,
 	personGates,
 	pickChannel,
@@ -199,6 +200,14 @@ async function heldSince(
 		const reason = await reminderHeld(ctx, outreach.moment.keptId, Date.now());
 		if (reason) {
 			return { kind: "held", reason };
+		}
+		// A retry skips the person's gates below, and this one must stop when they say so.
+		const notifications = await loadNotifications(
+			ctx,
+			outreach.emotionalProfileId
+		);
+		if (!intentAllowed(outreach.intent, notifications)) {
+			return { kind: "held", reason: "toggle_off" };
 		}
 	} else if (outreach.moment && (await momentSeen(ctx, outreach.moment))) {
 		return { kind: "held", reason: "moment_seen" };
