@@ -1,8 +1,10 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
 import { internalMutation, mutation, query } from "./_generated/server";
 import { requireAuth, requireSessionOwnership } from "./lib/auth";
 import { hasPremium } from "./lib/premium";
+import { queryNowArg } from "./lib/queryClock";
 import { rateLimiter } from "./lib/rateLimits";
 import {
 	authorTagFor,
@@ -14,6 +16,8 @@ import {
 	matchByTags,
 	takeKept,
 } from "./lib/reflectionMatching";
+import { stillLineFor } from "./reflections/line";
+import { mayBeLine } from "./reflections/lineSource";
 
 const MATCH_LIMIT = 4;
 const RECENT_LIMIT_MAX = 20;
@@ -43,6 +47,9 @@ const reflectionDocValidator = v.object({
  */
 export const matchForSession = query({
 	args: {
+		/** The peer line they tapped (`reflections/line.ts`): first, if it may still be shown. */
+		lineId: v.optional(v.string()),
+		now: queryNowArg,
 		sessionId: v.id("sessions"),
 	},
 	handler: async (ctx, args) => {
@@ -51,6 +58,15 @@ export const matchForSession = query({
 			args.sessionId
 		);
 
+		const line = args.lineId
+			? await stillLineFor(ctx, session, args.lineId)
+			: null;
+		// One that has gone since is not among the others either.
+		const withLine = (matches: Doc<"reflections">[]) =>
+			[...(line ? [line] : []), ...matches.filter((r) => r._id !== args.lineId)]
+				.slice(0, MATCH_LIMIT)
+				.map(toClientReflection);
+
 		const notOwn = await notContributedBy(profile._id);
 
 		const semantic =
@@ -58,14 +74,15 @@ export const matchForSession = query({
 				? await loadSemanticMatches(ctx, session, notOwn)
 				: [];
 		if (semantic.length >= MATCH_LIMIT) {
-			return semantic.slice(0, MATCH_LIMIT).map(toClientReflection);
+			return withLine(semantic);
 		}
 
 		const fallback = await matchByTags(ctx, args.sessionId, notOwn);
 		const semanticIds = new Set(semantic.map((r) => r._id));
-		return [...semantic, ...fallback.filter((r) => !semanticIds.has(r._id))]
-			.slice(0, MATCH_LIMIT)
-			.map(toClientReflection);
+		return withLine([
+			...semantic,
+			...fallback.filter((r) => !semanticIds.has(r._id)),
+		]);
 	},
 	returns: v.array(reflectionDocValidator),
 });
@@ -265,9 +282,11 @@ export const contribute = internalMutation({
 		granularLabel: v.optional(v.string()),
 		intensity: v.number(),
 		primaryEmotion: v.string(),
+		/** The session it was distilled from. A follow-up answer's share names none. */
+		sessionId: v.optional(v.id("sessions")),
 		thematicTags: v.array(v.string()),
 	},
-	handler: async (ctx, { contributorProfileId, ...args }) => {
+	handler: async (ctx, { contributorProfileId, sessionId, ...args }) => {
 		const authorTag = contributorProfileId
 			? await authorTagFor(contributorProfileId)
 			: null;
@@ -278,6 +297,12 @@ export const contribute = internalMutation({
 					: "Pooling a peer reflection without an author tag: no contributor given"
 			);
 		}
+
+		const session = sessionId && (await ctx.db.get("sessions", sessionId));
+		const line =
+			authorTag !== null &&
+			!!session &&
+			(await mayBeLine(ctx, session, args.displayText));
 
 		const now = Date.now();
 		const roundedDay = Math.floor(now / 86_400_000) * 86_400_000;
@@ -290,6 +315,7 @@ export const contribute = internalMutation({
 			granularLabel: args.granularLabel,
 			intensity: args.intensity,
 			isSeed: false,
+			...(line ? { mayBeLine: true } : {}),
 			primaryEmotion: args.primaryEmotion,
 			resonanceCount: 0,
 			status: "active",

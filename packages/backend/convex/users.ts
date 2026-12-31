@@ -12,6 +12,7 @@ import { clientNow, queryNowArg } from "./lib/queryClock";
 import { rateLimiter } from "./lib/rateLimits";
 import { preferencesDocValidator } from "./lib/validators";
 import { scheduleWelcome } from "./outreach/welcome";
+import { retireLines } from "./reflections/lineSource";
 import schema from "./schema";
 import { streakState } from "./streaks/state";
 
@@ -318,6 +319,7 @@ export const requestDeletion = mutation({
 		});
 		// Signing in again before the purge brings the account back, but not these.
 		await forgetPreviewCredentials(ctx, profile._id);
+		await retireLines(ctx, profile._id);
 
 		return null;
 	},

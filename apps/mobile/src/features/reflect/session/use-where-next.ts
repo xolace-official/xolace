@@ -3,6 +3,7 @@ import { validateSpaceName } from "@xolace/backend/convex/lib/spaceName";
 import type { Id } from "@xolace/backend/dataModel";
 import { useMutation } from "convex/react";
 import { type Href, useFocusEffect, useRouter } from "expo-router";
+import { usePostHog } from "posthog-react-native";
 import { useRef, useState } from "react";
 import { Linking } from "react-native";
 import { toast } from "@/components/shared/toast";
@@ -13,34 +14,48 @@ import { useSessionEndHref } from "@/lib/path-session/session-end-href";
 import { useProfileSummary } from "@/lib/profile-summary";
 import { useSingleFlight } from "@/lib/use-single-flight";
 import { useAppStore } from "@/store/store";
+import { trackPeerLine } from "../analytics";
 import { COPY, type PathId } from "../copy";
 import { type ResourceRow, WRITE_SCREENS } from "../reflect-model";
 import { reportFailure } from "./report-failure";
 import { extractErrorMessage } from "./session-service";
+import type { PeerLine } from "./use-peer-line";
 import type { useReflectionMachine } from "./use-reflection-machine";
 import type { useSoloOffer } from "./use-solo-offer";
 
 type Machine = ReturnType<typeof useReflectionMachine>;
 
-const ACTIVITY: Record<Exclude<PathId, "exit">, Href> = {
-	peers: "/peer-reflections",
-	solo: "/sit-with-this",
+/** The line they tapped goes along, to be first on that screen. */
+const activityHref = (
+	path: Exclude<PathId, "exit">,
+	line: PeerLine | null
+): Href => {
+	if (path === "solo") {
+		return "/sit-with-this";
+	}
+	return line
+		? { params: { lineId: line.id }, pathname: "/peer-reflections" }
+		: "/peer-reflections";
 };
 
 export function useWhereNext(
 	m: Machine,
 	{
 		heard,
+		peerLine,
 		setHeard,
 		solo,
 	}: {
 		/** The session they left with "I just needed to say it". */
 		heard: Id<"sessions"> | null;
+		/** What the peers tile shows. */
+		peerLine: PeerLine | null;
 		setHeard: (heard: Id<"sessions"> | null) => void;
 		solo: ReturnType<typeof useSoloOffer>;
 	}
 ) {
 	const router = useRouter();
+	const posthog = usePostHog();
 	const context = useFullContext();
 	const summary = useProfileSummary();
 	const updatePreferences = useMutation(api.preferences.update);
@@ -117,7 +132,10 @@ export function useWhereNext(
 				? m.handleSelectSolo()
 				: m.handleSelectPeers());
 			if (selected) {
-				goOn(ACTIVITY[path]);
+				if (path === "peers" && peerLine) {
+					trackPeerLine(posthog, "peer_line_opened");
+				}
+				goOn(activityHref(path, peerLine));
 			}
 		});
 

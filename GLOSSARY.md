@@ -357,6 +357,12 @@ contributor is never shown their own. Not a letter (a person writes that to a
 stranger, Xolace only distils a peer reflection).
 _Avoid_: echo (an early name for these)
 
+**peer line**:
+The one peer reflection the "You're not alone" card shows in place of its own words, when
+one is close to what the person just reflected on. Fewer peer reflections may be one than
+are in the pool: a person meets it without having asked to see others'.
+_Avoid_: quote, match (any peer reflection the peer reflections screen lists)
+
 ### In a conversation
 
 **conversation**:

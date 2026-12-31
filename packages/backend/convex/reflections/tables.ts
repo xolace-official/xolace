@@ -7,6 +7,18 @@ export const reflectionsTables = {
 		displayText: v.string(),
 	}).index("by_displayText_and_authorTag", ["displayText", "authorTag"]),
 
+	/**
+	 * "Hide this" on a peer reflection: it is never their peer line again (`line.ts`). A data
+	 * wipe keeps these, as it keeps reports.
+	 */
+	reflection_hides: defineTable({
+		emotionalProfileId: v.id("emotional_profiles"),
+		reflectionId: v.id("reflections"),
+	}).index("by_emotionalProfileId_and_reflectionId", [
+		"emotionalProfileId",
+		"reflectionId",
+	]),
+
 	// Required by App Store Guideline 1.2 (UGC moderation mechanism).
 	reflection_reports: defineTable({
 		createdAt: v.number(),
@@ -41,6 +53,12 @@ export const reflectionsTables = {
 
 		isSeed: v.boolean(),
 
+		/**
+		 * May be shown as a peer line: set as it is pooled, and taken away when its
+		 * session is deleted or its contributor leaves (`lineSource.ts`).
+		 */
+		mayBeLine: v.optional(v.boolean()),
+
 		primaryEmotion: v.string(),
 
 		resonanceCount: v.number(),
@@ -53,7 +71,16 @@ export const reflectionsTables = {
 
 		thematicTags: v.array(v.string()),
 	})
+		.index("by_authorTag_and_mayBeLine", ["authorTag", "mayBeLine"])
+
 		.index("by_emotion", ["primaryEmotion", "status"])
+
+		.index("by_mayBeLine_and_primaryEmotion_and_status_and_intensity", [
+			"mayBeLine",
+			"primaryEmotion",
+			"status",
+			"intensity",
+		])
 
 		.index("by_granular", ["granularLabel", "status"])
 

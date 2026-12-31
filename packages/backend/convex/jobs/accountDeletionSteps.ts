@@ -74,6 +74,19 @@ export const drainReports: DrainStep = async (ctx, profileId) => {
 	return reports.length === BATCH_SIZE;
 };
 
+export const drainReflectionHides: DrainStep = async (ctx, profileId) => {
+	const hides = await ctx.db
+		.query("reflection_hides")
+		.withIndex("by_emotionalProfileId_and_reflectionId", (q) =>
+			q.eq("emotionalProfileId", profileId)
+		)
+		.take(BATCH_SIZE);
+	for (const hide of hides) {
+		await ctx.db.delete("reflection_hides", hide._id);
+	}
+	return hides.length === BATCH_SIZE;
+};
+
 export const drainFeedback: DrainStep = async (ctx, profileId) => {
 	const records = await ctx.db
 		.query("feedback")

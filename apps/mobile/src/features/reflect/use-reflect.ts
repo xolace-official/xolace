@@ -43,6 +43,7 @@ import {
 	useLeftToAsk,
 	useMarkShown,
 } from "./session/use-opening-questions";
+import { usePeerLine } from "./session/use-peer-line";
 import { useReflectBridge } from "./session/use-reflect-bridge";
 import { useReflectionMachine } from "./session/use-reflection-machine";
 import { useSoloOffer } from "./session/use-solo-offer";
@@ -91,7 +92,8 @@ export function useReflectData(): ReflectValue {
 		stageOf(s.screen, { heard: heard !== null, refining })
 	);
 	const solo = useSoloOffer(m, stage, asked !== null);
-	const next = useWhereNext(m, { heard, setHeard, solo });
+	const peerLine = usePeerLine(m.sessionId, stage);
+	const next = useWhereNext(m, { heard, peerLine, setHeard, solo });
 	const { status: plusStatus } = usePlusEntitlement();
 	const openPaywall = usePaywall((p) => p.open);
 	const error =
@@ -341,6 +343,7 @@ export function useReflectData(): ReflectValue {
 			nqText: s.clarifyText,
 			nudge: s.screen === "typing-nudge",
 			outOfTalkTime: talk?.out ?? false,
+			peerLine,
 			pickMode: ui.pickMode,
 			picks: s.selectedTextures,
 			prompt: shownOpening(opening),

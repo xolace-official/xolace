@@ -167,7 +167,7 @@ export async function spendKept(
 }
 
 /** With a mirror to their newest words, none on its way or failed. */
-const MIRRORED: ReadonlySet<Doc<"sessions">["state"]> = new Set([
+export const MIRRORED: ReadonlySet<Doc<"sessions">["state"]> = new Set([
 	"mirror_delivered",
 	"confirmed",
 	"path_selected",
