@@ -145,8 +145,8 @@ describe("the line", () => {
 	});
 
 	it("is the closest in intensity, past sixty of their own", async () => {
-		await share({ feels: { intensity: 7 }, text: "further" });
 		const { lineId } = await share({ text: "closest" });
+		await share({ feels: { intensity: 7 }, text: "further" });
 		const { lineId: mine } = await share({ who: reader });
 		await reader.root.run(async (ctx) => {
 			const { _creationTime, _id, ...row } = must(
@@ -215,12 +215,15 @@ describe("a hard session shows none, and takes back the one it showed", () => {
 		expect(await line(sessionId)).toBeNull();
 	});
 
-	it("one soon after an escalation", async () => {
+	it.each([
+		["soon after an escalation", HOUR_MS],
+		["as the hold nearly ends, on a phone an hour fast", 71.5 * HOUR_MS],
+	])("one %s", async (_, ago) => {
 		await share();
 		await reader.root.run((ctx) =>
 			ctx.db.insert("escalation_events", {
 				actionTaken: "resources_shown",
-				createdAt: NOW - HOUR_MS,
+				createdAt: NOW - ago,
 				emotionalProfileId: reader.profileId,
 				resourcesPresented: [],
 				reviewedByHuman: false,
@@ -229,7 +232,13 @@ describe("a hard session shows none, and takes back the one it showed", () => {
 				triggerType: "crisis_keywords",
 			})
 		);
-		expect(await line(await reflect())).toBeNull();
+		const sessionId = await reflect();
+		expect(
+			await reader.t.query(api.reflections.line.get, {
+				now: NOW + HOUR_MS,
+				sessionId,
+			})
+		).toBeNull();
 	});
 });
 
@@ -359,6 +368,22 @@ describe("a line that has gone since", () => {
 			expect(await onScreen(sessionId, lineId)).toEqual([other]);
 		}
 	);
+
+	it("is none of theirs once they asked to leave, however many they shared", async () => {
+		const { lineId } = await share();
+		await sharer.root.run(async (ctx) => {
+			const { _creationTime, _id, ...row } = must(
+				await ctx.db.get("reflections", lineId),
+				"the line"
+			);
+			for (let i = 0; i < 500; i++) {
+				await ctx.db.insert("reflections", row);
+			}
+		});
+		await sharer.t.mutation(api.users.requestDeletion, {});
+		await sharer.root.finishAllScheduledFunctions(vi.runAllTimers);
+		expect(await line(await reflect())).toBeNull();
+	});
 
 	it("is hidden for them alone", async () => {
 		const { lineId } = await share({ who: await asNewUser(3, reader.root) });

@@ -1,5 +1,11 @@
+import { v } from "convex/values";
+import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "../_generated/server";
+import {
+	internalMutation,
+	type MutationCtx,
+	type QueryCtx,
+} from "../_generated/server";
 import { calmThroughout } from "../keptQuestions/offer";
 import { isPoolable } from "../lib/poolability";
 import { authorTagFor } from "../lib/reflectionAuthor";
@@ -11,7 +17,7 @@ import { authorTagFor } from "../lib/reflectionAuthor";
  * What was pooled before `mayBeLine` was written is never one.
  */
 
-/** More than anyone has shared. What is left, their sessions' erasure retires. */
+/** More than anyone has shared. Any past it are retired straight after. */
 const LINES_READ = 500;
 
 /** `calmThroughout`, and known to be: whatever they added is on record as read. */
@@ -105,4 +111,20 @@ export async function retireLines(
 	for (const { _id } of lines) {
 		await ctx.db.patch("reflections", _id, { mayBeLine: undefined });
 	}
+	if (lines.length === LINES_READ) {
+		await ctx.scheduler.runAfter(
+			0,
+			internal.reflections.lineSource.retireRest,
+			{ profileId }
+		);
+	}
 }
+
+export const retireRest = internalMutation({
+	args: { profileId: v.id("emotional_profiles") },
+	handler: async (ctx, { profileId }): Promise<null> => {
+		await retireLines(ctx, profileId);
+		return null;
+	},
+	returns: v.null(),
+});

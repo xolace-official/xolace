@@ -4,7 +4,7 @@ import type { Doc } from "./_generated/dataModel";
 import { internalMutation, mutation, query } from "./_generated/server";
 import { requireAuth, requireSessionOwnership } from "./lib/auth";
 import { hasPremium } from "./lib/premium";
-import { hourlyNow, queryNowArg } from "./lib/queryClock";
+import { queryNowArg } from "./lib/queryClock";
 import { rateLimiter } from "./lib/rateLimits";
 import {
 	authorTagFor,
@@ -59,7 +59,7 @@ export const matchForSession = query({
 		);
 
 		const line = args.lineId
-			? await stillLineFor(ctx, session, args.lineId, hourlyNow(args.now))
+			? await stillLineFor(ctx, session, args.lineId)
 			: null;
 		// One that has gone since is not among the others either.
 		const withLine = (matches: Doc<"reflections">[]) =>

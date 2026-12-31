@@ -4,7 +4,7 @@ import { type QueryCtx, query } from "../_generated/server";
 import { heldBack } from "../keptQuestions/hold";
 import { MIRRORED } from "../keptQuestions/keep";
 import { requireSessionOwnership } from "../lib/auth";
-import { hourlyNow, queryNowArg } from "../lib/queryClock";
+import { queryNowArg, serverNow } from "../lib/queryClock";
 import { authorTagFor } from "../lib/reflectionAuthor";
 import { SIMILAR_INTENSITY } from "../lib/reflectionMatching";
 import { isUnread } from "../lib/understandingVocab";
@@ -31,8 +31,7 @@ interface Reader {
 /** Who is reading, or null when this session shows no line, whatever there is to show. */
 async function readerOf(
 	ctx: QueryCtx,
-	session: Doc<"sessions">,
-	now: number
+	session: Doc<"sessions">
 ): Promise<Reader | null> {
 	const profileId = session.emotionalProfileId;
 	// Without the key, their own can't be told from others'.
@@ -41,7 +40,7 @@ async function readerOf(
 		return null;
 	}
 	const calm = await knownCalm(ctx, session);
-	if (!calm || (await heldBack(ctx, profileId, now))) {
+	if (!calm || (await heldBack(ctx, profileId, serverNow()))) {
 		return null;
 	}
 	const feels = await ctx.db
@@ -123,12 +122,11 @@ async function pickLine(
 export async function stillLineFor(
 	ctx: QueryCtx,
 	session: Doc<"sessions">,
-	lineId: string,
-	now: number
+	lineId: string
 ): Promise<Reflection | null> {
 	const id = ctx.db.normalizeId("reflections", lineId);
 	const row = id && (await ctx.db.get("reflections", id));
-	const reader = row && (await readerOf(ctx, session, now));
+	const reader = row && (await readerOf(ctx, session));
 	return reader && (await mayShow(ctx, row, reader)) ? row : null;
 }
 
@@ -137,17 +135,17 @@ export const get = query({
 	args: {
 		/** The one on screen: whether it may stay, never another in its place. */
 		lineId: v.optional(v.string()),
+		/** Only asks again each hour. The server's own time decides. */
 		now: queryNowArg,
 		sessionId: v.id("sessions"),
 	},
-	handler: async (ctx, { lineId, sessionId, ...args }) => {
+	handler: async (ctx, { lineId, sessionId }) => {
 		const { session } = await requireSessionOwnership(ctx, sessionId);
-		const now = hourlyNow(args.now);
 		let line: Reflection | null;
 		if (lineId) {
-			line = await stillLineFor(ctx, session, lineId, now);
+			line = await stillLineFor(ctx, session, lineId);
 		} else {
-			const reader = await readerOf(ctx, session, now);
+			const reader = await readerOf(ctx, session);
 			line = reader && (await pickLine(ctx, reader));
 		}
 		return line && { id: line._id, text: line.displayText };
