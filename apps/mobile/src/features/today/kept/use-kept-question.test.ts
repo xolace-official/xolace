@@ -14,6 +14,7 @@ afterAll(() => {
 	vi.resetModules();
 });
 
+const captureException = vi.hoisted(() => vi.fn());
 const letGo = vi.hoisted(() => vi.fn(() => Promise.resolve(null)));
 const KEPT = {
 	expiresAt: 5_000_000_000_000,
@@ -25,10 +26,7 @@ vi.mock("convex/react", () => ({
 	useMutation: () => ({ withOptimisticUpdate: () => letGo }),
 	useQuery: () => KEPT,
 }));
-vi.mock("@/lib/convex/use-query-now", () => ({
-	HOUR_MS: 3_600_000,
-	useQueryNow: () => 0,
-}));
+vi.mock("@sentry/react-native", () => ({ captureException }));
 
 const pending = () => useAppStore.getState().pendingEventPrompt;
 const run = (what: "choose" | "letGo") => {
@@ -63,4 +61,11 @@ it("leaves another question they chose", () => {
 	useAppStore.setState({ pendingEventPrompt: other });
 	run("letGo");
 	expect(pending()).toEqual(other);
+});
+
+it("reports a let go that failed", async () => {
+	const down = new Error("down");
+	letGo.mockRejectedValueOnce(down);
+	run("letGo");
+	await vi.waitFor(() => expect(captureException).toHaveBeenCalledWith(down));
 });

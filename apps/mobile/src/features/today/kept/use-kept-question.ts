@@ -1,7 +1,7 @@
 import { useAuth } from "@clerk/expo";
+import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import { useMutation, useQuery } from "convex/react";
-import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { pendingPromptOf, useAppStore } from "@/store/store";
 import type { Today } from "../today-data";
 
@@ -16,8 +16,7 @@ export function useKeptQuestion(): {
 } {
 	const { userId } = useAuth();
 	const clerkUserId = userId ?? undefined;
-	const now = useQueryNow(HOUR_MS);
-	const kept = useQuery(get, { clerkUserId, now });
+	const kept = useQuery(get, { clerkUserId });
 	const drop = useMutation(api.keptQuestions.keep.letGo).withOptimisticUpdate(
 		(store, { keptId }) => {
 			for (const { args, value } of store.getAllQueries(get)) {
@@ -46,7 +45,7 @@ export function useKeptQuestion(): {
 			if (pendingPromptOf(pendingEventPrompt, userId)?.keptId === kept.keptId) {
 				clearPendingPrompt(userId);
 			}
-			drop({ clerkUserId, keptId: kept.keptId }).catch(() => undefined);
+			drop({ clerkUserId, keptId: kept.keptId }).catch(captureException);
 		},
 	};
 }

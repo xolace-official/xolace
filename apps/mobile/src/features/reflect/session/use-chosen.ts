@@ -1,7 +1,6 @@
 import { useAuth } from "@clerk/expo";
 import { api } from "@xolace/backend/api";
 import { useQuery } from "convex/react";
-import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import {
 	type PendingEventPrompt,
 	pendingPromptOf,
@@ -17,10 +16,9 @@ export function useChosen(): PendingEventPrompt | null {
 	const pending = useAppStore((s) =>
 		pendingPromptOf(s.pendingEventPrompt, userId)
 	);
-	const now = useQueryNow(HOUR_MS);
 	const kept = useQuery(
 		api.keptQuestions.keep.get,
-		pending?.keptId ? { clerkUserId: userId ?? undefined, now } : "skip"
+		pending?.keptId ? { clerkUserId: userId ?? undefined } : "skip"
 	);
 	if (!pending || pending.expiresAt <= Date.now()) {
 		return null;

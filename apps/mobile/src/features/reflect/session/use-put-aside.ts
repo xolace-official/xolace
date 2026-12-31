@@ -11,7 +11,8 @@ const { clearCarried, getCarried } = api.monthlyEvents.prompt;
 /**
  * Puts aside for good a monthly or library question they swapped away: Reflect asks
  * it again only if they choose it again. Today's card shows the month's from Xolace's
- * own record, so that goes too, at once.
+ * own record, so that goes too, at once. A kept one stays on Today until they answer
+ * it or let it go.
  */
 export function usePutAside(): (opening: Opening) => void {
 	const { userId } = useAuth();

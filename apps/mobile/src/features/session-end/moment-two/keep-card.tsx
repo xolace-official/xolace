@@ -3,6 +3,7 @@ import { View } from "react-native";
 import Animated, {
 	FadeIn,
 	FadeOut,
+	ReduceMotion,
 	type SharedValue,
 	useAnimatedStyle,
 } from "react-native-reanimated";
@@ -10,6 +11,7 @@ import { AppText } from "@/components/shared/app-text";
 import { AskedQuestion } from "@/components/shared/asked-question";
 import { GlassButton } from "@/components/shared/glass-button";
 import { PressScale } from "@/components/shared/press-scale";
+import { REDUCED_FADE_MS } from "@/design/springs";
 import { playSoftPress } from "@/lib/haptics";
 import { useTokenColor } from "@/lib/use-token-color";
 import { COPY } from "../copy";
@@ -34,6 +36,7 @@ export function KeepCard({
 }) {
 	const { actions, state } = useSessionEnd();
 	const line = useTokenColor("separator");
+	const fadeMs = reduced ? REDUCED_FADE_MS : FADE_MS;
 	const [passed, setPassed] = useState(false);
 	const { question } = state;
 	const offered = question !== null;
@@ -52,8 +55,8 @@ export function KeepCard({
 	}
 	return (
 		<Animated.View
-			entering={FadeIn.duration(FADE_MS)}
-			exiting={FadeOut.duration(FADE_MS)}
+			entering={FadeIn.duration(fadeMs).reduceMotion(ReduceMotion.Never)}
+			exiting={FadeOut.duration(fadeMs).reduceMotion(ReduceMotion.Never)}
 			testID="keep-question"
 		>
 			<Animated.View

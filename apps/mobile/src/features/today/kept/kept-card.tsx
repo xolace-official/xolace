@@ -1,10 +1,16 @@
 import { View } from "react-native";
-import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import Animated, {
+	FadeIn,
+	FadeOut,
+	ReduceMotion,
+} from "react-native-reanimated";
 import { AppText } from "@/components/shared/app-text";
 import { AskedQuestion } from "@/components/shared/asked-question";
 import { Card } from "@/components/shared/card";
 import { GlassButton } from "@/components/shared/glass-button";
 import { PressScale } from "@/components/shared/press-scale";
+import { REDUCED_FADE_MS } from "@/design/springs";
+import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { COPY } from "../copy";
 import { useToday } from "../today-data";
 
@@ -13,13 +19,14 @@ const FADE_MS = 320;
 /** The question they kept, until they answer it, let it go or it lapses. */
 export function KeptCard() {
 	const { actions, state } = useToday();
+	const fadeMs = useEffectiveReducedMotion() ? REDUCED_FADE_MS : FADE_MS;
 	if (!state.kept) {
 		return null;
 	}
 	return (
 		<Animated.View
-			entering={FadeIn.duration(FADE_MS)}
-			exiting={FadeOut.duration(FADE_MS)}
+			entering={FadeIn.duration(fadeMs).reduceMotion(ReduceMotion.Never)}
+			exiting={FadeOut.duration(fadeMs).reduceMotion(ReduceMotion.Never)}
 			testID="kept-question"
 		>
 			<Card className="gap-3 px-5 pt-5 pb-3">

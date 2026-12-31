@@ -1,4 +1,5 @@
 import { useAuth } from "@clerk/expo";
+import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
 import { useMutation, useQuery } from "convex/react";
@@ -30,13 +31,13 @@ export function useKeepQuestion(sessionId: Id<"sessions"> | null): {
 	return {
 		keep: () => {
 			if (sessionId) {
-				keep({ clerkUserId, sessionId }).catch(() => undefined);
+				keep({ clerkUserId, sessionId }).catch(captureException);
 			}
 		},
 		question: question ?? null,
 		shown: () => {
 			if (sessionId) {
-				show({ clerkUserId, sessionId }).catch(() => undefined);
+				show({ clerkUserId, sessionId }).catch(captureException);
 			}
 		},
 	};
