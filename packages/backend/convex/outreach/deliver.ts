@@ -13,6 +13,7 @@ import {
 	openEventCheckInCard,
 } from "../followUps/eventCheckIn";
 import { waitsItsTurn } from "../followUps/turn";
+import { reminderHeld } from "../keptQuestions/remind";
 import { cameBackSince } from "../memory/checkIns";
 import { memoryAccess, reachableItem } from "../memory/gate";
 import { ADAPTERS, type ChannelAdapter } from "./adapters";
@@ -128,7 +129,7 @@ function failedAttempt(error: ChannelError): Attempt {
 
 async function momentSeen(
 	ctx: MutationCtx,
-	moment: Exclude<OutreachMoment, { kind: "memory_item" }>
+	moment: Exclude<OutreachMoment, { kind: "kept_question" | "memory_item" }>
 ): Promise<boolean> {
 	if (moment.kind === "daily_quote") {
 		const quote = await ctx.db.get("daily_quotes", moment.quoteId);
@@ -193,6 +194,11 @@ async function heldSince(
 			))
 		) {
 			return { kind: "held", reason: "came_back" };
+		}
+	} else if (outreach.moment?.kind === "kept_question") {
+		const reason = await reminderHeld(ctx, outreach.moment.keptId, Date.now());
+		if (reason) {
+			return { kind: "held", reason };
 		}
 	} else if (outreach.moment && (await momentSeen(ctx, outreach.moment))) {
 		return { kind: "held", reason: "moment_seen" };

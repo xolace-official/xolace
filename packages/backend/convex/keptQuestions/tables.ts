@@ -11,6 +11,8 @@ export const keptQuestionsTables = {
 		expiresAt: v.number(),
 		keptAt: v.number(),
 		questionId: v.id("opening_questions"),
+		/** They asked for one reminder: when it goes. Unset, there is none. */
+		remindAt: v.optional(v.number()),
 		/** The reflection it was offered after. Deleting that deletes this. */
 		sessionId: v.id("sessions"),
 	})

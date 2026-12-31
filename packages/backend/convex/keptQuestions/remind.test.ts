@@ -1,0 +1,291 @@
+// @vitest-environment edge-runtime
+/**
+ * Failure modes: someone is reminded who never asked, or twice, or after they came back,
+ * changed their mind or had a hard session; the lock screen says which question; one is
+ * promised to someone Xolace can't reach.
+ */
+import workpoolTest from "@convex-dev/workpool/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
+import { api, internal } from "../_generated/api";
+import type { Doc, Id } from "../_generated/dataModel";
+import {
+	cancelWelcome,
+	seedMetadata,
+	seedSession,
+} from "../test/fixtures.helpers";
+import { asNewUser, type SeededUser } from "../test/harness.helpers";
+import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
+
+interface Push {
+	notification: { body: string; data: Record<string, string>; title: string };
+}
+const pushes = vi.hoisted(() => [] as Push[]);
+vi.mock("../posthog", () => ({ posthog: { capture: vi.fn() } }));
+vi.mock("../lib/aggregates", () => aggregatesMock());
+vi.mock("../revenuecat", () => revenuecatMock(false));
+vi.mock("../lib/pushNotifications", async (orig) => ({
+	...(await orig<typeof import("../lib/pushNotifications")>()),
+	sendPushToProfile: (_ctx: unknown, args: Push) => {
+		pushes.push(args);
+		return Promise.resolve(1);
+	},
+}));
+
+const rateLimiterModules = import.meta.glob(
+	"../../node_modules/@convex-dev/rate-limiter/src/component/**/*.ts"
+);
+
+const HOUR_MS = 3_600_000;
+const NOW = Date.UTC(2026, 5, 10, 12);
+/** The rule itself, not the constant that keeps it: 3 days, as the ticket has it. */
+const DUE = NOW + 3 * 24 * HOUR_MS;
+const QUESTION = "What has changed since the funeral?";
+const { keep, offer, remind } = api.keptQuestions;
+
+let user: SeededUser;
+let sessionId: Id<"sessions">;
+
+const setNotifications = (
+	change: Partial<Doc<"preferences">["notifications"]>
+) =>
+	user.root.run(async (ctx) => {
+		const prefs = await ctx.db
+			.query("preferences")
+			.withIndex("by_profile", (q) =>
+				q.eq("emotionalProfileId", user.profileId)
+			)
+			.unique();
+		if (!prefs) {
+			throw new Error("no preferences row");
+		}
+		await ctx.db.patch("preferences", prefs._id, {
+			notifications: { ...prefs.notifications, ...change },
+		});
+	});
+
+/** A finished, calm reflection that offers `text`, and the offer taken. */
+async function keepOne(text = QUESTION): Promise<Id<"sessions">> {
+	const id = await seedSession(user.root, user.profileId, {
+		confirmationState: "confirmed",
+		safeguardLevel: "none",
+		state: "completed",
+	});
+	await seedMetadata(user.root, id, user.profileId, { safeguardLevel: "none" });
+	await user.root.run(async (ctx) => {
+		const comeBackQuestionId = await ctx.db.insert("opening_questions", {
+			active: true,
+			comeBack: true,
+			editedBy: "admin",
+			text,
+			updatedAt: NOW,
+		});
+		await ctx.db.patch("sessions", id, { comeBackQuestionId });
+	});
+	await user.t.mutation(keep.keep, { sessionId: id });
+	return id;
+}
+const ask = (on = true) => user.t.mutation(remind.choose, { on, sessionId });
+/** Lets everything due by `at` run, with the few hops a delivery takes after it. */
+const until = async (at: number) => {
+	await vi.advanceTimersByTimeAsync(at - Date.now());
+	for (let hop = 0; hop < 10; hop++) {
+		await user.root.finishInProgressScheduledFunctions();
+		await vi.advanceTimersByTimeAsync(500);
+	}
+};
+const kept = () =>
+	user.root.run((ctx) => ctx.db.query("kept_questions").first());
+
+beforeEach(async () => {
+	vi.useFakeTimers({ now: NOW });
+	vi.stubEnv("KEPT_QUESTIONS_ENABLED", "true");
+	pushes.length = 0;
+	user = await asNewUser();
+	user.root.registerComponent(
+		"rateLimiter",
+		rateLimiterSchema,
+		rateLimiterModules
+	);
+	workpoolTest.register(user.root, "outreachPush");
+	await cancelWelcome(user.root);
+	await setNotifications({ enabled: true, gentleReturn: true });
+	sessionId = await keepOne();
+});
+afterEach(() => {
+	vi.unstubAllEnvs();
+	vi.useRealTimers();
+});
+
+it("is off until they ask, then comes once, 3 days on, naming neither the question nor a feeling", async () => {
+	expect(await user.t.query(offer.get, { sessionId })).toMatchObject({
+		remindBy: ["push"],
+		reminder: false,
+	});
+	await ask();
+	await ask();
+	expect(await user.t.query(offer.get, { sessionId })).toMatchObject({
+		reminder: true,
+	});
+	await until(DUE - HOUR_MS);
+	expect(pushes).toEqual([]);
+	await until(DUE + 24 * HOUR_MS);
+	expect(pushes).toHaveLength(1);
+	const [{ notification }] = pushes;
+	expect(notification).toMatchObject({
+		body: "You asked me to remind you: the question you kept is here, whenever you're ready.",
+		// What shipped builds know, which lands on Today, and what new ones open.
+		data: { keptId: (await kept())?._id, type: "gentle_return" },
+		title: "Xolace",
+	});
+	expect(JSON.stringify(notification)).not.toContain("funeral");
+});
+
+it("never comes to someone who didn't ask", async () => {
+	await until(DUE + 24 * HOUR_MS);
+	expect(pushes).toEqual([]);
+});
+
+it("comes once when they turn it off and on again", async () => {
+	await ask();
+	await until(NOW + HOUR_MS);
+	await ask(false);
+	await ask();
+	await until(DUE);
+	expect(pushes).toEqual([]);
+	await until(DUE + 2 * HOUR_MS);
+	expect(pushes).toHaveLength(1);
+});
+
+describe("isn't sent", () => {
+	const staff = (active: boolean) =>
+		user.root.run(async (ctx) => {
+			const row = await ctx.db.query("kept_questions").first();
+			if (row) {
+				await ctx.db.patch("opening_questions", row.questionId, { active });
+			}
+		});
+	it.each<[string, () => Promise<unknown>]>([
+		[
+			"once they reflected since",
+			() =>
+				seedSession(user.root, user.profileId, {
+					createdAt: Date.now(),
+					rawInputLength: 12,
+					safeguardLevel: "none",
+					updatedAt: Date.now(),
+				}),
+		],
+		[
+			"once they let it go",
+			async () => {
+				const row = await kept();
+				await user.t.mutation(keep.letGo, {
+					keptId: row?._id as Id<"kept_questions">,
+				});
+			},
+		],
+		["once they kept another", () => keepOne("And now?")],
+		["once they turned it off", () => ask(false)],
+		[
+			"with gentle reminders off",
+			() => setNotifications({ gentleReturn: false }),
+		],
+		["with notifications off", () => setNotifications({ enabled: false })],
+		["once staff switched the question off", () => staff(false)],
+		[
+			"with the kept question's switch off",
+			async () => vi.stubEnv("KEPT_QUESTIONS_ENABLED", undefined),
+		],
+		[
+			// Past the outreach layer's own 72 hours: only `heldBack` still holds it.
+			"after a hard session, days later",
+			() =>
+				seedSession(user.root, user.profileId, {
+					createdAt: Date.now(),
+					safeguardLevel: "elevated",
+				}),
+		],
+	])("%s", async (_, change) => {
+		await ask();
+		await until(NOW + HOUR_MS);
+		await change();
+		await until(DUE + 24 * HOUR_MS);
+		expect(pushes).toEqual([]);
+	});
+
+	it("on a day another reminder used up", async () => {
+		await ask();
+		await until(DUE - HOUR_MS);
+		await user.root.mutation(internal.outreach.enqueue.enqueue, {
+			content: { body: "Still here." },
+			emotionalProfileId: user.profileId,
+			intent: "gentle_return",
+			provenance: { triggerReason: "gentle_return" },
+		});
+		await until(DUE + HOUR_MS);
+		expect(pushes.map((p) => p.notification.body)).toEqual(["Still here."]);
+	});
+});
+
+describe("due in their quiet hours", () => {
+	// Due at noon UTC: 1 am in Auckland, held there until 8 am.
+	const MORNING = DUE + 8 * HOUR_MS;
+	beforeEach(async () => {
+		await setNotifications({
+			quietWindow: { dontReachAfter: 21, dontReachBefore: 8 },
+			timezone: "Pacific/Auckland",
+		});
+		await ask();
+		await until(DUE + HOUR_MS);
+		expect(pushes).toEqual([]);
+	});
+
+	it("waits until they end", async () => {
+		expect((await kept())?.remindAt).toBe(MORNING);
+		await until(MORNING);
+		expect(pushes).toHaveLength(1);
+	});
+
+	it.each<[string, () => unknown]>([
+		["they turn it off", () => ask(false)],
+		[
+			"the switch goes off",
+			() => vi.stubEnv("KEPT_QUESTIONS_ENABLED", undefined),
+		],
+		[
+			"they have a hard session",
+			() =>
+				seedSession(user.root, user.profileId, {
+					createdAt: Date.now(),
+					safeguardLevel: "elevated",
+				}),
+		],
+	])("never goes if meanwhile %s", async (_, change) => {
+		await change();
+		await until(MORNING + HOUR_MS);
+		expect(pushes).toEqual([]);
+	});
+});
+
+it("isn't promised to someone it couldn't reach", async () => {
+	await setNotifications({ enabled: false });
+	expect(await user.t.query(offer.get, { sessionId })).toMatchObject({
+		remindBy: [],
+	});
+});
+
+it("is nobody else's to turn on or off", async () => {
+	const kofi = await asNewUser(2, user.root);
+	await kofi.t.mutation(remind.choose, { on: true, sessionId });
+	// One of this person's own calls, sent once the phone is someone else's.
+	await user.t.mutation(remind.choose, {
+		clerkUserId: "someone",
+		on: true,
+		sessionId,
+	});
+	expect((await kept())?.remindAt).toBeUndefined();
+	await ask();
+	await kofi.t.mutation(remind.choose, { on: false, sessionId });
+	expect((await kept())?.remindAt).toBe(DUE);
+});

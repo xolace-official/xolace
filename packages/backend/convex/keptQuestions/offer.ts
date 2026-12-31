@@ -9,8 +9,10 @@ import {
 import { requireAuth } from "../lib/auth";
 import { hourlyNow, queryNowArg } from "../lib/queryClock";
 import { placeFor } from "../openingQuestions/order";
+import { outreachChannelValidator } from "../outreach/validators";
 import { captureKeptQuestion } from "./analytics";
 import { heldBack } from "./hold";
+import { reminderChannels } from "./remind";
 import { keptQuestionsEnabled } from "./switch";
 
 type Level = Doc<"sessions">["safeguardLevel"];
@@ -163,12 +165,22 @@ export const get = query({
 		const kept = waiting?.sessionId === sessionId;
 		return {
 			kept,
+			remindBy: await reminderChannels(ctx, profile),
+			reminder: kept && waiting.remindAt !== undefined,
 			replaces: !kept && (await replacesOne(ctx, waiting)),
 			text: offer.question.text,
 		};
 	},
 	returns: v.union(
-		v.object({ kept: v.boolean(), replaces: v.boolean(), text: v.string() }),
+		v.object({
+			kept: v.boolean(),
+			/** Where a reminder could reach them. None: one can't be offered. */
+			remindBy: v.array(outreachChannelValidator),
+			/** They asked for one. */
+			reminder: v.boolean(),
+			replaces: v.boolean(),
+			text: v.string(),
+		}),
 		v.null()
 	),
 });

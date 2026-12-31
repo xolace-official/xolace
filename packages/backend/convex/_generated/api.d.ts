@@ -394,6 +394,7 @@ import type * as keptQuestions_analytics from "../keptQuestions/analytics.js";
 import type * as keptQuestions_hold from "../keptQuestions/hold.js";
 import type * as keptQuestions_keep from "../keptQuestions/keep.js";
 import type * as keptQuestions_offer from "../keptQuestions/offer.js";
+import type * as keptQuestions_remind from "../keptQuestions/remind.js";
 import type * as keptQuestions_switch from "../keptQuestions/switch.js";
 import type * as keptQuestions_tables from "../keptQuestions/tables.js";
 import type * as kits_analytics from "../kits/analytics.js";
@@ -1170,6 +1171,7 @@ declare const fullApi: ApiFromModules<{
   "keptQuestions/hold": typeof keptQuestions_hold;
   "keptQuestions/keep": typeof keptQuestions_keep;
   "keptQuestions/offer": typeof keptQuestions_offer;
+  "keptQuestions/remind": typeof keptQuestions_remind;
   "keptQuestions/switch": typeof keptQuestions_switch;
   "keptQuestions/tables": typeof keptQuestions_tables;
   "kits/analytics": typeof kits_analytics;

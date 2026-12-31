@@ -52,6 +52,8 @@ export const get = query({
 			question && {
 				expiresAt: kept.expiresAt,
 				keptId: kept._id,
+				...(kept.remindAt !== undefined && { remindAt: kept.remindAt }),
+				sessionId: kept.sessionId,
 				text: question.text,
 			}
 		);
@@ -60,6 +62,9 @@ export const get = query({
 		v.object({
 			expiresAt: v.number(),
 			keptId: v.id("kept_questions"),
+			/** When the reminder they asked for goes. */
+			remindAt: v.optional(v.number()),
+			sessionId: v.id("sessions"),
 			text: v.string(),
 		}),
 		v.null()

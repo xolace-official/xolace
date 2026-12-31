@@ -129,6 +129,7 @@ export function intentAllowed(
 		case "nudge":
 		case "gentle_return":
 		case "event_check_in":
+		case "kept_question":
 			return notifications.gentleReturn;
 		case "pattern_nudge":
 			return notifications.patternNudge;
