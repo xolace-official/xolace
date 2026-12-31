@@ -8,6 +8,7 @@ import { type Infer, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
+	type ActionCtx,
 	internalAction,
 	internalMutation,
 	internalQuery,
@@ -49,6 +50,7 @@ import {
 	isDue,
 	waitsItsTurn,
 } from "./followUps/turn";
+import { keptQuestionsEnabled } from "./keptQuestions/switch";
 import { endExperiment } from "./kits/experimentCard";
 import { openExperiment } from "./kits/stressExperiment";
 import { requireAuth } from "./lib/auth";
@@ -241,6 +243,13 @@ export const getStartContext = internalQuery({
 	},
 });
 
+/** Whether the session opened a follow-up is known now, so whether it offers a question is too. */
+async function settleKeptQuestion(ctx: ActionCtx, sessionId: Id<"sessions">) {
+	if (keptQuestionsEnabled()) {
+		await ctx.runMutation(internal.keptQuestions.offer.settle, { sessionId });
+	}
+}
+
 export const startFollowUpWorkflow = internalAction({
 	args: { sessionId: v.id("sessions") },
 	handler: async (ctx, args) => {
@@ -249,6 +258,7 @@ export const startFollowUpWorkflow = internalAction({
 			sessionId: args.sessionId,
 		});
 		if (!start) {
+			await settleKeptQuestion(ctx, args.sessionId);
 			return;
 		}
 
@@ -301,6 +311,7 @@ export const startFollowUpWorkflow = internalAction({
 			signals: start.signals,
 			...(start.compounding ? { compounding: start.compounding } : {}),
 		});
+		await settleKeptQuestion(ctx, args.sessionId);
 	},
 });
 

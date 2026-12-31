@@ -4,6 +4,7 @@ import { type MutationCtx, mutation, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
 import { hourlyNow, queryNowArg } from "../lib/queryClock";
 import { firstQuestion, holdsBackFirst } from "./firstQuestion";
+import { placeFor } from "./order";
 import { openingTimeValidator } from "./validators";
 
 const DAY_MS = 86_400_000;
@@ -12,15 +13,6 @@ export const REPEAT_AFTER_MS = 14 * DAY_MS;
 const HANDED_OUT = 5;
 const BATCH_SIZE = 100;
 
-/** An order that is each person's own and holds still, since a query must answer the same twice. */
-function placeFor(profileId: string, questionId: string): number {
-	let hash = 2_166_136_261;
-	for (const char of `${profileId}:${questionId}`) {
-		hash = Math.imul(hash ^ (char.codePointAt(0) ?? 0), 16_777_619);
-	}
-	return hash >>> 0;
-}
-
 const pickedValidator = v.object({
 	questionId: v.id("opening_questions"),
 	text: v.string(),
@@ -28,7 +20,7 @@ const pickedValidator = v.object({
 
 /**
  * The questions Reflect may open with now, the next one first: switched on, for
- * any time or this one, and not shown to them in the last 14 days. None left is
+ * any time or this one, not one for coming back to, and not shown to them in the last 14 days. None left is
  * an empty list, and Reflect asks its built-in question. For a first reflection, one
  * built on what they told onboarding leads (`firstQuestion`), looking like any other.
  */
@@ -77,7 +69,7 @@ export const waiting = query({
 			...(await general(undefined)),
 			...(await general(timeOfDay)),
 		]
-			.filter((question) => !seenIds.has(question._id))
+			.filter((question) => !(question.comeBack || seenIds.has(question._id)))
 			.sort(order);
 		return [...(first ? [first] : []), ...ordinary]
 			.slice(0, HANDED_OUT)

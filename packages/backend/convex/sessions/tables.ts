@@ -53,6 +53,10 @@ export const sessionsTables = {
 
 	sessions: defineTable({
 		askPersonName: v.optional(v.boolean()),
+		/** When they saw the question this session offered to keep, so it is counted once. */
+		comeBackOfferedAt: v.optional(v.number()),
+		/** The question the end of this session offers to keep (`keptQuestions/offer.ts`). */
+		comeBackQuestionId: v.optional(v.id("opening_questions")),
 		companionName: v.optional(v.string()),
 		completedAt: v.optional(v.number()),
 

@@ -21,6 +21,7 @@ export const SESSION_CASCADE_TABLES = [
 	"memory_item_extractions",
 	"memory_outcome_events",
 	"event_check_ins",
+	"kept_questions",
 ] as const;
 
 export const SESSION_ID_EXEMPT = {
@@ -162,6 +163,14 @@ export async function purgeSessions(
 				await ctx.db.delete("path_steps", step._id);
 			}
 			await ctx.db.delete("paths", path._id);
+		}
+
+		const kept = await ctx.db
+			.query("kept_questions")
+			.withIndex("by_sessionId", (q) => q.eq("sessionId", session._id))
+			.unique();
+		if (kept) {
+			await ctx.db.delete("kept_questions", kept._id);
 		}
 
 		await ctx.db.delete("sessions", session._id);

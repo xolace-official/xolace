@@ -11,11 +11,12 @@ export const REREAD_MS = 10_000;
 
 /**
  * Neutral questions of ours: a refusal under one is never about the question.
- * The picked ones are written in admin, so what keeps them neutral is the rule
+ * The picked and kept ones are written in admin, so what keeps them neutral is the rule
  * staff see as they write (`openingQuestions/firstSet.ts`).
  */
 const FIXED: ReadonlySet<Opening["source"]> = new Set([
 	"default",
+	"kept",
 	"late",
 	"picked",
 ]);

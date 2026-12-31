@@ -16,6 +16,7 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
+import { COME_BACK_SET } from "./comeBackSet";
 import { FIRST_SET } from "./firstSet";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -42,6 +43,8 @@ const TOO_LONG = /at most 120 characters/;
 const NO_WORDS = /needs its words/;
 const NAMES_IT =
 	/\b(loss|los[et]|gone|grie\w*|miss\w*|die|died|dying|death|health\w*|ill\w*|sick\w*|body|pain|identity|who you are|yourself|belong)\b/i;
+const COME_BACK_ALREADY = /to come back to already/;
+const NO_TOPIC = /no time of day or topic/;
 const HERE_ALREADY = /questions here already/;
 
 type Fields = Partial<
@@ -451,6 +454,7 @@ describe("the admin page", () => {
 				questionId,
 			}),
 			user.t.mutation(openingQuestions.loadFirstSet, {}),
+			user.t.mutation(openingQuestions.loadComeBackSet, {}),
 		]) {
 			await expect(refused).rejects.toThrow(FORBIDDEN);
 		}
@@ -510,5 +514,33 @@ describe("the admin page", () => {
 		await expect(admin.mutation(loadFirstSet, {})).rejects.toThrow(
 			HERE_ALREADY
 		);
+	});
+
+	it("adds the set to come back to once, switched off, in either order with the first set", async () => {
+		const { list, loadComeBackSet, loadFirstSet } = api.admin.openingQuestions;
+		await admin.mutation(loadComeBackSet, {});
+		await expect(admin.mutation(loadComeBackSet, {})).rejects.toThrow(
+			COME_BACK_ALREADY
+		);
+		await admin.mutation(loadFirstSet, {});
+		const loaded = await admin.query(list, {});
+		expect(loaded.some((q) => q.active)).toBe(false);
+		expect(loaded.filter((q) => q.comeBack).map((q) => q.text)).toEqual(
+			COME_BACK_SET
+		);
+	});
+
+	it("marks one for coming back to, and keeps the mark through an edit that doesn't say", async () => {
+		const { list, save } = api.admin.openingQuestions;
+		const questionId = await add();
+		await admin.mutation(save, { ...fields, comeBack: true, questionId });
+		await admin.mutation(save, { ...fields, questionId });
+		expect(await waiting()).toEqual([]);
+		await expect(
+			admin.mutation(save, { ...fields, questionId, topic: "work" })
+		).rejects.toThrow(NO_TOPIC);
+		await admin.mutation(save, { ...fields, comeBack: false, questionId });
+		expect((await admin.query(list, {}))[0].comeBack).toBeUndefined();
+		expect(await waiting()).toEqual(["What stands out?"]);
 	});
 });

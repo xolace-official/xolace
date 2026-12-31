@@ -96,7 +96,7 @@ _Avoid_: reflection, voice note, rant
 
 **opening question**:
 The question Reflect shows a user as they start a reflection: the default one, a monthly
-event's, a library read's, or one picked for them. It is Xolace's words, never the user's.
+event's, a library read's, their kept question, or one picked for them. It is Xolace's words, never the user's.
 _Avoid_: prompt (that is what an AI model is given)
 
 **opening line**:

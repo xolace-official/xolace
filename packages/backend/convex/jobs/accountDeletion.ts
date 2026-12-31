@@ -17,6 +17,7 @@ import {
 	drainGiftsClaimed,
 	drainGiftsGiven,
 } from "../gifts/erasure";
+import { drainKeptQuestions } from "../keptQuestions/keep";
 import { drainKitInstalls, releaseKitsForDeletion } from "../kits/erasure";
 import { drainBlocksMade, drainBlocksOnMaker } from "../kits/makerBlocks";
 import { drainKitNotices } from "../kits/notices";
@@ -181,6 +182,7 @@ export const purgeUser = internalMutation({
 			drainTalkDemos,
 			drainPromptStates,
 			drainQuestionViews,
+			drainKeptQuestions,
 			drainLettersForDeletion,
 			releaseKitsForDeletion,
 			drainMakerStanding,

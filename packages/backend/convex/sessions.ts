@@ -11,6 +11,7 @@ import {
 } from "./_generated/server";
 import { awardAchievement } from "./achievements/award";
 import { memoryConnected } from "./ai/routing";
+import { spendKept } from "./keptQuestions/keep";
 import { requireAuth, requireSessionOwnership } from "./lib/auth";
 import { deriveClaimStrength } from "./lib/claimStrength";
 import {
@@ -350,6 +351,7 @@ export const submitInput = mutation({
 			timeOfDay: getTimeOfDay(now),
 			updatedAt: now.getTime(),
 		});
+		await spendKept(ctx, session);
 
 		await ctx.scheduler.runAfter(0, internal.ai.process.generateMirror, {
 			rawText,

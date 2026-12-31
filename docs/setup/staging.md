@@ -173,8 +173,9 @@ the agent's **Voice settings** in ElevenLabs. Every agent needs it, prod's inclu
 | `CHAT_BAN_RECORD_KEY` | Keys the codes by which a chat ban outlives a deleted account (`convex/chat/moderation/signIns.ts`), with `CLERK_SECRET_KEY` to read the sign-ins. **Set it before `CHAT_V1_LIVE`, and never change it**: a ban recorded with the old key no longer matches anybody. Unset, or shorter than 32 characters, deletion and sign-up still work, no ban outlives its account, and errors are logged | New random value (32 characters or more), never prod's |
 | `STREAM_GONE` | `true` once the Stream app has been deleted (ADR 0019): nothing calls Stream any more | Leave unset while old builds are tested here |
 | `KITS_ENABLED` | Support kits switch; unset means on, `false` hides kits | Leave unset |
+| `KEPT_QUESTIONS_ENABLED` | `true` lets people keep a question to come back to (#1392); unset means off | `true` once its questions are approved and switched on in admin |
 
-That's **42 names**. Not in the list on purpose: `CONVEX_SITE_URL` (Convex sets it),
+That's **43 names**. Not in the list on purpose: `CONVEX_SITE_URL` (Convex sets it),
 and `EVAL_OUT` / `TALK_EVAL_MODEL` (local eval runs only).
 
 Telegram is outside that count: staging gets its own shared bot, never prod's or a
