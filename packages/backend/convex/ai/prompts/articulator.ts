@@ -10,6 +10,7 @@ import type { ClassificationResult } from "../providers/anthropic";
 import type { ClaimStrength } from "../routing";
 import { type CorrectionHeard, correctionNote } from "./memoryCorrections";
 import { AUDIO_TAG_INSTRUCTIONS } from "./mirrorAudioTags";
+import { noVerdicts } from "./noVerdicts";
 import { openingForMirror } from "./opening";
 
 interface ArticulatorInput {
@@ -36,6 +37,8 @@ interface ArticulatorInput {
 	turnCount?: number;
 	useAudioTags?: boolean;
 	userFeedback?: string;
+	/** The session reached elevated or crisis at some point, whatever `safeguardLevel` is now. */
+	wasAtRisk?: boolean;
 	writtenChars?: number;
 	wroteLater?: boolean;
 }
@@ -68,6 +71,7 @@ export function buildArticulatorPrompt(input: ArticulatorInput): {
 		intakeSignals,
 		turnCount,
 		textures,
+		wasAtRisk,
 		writtenChars,
 		wroteLater,
 	} = input;
@@ -109,6 +113,8 @@ In some rare cases you can give acknowledgement as part of the mirror but only i
 - Never aestheticize pain. Don't turn what they feel into something pretty, literary, or poetic-for-its-own-sake. Imagery is only allowed when it sharpens recognition; the moment it starts sounding like writing, drop it.
 - Never ask more than one question (questions should be rare)
 - Never use emoji. Strictly no dashes or em dashes.
+
+${noVerdicts(safeguardLevel, wasAtRisk)}
 
 ## Tone
 ${toneInstructions}

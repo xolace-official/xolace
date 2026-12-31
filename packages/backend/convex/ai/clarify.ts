@@ -373,6 +373,7 @@ export const handleClarification = internalAction({
 				turnCount: args.turnNumber,
 				useAudioTags: context.isPremium,
 				userFeedback,
+				wasAtRisk: isEscalation,
 				...(session.textures?.length
 					? {
 							writtenChars: writtenSoFar(
