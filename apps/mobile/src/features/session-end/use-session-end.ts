@@ -1,3 +1,4 @@
+import { useAuth } from "@clerk/expo";
 import { api } from "@xolace/backend/convex/_generated/api";
 import type { Id } from "@xolace/backend/convex/_generated/dataModel";
 import { useMutation } from "convex/react";
@@ -71,7 +72,8 @@ export function useSessionEndData({
 	const markUpsellShown = useMutation(api.compounding.upsell.markShown);
 	const next = useNextStep(sessionId, session, letters);
 	const openPaywall = usePaywall((s) => s.open);
-	const setPendingEventPrompt = useAppStore((s) => s.setPendingEventPrompt);
+	const { userId } = useAuth();
+	const clearPendingPrompt = useAppStore((s) => s.clearPendingPrompt);
 	const noteRatingsSignal = useAppStore((s) => s.noteRatingsSignal);
 	const recordPlusOfferShown = useAppStore((s) => s.recordPlusOfferShown);
 	const recordPlusOfferDismissal = useAppStore(
@@ -131,7 +133,7 @@ export function useSessionEndData({
 			return;
 		}
 		left.current = true;
-		setPendingEventPrompt(null);
+		clearPendingPrompt(userId);
 		if (pitchDismissed(shown.current.key, shown.current.taken)) {
 			recordPlusOfferDismissal("session_close");
 			posthog.capture("plus_offer_dismissed", pitchEvent(shown.current.key));

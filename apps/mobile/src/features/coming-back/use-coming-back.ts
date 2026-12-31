@@ -199,6 +199,7 @@ export function useComingBackHost(): {
 
 export function useWelcomeBack(): WelcomeBack {
 	const ep = useEpisode();
+	const { userId } = useAuth();
 	const reduced = useEffectiveReducedMotion();
 	const posthog = usePostHog();
 	const markShown = useMutation(api.followUps.markShown);
@@ -233,6 +234,7 @@ export function useWelcomeBack(): WelcomeBack {
 				label: event.title,
 				...(choice === "written" ? { pickedAt: Date.now() } : {}),
 				text: event.sessionPrompt,
+				userId: userId ?? undefined,
 			});
 		}
 	};

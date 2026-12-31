@@ -116,9 +116,11 @@ vi.mock("@/lib/haptics", () => ({ playSoftPress: vi.fn() }));
 vi.mock("@/lib/tool-use/use-mark-tool-used", () => ({
 	useMarkToolUsed: () => vi.fn(),
 }));
-vi.mock("@/store/store", () => {
+vi.mock("@/store/store", async (original) => {
+	const { pendingPromptOf } = await original<typeof import("@/store/store")>();
 	const useAppStore = (pick: (s: object) => unknown) => pick(app.store);
 	return {
+		pendingPromptOf,
 		useAppStore: Object.assign(useAppStore, { getState: () => app.store }),
 	};
 });
@@ -183,13 +185,13 @@ beforeEach(async () => {
 	app.waiting = undefined;
 	app.waitingFor = null;
 	app.store = {
+		clearPendingPrompt: () => {
+			app.store.pendingEventPrompt = null;
+		},
 		clearReplySeed: vi.fn(),
 		pendingEventPrompt: null,
 		replySeed: null,
 		setHomeComposing: vi.fn(),
-		setPendingEventPrompt: (prompt: unknown) => {
-			app.store.pendingEventPrompt = prompt;
-		},
 		textureSetId: "flat",
 	};
 	await zustandJSONStorage.removeItem(DRAFT);
@@ -876,7 +878,30 @@ describe("ask me something else", () => {
 		expiresAt: Date.now() + 86_400_000,
 		pickedAt: 5,
 		text: "Who do you call?",
+		userId: "user_1",
 		...more,
+	});
+
+	const DEFAULT = "What’s sitting with you right now?";
+
+	it("keeps a chosen question for whoever chose it, through someone else's turn", async () => {
+		app.store.pendingEventPrompt = chosen();
+		app.userId = "user_2";
+		await open();
+		expect(state().prompt).toBe(DEFAULT);
+		write("long day");
+		await send();
+		expect(sentUnder()).toMatchObject({ opening: { source: "default" } });
+		app.userId = "user_1";
+		noteSignedIn("user_1");
+		await open();
+		expect(state().prompt).toBe("Who do you call?");
+	});
+
+	it("asks nobody a question an older app saved with no name on it", async () => {
+		app.store.pendingEventPrompt = chosen({ userId: undefined });
+		await open();
+		expect(state().prompt).toBe(DEFAULT);
 	});
 
 	/** Leaves the app, and comes back to it four hours later. */

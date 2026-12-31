@@ -95,7 +95,7 @@ export function useSession(userId: string | null | undefined) {
 				sessionMode,
 			});
 			if (fromEntryId) {
-				useAppStore.getState().setPendingEventPrompt(null);
+				useAppStore.getState().clearPendingPrompt(userId);
 			}
 
 			try {

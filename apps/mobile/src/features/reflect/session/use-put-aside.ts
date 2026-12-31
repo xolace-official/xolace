@@ -2,7 +2,7 @@ import { useAuth } from "@clerk/expo";
 import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
 import { useMutation } from "convex/react";
-import { useAppStore } from "@/store/store";
+import { pendingPromptOf, useAppStore } from "@/store/store";
 import { type Opening, openingFor, sameOpening } from "../reflect-model";
 import { reportFailure } from "./report-failure";
 
@@ -23,14 +23,14 @@ export function usePutAside(): (opening: Opening) => void {
 		}
 	);
 	return (opening) => {
-		const { pendingEventPrompt: chosen, setPendingEventPrompt } =
-			useAppStore.getState();
+		const { clearPendingPrompt, pendingEventPrompt } = useAppStore.getState();
+		const chosen = pendingPromptOf(pendingEventPrompt, userId);
 		// Over saved words the question can be an older one than the one waiting.
 		if (
 			chosen &&
 			sameOpening(opening, openingFor({ chosen, late: false, line: null }))
 		) {
-			setPendingEventPrompt(null);
+			clearPendingPrompt(userId);
 		}
 		if (opening.source === "monthly" && opening.ref) {
 			clear({

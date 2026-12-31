@@ -55,6 +55,7 @@ describe("the month's question, carried to Reflect", () => {
 	it("waits there once read, without being picked", () => {
 		const waiting = carried("back");
 		expect(waiting?.text).toBe(FIXTURE_EVENT.sessionPrompt);
+		expect(waiting?.userId).toBe("user_1");
 		expect(waiting?.pickedAt).toBeUndefined();
 	});
 

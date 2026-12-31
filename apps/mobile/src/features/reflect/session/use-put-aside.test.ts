@@ -40,7 +40,7 @@ const MONTHLY: Opening = {
 };
 const LIBRARY: Opening = { ...MONTHLY, ref: "l1", source: "library" };
 const waiting = (more: object) =>
-	({ expiresAt: 1, text, ...more }) as PendingEventPrompt;
+	({ expiresAt: 1, text, userId: "user_1", ...more }) as PendingEventPrompt;
 
 const putAside = (opening: Opening, chosen: PendingEventPrompt) => {
 	useAppStore.setState({ pendingEventPrompt: chosen });
@@ -70,6 +70,12 @@ describe("a question they swapped away", () => {
 		putAside(opening, waiting(chosen));
 		expect(await saved()).toBeNull();
 		expect(server.clear.mock.calls).toEqual(told);
+	});
+
+	it("leaves someone else's, though they chose the same one", async () => {
+		const theirs = waiting({ eventId: "e1", userId: "user_2" });
+		putAside(MONTHLY, theirs);
+		expect(await saved()).toEqual(theirs);
 	});
 
 	it("leaves another that is waiting", async () => {

@@ -1,3 +1,4 @@
+import { useAuth } from "@clerk/expo";
 import { api } from "@xolace/backend/api";
 import {
 	REFINEMENT_MAX_TURNS,
@@ -15,7 +16,7 @@ import { useReach } from "@/lib/connection/use-connection";
 import { playSoftPress } from "@/lib/haptics";
 import { isBegun } from "@/lib/reflect-draft";
 import { shownOpening } from "@/lib/shown-opening";
-import { useAppStore } from "@/store/store";
+import { pendingPromptOf, useAppStore } from "@/store/store";
 import { COPY } from "./copy";
 import { useMirrorAudio } from "./mirror/use-mirror-audio";
 import { useTalkSayMore } from "./mirror/use-talk-say-more";
@@ -71,7 +72,10 @@ export function useReflectData(): ReflectValue {
 	const setTextureSet = useAppStore((st) => st.setTextureSetId);
 	const posthog = usePostHog();
 	const replySeed = useAppStore((st) => st.replySeed);
-	const pending = useAppStore((st) => st.pendingEventPrompt);
+	const { userId } = useAuth();
+	const pending = useAppStore((st) =>
+		pendingPromptOf(st.pendingEventPrompt, userId)
+	);
 	const sheetOpen = useAppStore((st) => st.homeSheetOpen);
 	const submitFeedback = useMutation(api.feedback.submit);
 	const audio = useMirrorAudio(m.sessionId);
