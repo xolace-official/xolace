@@ -70,4 +70,31 @@ describe("redirectSystemPath", () => {
 		expect(redirect({ initial: false, path: "xolace://upgrade" })).toBe(null);
 		expect(redirect({ initial: true, path: "xolace://upgrade" })).toBe("/");
 	});
+
+	describe("the link to a question they kept", () => {
+		const path = "xolace://reflect?kept=k1";
+
+		it("is opened by what knows which screens are up, never by the router", async () => {
+			const { redirect } = await load(false);
+			const { opensKeptLinks } = await import("@/lib/kept-link");
+			const open = vi.fn();
+			const stop = opensKeptLinks(open);
+			expect(redirect({ initial: false, path })).toBeNull();
+			expect(open).toHaveBeenCalledExactlyOnceWith("k1");
+			stop();
+			expect(redirect({ initial: false, path })).toBe(path);
+			expect(open).toHaveBeenCalledOnce();
+		});
+
+		it("goes to the router when it starts the app, as does any other Reflect link", async () => {
+			const { redirect } = await load(false);
+			const { opensKeptLinks } = await import("@/lib/kept-link");
+			const open = vi.fn();
+			opensKeptLinks(open);
+			expect(redirect({ initial: true, path })).toBe(path);
+			const plain = "xolace://reflect?from=widget";
+			expect(redirect({ initial: false, path: plain })).toBe(plain);
+			expect(open).not.toHaveBeenCalled();
+		});
+	});
 });
