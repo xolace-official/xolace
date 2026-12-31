@@ -95,7 +95,7 @@ async function reflect(
 }
 const offered = (sessionId: Id<"sessions">, who = user) =>
 	who.t.query(offer.get, { sessionId });
-const waiting = (who = user) => who.t.query(keep.get, { now: Date.now() });
+const waiting = (who = user) => who.t.query(keep.get, {});
 const rows = () =>
 	user.root.run((ctx) => ctx.db.query("kept_questions").collect());
 const events = () =>
@@ -124,6 +124,37 @@ describe("the offer", () => {
 		});
 		await user.t.mutation(offer.markShown, { sessionId });
 		expect(await rows()).toEqual([]);
+	});
+
+	it("comes after one they left before its end, once that is closed for them", async () => {
+		await add("What has changed?");
+		const sessionId = await seedSession(user.root, user.profileId, {
+			confirmationState: "confirmed",
+			safeguardLevel: "none",
+			state: "path_selected",
+			updatedAt: NOW - 30 * 86_400_000,
+		});
+		await seedMetadata(user.root, sessionId, user.profileId);
+		await user.root.mutation(internal.sessions.checkAbandoned, {});
+		await user.root.finishAllScheduledFunctions(vi.runAllTimers);
+		expect((await offered(sessionId))?.text).toBe("What has changed?");
+	});
+
+	it("doesn't say it replaces one they can no longer see", async () => {
+		const old = await add("one");
+		await user.t.mutation(keep.keep, { sessionId: await reflect() });
+		await user.root.run((ctx) =>
+			ctx.db.patch("opening_questions", old, { active: false })
+		);
+		await add("two");
+		const sessionId = await reflect();
+		expect(await offered(sessionId)).toMatchObject({ replaces: false });
+		await user.t.mutation(keep.keep, { sessionId });
+		expect(await rows()).toHaveLength(1);
+		expect(events().at(-1)).toEqual([
+			"kept_question_kept",
+			{ replaced: false },
+		]);
 	});
 
 	it.each([
@@ -231,10 +262,6 @@ describe("the kept question", () => {
 
 	it("lapses after 14 days", async () => {
 		await keepOne();
-		vi.setSystemTime(NOW + FOURTEEN_DAYS_MS - 1);
-		expect(await waiting()).not.toBeNull();
-		vi.setSystemTime(NOW + FOURTEEN_DAYS_MS);
-		expect(await waiting()).toBeNull();
 		const lapse = await user.root.run(async (ctx) =>
 			(await ctx.db.system.query("_scheduled_functions").collect()).find((j) =>
 				j.name.includes("lapse")
@@ -245,6 +272,7 @@ describe("the kept question", () => {
 			internal.keptQuestions.keep.lapse,
 			lapse?.args[0] as { keptId: Id<"kept_questions"> }
 		);
+		expect(await waiting()).toBeNull();
 		expect(await rows()).toEqual([]);
 		expect(events().at(-1)).toEqual(["kept_question_lapsed", {}]);
 	});
@@ -338,6 +366,66 @@ describe("the events", () => {
 			["kept_question_kept", { replaced: false }],
 			["kept_question_let_go", {}],
 		]);
+	});
+
+	const answerOne = async (
+		mirror: {
+			escalationTriggered?: boolean;
+			safeguardLevel?: "none" | "elevated" | "crisis";
+		},
+		source: "kept" | "library" = "kept"
+	) => {
+		const sessionId = await seedSession(user.root, user.profileId, {
+			opening: { kind: "question", source, text: "?" },
+			state: "processing",
+		});
+		const deliver = () =>
+			user.root.mutation(internal.sessions.deliverMirror, {
+				mirrorModelVersion: "test",
+				mirrorText: "You had a long day.",
+				sessionId,
+				toneUsed: "gentle",
+				...mirror,
+			});
+		await deliver();
+		await deliver();
+		return events();
+	};
+
+	it("count an answer once, when its mirror arrives", async () => {
+		expect(await answerOne({ safeguardLevel: "none" })).toEqual([
+			["kept_question_answered", {}],
+		]);
+	});
+
+	it.each([
+		["in a crisis session", { safeguardLevel: "crisis" }],
+		["in an elevated one", { safeguardLevel: "elevated" }],
+		[
+			"in one that escalated",
+			{ escalationTriggered: true, safeguardLevel: "none" },
+		],
+		["nobody could read", {}],
+		["to another question", { safeguardLevel: "none" }, "library"],
+	] as [string, ...Parameters<typeof answerOne>][])(
+		"count no answer %s",
+		async (_, ...answer) => {
+			expect(await answerOne(...answer)).toEqual([]);
+		}
+	);
+
+	it("carry nothing that isn't on the list", async () => {
+		const { captureKeptQuestion } = await import("./analytics");
+		const sent = { replaced: true, text: "What has changed?" };
+		await user.root.run((ctx) =>
+			captureKeptQuestion(
+				ctx as never,
+				"kept_question_kept",
+				user.profileId,
+				sent
+			)
+		);
+		expect(events()).toEqual([["kept_question_kept", { replaced: true }]]);
 	});
 
 	it("never cost them the question when one can't be sent", async () => {

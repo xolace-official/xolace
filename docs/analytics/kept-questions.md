@@ -14,13 +14,15 @@ Backend (`packages/backend/convex/keptQuestions/analytics.ts`):
 | `kept_question_kept` | they kept it | `replaced`: it took the place of another |
 | `kept_question_let_go` | they let it go on Today | none |
 | `kept_question_lapsed` | 14 days passed | none |
+| `kept_question_answered` | the first mirror of a reflection it opened arrived | none |
 
-Answered is the app's `opening_answered` with `source: "kept"`
-(`apps/mobile/src/features/reflect/analytics.ts`), sent when the mirror arrives.
+The app's `opening_answered` with `source: "kept"`
+(`apps/mobile/src/features/reflect/analytics.ts`) counts the same answers, but only while
+Reflect stays open until the mirror arrives. Read `kept_question_answered` here.
 
 **Never sent:** which question, its words, a session id, or an onboarding topic. An
-elevated or crisis session is never offered one, so it sends none of the backend's four, and
-`opening_answered` is not sent for a crisis session.
+elevated or crisis session is never offered one, and an answer in one isn't counted, so it
+sends none of the backend's five. `opening_answered` is not sent for a crisis session.
 
 ## Dashboard
 

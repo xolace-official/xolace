@@ -14,7 +14,7 @@ import { keptQuestionsEnabled } from "./switch";
 type Level = Doc<"sessions">["safeguardLevel"];
 
 /** Read, and as neither elevated nor crisis. One nobody read may have been either. */
-const isCalm = (level: Level) => level === "none" || level === "gentle";
+export const isCalm = (level: Level) => level === "none" || level === "gentle";
 
 /** Whether this is a finished reflection that opened no follow-up and was never heavy. */
 async function mayOffer(
@@ -59,6 +59,13 @@ export async function askable(
 	const question = await ctx.db.get("opening_questions", questionId);
 	return question?.active ? question : null;
 }
+
+/** Whether keeping another takes the place of one they can still see. */
+export const replacesOne = async (
+	ctx: QueryCtx,
+	waiting: Doc<"kept_questions"> | null
+): Promise<boolean> =>
+	waiting !== null && (await askable(ctx, waiting.questionId)) !== null;
 
 /** The question this session of theirs offers, or null. */
 export async function offeredBy(
@@ -142,8 +149,7 @@ export const get = query({
 		const kept = waiting?.sessionId === sessionId;
 		return {
 			kept,
-			/** Keeping this one takes the place of another. */
-			replaces: waiting !== null && !kept,
+			replaces: !kept && (await replacesOne(ctx, waiting)),
 			text: offer.question.text,
 		};
 	},

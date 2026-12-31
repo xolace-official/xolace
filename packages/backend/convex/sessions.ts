@@ -11,7 +11,10 @@ import {
 } from "./_generated/server";
 import { awardAchievement } from "./achievements/award";
 import { memoryConnected } from "./ai/routing";
+import { captureKeptQuestion } from "./keptQuestions/analytics";
 import { spendKept } from "./keptQuestions/keep";
+import { isCalm } from "./keptQuestions/offer";
+import { keptQuestionsEnabled } from "./keptQuestions/switch";
 import { requireAuth, requireSessionOwnership } from "./lib/auth";
 import { deriveClaimStrength } from "./lib/claimStrength";
 import {
@@ -165,6 +168,13 @@ async function finalizeCompletion(
 			? { startFollowUp: true }
 			: {}),
 	});
+
+	// No follow-up workflow runs for one left behind, so nothing else settles its offer.
+	if (opts.stranded && !requiresFollowUp && keptQuestionsEnabled()) {
+		await ctx.scheduler.runAfter(0, internal.keptQuestions.offer.settle, {
+			sessionId: session._id,
+		});
+	}
 
 	await ctx.scheduler.runAfter(
 		0,
@@ -1024,6 +1034,18 @@ export const deliverMirror = internalMutation({
 			await ctx.db.patch("sessions", args.sessionId, {
 				talkMirrorLater: undefined,
 			});
+		}
+		if (
+			session.opening?.source === "kept" &&
+			isCalm(args.safeguardLevel ?? session.safeguardLevel) &&
+			!(args.escalationTriggered || session.escalationTriggered)
+		) {
+			await captureKeptQuestion(
+				ctx,
+				"kept_question_answered",
+				session.emotionalProfileId,
+				{}
+			);
 		}
 	},
 });

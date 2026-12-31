@@ -8,9 +8,8 @@ import {
 	query,
 } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
-import { clientNow, queryNowArg } from "../lib/queryClock";
 import { captureKeptQuestion } from "./analytics";
-import { askable, keptBy, offeredBy } from "./offer";
+import { askable, keptBy, offeredBy, replacesOne } from "./offer";
 import { keptQuestionsEnabled } from "./switch";
 
 const DAY_MS = 86_400_000;
@@ -22,9 +21,9 @@ export const KEPT_FOR_MS = 14 * DAY_MS;
  */
 const clerkUserId = v.optional(v.string());
 
-/** The question waiting for them, or null. */
+/** The question waiting for them, or null. No clock: `lapse` runs when its time is up. */
 export const get = query({
-	args: { clerkUserId, now: queryNowArg },
+	args: { clerkUserId },
 	handler: async (ctx, args) => {
 		const { identity, profile } = await requireAuth(ctx);
 		if (
@@ -34,7 +33,7 @@ export const get = query({
 			return null;
 		}
 		const kept = await keptBy(ctx, profile._id);
-		if (!kept || kept.expiresAt <= clientNow(args.now)) {
+		if (!kept) {
 			return null;
 		}
 		const question = await askable(ctx, kept.questionId);
@@ -69,6 +68,7 @@ export const keep = mutation({
 		if (!offer || waiting?.sessionId === sessionId) {
 			return null;
 		}
+		const replaced = await replacesOne(ctx, waiting);
 		if (waiting) {
 			await ctx.db.delete("kept_questions", waiting._id);
 		}
@@ -85,7 +85,7 @@ export const keep = mutation({
 			keptId,
 		});
 		await captureKeptQuestion(ctx, "kept_question_kept", profile._id, {
-			replaced: waiting !== null,
+			replaced,
 		});
 		return null;
 	},

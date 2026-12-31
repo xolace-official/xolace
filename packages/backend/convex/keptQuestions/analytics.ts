@@ -2,10 +2,11 @@ import type { Id } from "../_generated/dataModel";
 import { posthog } from "../posthog";
 
 /**
- * Never which question, its words or the session. An answered one is the app's
- * `opening_answered` with the source `kept` (`docs/analytics/kept-questions.md`).
+ * Never which question, its words or the session. What each one counts:
+ * `docs/analytics/kept-questions.md`.
  */
 interface KeptQuestionEvents {
+	kept_question_answered: Record<never, never>;
 	kept_question_kept: { replaced: boolean };
 	kept_question_lapsed: Record<never, never>;
 	kept_question_let_go: Record<never, never>;
@@ -14,6 +15,7 @@ interface KeptQuestionEvents {
 export type KeptQuestionEvent = keyof KeptQuestionEvents;
 
 export const KEPT_QUESTION_EVENT_KEYS = {
+	kept_question_answered: [],
 	kept_question_kept: ["replaced"],
 	kept_question_lapsed: [],
 	kept_question_let_go: [],
@@ -24,7 +26,10 @@ export const KEPT_QUESTION_EVENT_KEYS = {
 
 const CRISIS = "crisis";
 
-/** No crisis session gets this far: it is never offered a question (`offer.ts`). */
+/**
+ * No crisis session gets this far: it is never offered a question (`offer.ts`), and
+ * `deliverMirror` counts an answer only in a calm one.
+ */
 export async function captureKeptQuestion<E extends KeptQuestionEvent>(
 	ctx: Parameters<typeof posthog.capture>[0],
 	event: E,

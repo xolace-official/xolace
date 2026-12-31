@@ -8,9 +8,9 @@
 export const COME_BACK_SET: readonly string[] = [
 	"What has changed since you last wrote?",
 	"What did you notice about yourself this week?",
-	"What helped a little, even briefly?",
+	"What gave you a little energy this week?",
 	"What would you like to make more room for?",
-	"What have you been putting off saying?",
+	"What would you like to try next?",
 	"What felt different from what you expected?",
 	"Who would you like to spend more time with?",
 	"What are you looking at differently now?",
