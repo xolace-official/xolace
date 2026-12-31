@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { ScopedTheme } from "uniwind";
+import { NIGHT_VARIANT, themeVariant } from "@/design/themes";
 import type { SessionEnd } from "../session-end-data";
 import { FixtureScreen } from "./fixture-screen";
 
@@ -13,17 +15,21 @@ export function KeepQuestion({
 	const [kept, setKept] = useState(false);
 	const { question } = state;
 	return (
-		<FixtureScreen
-			actions={{ keepQuestion: () => setKept(true) }}
-			scene={{ moment: 2, share: "kept" }}
-			state={{
-				...state,
-				question: question && {
-					...question,
-					kept,
-					replaces: replaces && !kept,
-				},
-			}}
-		/>
+		<ScopedTheme
+			theme={state.late ? NIGHT_VARIANT : themeVariant("default", "light")}
+		>
+			<FixtureScreen
+				actions={{ keepQuestion: () => setKept(true) }}
+				scene={{ moment: 2, share: "kept" }}
+				state={{
+					...state,
+					question: question && {
+						...question,
+						kept,
+						replaces: replaces && !kept,
+					},
+				}}
+			/>
+		</ScopedTheme>
 	);
 }
