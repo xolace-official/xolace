@@ -85,7 +85,11 @@ export function useLeftToAsk(late: boolean) {
 		noteMarked: (ids: string[]) =>
 			setTold({ ids: [...marked, ...ids], userId }),
 		questions: questions?.filter(
-			(q) => ![...swappedAway, ...marked].includes(q.questionId)
+			(q) =>
+				!(
+					[...swappedAway, ...marked].includes(q.questionId) ||
+					swapped.some((opening) => opening.text === q.text)
+				)
 		),
 		swapAway: (opening: Opening) => {
 			putAside(opening);

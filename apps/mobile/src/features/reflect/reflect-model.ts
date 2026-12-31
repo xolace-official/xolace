@@ -423,7 +423,10 @@ export function somethingElse(
 	if (opening.kind === "line") {
 		return null;
 	}
-	const next = questions?.find((q) => q.questionId !== opening.ref);
+	// Staff can write the same words in two questions.
+	const next = questions?.find(
+		(q) => q.questionId !== opening.ref && q.text !== opening.text
+	);
 	return next ? pickedOpening(next) : null;
 }
 

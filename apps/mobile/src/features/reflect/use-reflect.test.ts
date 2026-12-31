@@ -915,6 +915,18 @@ describe("ask me something else", () => {
 		expect(marked()).toEqual(["q1", "q2", "q3"]);
 	});
 
+	it("never asks the same words twice, though staff wrote them in two questions", async () => {
+		app.waiting = [
+			Q1,
+			{ questionId: "again", text: Q1.text },
+			Q2,
+			{ questionId: "again2", text: Q1.text },
+		];
+		await open();
+		swap();
+		expect(state()).toMatchObject({ canAskElse: false, prompt: "two?" });
+	});
+
 	it("marks what was swapped away at once, and the last when it's known that no session is open", async () => {
 		app.waiting = [Q1, Q2, Q3, Q4];
 		await open({});

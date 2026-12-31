@@ -79,6 +79,7 @@ Settings.preloadPresets([
 	"Bloom",
 	"Feather",
 	"Propel",
+	"Push",
 	"Strike",
 	"Cascade",
 	"BellToll",
