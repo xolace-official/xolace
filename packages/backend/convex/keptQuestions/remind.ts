@@ -20,11 +20,13 @@ import { heldBack } from "./hold";
 import { askable, keptBy } from "./offer";
 import { keptQuestionsEnabled } from "./switch";
 
-const REMIND_AFTER_MS = 3 * 86_400_000;
+const DAY_MS = 86_400_000;
+const REMIND_AFTER_MS = 3 * DAY_MS;
+const CLEAR_BEFORE_MS = DAY_MS + 3_600_000;
 
 /**
  * What the reminder says, by how they like to be reached. A lock screen shows it, so it
- * names neither the question nor a feeling (ADR 0005).
+ * names neither the question nor a feeling (#1393).
  */
 export const REMINDER_LINES = {
 	direct: "You asked for a reminder. The question you kept is waiting.",
@@ -126,6 +128,24 @@ export async function reminderHeld(
 	return (await heldBack(ctx, kept.emotionalProfileId, now))
 		? "escalation_active"
 		: null;
+}
+
+/**
+ * Their reminder goes within a day, so a nudge nobody asked for lets it have the one
+ * notification that day allows. An hour over, for a nudge still being written.
+ */
+export async function reminderDueSoon(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	now: number
+): Promise<boolean> {
+	const remindAt = (await keptBy(ctx, profileId))?.remindAt;
+	return (
+		keptQuestionsEnabled() &&
+		remindAt !== undefined &&
+		remindAt > now &&
+		remindAt <= now + CLEAR_BEFORE_MS
+	);
 }
 
 /** Three days on. Once a question, whatever became of it: held, it isn't tried again. */

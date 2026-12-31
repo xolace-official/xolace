@@ -92,7 +92,8 @@ Indexes the decisions rely on:
 
 Literal unions:
 - **Intents:** `nudge` (was `follow_up`), `gentle_return`, `pattern_nudge`, `milestone`,
-  `kindling_ready`, `domain_unlock`, `achievement`. `affirmation` is no longer an
+  `kindling_ready`, `domain_unlock`, `achievement`, `daily_quote`, `event_check_in`,
+  `kept_question` (the reminder someone asked for; #1393). `affirmation` is no longer an
   intent but `provenance.affirmation`; `streak_milestone` is dead.
 - **`suppressedReason`:** `rate_limit`, `escalation_active` (also used for the 72 h crisis
   hold), `user_inactive`, `toggle_off`, `no_channel`, `account_deleted`,
@@ -157,6 +158,8 @@ The follow-up intent supplies each channel's preview line (see §6); adapters wr
      `kindling_ready` are suppressed (`user_inactive`).
 4. **Per-intent toggle** (`gentleReturn` for `nudge`, `gentle_return` and
    `kept_question` (#1393), `patternNudge`, `milestone`, `achievementPushAllowed`, …), the same on every channel.
+   The day before a kept question's reminder, `gentle_return` and `pattern_nudge` aren't
+   made: they share its daily bucket, and someone asked for it (`reminderDueSoon`).
 5. **Type bucket:** the per-type buckets move here from `schedule` unchanged and count
    across channels.
 6. **Quiet window:** an acute `nudge` ignores it. Every other intent gets `sendAt` = the

@@ -228,6 +228,43 @@ describe("isn't sent", () => {
 	});
 });
 
+describe.each(["checkGentleReturn", "checkPatternNudge"] as const)(
+	"%s, the day before",
+	(job) => {
+		/** How many nudges it has written, two days and more since they were last here. */
+		const nudges = async () => {
+			await setNotifications({ patternNudge: true });
+			await until(DUE - 20 * HOUR_MS);
+			const at = new Date();
+			await user.root.run((ctx) =>
+				ctx.db.patch("emotional_profiles", user.profileId, {
+					lastSessionAt: NOW,
+					typicalUsagePattern: {
+						dayOfWeek: at.getUTCDay(),
+						hourOfDay: at.getUTCHours(),
+					},
+				})
+			);
+			await user.root.mutation(internal.jobs.notificationTriggers[job], {});
+			const scheduled = await user.root.run((ctx) =>
+				ctx.db.system.query("_scheduled_functions").collect()
+			);
+			return scheduled.filter(({ name }) =>
+				name.includes("generateNotification")
+			).length;
+		};
+
+		it("leaves the day's one notification to the reminder they asked for", async () => {
+			await ask();
+			expect(await nudges()).toBe(0);
+		});
+
+		it("nudges as ever when they asked for none", async () => {
+			expect(await nudges()).toBe(1);
+		});
+	}
+);
+
 describe("due in their quiet hours", () => {
 	// Due at noon UTC: 1 am in Auckland, held there until 8 am.
 	const MORNING = DUE + 8 * HOUR_MS;
