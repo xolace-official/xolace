@@ -126,7 +126,7 @@ export const markShown = mutation({
 			)
 			.take(BATCH_SIZE);
 		for (const old of spent) {
-			if (!(await holdsBackFirst(ctx, profile, old))) {
+			if (!holdsBackFirst(profile, old)) {
 				await ctx.db.delete("opening_question_views", old._id);
 			}
 		}

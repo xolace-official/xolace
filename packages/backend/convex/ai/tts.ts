@@ -83,7 +83,6 @@ export const generateMirrorAudio = internalAction({
 			"->",
 			voiceId
 		);
-		console.log("mirror ", args.mirrorText);
 
 		let audioBuffer: ArrayBuffer;
 		const controller = new AbortController();
