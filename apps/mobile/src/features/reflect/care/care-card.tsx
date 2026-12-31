@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Presets } from "react-native-pulsar";
 import Animated, {
 	Easing,
@@ -47,12 +47,14 @@ export function CareCard({ onHeight }: { onHeight?: (h: number) => void }) {
 	const { reduced, light } = useReflectDraw();
 	const shadow = useTokenColor("reflect-care-shadow");
 	const rise = useSharedValue(0);
+	// Android gives taps to a card at opacity 0, so it takes none until it rises.
+	const [rising, setRising] = useState(false);
 	const { care, landN, mirror, mv } = state;
 	const lines = mv === 2 && mirror.revised ? mirror.revised : mirror.first;
 	const after = (timeline(lines, true).writeEnd + CARE_IN.after) * S_MS;
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: landN retriggers this each time a mirror lands, even when nothing else changed.
-	// biome-ignore lint/plugin/no-unreasoned-effect: raises the light's tide and the card (Reanimated shared values) each time a mirror lands, and a timer plays the peal (haptics).
+	// biome-ignore lint/plugin/no-unreasoned-effect: raises the light's tide and the card (Reanimated shared values) each time a mirror lands, and a timer plays the peal (haptics) and lets touches in.
 	useEffect(() => {
 		const { tide } = light;
 		tide.set(
@@ -62,6 +64,7 @@ export function CareCard({ onHeight }: { onHeight?: (h: number) => void }) {
 				...PLAY_AS_CHOSEN,
 			})
 		);
+		setRising(false);
 		rise.set(0);
 		rise.set(
 			withDelay(
@@ -73,7 +76,13 @@ export function CareCard({ onHeight }: { onHeight?: (h: number) => void }) {
 				})
 			)
 		);
-		const id = setTimeout(() => Presets.peal(), reduced ? 0 : after);
+		const id = setTimeout(
+			() => {
+				setRising(true);
+				Presets.peal();
+			},
+			reduced ? 0 : after
+		);
 		return () => {
 			clearTimeout(id);
 			tide.set(
@@ -96,6 +105,7 @@ export function CareCard({ onHeight }: { onHeight?: (h: number) => void }) {
 			className="absolute gap-3 rounded-[28px] border border-continuous border-separator bg-surface px-4.5 pt-5 pb-4"
 			layout={reduced ? undefined : GROW}
 			onLayout={(ev) => onHeight?.(ev.nativeEvent.layout.height)}
+			pointerEvents={rising ? "auto" : "none"}
 			style={[
 				{
 					bottom: C.bottom,
