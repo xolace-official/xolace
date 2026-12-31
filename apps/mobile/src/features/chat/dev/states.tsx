@@ -218,6 +218,7 @@ const thread =
 						archived: false,
 						canBlock: conversation ? canBlockIn(conversation) : false,
 						muted: false,
+						profile: conversation?.role === "seeker",
 					},
 					part: { away: false, id: 0 },
 					pickingUp: false,

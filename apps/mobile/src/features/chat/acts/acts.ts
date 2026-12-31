@@ -19,6 +19,8 @@ export type Act =
 	| "block"
 	/** Opens the rating they gave, to change it. */
 	| "change_rating"
+	/** Opens its Xolacer's page. */
+	| "profile"
 	/** Opens the stars for its Xolacer. */
 	| "rate"
 	| "read"
@@ -36,6 +38,8 @@ export interface ActsOn {
 	/** The thread's. */
 	canBlock?: boolean;
 	muted: boolean;
+	/** The thread's, for a seeker: its Xolacer has a page they can open. */
+	profile?: boolean;
 	/** The thread's, for a seeker who can rate its Xolacer. */
 	rates?: "change_rating" | "rate";
 	reading?: { unread?: Unread };
@@ -69,6 +73,7 @@ export function flatActs(chat: ActsOn): Act[] {
 	const mutes: readonly Act[] = chat.muted ? ["unmute"] : MUTES;
 	const reads: Act[] = chat.reading ? [readAct(chat.reading)] : [];
 	return [
+		...(chat.profile ? ["profile" as const] : []),
 		...reads,
 		...mutes,
 		archiveAct(chat),
@@ -120,6 +125,7 @@ export const ACT_ICON = {
 	block: { android: "block", ios: "hand.raised" },
 	change_rating: { android: "star", ios: "star" },
 	end: { android: "cancel", ios: "xmark.circle" },
+	profile: { android: "person", ios: "person.crop.circle" },
 	rate: { android: "star", ios: "star" },
 	read: { android: "mark_chat_read", ios: "message" },
 	report: { android: "flag", ios: "flag" },
@@ -141,7 +147,7 @@ export type IconAct = keyof typeof ACT_ICON;
 /** Those a row's buttons can be. */
 export type RowAct = Exclude<
 	IconAct,
-	Stop | "block" | "change_rating" | "rate" | "report"
+	Stop | "block" | "change_rating" | "profile" | "rate" | "report"
 >;
 
 /** The acts to a screen reader, which can't swipe a row, nor hold it. */

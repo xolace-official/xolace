@@ -345,6 +345,11 @@ const threadValidator = v.object({
 	 * when either person has read receipts off: the app can't tell which.
 	 */
 	theirReadOrdinal: v.optional(v.number()),
+	/**
+	 * For a seeker, whose page they can open from the chat. Absent once they blocked them, which
+	 * takes the page away too, or the Xolacer's account is deleted.
+	 */
+	xolacerProfileId: v.optional(v.id("emotional_profiles")),
 	/** The caller blocked the other person. The other is never told, so never read as a reason. */
 	youBlocked: v.optional(v.boolean()),
 });
@@ -370,6 +375,14 @@ const announcementsThread = async (
 	role: "participant",
 	status: standing,
 });
+
+async function xolacerFor(ctx: QueryCtx, membership: Membership) {
+	if (membership.member.role !== "seeker") {
+		return;
+	}
+	const them = await counterpartOf(ctx, membership);
+	return them?.state === "account_deleted" ? undefined : them?.profileId;
+}
 
 /**
  * One conversation's header and composer. Null when it isn't the caller's to open.
@@ -397,6 +410,7 @@ export const thread = query({
 			);
 			return announcements && (await announcementsThread(ctx, announcements));
 		}
+		const youBlocked = await blockedByThem(ctx, membership);
 		return {
 			...(await headerOf(ctx, membership)),
 			composer: await composerOf(ctx, membership, serverNow()),
@@ -405,7 +419,9 @@ export const thread = query({
 			}),
 			role: membership.member.role,
 			theirReadOrdinal: await (await receiptsFor(ctx, profile._id))(membership),
-			...((await blockedByThem(ctx, membership)) && { youBlocked: true }),
+			...(youBlocked
+				? { youBlocked: true }
+				: { xolacerProfileId: await xolacerFor(ctx, membership) }),
 		};
 	},
 	returns: v.union(v.null(), threadValidator),

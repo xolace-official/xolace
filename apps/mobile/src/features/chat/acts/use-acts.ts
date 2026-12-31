@@ -5,7 +5,9 @@ import { toast } from "@/components/shared/toast";
 import { useConnected } from "@/lib/connection/use-connection";
 import { NEEDS_CONNECTION } from "@/lib/connection/use-needs-connection";
 import { convexErrorCode } from "@/lib/convex-error-code";
+import { xolacerHref } from "@/lib/xolacer-paths";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
+import type { Thread } from "../chat-model";
 import { COPY } from "../copy";
 import type { TimelineItem } from "../item-text";
 import type { ChatRow } from "../list/list-model";
@@ -17,6 +19,8 @@ import { useStates } from "./use-states";
 /** `seen`: how far they have read in the open chat, not what it has loaded. A row has `readThrough`. */
 type ActedOn = Pick<ChatRow, "id" | "readThrough"> & {
 	seen?: TimelineItem["itemId"];
+	/** Whose page `profile` opens. */
+	xolacerProfileId?: Thread["xolacerProfileId"];
 };
 
 /**
@@ -37,7 +41,7 @@ export function useActs(saved = false) {
 
 	const ask = (
 		what: Exclude<Act, "read" | "unmark">,
-		{ id, readThrough, seen }: ActedOn,
+		{ id, readThrough, seen, xolacerProfileId }: ActedOn,
 		by: string
 	) => {
 		const chat = { clerkUserId: by, conversationId: id };
@@ -54,6 +58,11 @@ export function useActs(saved = false) {
 				return router.push(ratingHref(id));
 			case "end":
 				return end(chat);
+			case "profile":
+				return (
+					xolacerProfileId &&
+					router.push(xolacerHref({ profileId: xolacerProfileId }))
+				);
 			case "report":
 				return router.push(reportHref({ conversationId: id }));
 			case "rest":

@@ -284,6 +284,16 @@ describe.each(WAYS)("a block from %s", (_, blocks) => {
 	});
 });
 
+it("tells the seeker alone whose page they can open, until they block them", async () => {
+	const chat = await opened();
+	const page = async (who: SeededUser) =>
+		(await threadFor(who, chat))?.xolacerProfileId;
+	expect(await page(chat.seeker)).toBe(chat.xolacer.profileId);
+	expect(await page(chat.xolacer)).toBeUndefined();
+	await act(chat.seeker, block, chat);
+	expect(await page(chat.seeker)).toBeUndefined();
+});
+
 it.each(SIDES)(
 	"tells only the %s who blocked that they did, and both the same of the end",
 	async (side) => {
