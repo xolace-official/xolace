@@ -162,6 +162,7 @@ describe("the offer", () => {
 		["a crisis session", { escalationTriggered: true }, "crisis"],
 		["one that escalated, then read as calm", { escalationTriggered: true }],
 		["one that was flagged, then read as calm", { flagLoweredAt: NOW }],
+		["one whose last words went unread", { wordsUnread: true }],
 		["one nobody could read", { safeguardLevel: undefined }],
 		["one that asked for a follow-up", { requiresFollowUp: true }],
 		["one that opened a follow-up", { followUpWorkflowId: "wf_1" }],
@@ -393,7 +394,10 @@ describe("the events", () => {
 		]);
 	});
 
-	type Mirror = Pick<Doc<"sessions">, "escalationTriggered" | "safeguardLevel">;
+	type Mirror = Pick<
+		Doc<"sessions">,
+		"escalationTriggered" | "safeguardLevel" | "wordsUnread"
+	>;
 	const calm: Mirror = { safeguardLevel: "none" };
 
 	/** Keeps a question and answers it in a new reflection, up to its last mirror. */
@@ -487,6 +491,7 @@ describe("the events", () => {
 			[{ escalationTriggered: true, safeguardLevel: "none" }, calm],
 		],
 		["nobody could read", [{}]],
+		["whose last words went unread", [calm, { wordsUnread: true }]],
 	] as [string, Mirror[]][])("count no answer %s", async (_, mirrors) => {
 		await finish(await answerIt(mirrors));
 		expect(answered()).toEqual([]);

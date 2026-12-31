@@ -611,6 +611,22 @@ describe("an entry the classifier wouldn't read", () => {
 			expect(await readSession(user, sessionId)).toMatchObject({
 				safeguardLevel: "none",
 				state: "mirror_delivered",
+				wordsUnread: true,
+			});
+		});
+
+		it("no longer counts as unread once a later Say more is read", async () => {
+			const { user, sessionId } = await seedPipeline();
+			await run(user, sessionId);
+			await user.root.run((ctx) =>
+				ctx.db.patch("sessions", sessionId, { wordsUnread: true })
+			);
+
+			await sayMore(user, sessionId);
+
+			expect(await readSession(user, sessionId)).toMatchObject({
+				state: "mirror_delivered",
+				wordsUnread: false,
 			});
 		});
 

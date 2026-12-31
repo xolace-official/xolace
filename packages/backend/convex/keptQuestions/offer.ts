@@ -24,6 +24,7 @@ export async function calmThroughout(
 	if (
 		session.escalationTriggered === true ||
 		session.flagLoweredAt !== undefined ||
+		session.wordsUnread === true ||
 		!isCalm(session.safeguardLevel)
 	) {
 		return false;

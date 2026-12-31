@@ -451,6 +451,7 @@ export const handleClarification = internalAction({
 					? { gapNamed: true }
 					: {}),
 				...(reclassified?.requiresFollowUp ? { requiresFollowUp: true } : {}),
+				...(moderation ? { wordsUnread: reclassified === null } : {}),
 			});
 
 			await ctx.runMutation(internal.emotionalMetadata.replaceForRefinement, {

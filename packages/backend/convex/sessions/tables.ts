@@ -282,6 +282,11 @@ export const sessionsTables = {
 			)
 		),
 		updatedAt: v.number(),
+		/**
+		 * The classifier couldn't read what they last added ("Say more"), though it was
+		 * answered. A later reading takes in every turn, so it clears this.
+		 */
+		wordsUnread: v.optional(v.boolean()),
 	})
 		.index("by_profile_time", ["emotionalProfileId", "createdAt"])
 		.index("by_emotionalProfileId_and_updatedAt", [

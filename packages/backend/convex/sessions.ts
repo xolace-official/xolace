@@ -999,6 +999,8 @@ export const deliverMirror = internalMutation({
 		),
 		sessionId: v.id("sessions"),
 		toneUsed: mirrorToneValidator,
+		/** Whether the words just added went unread. Absent when none were. */
+		wordsUnread: v.optional(v.boolean()),
 	},
 	handler: async (ctx, args) => {
 		const session = await ctx.db.get("sessions", args.sessionId);
@@ -1025,6 +1027,9 @@ export const deliverMirror = internalMutation({
 				: {}),
 			...(args.requiresFollowUp ? { requiresFollowUp: true } : {}),
 			...(args.gapNamed ? { gapNamed: true } : {}),
+			...(args.wordsUnread === undefined
+				? {}
+				: { wordsUnread: args.wordsUnread }),
 			updatedAt: Date.now(),
 		});
 		if (
