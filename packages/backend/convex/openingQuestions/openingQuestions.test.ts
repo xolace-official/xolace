@@ -41,7 +41,7 @@ const NOT_AUTHENTICATED = /not_authenticated|Not authenticated/;
 const TOO_LONG = /at most 120 characters/;
 const NO_WORDS = /needs its words/;
 const NAMES_IT =
-	/\b(loss|los[et]|gone|grie\w*|miss\w*|di(e|ed|ath)|health\w*|ill\w*|sick\w*|body|pain|identity|who you are|yourself|belong)\b/i;
+	/\b(loss|los[et]|gone|grie\w*|miss\w*|die|died|dying|death|health\w*|ill\w*|sick\w*|body|pain|identity|who you are|yourself|belong)\b/i;
 const HERE_ALREADY = /questions here already/;
 
 type Fields = Partial<
@@ -284,6 +284,36 @@ describe("a first reflection", () => {
 		expect(first.text).toBe("work");
 		await show(first.questionId);
 		expect((await asked()).text).toBe(ORDINARY);
+	});
+
+	it("still counts as their one after staff take its topic off", async () => {
+		await addTopics("work", "money");
+		await onboard(["work", "money"]);
+		const { questionId, text } = await asked();
+		await show(questionId);
+		await admin.mutation(api.admin.openingQuestions.save, {
+			active: true,
+			questionId,
+			text,
+		});
+		expect((await asked()).text).toBe(ORDINARY);
+		vi.setSystemTime(NOW + 2 * FOURTEEN_DAYS_MS);
+		await show(await add({ text: "another" }));
+		expect((await views()).map((v) => v.questionId)).toContain(questionId);
+	});
+
+	it("isn't used up by an ordinary question that staff gave a topic later", async () => {
+		await addTopics("work");
+		await onboard(["work"]);
+		const seen = await add({ text: "seen" });
+		await show(seen);
+		await admin.mutation(api.admin.openingQuestions.save, {
+			active: true,
+			questionId: seen,
+			text: "seen",
+			topic: "work",
+		});
+		expect((await asked()).text).toBe("work");
 	});
 
 	it("never comes back once swapped away, and its view goes once they reflect", async () => {

@@ -79,10 +79,9 @@ async function hasReflected(
 export async function holdsBackFirst(
 	ctx: QueryCtx,
 	profile: Doc<"emotional_profiles">,
-	{ questionId }: Doc<"opening_question_views">
+	{ hadTopic }: Doc<"opening_question_views">
 ): Promise<boolean> {
-	const question = await ctx.db.get("opening_questions", questionId);
-	return question?.topic !== undefined && !(await hasReflected(ctx, profile));
+	return hadTopic === true && !(await hasReflected(ctx, profile));
 }
 
 /**
@@ -116,12 +115,10 @@ export async function firstQuestion(
 			q.eq("emotionalProfileId", profile._id)
 		)
 		.collect();
-	const shown = await Promise.all(
-		views.map((view) => ctx.db.get("opening_questions", view.questionId))
-	);
-	if (shown.some((question) => question?.topic)) {
+	if (views.some((view) => view.hadTopic)) {
 		return null;
 	}
+	const seenIds = new Set(views.map((view) => view.questionId));
 	for (const topic of topics) {
 		// Bounded by how many questions staff wrote.
 		const about = await ctx.db
@@ -131,6 +128,7 @@ export async function firstQuestion(
 			)
 			.collect();
 		const [first] = about
+			.filter((q) => !seenIds.has(q._id))
 			.filter((q) => !q.timeOfDay || q.timeOfDay === timeOfDay)
 			.sort(order);
 		if (first) {

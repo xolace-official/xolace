@@ -101,10 +101,15 @@ export const markShown = mutation({
 		if (clerkUserId && clerkUserId !== identity.subject) {
 			return null;
 		}
-		if (!(await ctx.db.get("opening_questions", questionId))) {
+		const question = await ctx.db.get("opening_questions", questionId);
+		if (!question) {
 			return null;
 		}
 		const shownAt = Date.now();
+		const seen = {
+			...(question.topic && { hadTopic: true as const }),
+			shownAt,
+		};
 		const view = await ctx.db
 			.query("opening_question_views")
 			.withIndex("by_emotionalProfileId_and_questionId", (q) =>
@@ -112,12 +117,12 @@ export const markShown = mutation({
 			)
 			.unique();
 		if (view) {
-			await ctx.db.patch("opening_question_views", view._id, { shownAt });
+			await ctx.db.patch("opening_question_views", view._id, seen);
 		} else {
 			await ctx.db.insert("opening_question_views", {
 				emotionalProfileId: profile._id,
 				questionId,
-				shownAt,
+				...seen,
 			});
 		}
 		const spent = await ctx.db
