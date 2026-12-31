@@ -145,7 +145,7 @@ export function useReflectData(): ReflectValue {
 		nothingNew: left.noDefault && current.source === "default",
 		part,
 		pickedAt,
-		pickHeld: chosen === null,
+		pickHeld: chosen === null || chosen.yieldsToWords === true,
 		unsent: s.unsent || s.heldSend !== null || WRITE_SCREENS.has(s.screen),
 	});
 	// A session being picked up again passes through "write" before its own screen.

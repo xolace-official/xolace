@@ -37,6 +37,7 @@ export const KEEP: SessionEnd["state"] = {
 	...STATE,
 	question: {
 		kept: false,
+		reminder: "off",
 		replaces: false,
 		text: "What would you like to make more room for?",
 	},

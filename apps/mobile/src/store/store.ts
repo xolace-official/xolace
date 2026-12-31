@@ -55,6 +55,8 @@ export interface PendingEventPrompt {
 	text: string;
 	/** Whose it is. An older app saved none: that one is nobody's. */
 	userId?: string;
+	/** A reminder brought it, not a choice made here: words already written keep their question. */
+	yieldsToWords?: boolean;
 }
 
 /** The question waiting for this account. Signing out leaves it, for when they come back. */

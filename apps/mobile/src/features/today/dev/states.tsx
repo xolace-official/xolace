@@ -129,6 +129,11 @@ export const devStates: readonly DevState[] = [
 		...today({ kept: "with-follow-up", phase: "day" }),
 	},
 	{
+		id: "kept-reminder",
+		title: "The question they kept, a reminder on its way (Turn it off)",
+		...today({ kept: "with-reminder", phase: "day" }),
+	},
+	{
 		id: "kept-late",
 		title: "The question they kept, late",
 		...today({ kept: "alone", phase: "late" }),

@@ -15,6 +15,8 @@ export function useKeptQuestion(): {
 	choose: () => void;
 	kept: Today["state"]["kept"];
 	letGo: () => void;
+	/** They no longer want the reminder they asked for. */
+	turnOffReminder: () => void;
 } {
 	const { userId } = useAuth();
 	const clerkUserId = userId ?? undefined;
@@ -29,17 +31,31 @@ export function useKeptQuestion(): {
 			}
 		}
 	);
+	const chooseReminder = useMutation(
+		api.keptQuestions.remind.choose
+	).withOptimisticUpdate((store, { sessionId }) => {
+		for (const { args, value } of store.getAllQueries(get)) {
+			if (value?.sessionId === sessionId) {
+				store.setQuery(get, args, { ...value, remindAt: undefined });
+			}
+		}
+	});
 	return {
 		choose: () => {
 			if (kept) {
 				useAppStore.getState().setPendingEventPrompt({
-					...kept,
+					expiresAt: kept.expiresAt,
+					keptId: kept.keptId,
 					pickedAt: Date.now(),
+					text: kept.text,
 					userId: clerkUserId,
 				});
 			}
 		},
-		kept: kept && { text: kept.text },
+		kept: kept && {
+			reminder: kept.remindAt !== undefined && kept.remindAt > now,
+			text: kept.text,
+		},
 		letGo: () => {
 			if (!kept) {
 				return;
@@ -49,6 +65,15 @@ export function useKeptQuestion(): {
 				clearPendingPrompt(userId);
 			}
 			drop({ clerkUserId, keptId: kept.keptId }).catch(captureException);
+		},
+		turnOffReminder: () => {
+			if (kept) {
+				chooseReminder({
+					clerkUserId,
+					on: false,
+					sessionId: kept.sessionId,
+				}).catch(captureException);
+			}
 		},
 	};
 }

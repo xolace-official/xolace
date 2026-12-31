@@ -32,7 +32,10 @@ export const COPY = {
 		kept: "Kept. It’s waiting on Today.",
 		label: "A question for next time",
 		notNow: "Not now",
+		remind: "Remind me in 3 days",
+		reminderSettings: "Reminder settings",
 		replaces: "It takes the place of the one you kept before.",
+		unreachable: "A reminder can’t reach you right now.",
 	},
 	late: {
 		line: "It’ll still be here tomorrow if you need it.",

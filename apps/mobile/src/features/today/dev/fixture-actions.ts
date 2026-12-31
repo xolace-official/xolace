@@ -27,4 +27,5 @@ export const FIXTURE_ACTIONS: Today["actions"] = {
 	rekindle: () => undefined,
 	seeKindlingPlus: () => undefined,
 	talkForKindling: () => router.push(DOOR_HREF.talk),
+	turnOffReminder: () => undefined,
 };

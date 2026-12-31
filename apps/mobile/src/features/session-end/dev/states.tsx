@@ -160,6 +160,12 @@ export const devStates: readonly DevState[] = [
 		title: "14d A question to keep, late",
 	},
 	{
+		id: "keep-question-unreachable",
+		options: OPTIONS,
+		Screen: () => <KeepQuestion reachable={false} state={KEEP} />,
+		title: "14e A question to keep, notifications off",
+	},
+	{
 		id: "free-pitch",
 		options: OPTIONS,
 		Screen: () => <FixtureScreen scene={{ moment: 2 }} state={FREE} />,

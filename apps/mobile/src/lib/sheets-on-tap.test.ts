@@ -541,3 +541,38 @@ describe("a tap that goes nowhere", () => {
 		expect(tap(NUDGE, over("reflect", "xolacers")).navigation).toBeUndefined();
 	});
 });
+
+describe("the reminder of a kept question", () => {
+	const REMINDER = { keptId: "k1", logId: "l1", type: "gentle_return" };
+	const reflect = { params: { kept: "k1" }, pathname: "/reflect" };
+
+	it.each([
+		["opens Reflect with it", over(), "/today", "navigate"],
+		[
+			"asks it in the Reflect in front",
+			over("reflect"),
+			"/reflect",
+			"dismissTo",
+		],
+		[
+			"goes back to the Reflect beneath, never a second one",
+			over("reflect", "settings"),
+			"/settings",
+			"dismissTo",
+		],
+	])("%s", (_, root, pathname, action) => {
+		expect(tap(REMINDER, root, pathname)).toEqual({
+			logId: "l1",
+			navigation: { action, href: reflect },
+		});
+	});
+
+	it("leaves what they are in the middle of, and keeps its banner", () => {
+		for (const name of ["talk", "crisis-resources", "session-end"]) {
+			expect(tap(REMINDER, over("reflect", name), `/${name}`)).toEqual({
+				banner: { content: "Hi", notificationId: "l1" },
+				logId: "l1",
+			});
+		}
+	});
+});

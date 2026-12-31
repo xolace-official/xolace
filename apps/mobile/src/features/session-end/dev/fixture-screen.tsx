@@ -19,7 +19,9 @@ const ACTIONS: SessionEnd["actions"] = {
 	keepQuestion: ignore,
 	nextShown: ignore,
 	openNext: ignore,
+	openReminderSettings: ignore,
 	questionShown: ignore,
+	remind: ignore,
 	saveMood: ignore,
 	share: ignore,
 };

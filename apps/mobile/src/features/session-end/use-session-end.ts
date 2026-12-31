@@ -224,7 +224,9 @@ export function useSessionEndData({
 			keepQuestion: toKeep.keep,
 			nextShown,
 			openNext,
+			openReminderSettings: () => router.push("/settings/notifications"),
 			questionShown: toKeep.shown,
+			remind: toKeep.remind,
 			saveMood: (mood) => {
 				saved.current.mood = mood;
 				save(mood);

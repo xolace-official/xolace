@@ -76,7 +76,7 @@ export function useHeldOpening({
 	part: string;
 	/** Tells one pick from another. Never compared as a time: clocks move back. */
 	pickedAt: number | undefined;
-	/** That pick can't be asked for now, so `asked` isn't it. */
+	/** That pick can't be asked over their words: it is held back for now, or a reminder brought it. */
 	pickHeld?: boolean;
 	/** The words are still a draft, even with an open session on screen. */
 	unsent: boolean;

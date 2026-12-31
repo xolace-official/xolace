@@ -93,6 +93,8 @@ export const COPY = {
 		answer: "Reflect on it",
 		label: "The question you kept",
 		letGo: "Let it go",
+		reminder: "You asked for a reminder.",
+		reminderOff: "Turn it off",
 	},
 	kindling: {
 		a11y: {

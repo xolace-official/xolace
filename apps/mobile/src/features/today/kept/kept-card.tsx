@@ -56,6 +56,24 @@ export function KeptCard() {
 						</AppText>
 					</PressScale>
 				</View>
+				{state.kept.reminder ? (
+					<View className="flex-row flex-wrap items-center gap-x-2">
+						<AppText color="muted" variant="footnote">
+							{COPY.kept.reminder}
+						</AppText>
+						<PressScale
+							accessibilityRole="button"
+							className="min-h-11 justify-center"
+							hitSlop={8}
+							onPress={actions.turnOffReminder}
+							testID="kept-question-reminder-off"
+						>
+							<AppText variant="footnote" weight="semibold">
+								{COPY.kept.reminderOff}
+							</AppText>
+						</PressScale>
+					</View>
+				) : null}
 			</Card>
 		</Animated.View>
 	);

@@ -20,6 +20,7 @@ export interface Today {
 		/** Opens Reflect with the question they kept. */
 		answerKept: () => void;
 		letGoKept: () => void;
+		turnOffReminder: () => void;
 		openDoor: (door: Door) => void;
 		openKindling: () => void;
 		talkForKindling: () => void;
@@ -51,7 +52,7 @@ export interface Today {
 			reflect: Href;
 		};
 		/** The question they kept, to come back to. */
-		kept: { text: string } | null | undefined;
+		kept: { reminder: boolean; text: string } | null | undefined;
 		kindling: KindlingView | null | undefined;
 		kindlingEmpty: KindlingEmptyMode | undefined;
 		/** The quiet Xolace+ line sits on the kindling. */

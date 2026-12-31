@@ -974,6 +974,26 @@ describe("ask me something else", () => {
 		expect(state()).toMatchObject(theirs);
 	});
 
+	it("asks what a reminder brought, but never over their words", async () => {
+		const server = { [ACTIVE]: null, [KEPT]: { keptId: "k1" } };
+		const reminded = { ...keptOne(), pickedAt: 6, yieldsToWords: true };
+		await open(server);
+		app.store.pendingEventPrompt = reminded;
+		await answer({});
+		expect(state().prompt).toBe("What changed?");
+
+		app.store.pendingEventPrompt = null;
+		await open(server);
+		write("a lot");
+		app.store.pendingEventPrompt = reminded;
+		await answer({});
+		expect(state()).toMatchObject({ prompt: DEFAULT, text: "a lot" });
+		await open(server);
+		expect(state()).toMatchObject({ prompt: DEFAULT, text: "a lot" });
+		await send();
+		expect(sentUnder()).toMatchObject({ opening: { text: DEFAULT } });
+	});
+
 	/** Leaves the app, and comes back to it four hours later. */
 	const comeBackLater = async () => {
 		await act(async () => vi.advanceTimersByTimeAsync(4 * 3_600_000));

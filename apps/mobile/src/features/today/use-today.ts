@@ -134,7 +134,7 @@ export function useTodayData(): Today {
 	const moduleActions = useTodayActions();
 	const { offer: rekindle, rekindle: spendSaver } = useRekindle();
 	const finding = useFinding(now);
-	const { choose, kept, letGo } = useKeptQuestion();
+	const { choose, kept, letGo, turnOffReminder } = useKeptQuestion();
 
 	const pushOnce = usePushOnce();
 	const pressOnce = (push: () => void) =>
@@ -167,6 +167,7 @@ export function useTodayData(): Today {
 			seeKindlingPlus: () =>
 				pressOnce(() => usePaywall.getState().open("kindling")),
 			talkForKindling: () => pressOnce(() => router.push(DOOR_HREF.talk)),
+			turnOffReminder,
 		},
 		state: {
 			campfire,

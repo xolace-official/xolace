@@ -1,12 +1,16 @@
 import { useObserve } from "expo-observe";
+import { useLocalSearchParams } from "expo-router";
 import { useEffect } from "react";
 import { View } from "react-native";
 import { useFeedbackShake } from "@/features/feedback/shake/use-feedback-shake";
 import { ReflectData, useReflect } from "@/features/reflect/reflect-data";
 import { ReflectScreen } from "@/features/reflect/reflect-screen";
+import { useReminded } from "@/features/reflect/session/use-reminded";
 import { useFullContext } from "@/lib/convex/use-full-context";
 
 export default function ReflectRoute() {
+	const { kept } = useLocalSearchParams<{ kept?: string }>();
+	useReminded(kept);
 	return (
 		<ReflectData>
 			<View className="flex-1">

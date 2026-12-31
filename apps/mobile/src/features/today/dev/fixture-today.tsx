@@ -59,7 +59,7 @@ export type FixtureProps = FixtureKindling & {
 	monthPrompt?: boolean;
 	draft?: boolean;
 	/** The question they kept: waiting, or with an older follow-up waiting above it. */
-	kept?: "alone" | "with-follow-up";
+	kept?: "alone" | "with-follow-up" | "with-reminder";
 	reflect?: CardMode;
 	campfire?: keyof typeof FIXTURE_CAMPFIRE | "none";
 	free?: boolean;
@@ -124,6 +124,7 @@ export function FixtureToday({
 		noData ? null : FIXTURE_NAME
 	);
 	const [letGo, setLetGo] = useState(false);
+	const [reminding, setReminding] = useState(true);
 	const kindling = useFixtureKindling(kindlingProps);
 	const state: Today["state"] = {
 		campfire: campfire === "none" ? null : FIXTURE_CAMPFIRE[campfire],
@@ -138,7 +139,13 @@ export function FixtureToday({
 		findingDue: finding,
 		greeting,
 		intro,
-		kept: kept && !letGo ? { text: FIXTURE_KEPT } : null,
+		kept:
+			kept && !letGo
+				? {
+						reminder: kept === "with-reminder" && reminding,
+						text: FIXTURE_KEPT,
+					}
+				: null,
 		...kindling,
 		kindlingPlusLine: plusLine,
 		...lowerModules(noData ? "loading" : modules, covers),
@@ -168,7 +175,11 @@ export function FixtureToday({
 		>
 			<TodayProvider
 				value={{
-					actions: { ...FIXTURE_ACTIONS, letGoKept: () => setLetGo(true) },
+					actions: {
+						...FIXTURE_ACTIONS,
+						letGoKept: () => setLetGo(true),
+						turnOffReminder: () => setReminding(false),
+					},
 					state,
 				}}
 			>

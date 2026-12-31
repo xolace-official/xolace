@@ -18,6 +18,7 @@ import { COPY } from "../copy";
 import { useSessionEnd } from "../session-end-data";
 import { LAYOUT, T2 } from "../session-look";
 import { cardRise } from "../timeline";
+import { KeepReminder } from "./keep-reminder";
 
 const C = LAYOUT.card;
 const N = LAYOUT.next;
@@ -80,15 +81,18 @@ export function KeepCard({
 					</AppText>
 				) : null}
 				{question.kept ? (
-					<View className="justify-center" style={{ minHeight: C.row }}>
-						<AppText
-							accessibilityLiveRegion="polite"
-							color="muted"
-							variant="callout"
-							weight="medium"
-						>
-							{K.kept}
-						</AppText>
+					<View>
+						<View className="justify-center" style={{ minHeight: C.row }}>
+							<AppText
+								accessibilityLiveRegion="polite"
+								color="muted"
+								variant="callout"
+								weight="medium"
+							>
+								{K.kept}
+							</AppText>
+						</View>
+						<KeepReminder />
 					</View>
 				) : (
 					<View className="flex-row" style={{ gap: C.gap }}>

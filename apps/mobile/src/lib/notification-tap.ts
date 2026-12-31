@@ -9,6 +9,7 @@ import { isHeldRoute } from "@/lib/held-routes";
 import { isPieceNotice } from "@/lib/notification-suppression";
 import { isHelpOpen } from "@/lib/open-help";
 import {
+	isOpen,
 	isSame,
 	type Named,
 	type OpenScreens,
@@ -95,7 +96,8 @@ export type TapNavigation =
 				| {
 						pathname: "/pieces/compose";
 						params: PieceNoticeParams;
-				  };
+				  }
+				| { params: { kept: string }; pathname: "/reflect" };
 	  }
 	| { action: "home" }
 	| {
@@ -329,6 +331,19 @@ function whereItLeads(
 				params: { cardId: data.cardId, from: "push" },
 				pathname: "/(protected)/check-in",
 			},
+		};
+	} else if (
+		data?.type === "gentle_return" &&
+		typeof data.keptId === "string" &&
+		data.keptId &&
+		!held
+	) {
+		// The reminder of the question they kept (#1393). Reflect asks it, never over
+		// words already there. One already open is gone back to, not opened twice.
+		const open = pathname === REFLECT || isOpen(root, "reflect");
+		plan.navigation = {
+			action: open ? "dismissTo" : "navigate",
+			href: { params: { kept: data.keptId }, pathname: REFLECT },
 		};
 	} else if (
 		(data?.type === "gentle_return" ||

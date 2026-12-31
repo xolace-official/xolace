@@ -5,6 +5,7 @@ import type {
 	LetterOffer,
 	NextInput,
 	NextKey,
+	Reminder,
 	SavedMood,
 	SessionFrom,
 	SessionPath,
@@ -64,6 +65,9 @@ export interface SessionEnd {
 		share: (contributed: boolean) => void;
 		keepQuestion: () => void;
 		questionShown: () => void;
+		/** One reminder of the question they kept, on or off. */
+		remind: (on: boolean) => void;
+		openReminderSettings: () => void;
 		nextShown: (key: NextKey) => void;
 		openNext: (key: NextKey) => void;
 		done: () => void;
@@ -75,7 +79,12 @@ export interface SessionEnd {
 		from: SessionFrom | null;
 		words: string | null;
 		/** One to keep for next time. */
-		question: { kept: boolean; replaces: boolean; text: string } | null;
+		question: {
+			kept: boolean;
+			reminder: Reminder;
+			replaces: boolean;
+			text: string;
+		} | null;
 		day: { from: number; to: number } | null;
 		slot: Omit<NextInput, "late" | "step">;
 		cards: NextCards;
