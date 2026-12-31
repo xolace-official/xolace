@@ -2,7 +2,9 @@ import { useAuth } from "@clerk/expo";
 import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { useStableQueryOf } from "@/lib/convex/use-stable-query-of";
 import type { SessionEnd } from "../session-end-data";
 
 const { get, markShown } = api.keptQuestions.offer;
@@ -15,16 +17,19 @@ export function useKeepQuestion(sessionId: Id<"sessions"> | null): {
 } {
 	const { userId } = useAuth();
 	const clerkUserId = userId ?? undefined;
-	const question = useQuery(
+	const now = useQueryNow(HOUR_MS);
+	const question = useStableQueryOf(
+		sessionId && `${userId} ${sessionId}`,
 		get,
-		sessionId ? { clerkUserId, sessionId } : "skip"
+		sessionId ? { clerkUserId, now, sessionId } : "skip"
 	);
 	const show = useMutation(markShown);
 	const keep = useMutation(api.keptQuestions.keep.keep).withOptimisticUpdate(
-		(store, args) => {
-			const offer = store.getQuery(get, args);
-			if (offer) {
-				store.setQuery(get, args, { ...offer, kept: true, replaces: false });
+		(store, kept) => {
+			for (const { args, value } of store.getAllQueries(get)) {
+				if (value && args.sessionId === kept.sessionId) {
+					store.setQuery(get, args, { ...value, kept: true, replaces: false });
+				}
 			}
 		}
 	);

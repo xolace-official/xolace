@@ -8,7 +8,9 @@ import {
 	query,
 } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
+import { hourlyNow, queryNowArg } from "../lib/queryClock";
 import { captureKeptQuestion } from "./analytics";
+import { heldBack } from "./hold";
 import {
 	askable,
 	calmThroughout,
@@ -27,9 +29,12 @@ export const KEPT_FOR_MS = 14 * DAY_MS;
  */
 const clerkUserId = v.optional(v.string());
 
-/** The question waiting for them, or null. No clock: `lapse` runs when its time is up. */
+/**
+ * The question waiting for them, or null: held back for a while after a hard session,
+ * then back. Its own time is `lapse`'s to end.
+ */
 export const get = query({
-	args: { clerkUserId },
+	args: { clerkUserId, now: queryNowArg },
 	handler: async (ctx, args) => {
 		const { identity, profile } = await requireAuth(ctx);
 		if (
@@ -39,7 +44,7 @@ export const get = query({
 			return null;
 		}
 		const kept = await keptBy(ctx, profile._id);
-		if (!kept) {
+		if (!kept || (await heldBack(ctx, profile._id, hourlyNow(args.now)))) {
 			return null;
 		}
 		const question = await askable(ctx, kept.questionId);
@@ -69,7 +74,7 @@ export const keep = mutation({
 		if (args.clerkUserId && args.clerkUserId !== identity.subject) {
 			return null;
 		}
-		const offer = await offeredBy(ctx, profile._id, sessionId);
+		const offer = await offeredBy(ctx, profile._id, sessionId, Date.now());
 		const waiting = await keptBy(ctx, profile._id);
 		if (!offer || waiting?.sessionId === sessionId) {
 			return null;

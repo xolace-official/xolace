@@ -391,6 +391,7 @@ import type * as jobs_rankAudit from "../jobs/rankAudit.js";
 import type * as jobs_reflectionAnonymizer from "../jobs/reflectionAnonymizer.js";
 import type * as jobs_reflectionDistiller from "../jobs/reflectionDistiller.js";
 import type * as keptQuestions_analytics from "../keptQuestions/analytics.js";
+import type * as keptQuestions_hold from "../keptQuestions/hold.js";
 import type * as keptQuestions_keep from "../keptQuestions/keep.js";
 import type * as keptQuestions_offer from "../keptQuestions/offer.js";
 import type * as keptQuestions_switch from "../keptQuestions/switch.js";
@@ -1166,6 +1167,7 @@ declare const fullApi: ApiFromModules<{
   "jobs/reflectionAnonymizer": typeof jobs_reflectionAnonymizer;
   "jobs/reflectionDistiller": typeof jobs_reflectionDistiller;
   "keptQuestions/analytics": typeof keptQuestions_analytics;
+  "keptQuestions/hold": typeof keptQuestions_hold;
   "keptQuestions/keep": typeof keptQuestions_keep;
   "keptQuestions/offer": typeof keptQuestions_offer;
   "keptQuestions/switch": typeof keptQuestions_switch;

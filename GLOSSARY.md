@@ -114,8 +114,8 @@ _Avoid_: handle, label, tag (an emotion Xolace reads in a session is Understandi
 
 **kept question**:
 The one question a user chose, at the end of a reflection, to come back to. It waits for
-them until they answer it, let it go or it lapses, and becomes the opening question of
-the reflection it starts. Not a follow-up, which Xolace opens by itself and which asks
+them until they answer it, let it go or it lapses, unseen for a while after a hard
+session, and becomes the opening question of the reflection it starts. Not a follow-up, which Xolace opens by itself and which asks
 how something sits now.
 _Avoid_: follow-up, reminder, prompt
 

@@ -7,8 +7,10 @@ import {
 	query,
 } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
+import { hourlyNow, queryNowArg } from "../lib/queryClock";
 import { placeFor } from "../openingQuestions/order";
 import { captureKeptQuestion } from "./analytics";
+import { heldBack } from "./hold";
 import { keptQuestionsEnabled } from "./switch";
 
 type Level = Doc<"sessions">["safeguardLevel"];
@@ -36,17 +38,19 @@ export async function calmThroughout(
 	return reading !== null && isCalm(reading.safeguardLevel ?? "none");
 }
 
-/** Whether this is a finished, calm reflection that opened no follow-up. */
+/** Whether this is a finished, calm reflection that opened no follow-up, at a calm time. */
 const mayOffer = async (
 	ctx: QueryCtx,
-	session: Doc<"sessions">
+	session: Doc<"sessions">,
+	now: number
 ): Promise<boolean> =>
 	session.state === "completed" &&
 	session.entryType !== "talk" &&
 	session.kept !== false &&
 	session.requiresFollowUp !== true &&
 	!session.followUpWorkflowId &&
-	(await calmThroughout(ctx, session));
+	(await calmThroughout(ctx, session)) &&
+	!(await heldBack(ctx, session.emotionalProfileId, now));
 
 export const keptBy = (
 	ctx: QueryCtx,
@@ -79,7 +83,8 @@ export const replacesOne = async (
 export async function offeredBy(
 	ctx: QueryCtx,
 	emotionalProfileId: Id<"emotional_profiles">,
-	sessionId: Id<"sessions">
+	sessionId: Id<"sessions">,
+	now: number
 ): Promise<{
 	question: Doc<"opening_questions">;
 	session: Doc<"sessions">;
@@ -90,7 +95,7 @@ export async function offeredBy(
 	if (
 		session?.emotionalProfileId !== emotionalProfileId ||
 		!session.comeBackQuestionId ||
-		!(await mayOffer(ctx, session))
+		!(await mayOffer(ctx, session, now))
 	) {
 		return null;
 	}
@@ -110,7 +115,7 @@ export const settle = internalMutation({
 		if (
 			!(session && keptQuestionsEnabled()) ||
 			session.comeBackQuestionId ||
-			!(await mayOffer(ctx, session))
+			!(await mayOffer(ctx, session, Date.now()))
 		) {
 			return null;
 		}
@@ -142,14 +147,15 @@ export const get = query({
 	args: {
 		/** Who is asking: as an account changes, a phone can still hold the last answer. */
 		clerkUserId: v.optional(v.string()),
+		now: queryNowArg,
 		sessionId: v.id("sessions"),
 	},
-	handler: async (ctx, { clerkUserId, sessionId }) => {
+	handler: async (ctx, { clerkUserId, now, sessionId }) => {
 		const { identity, profile } = await requireAuth(ctx);
 		if (clerkUserId && clerkUserId !== identity.subject) {
 			return null;
 		}
-		const offer = await offeredBy(ctx, profile._id, sessionId);
+		const offer = await offeredBy(ctx, profile._id, sessionId, hourlyNow(now));
 		if (!offer) {
 			return null;
 		}
@@ -175,7 +181,7 @@ export const markShown = mutation({
 		if (clerkUserId && clerkUserId !== identity.subject) {
 			return null;
 		}
-		const offer = await offeredBy(ctx, profile._id, sessionId);
+		const offer = await offeredBy(ctx, profile._id, sessionId, Date.now());
 		if (offer && offer.session.comeBackOfferedAt === undefined) {
 			await ctx.db.patch("sessions", sessionId, {
 				comeBackOfferedAt: Date.now(),

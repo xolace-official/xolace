@@ -376,6 +376,60 @@ describe("the kept question", () => {
 	});
 });
 
+describe("after a hard session", () => {
+	const HOUR_MS = 3_600_000;
+	const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
+	const escalate = () =>
+		user.root.run((ctx) =>
+			ctx.db.insert("escalation_events", {
+				actionTaken: "resources_shown",
+				createdAt: Date.now(),
+				emotionalProfileId: user.profileId,
+				resourcesPresented: [],
+				reviewedByHuman: false,
+				triggerConfidence: 1,
+				triggerEvidence: "",
+				triggerType: "crisis_keywords",
+			})
+		);
+
+	it("the kept question waits, through one nobody read, and comes back after a calmer one", async () => {
+		await add("What has changed?");
+		await user.t.mutation(keep.keep, { sessionId: await reflect() });
+		later(HOUR_MS);
+		await reflect({}, "elevated");
+		expect(await waiting()).toBeNull();
+		later(HOUR_MS);
+		await seedSession(user.root, user.profileId, { state: "initiated" });
+		expect(await waiting()).toBeNull();
+		expect(await rows()).toHaveLength(1);
+		later(HOUR_MS);
+		await reflect();
+		expect((await waiting())?.text).toBe("What has changed?");
+	});
+
+	it("a calm session within 72 hours offers nothing, and shows no kept question", async () => {
+		await add("one");
+		await add("two");
+		await user.t.mutation(keep.keep, { sessionId: await reflect() });
+		const before = await reflect();
+		expect(await offered(before)).not.toBeNull();
+		await escalate();
+		later(HOUR_MS);
+		const sessionId = await reflect();
+		for (const id of [before, sessionId]) {
+			expect(await offered(id)).toBeNull();
+			await user.t.mutation(offer.markShown, { sessionId: id });
+			await user.t.mutation(keep.keep, { sessionId: id });
+		}
+		expect(await waiting()).toBeNull();
+		expect(events()).toEqual([["kept_question_kept", { replaced: false }]]);
+		later(72 * HOUR_MS);
+		expect(await waiting()).not.toBeNull();
+		expect(await offered(await reflect())).not.toBeNull();
+	});
+});
+
 describe("the events", () => {
 	it("count each step once, and say nothing of the question or the session", async () => {
 		await add("What has changed?");

@@ -26,6 +26,10 @@ vi.mock("convex/react", () => ({
 	useMutation: () => ({ withOptimisticUpdate: () => letGo }),
 	useQuery: () => KEPT,
 }));
+vi.mock("@/lib/convex/use-query-now", () => ({
+	HOUR_MS: 3_600_000,
+	useQueryNow: () => 0,
+}));
 vi.mock("@sentry/react-native", () => ({ captureException }));
 
 const pending = () => useAppStore.getState().pendingEventPrompt;
