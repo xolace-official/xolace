@@ -105,13 +105,6 @@ back to them to start a reflection from ("You wrote: ..."). Not an opening quest
 which is Xolace's words.
 _Avoid_: seed, prompt
 
-**feeling name**:
-A short name for a feeling the user keeps meeting ("the Sunday brace"), offered by Xolace
-from their own words and kept only once they accept or change it. From then on it is
-theirs: Xolace may say it back to them, and they can forget it like anything else in
-memory. A name they skip is never kept.
-_Avoid_: handle, label, tag (an emotion Xolace reads in a session is Understanding)
-
 **kept question**:
 The one question a user chose, at the end of a reflection, to come back to. It waits for
 them until they answer it, let it go or it lapses, unseen for a while after a hard
