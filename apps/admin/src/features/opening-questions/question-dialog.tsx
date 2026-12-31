@@ -7,6 +7,7 @@ import {
 	AlertTitle,
 } from "@xolace/ui/components/alert";
 import { Button } from "@xolace/ui/components/button";
+import { Checkbox } from "@xolace/ui/components/checkbox";
 import {
 	Dialog,
 	DialogClose,
@@ -19,6 +20,7 @@ import {
 } from "@xolace/ui/components/dialog";
 import {
 	Field,
+	FieldContent,
 	FieldDescription,
 	FieldError,
 	FieldGroup,
@@ -69,6 +71,7 @@ function QuestionForm({
 	const [text, setText] = useState(question?.text ?? "");
 	const [timeOfDay, setTimeOfDay] = useState(question?.timeOfDay);
 	const [topic, setTopic] = useState(question?.topic);
+	const [comeBack, setComeBack] = useState(question?.comeBack ?? false);
 	const [submitted, setSubmitted] = useState(false);
 	const [saving, setSaving] = useState(false);
 	const { length, line, problem } = checkText(text);
@@ -82,7 +85,11 @@ function QuestionForm({
 			return;
 		}
 		setSaving(true);
-		const saved = await onSave({ text: line, timeOfDay, topic });
+		const saved = await onSave(
+			comeBack
+				? { comeBack, text: line }
+				: { comeBack, text: line, timeOfDay, topic }
+		);
 		setSaving(false);
 		if (saved) {
 			onSaved();
@@ -125,21 +132,41 @@ function QuestionForm({
 					</FieldDescription>
 					<FieldError id="question-problem">{shown}</FieldError>
 				</Field>
-				<AnyOrOne
-					any="Any time"
-					label="Time of day"
-					labels={TIME_LABEL}
-					onPick={setTimeOfDay}
-					value={timeOfDay}
-				/>
-				<AnyOrOne
-					any="No topic"
-					help="What people told onboarding. A question with one is only asked for their first reflection."
-					label="Topic"
-					labels={TOPIC_LABEL}
-					onPick={setTopic}
-					value={topic}
-				/>
+				<Field orientation="horizontal">
+					<Checkbox
+						checked={comeBack}
+						id="question-come-back"
+						onCheckedChange={setComeBack}
+					/>
+					<FieldContent>
+						<FieldLabel htmlFor="question-come-back">
+							To come back to
+						</FieldLabel>
+						<FieldDescription>
+							Offered at the end of a reflection, to keep for next time. It can
+							wait 14 days, so don't write it about today.
+						</FieldDescription>
+					</FieldContent>
+				</Field>
+				{comeBack ? null : (
+					<>
+						<AnyOrOne
+							any="Any time"
+							label="Time of day"
+							labels={TIME_LABEL}
+							onPick={setTimeOfDay}
+							value={timeOfDay}
+						/>
+						<AnyOrOne
+							any="No topic"
+							help="What people told onboarding. A question with one is only asked for their first reflection."
+							label="Topic"
+							labels={TOPIC_LABEL}
+							onPick={setTopic}
+							value={topic}
+						/>
+					</>
+				)}
 			</FieldGroup>
 			<DialogFooter>
 				<DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>

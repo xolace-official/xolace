@@ -21,7 +21,7 @@ export function QuestionRow({ question }: { question: OpeningQuestion }) {
 	const save = useMutation(api.admin.openingQuestions.save);
 	const setActive = useMutation(api.admin.openingQuestions.setActive);
 	const [switching, setSwitching] = useState(false);
-	const { active, questionId, text, timeOfDay, topic } = question;
+	const { active, comeBack, questionId, text, timeOfDay, topic } = question;
 
 	const turn = async (on: boolean) => {
 		setSwitching(true);
@@ -36,6 +36,9 @@ export function QuestionRow({ question }: { question: OpeningQuestion }) {
 		<TableRow>
 			<TableCell className="min-w-64 whitespace-normal font-semibold text-ink">
 				{text}
+			</TableCell>
+			<TableCell className="whitespace-nowrap text-ink-muted">
+				{comeBack ? "To come back to" : "Reflect"}
 			</TableCell>
 			<TableCell className="whitespace-nowrap text-ink-muted">
 				{timeOfDay ? TIME_LABEL[timeOfDay] : "Any time"}

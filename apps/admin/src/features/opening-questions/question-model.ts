@@ -13,7 +13,7 @@ export type OpeningQuestion = FunctionReturnType<
 export type QuestionWords = Pick<
 	OpeningQuestion,
 	"text" | "timeOfDay" | "topic"
->;
+> & { comeBack: boolean };
 
 /** The hours are `openingTimeAt`'s (`@xolace/backend/shared`). */
 export const TIME_LABEL: Record<

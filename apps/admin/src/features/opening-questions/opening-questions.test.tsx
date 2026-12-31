@@ -60,6 +60,7 @@ it("adds a question switched off, with the rule for its words in sight", async (
 			"create",
 			{
 				active: false,
+				comeBack: false,
 				text: "What is today asking of you?",
 				timeOfDay: undefined,
 				topic: undefined,
@@ -93,6 +94,7 @@ it("edits the words and leaves the switch and the time alone", async () => {
 	await click("Save");
 	expect(server.run).toHaveBeenLastCalledWith("save", {
 		active: true,
+		comeBack: false,
 		questionId: "q1",
 		text: "What can wait?",
 		timeOfDay: "evening",
@@ -118,4 +120,30 @@ it("offers the first set only while there are no questions", async () => {
 	expect(server.toast.success).toHaveBeenCalledWith(
 		"32 questions loaded, all switched off"
 	);
+});
+
+it("marks a question to come back to, and drops the time and topic it can't have", async () => {
+	render(<OpeningQuestionsScreen />);
+	await click(`Edit “${QUESTION.text}”`);
+	await userEvent.click(
+		screen.getByRole("checkbox", { name: "To come back to" })
+	);
+	expect(screen.queryByLabelText("Time of day")).toBeNull();
+	await click("Save");
+	expect(server.run).toHaveBeenLastCalledWith("save", {
+		active: true,
+		comeBack: true,
+		questionId: "q1",
+		text: QUESTION.text,
+	});
+});
+
+it("offers the set to come back to only while there are none", async () => {
+	const { rerender } = render(<OpeningQuestionsScreen />);
+	server.run.mockResolvedValueOnce(8);
+	await click("Load questions to come back to");
+	expect(server.run).toHaveBeenLastCalledWith("loadComeBackSet", {});
+	server.list = [{ ...QUESTION, comeBack: true }];
+	rerender(<OpeningQuestionsScreen key="loaded" />);
+	expect(screen.queryByText("Load questions to come back to")).toBeNull();
 });

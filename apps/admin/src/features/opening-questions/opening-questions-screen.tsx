@@ -41,6 +41,9 @@ export function OpeningQuestionsScreen() {
 				<PageHeaderHeading>
 					<PageHeaderTitle>Opening questions</PageHeaderTitle>
 					<PageHeaderActions>
+						{questions && !questions.some((q) => q.comeBack) ? (
+							<LoadComeBackSet />
+						) : null}
 						<QuestionDialog
 							onSave={(words) =>
 								runAction(
@@ -58,7 +61,9 @@ export function OpeningQuestionsScreen() {
 				<PageHeaderDescription>
 					What Reflect asks at the top of an empty page. Each person gets one
 					that suits their time of day, and not the same one again for 14 days.
-					With none left, it asks its built-in question.
+					With none left, it asks its built-in question. The ones to come back
+					to are offered at the end of a reflection instead, to keep for next
+					time.
 				</PageHeaderDescription>
 			</PageHeader>
 
@@ -76,6 +81,7 @@ export function OpeningQuestionsScreen() {
 					<TableHeader>
 						<TableRow>
 							<TableHead>Question</TableHead>
+							<TableHead>Asked</TableHead>
 							<TableHead>Time of day</TableHead>
 							<TableHead>Topic</TableHead>
 							<TableHead>On</TableHead>
@@ -97,6 +103,29 @@ export function OpeningQuestionsScreen() {
 
 function LoadFirstSet() {
 	const load = useMutation(api.admin.openingQuestions.loadFirstSet);
+	return <LoadSet label="Load the first set" load={() => load({})} />;
+}
+
+function LoadComeBackSet() {
+	const load = useMutation(api.admin.openingQuestions.loadComeBackSet);
+	return (
+		<LoadSet
+			label="Load questions to come back to"
+			load={() => load({})}
+			variant="outline"
+		/>
+	);
+}
+
+function LoadSet({
+	label,
+	load,
+	variant,
+}: {
+	label: string;
+	load: () => Promise<number>;
+	variant?: "outline";
+}) {
 	const [loading, setLoading] = useState(false);
 	return (
 		<Button
@@ -104,13 +133,14 @@ function LoadFirstSet() {
 			onClick={async () => {
 				setLoading(true);
 				await runAction(
-					() => load({}),
+					load,
 					(count) => `${count} questions loaded, all switched off`
 				);
 				setLoading(false);
 			}}
+			variant={variant}
 		>
-			Load the first set
+			{label}
 		</Button>
 	);
 }
