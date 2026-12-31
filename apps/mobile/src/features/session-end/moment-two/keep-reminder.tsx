@@ -39,15 +39,17 @@ export function KeepReminder() {
 			<View className="flex-1" {...a11yHidden(true)}>
 				<AppText variant="callout">{K.remind}</AppText>
 			</View>
-			<Switch
-				accessibilityLabel={K.remind}
-				ios_backgroundColorClassName="accent-foreground/16"
-				onValueChange={actions.remind}
-				testID="keep-question-remind"
-				trackColorOffClassName="accent-foreground/16"
-				trackColorOnClassName="accent-accent"
-				value={reminder === "on"}
-			/>
+			<View>
+				<Switch
+					accessibilityLabel={K.remind}
+					ios_backgroundColorClassName="accent-foreground/16"
+					onValueChange={actions.remind}
+					testID="keep-question-remind"
+					trackColorOffClassName="accent-foreground/16"
+					trackColorOnClassName="accent-accent"
+					value={reminder === "on"}
+				/>
+			</View>
 		</View>
 	);
 }
