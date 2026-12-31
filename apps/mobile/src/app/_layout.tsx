@@ -35,6 +35,7 @@ import { isPresentedRoute } from "@/features/navigation/presented-routes";
 import { isGroupOpen } from "@/features/navigation/root-gate";
 import { useRootGate } from "@/features/navigation/use-root-gate";
 import { OpeningQuestionsHost } from "@/features/reflect/session/use-opening-questions";
+import { useEarlyToday } from "@/features/today/use-early-today";
 import { useClearWidgetWhileSignedOut } from "@/features/widgets/widget-sync-host";
 import { useCantReachXolace } from "@/lib/connection/use-connection";
 import { useFullContext } from "@/lib/convex/use-full-context";
@@ -122,6 +123,9 @@ const AppContent = () => {
 		context === undefined
 			? undefined
 			: context.profile.onboardingComplete === true;
+	useEarlyToday(
+		isAuthenticated && !accountPending && onboardingComplete !== false
+	);
 	const pathname = usePathname();
 	const updateRequired = useRequiredUpdate();
 	const gate = useRootGate({
