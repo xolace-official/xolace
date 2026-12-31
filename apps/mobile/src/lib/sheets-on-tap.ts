@@ -145,6 +145,18 @@ const holds = (route: Route, name: string): boolean =>
 		? opened(route.state).some((inside) => holds(inside, nameIn(name, inside)))
 		: false);
 
+/** Whether a screen is open, in front or beneath others. */
+export const isOpen = (
+	root: OpenScreens | undefined,
+	name: string,
+	parent = ""
+): boolean =>
+	root !== undefined &&
+	opened(root).some((route) => {
+		const here = nameIn(parent, route);
+		return here === name || isOpen(route.state, name, here);
+	});
+
 const PARAM = /\[(\w+)\]/g;
 
 /** The same screen about the same thing: going there again leaves it as it is. */

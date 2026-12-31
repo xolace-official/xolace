@@ -92,7 +92,8 @@ Indexes the decisions rely on:
 
 Literal unions:
 - **Intents:** `nudge` (was `follow_up`), `gentle_return`, `pattern_nudge`, `milestone`,
-  `kindling_ready`, `domain_unlock`, `achievement`. `affirmation` is no longer an
+  `kindling_ready`, `domain_unlock`, `achievement`, `daily_quote`, `event_check_in`,
+  `kept_question` (the reminder someone asked for; #1393). `affirmation` is no longer an
   intent but `provenance.affirmation`; `streak_milestone` is dead.
 - **`suppressedReason`:** `rate_limit`, `escalation_active` (also used for the 72 h crisis
   hold), `user_inactive`, `toggle_off`, `no_channel`, `account_deleted`,
@@ -155,16 +156,18 @@ The follow-up intent supplies each channel's preview line (see §6); adapters wr
      ([Inbound](https://github.com/xolace-official/xolace/issues/730) §6).
    - After 30 days with no session, `gentle_return`, `pattern_nudge` and
      `kindling_ready` are suppressed (`user_inactive`).
-4. **Per-intent toggle** (`gentleReturn` for `nudge` and `gentle_return`, `patternNudge`,
-   `milestone`, `achievementPushAllowed`, …), the same on every channel.
+4. **Per-intent toggle** (`gentleReturn` for `nudge`, `gentle_return` and
+   `kept_question` (#1393), `patternNudge`, `milestone`, `achievementPushAllowed`, …), the same on every channel.
+   The day before a kept question's reminder, `gentle_return` and `pattern_nudge` aren't
+   made: they share its daily bucket, and someone asked for it (`reminderDueSoon`).
 5. **Type bucket:** the per-type buckets move here from `schedule` unchanged and count
    across channels.
 6. **Quiet window:** an acute `nudge` ignores it. Every other intent gets `sendAt` = the
    window's end; callers stop checking it.
 7. **Pick the channel:** walk the user's channel order and take the first eligible
    channel, consuming its channel bucket. A channel is eligible when all of these hold:
-   - the intent allows it: Telegram takes only `nudge`, `gentle_return` and
-     `pattern_nudge`, acute included; everything else is push-only (a per-intent
+   - the intent allows it: Telegram takes only `nudge`, `gentle_return`,
+     `pattern_nudge` and `kept_question`, acute included; everything else is push-only (a per-intent
      constant in the router);
    - its `outreach_channels` row is `enabled` (missing row = coded default: push
      enabled/free, Telegram **disabled**/free) and the user meets its `plan`;

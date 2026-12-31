@@ -719,6 +719,12 @@ describe("app links", () => {
 		);
 		const app = await t.fetch("/telegram/open/app", { method: "GET" });
 		expect(app.headers.get("Location")).toBe("xolace://");
+		const kept = await t.fetch(`/telegram/open/kept/${"k".repeat(32)}`, {
+			method: "GET",
+		});
+		expect(kept.headers.get("Location")).toBe(
+			`xolace://reflect?kept=${"k".repeat(32)}`
+		);
 		const other = await t.fetch("/telegram/open/https:evil", {
 			method: "GET",
 		});

@@ -14,6 +14,7 @@ export const STATE: SessionEnd["state"] = {
 	late: false,
 	letterTile: null,
 	parts: PARTS,
+	question: null,
 	ready: true,
 	slot: {
 		kindlingReady: true,
@@ -30,6 +31,16 @@ export const STATE: SessionEnd["state"] = {
 		weekOpen: false,
 	},
 	words: "I hold everything together, and nobody sees how tired that makes me.",
+};
+
+export const KEEP: SessionEnd["state"] = {
+	...STATE,
+	question: {
+		kept: false,
+		reminder: "off",
+		replaces: false,
+		text: "What would you like to make more room for?",
+	},
 };
 
 const DAY_MS = 86_400_000;

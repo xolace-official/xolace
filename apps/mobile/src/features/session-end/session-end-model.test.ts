@@ -5,6 +5,7 @@ import {
 	endSafeguard,
 	type NextInput,
 	nextKey,
+	reminderOf,
 } from "./session-end-model";
 
 const LETTER = /letter/;
@@ -68,5 +69,40 @@ describe("the letters' slot and the safeguard", () => {
 		expect(endLetterOffer(STEADY, undefined, offer)).toBeUndefined();
 		expect(offer).not.toHaveBeenCalled();
 		expect(endSafeguard(null, null)).toBe(true);
+	});
+});
+
+describe("the reminder of a question they kept", () => {
+	it.each<[string, string[], boolean | undefined, string | null]>([
+		["offers one where a push can land", ["push"], true, "off"],
+		[
+			"never promises one this phone won't show",
+			["push"],
+			false,
+			"out-of-reach",
+		],
+		["says nothing until the phone has answered", ["push"], undefined, null],
+		[
+			"counts on Telegram whatever the phone says",
+			["push", "telegram"],
+			false,
+			"off",
+		],
+		["never promises one Xolace can't send", [], true, "out-of-reach"],
+	])("%s", (_, remindBy, allowed, expected) => {
+		const question = { remindable: true, remindBy, reminder: false };
+		expect(reminderOf(question, allowed)).toBe(expected);
+	});
+
+	it("says nothing once asking for one would bring none", () => {
+		for (const remindBy of [["push"], []]) {
+			const question = { remindable: false, remindBy, reminder: false };
+			expect(reminderOf(question, true)).toBeNull();
+		}
+	});
+
+	it("can always be turned off again", () => {
+		const question = { remindable: false, remindBy: [], reminder: true };
+		expect(reminderOf(question, false)).toBe("on");
 	});
 });

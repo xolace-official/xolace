@@ -13,11 +13,13 @@ import { useNavigationContainerRef, usePathname } from "expo-router";
 import { useEffect, useEffectEvent, useState } from "react";
 import { Platform } from "react-native";
 import { showWaits } from "@/lib/connect-notice";
+import { opensKeptLinks } from "@/lib/kept-link";
 import { markNotificationTap } from "@/lib/last-notification-tap";
 import { makeWay } from "@/lib/make-way";
 import { sendRoute } from "@/lib/navigation-gate";
 import { suppressedInForeground } from "@/lib/notification-suppression";
 import {
+	type NotificationTapPlan,
 	notificationTapPlan,
 	subscribeToNotificationTaps,
 } from "@/lib/notification-tap";
@@ -96,7 +98,7 @@ export function useNotifications() {
 	const pathname = usePathname();
 	const pathnameNow = useEffectEvent(() => pathname);
 
-	// biome-ignore lint/plugin/no-unreasoned-effect: subscribes to notification taps while signed in.
+	// biome-ignore lint/plugin/no-unreasoned-effect: subscribes to notification taps, and a kept question's link, while signed in.
 	useEffect(() => {
 		if (!isSignedIn) {
 			return;
@@ -106,7 +108,31 @@ export function useNotifications() {
 		// would take the whole protected layout down; it tolerates only the listener.
 		const native = Platform.OS !== "web";
 
-		return subscribeToNotificationTaps(
+		// Through the gate: a tap that lands while the app lock covers opens after unlock.
+		const open = ({ closes, navigation }: NotificationTapPlan) => {
+			if (navigation) {
+				sendRoute({
+					...navigation,
+					// In the router's queue ahead of the screen, so both are one change: a screen opened while
+					// iOS is still closing a sheet is dropped.
+					before: () =>
+						makeWay(closes ?? [], (pop) => navigationRef.dispatch(pop)),
+				});
+			}
+		};
+
+		const stopLinks = opensKeptLinks((keptId) =>
+			open(
+				notificationTapPlan(
+					{ keptId, type: "gentle_return" },
+					null,
+					Date.now(),
+					pathnameNow(),
+					navigationRef.getRootState()
+				)
+			)
+		);
+		const stopTaps = subscribeToNotificationTaps(
 			{
 				clear: native ? clearLastNotificationResponse : () => undefined,
 				getLast: native ? getLastNotificationResponse : () => null,
@@ -139,18 +165,13 @@ export function useNotifications() {
 				if (plan.waits) {
 					showWaits(plan.waits, { silent: isMicrophoneOpen(screens) });
 				}
-				// Through the gate: a tap that lands while the app lock covers opens after unlock.
-				if (plan.navigation) {
-					sendRoute({
-						...plan.navigation,
-						// In the router's queue ahead of the screen, so both are one change: a screen opened while
-						// iOS is still closing a sheet is dropped.
-						before: () =>
-							makeWay(plan.closes ?? [], (pop) => navigationRef.dispatch(pop)),
-					});
-				}
+				open(plan);
 			}
 		);
+		return () => {
+			stopLinks();
+			stopTaps();
+		};
 	}, [isSignedIn, markResultedInSession, navigationRef, setLastNotification]);
 
 	return { expoPushToken };

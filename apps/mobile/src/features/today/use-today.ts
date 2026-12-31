@@ -13,6 +13,7 @@ import { useDraftWaiting } from "@/lib/reflect-send";
 import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 import { usePushOnce } from "@/lib/use-push-once";
 import { useFinding } from "./finding/use-finding";
+import { useKeptQuestion } from "./kept/use-kept-question";
 import { useRekindle } from "./rekindle/use-rekindle";
 import type { Today } from "./today-data";
 import {
@@ -133,6 +134,7 @@ export function useTodayData(): Today {
 	const moduleActions = useTodayActions();
 	const { offer: rekindle, rekindle: spendSaver } = useRekindle();
 	const finding = useFinding(now);
+	const { choose, kept, letGo, turnOffReminder } = useKeptQuestion();
 
 	const pushOnce = usePushOnce();
 	const pressOnce = (push: () => void) =>
@@ -145,7 +147,13 @@ export function useTodayData(): Today {
 		actions: {
 			...moduleActions,
 			answerFinding: finding.answer,
+			answerKept: () =>
+				pressOnce(() => {
+					choose();
+					router.push(REFLECT);
+				}),
 			dismissFinding: finding.dismiss,
+			letGoKept: letGo,
 			markPlusLineSeen: plusLine.markSeen,
 			openDoor: (door) => pushOnce(() => router.push(DOOR_HREF[door])),
 			openHelp: () => router.push("/crisis-resources"),
@@ -159,6 +167,7 @@ export function useTodayData(): Today {
 			seeKindlingPlus: () =>
 				pressOnce(() => usePaywall.getState().open("kindling")),
 			talkForKindling: () => pressOnce(() => router.push(DOOR_HREF.talk)),
+			turnOffReminder,
 		},
 		state: {
 			campfire,
@@ -174,6 +183,7 @@ export function useTodayData(): Today {
 			findingDue: finding.due,
 			greeting,
 			intro,
+			kept,
 			kindling,
 			kindlingEmpty,
 			kindlingPlusLine: plusLine.shows,

@@ -48,8 +48,8 @@ const NOTHING = { held: null, passed: null, seen: null };
  * The opening their words are written under. It stays with the words, and in the
  * saved draft, until they are sent: only a question they chose to answer since
  * replaces it. With nothing written, or their words cleared, it is what they are
- * looking at, until they bring something else, or come back to the app in another
- * part of the day. `ask` puts another question there, over their words too.
+ * looking at, until they bring something else, a kept question turns out to be gone,
+ * or they come back to the app in another part of the day. `ask` puts another question there, over their words too.
  */
 export function useHeldOpening({
 	asked,
@@ -59,6 +59,7 @@ export function useHeldOpening({
 	nothingNew,
 	part,
 	pickedAt,
+	pickHeld = false,
 	unsent,
 }: {
 	/** The question Reflect would ask now. Words already there never get a line. */
@@ -75,6 +76,8 @@ export function useHeldOpening({
 	part: string;
 	/** Tells one pick from another. Never compared as a time: clocks move back. */
 	pickedAt: number | undefined;
+	/** That pick can't be asked over their words: it is held back for now, or a reminder brought it. */
+	pickHeld?: boolean;
 	/** The words are still a draft, even with an open session on screen. */
 	unsent: boolean;
 }): { ask: (question: Opening) => void; opening: Opening } {
@@ -101,12 +104,16 @@ export function useHeldOpening({
 			? restore()
 			: (held ?? { opening: seen ?? current, pickedAt });
 		if (pickedAt !== undefined && pickedAt !== held.pickedAt) {
-			held = { opening: asked, pickedAt };
+			held = { opening: pickHeld ? held.opening : asked, pickedAt };
 		}
 		seen = held.opening;
 		passed = sameOpening(passed, current) ? passed : current;
 	} else {
 		held = null;
+		// Let go, replaced or held back since they saw it: it can't be answered any more.
+		if (seen?.source === "kept" && !sameOpening(seen, asked)) {
+			seen = null;
+		}
 		if (!nothingNew && returns !== stored.returns && part !== stored.seenIn) {
 			seen = null;
 		}

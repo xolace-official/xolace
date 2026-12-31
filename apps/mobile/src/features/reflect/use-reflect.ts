@@ -34,6 +34,7 @@ import {
 	waitStageOf,
 } from "./reflect-model";
 import { reportFailure } from "./session/report-failure";
+import { useChosen } from "./session/use-chosen";
 import { useHeldOpening } from "./session/use-held-opening";
 import { useLanding } from "./session/use-landing";
 import { useMirrorVersions } from "./session/use-mirror-versions";
@@ -71,7 +72,7 @@ export function useReflectData(): ReflectValue {
 	const setTextureSet = useAppStore((st) => st.setTextureSetId);
 	const posthog = usePostHog();
 	const replySeed = useAppStore((st) => st.replySeed);
-	const pending = useAppStore((st) => st.pendingEventPrompt);
+	const { chosen, pickedAt } = useChosen();
 	const sheetOpen = useAppStore((st) => st.homeSheetOpen);
 	const submitFeedback = useMutation(api.feedback.submit);
 	const audio = useMirrorAudio(m.sessionId);
@@ -127,7 +128,6 @@ export function useReflectData(): ReflectValue {
 		: null;
 	const shownLines = versions.mv === 2 && revised ? revised : first;
 	const paired = pairPhrases(scaffold ? "" : sent, shownLines);
-	const chosen = pending && pending.expiresAt > Date.now() ? pending : null;
 	const left = useLeftToAsk(late);
 	const looking = stage === "write";
 	const part = useDayPart(late);
@@ -144,7 +144,8 @@ export function useReflectData(): ReflectValue {
 		looking,
 		nothingNew: left.noDefault && current.source === "default",
 		part,
-		pickedAt: chosen?.pickedAt,
+		pickedAt,
+		pickHeld: chosen === null || chosen.yieldsToWords === true,
 		unsent: s.unsent || s.heldSend !== null || WRITE_SCREENS.has(s.screen),
 	});
 	// A session being picked up again passes through "write" before its own screen.

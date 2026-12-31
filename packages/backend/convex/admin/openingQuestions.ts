@@ -1,7 +1,8 @@
 import { ConvexError, type Infer, v } from "convex/values";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { adminMutation, adminQuery } from "../lib/adminAuth";
 import { OPENING_QUESTION_MAX_CHARS, openingQuestionLine } from "../lib/shared";
+import { COME_BACK_SET } from "../openingQuestions/comeBackSet";
 import { FIRST_SET } from "../openingQuestions/firstSet";
 import {
 	openingTimeValidator,
@@ -11,6 +12,8 @@ import { ADMIN_LIST_LIMIT } from "./edits";
 
 const questionFieldsValidator = v.object({
 	active: v.boolean(),
+	/** For coming back to. Absent: an edit leaves it as it is. */
+	comeBack: v.optional(v.boolean()),
 	text: v.string(),
 	timeOfDay: v.optional(openingTimeValidator),
 	topic: v.optional(openingTopicValidator),
@@ -24,11 +27,10 @@ const questionRow = questionFieldsValidator.extend({
 
 /** On one line, 1 to 120 characters as a person counts them. */
 function checked({
+	comeBack,
 	text,
 	...rest
-}: Infer<typeof questionFieldsValidator>): Infer<
-	typeof questionFieldsValidator
-> {
+}: Infer<typeof questionFieldsValidator>) {
 	const { length, line } = openingQuestionLine(text);
 	if (length === 0) {
 		throw new ConvexError("A question needs its words");
@@ -38,7 +40,16 @@ function checked({
 			`A question is at most ${OPENING_QUESTION_MAX_CHARS} characters`
 		);
 	}
-	return { ...rest, text: line };
+	if (comeBack && (rest.timeOfDay || rest.topic)) {
+		throw new ConvexError(
+			"A question to come back to has no time of day or topic"
+		);
+	}
+	return {
+		...rest,
+		comeBack: comeBack ? (true as const) : undefined,
+		text: line,
+	};
 }
 
 const stamp = (ctx: MutationCtx & { identity: { subject: string } }) => ({
@@ -81,12 +92,17 @@ export const save = adminMutation({
 		questionId: v.id("opening_questions"),
 	},
 	handler: async (ctx, { questionId, ...fields }) => {
-		const { active, text, timeOfDay, topic } = checked(fields);
-		if (!(await ctx.db.get("opening_questions", questionId))) {
+		const saved = await ctx.db.get("opening_questions", questionId);
+		if (!saved) {
 			throw new ConvexError("This question doesn't exist");
 		}
+		const { active, comeBack, text, timeOfDay, topic } = checked({
+			...fields,
+			comeBack: fields.comeBack ?? saved.comeBack,
+		});
 		await ctx.db.patch("opening_questions", questionId, {
 			active,
+			comeBack,
 			text,
 			timeOfDay,
 			topic,
@@ -113,11 +129,17 @@ export const setActive = adminMutation({
 	returns: v.null(),
 });
 
-/** Adds the first set, all switched off. Only into an empty list, so twice adds them once. */
+const anyQuestion = (ctx: QueryCtx, comeBack: true | undefined) =>
+	ctx.db
+		.query("opening_questions")
+		.withIndex("by_comeBack_and_active", (q) => q.eq("comeBack", comeBack))
+		.first();
+
+/** Adds the first set, all switched off. Only while there are no ordinary questions, so twice adds them once. */
 export const loadFirstSet = adminMutation({
 	args: {},
 	handler: async (ctx) => {
-		if (await ctx.db.query("opening_questions").first()) {
+		if (await anyQuestion(ctx, undefined)) {
 			throw new ConvexError("There are questions here already");
 		}
 		// The list is newest first, so the last one in is the first one read.
@@ -128,6 +150,24 @@ export const loadFirstSet = adminMutation({
 			});
 		}
 		return FIRST_SET.length;
+	},
+	returns: v.number(),
+});
+
+/** Adds the set to come back to, all switched off. Only while there are none, so twice adds them once. */
+export const loadComeBackSet = adminMutation({
+	args: {},
+	handler: async (ctx) => {
+		if (await anyQuestion(ctx, true)) {
+			throw new ConvexError("There are questions to come back to already");
+		}
+		for (const text of [...COME_BACK_SET].reverse()) {
+			await ctx.db.insert("opening_questions", {
+				...checked({ active: false, comeBack: true, text }),
+				...stamp(ctx),
+			});
+		}
+		return COME_BACK_SET.length;
 	},
 	returns: v.number(),
 });

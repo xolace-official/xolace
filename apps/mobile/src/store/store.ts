@@ -48,15 +48,29 @@ export interface PendingEventPrompt {
 	eventId?: Id<"monthlyEvents">;
 	expiresAt: number;
 	fromEntryId?: Id<"library_entries">;
+	keptId?: Id<"kept_questions">;
 	label?: string;
 	/** When they chose to answer it; unset if they only read it. A new one replaces a draft's opening. */
 	pickedAt?: number;
 	text: string;
+	/** Whose it is. An older app saved none: that one is nobody's. */
+	userId?: string;
+	/** A reminder brought it, not a choice made here: words already written keep their question. */
+	yieldsToWords?: boolean;
 }
+
+/** The question waiting for this account. Signing out leaves it, for when they come back. */
+export const pendingPromptOf = (
+	prompt: PendingEventPrompt | null,
+	userId: string | null | undefined
+): PendingEventPrompt | null =>
+	prompt && userId && prompt.userId === userId ? prompt : null;
 
 interface TogglesSlice {
 	bridgeIntroSeen: boolean;
 	chatEnabledCached: boolean;
+	/** Drops the question waiting for this account, never another's. */
+	clearPendingPrompt: (userId: string | null | undefined) => void;
 	dictationUpsellSeen: boolean;
 	libraryIntroSeen: boolean;
 	musicIntroSeen: boolean;
@@ -147,6 +161,12 @@ export const useAppStore = create<AppState>()(
 
 				bridgeIntroSeen: false,
 				chatEnabledCached: false,
+				clearPendingPrompt: (userId) =>
+					set((s) =>
+						pendingPromptOf(s.pendingEventPrompt, userId)
+							? { pendingEventPrompt: null }
+							: {}
+					),
 
 				colorThemeId: "default",
 

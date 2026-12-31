@@ -18,7 +18,9 @@ export const outreachIntentValidator = v.union(
 	 * Around an upcoming event in the user's memory. Made from a memory item's
 	 * check-in candidate.
 	 */
-	v.literal("event_check_in")
+	v.literal("event_check_in"),
+	/** The one reminder someone asked for about the question they kept. */
+	v.literal("kept_question")
 );
 export type OutreachIntent = Infer<typeof outreachIntentValidator>;
 
@@ -174,6 +176,10 @@ export const outreachMomentValidator = v.union(
 	}),
 	v.object({ kind: v.literal("domain_unlock"), sessionId: v.id("sessions") }),
 	v.object({ kind: v.literal("daily_quote"), quoteId: v.id("daily_quotes") }),
+	v.object({
+		keptId: v.id("kept_questions"),
+		kind: v.literal("kept_question"),
+	}),
 	v.object({
 		cameBackFrom: v.optional(v.number()),
 		// An event check-in's (#1249): delivering it opens a card for this day.

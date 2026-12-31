@@ -31,6 +31,11 @@ export const openingQuestionsTables = {
 	 */
 	opening_questions: defineTable({
 		active: v.boolean(),
+		/**
+		 * One to keep at the end of a reflection (`keptQuestions/offer.ts`), never picked
+		 * as an ordinary one. It has no time or topic: it waits until they come back.
+		 */
+		comeBack: v.optional(v.literal(true)),
 		/** The Clerk id of the staff member who last saved it. */
 		editedBy: v.string(),
 		text: v.string(),
@@ -39,9 +44,11 @@ export const openingQuestionsTables = {
 		/** Absent: it suits anyone. One with a topic is never picked as a general one. */
 		topic: v.optional(openingTopicValidator),
 		updatedAt: v.number(),
-	}).index("by_active_and_topic_and_timeOfDay", [
-		"active",
-		"topic",
-		"timeOfDay",
-	]),
+	})
+		.index("by_active_and_topic_and_timeOfDay", [
+			"active",
+			"topic",
+			"timeOfDay",
+		])
+		.index("by_comeBack_and_active", ["comeBack", "active"]),
 };

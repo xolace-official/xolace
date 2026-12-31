@@ -11,6 +11,7 @@ import { toast } from "@/components/shared/toast";
 import { sendRoute } from "@/lib/navigation-gate";
 import { renderHook } from "@/lib/test/mount-hook";
 import { NOTICE_MS } from "./connect-notice";
+import { openKeptLink } from "./kept-link";
 import { useNotifications } from "./use-notifications";
 
 // Files in a worker share loaded modules, which keep the mocks they loaded with.
@@ -175,4 +176,29 @@ it.each([
 		"There's an answer in Connect",
 		expect.objectContaining({ silent: true })
 	);
+});
+
+it("opens a kept question's link as its reminder's push would", () => {
+	const link = "xolace://reflect?kept=k1";
+	const href = { params: { kept: "k1" }, pathname: "/reflect" };
+	for (const held of ["crisis-resources", "talk"]) {
+		phone.open = held;
+		expect(openKeptLink(link)).toBe(true);
+	}
+	expect(sendRoute).not.toHaveBeenCalled();
+
+	phone.open = "(tabs)";
+	openKeptLink(link);
+	expect(sendRoute).toHaveBeenLastCalledWith(
+		expect.objectContaining({ action: "navigate", href })
+	);
+	phone.beneath = ["reflect"];
+	phone.open = "settings";
+	openKeptLink(link);
+	expect(sendRoute).toHaveBeenLastCalledWith(
+		expect.objectContaining({ action: "dismissTo", href })
+	);
+
+	hook.unmount();
+	expect(openKeptLink(link)).toBe(false);
 });

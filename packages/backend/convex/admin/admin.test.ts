@@ -233,6 +233,7 @@ const SAMPLE_ARGS: Record<string, Record<string, unknown>> = {
 	"admin/monthlyEvents:setImage": { imageStorageId: "1_storage", slug: "x" },
 	"admin/openingQuestions:create": { active: false, text: "x" },
 	"admin/openingQuestions:list": {},
+	"admin/openingQuestions:loadComeBackSet": {},
 	"admin/openingQuestions:loadFirstSet": {},
 	"admin/openingQuestions:save": {
 		active: false,

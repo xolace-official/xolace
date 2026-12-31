@@ -89,6 +89,13 @@ export const COPY = {
 			name ? `Good morning, ${name}` : "Good morning",
 	} satisfies Record<HeaderPart, (name: string | null) => string>,
 	help: "Get help now",
+	kept: {
+		answer: "Reflect on it",
+		label: "The question you kept",
+		letGo: "Let it go",
+		reminder: "You asked for a reminder.",
+		reminderOff: "Turn it off",
+	},
 	kindling: {
 		a11y: {
 			count: (k: number, n: number) => `${k} of ${n} tended`,

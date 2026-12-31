@@ -22,7 +22,8 @@ export function appLink(target: AppLinkTarget): string {
 
 const NEXT_STEP_PATH = "check-in/";
 const CHECK_IN_PATH = "card/";
-const CARD_ID = /^[A-Za-z0-9_-]{16,64}$/;
+const KEPT_PATH = "kept/";
+const ID = /^[A-Za-z0-9_-]{16,64}$/;
 
 export function nextStepLink(cardId: Id<"follow_up_cards">): string {
 	return siteLink(APP_LINK_PATH_PREFIX, `${NEXT_STEP_PATH}${cardId}`);
@@ -31,6 +32,11 @@ export function nextStepLink(cardId: Id<"follow_up_cards">): string {
 /** An event check-in's card, still to answer in the app's check-in. */
 export function checkInLink(cardId: Id<"follow_up_cards">): string {
 	return siteLink(APP_LINK_PATH_PREFIX, `${CHECK_IN_PATH}${cardId}`);
+}
+
+/** Reflect, with the question they kept, on a build that knows `kept`. */
+export function keptQuestionLink(keptId: Id<"kept_questions">): string {
+	return siteLink(APP_LINK_PATH_PREFIX, `${KEPT_PATH}${keptId}`);
 }
 
 /**
@@ -44,13 +50,15 @@ const nextStepTarget = (cardId: string) =>
 function pathOf(target: string): string | null {
 	if (target.startsWith(NEXT_STEP_PATH)) {
 		const cardId = target.slice(NEXT_STEP_PATH.length);
-		return CARD_ID.test(cardId) ? nextStepTarget(cardId) : null;
+		return ID.test(cardId) ? nextStepTarget(cardId) : null;
 	}
 	if (target.startsWith(CHECK_IN_PATH)) {
 		const cardId = target.slice(CHECK_IN_PATH.length);
-		return CARD_ID.test(cardId)
-			? `check-in?cardId=${cardId}&from=telegram`
-			: null;
+		return ID.test(cardId) ? `check-in?cardId=${cardId}&from=telegram` : null;
+	}
+	if (target.startsWith(KEPT_PATH)) {
+		const keptId = target.slice(KEPT_PATH.length);
+		return ID.test(keptId) ? `reflect?kept=${keptId}` : null;
 	}
 	return isTarget(target) ? TARGETS[target] : null;
 }

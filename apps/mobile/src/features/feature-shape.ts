@@ -180,6 +180,7 @@ export function backendCallsOutsideDataHooks(graph: ImportGraph): string[] {
 }
 
 const DEV_BRIDGES = new Set([
+	"dev/follow-up-pill.tsx",
 	"dev/letters-slots.ts",
 	"dev/session-end-slots.tsx",
 ]);

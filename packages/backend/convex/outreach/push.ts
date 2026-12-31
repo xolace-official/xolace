@@ -24,7 +24,10 @@ export function legacyNotificationType(
 		return "affirmation";
 	}
 	// New since shipped builds: they land a gentle return on home.
-	if (outreach.intent === "event_check_in") {
+	if (
+		outreach.intent === "event_check_in" ||
+		outreach.intent === "kept_question"
+	) {
 		return "gentle_return";
 	}
 	return outreach.intent;
@@ -74,6 +77,12 @@ export const pushAdapter: Omit<MutationAdapter, "pool"> = {
 				? { cardId: outreach.followUpId }
 				: {};
 
+		// Opens Reflect with the question. A build from before it reads a gentle return, and opens Today.
+		const keptTap =
+			outreach.moment?.kind === "kept_question"
+				? { keptId: outreach.moment.keptId }
+				: {};
+
 		const reached = await sendPushToProfile(ctx, {
 			emotionalProfileId: outreach.emotionalProfileId,
 			...((await hintStands(ctx, outreach, now)) && {
@@ -82,7 +91,13 @@ export const pushAdapter: Omit<MutationAdapter, "pool"> = {
 			notification: {
 				body: outreach.content.body,
 				channelId: NUDGE_NOTIFICATION_SOUND.channelId,
-				data: { logId: notificationLogId, type, ...quoteTap, ...checkInTap },
+				data: {
+					logId: notificationLogId,
+					type,
+					...quoteTap,
+					...checkInTap,
+					...keptTap,
+				},
 				// iOS reads the sound off the payload; Android ignores it and takes the
 				// sound from the channel. Sending both covers the two platforms in one
 				// call. Deliberately not the `default` channel — that one exists

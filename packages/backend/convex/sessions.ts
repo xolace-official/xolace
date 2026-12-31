@@ -11,6 +11,8 @@ import {
 } from "./_generated/server";
 import { awardAchievement } from "./achievements/award";
 import { memoryConnected } from "./ai/routing";
+import { countAnswered, spendKept } from "./keptQuestions/keep";
+import { keptQuestionsEnabled } from "./keptQuestions/switch";
 import { requireAuth, requireSessionOwnership } from "./lib/auth";
 import { deriveClaimStrength } from "./lib/claimStrength";
 import {
@@ -165,6 +167,13 @@ async function finalizeCompletion(
 			: {}),
 	});
 
+	// No follow-up workflow runs for one left behind, so nothing else settles its offer.
+	if (opts.stranded && !requiresFollowUp && keptQuestionsEnabled()) {
+		await ctx.scheduler.runAfter(0, internal.keptQuestions.offer.settle, {
+			sessionId: session._id,
+		});
+	}
+
 	await ctx.scheduler.runAfter(
 		0,
 		internal.jobs.profileStats.updateAfterSession,
@@ -188,6 +197,7 @@ async function finalizeCompletion(
 	}
 
 	await finalizeFollowUp(ctx, session, requiresFollowUp);
+	await countAnswered(ctx, session);
 }
 
 async function applyPostSessionFeedback(
@@ -350,6 +360,7 @@ export const submitInput = mutation({
 			timeOfDay: getTimeOfDay(now),
 			updatedAt: now.getTime(),
 		});
+		await spendKept(ctx, session);
 
 		await ctx.scheduler.runAfter(0, internal.ai.process.generateMirror, {
 			rawText,
@@ -692,6 +703,7 @@ export const abandon = mutation({
 		});
 
 		await finalizeFollowUp(ctx, session, abandonRequiresFollowUp(session));
+		await countAnswered(ctx, session);
 
 		return null;
 	},
@@ -987,6 +999,8 @@ export const deliverMirror = internalMutation({
 		),
 		sessionId: v.id("sessions"),
 		toneUsed: mirrorToneValidator,
+		/** Whether the words just added went unread. Absent when none were. */
+		wordsUnread: v.optional(v.boolean()),
 	},
 	handler: async (ctx, args) => {
 		const session = await ctx.db.get("sessions", args.sessionId);
@@ -1013,6 +1027,9 @@ export const deliverMirror = internalMutation({
 				: {}),
 			...(args.requiresFollowUp ? { requiresFollowUp: true } : {}),
 			...(args.gapNamed ? { gapNamed: true } : {}),
+			...(args.wordsUnread === undefined
+				? {}
+				: { wordsUnread: args.wordsUnread }),
 			updatedAt: Date.now(),
 		});
 		if (
@@ -1291,6 +1308,7 @@ export const checkAbandoned = internalMutation({
 						session,
 						abandonRequiresFollowUp(session)
 					);
+					await countAnswered(ctx, session);
 				}
 			}
 		}

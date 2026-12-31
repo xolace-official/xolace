@@ -68,6 +68,7 @@ const CHANNEL_INTENTS: Record<OutreachChannel, ReadonlySet<OutreachIntent>> = {
 		"achievement",
 		"daily_quote",
 		"event_check_in",
+		"kept_question",
 	]),
 	telegram: new Set<OutreachIntent>([
 		"nudge",
@@ -75,6 +76,7 @@ const CHANNEL_INTENTS: Record<OutreachChannel, ReadonlySet<OutreachIntent>> = {
 		"pattern_nudge",
 		"daily_quote",
 		"event_check_in",
+		"kept_question",
 	]),
 };
 

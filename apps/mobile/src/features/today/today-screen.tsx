@@ -19,6 +19,7 @@ import { CampfireCard } from "./campfire/campfire-card";
 import { FindingCard } from "./finding/finding-card";
 import { TodayHeader } from "./header/today-header";
 import { ReflectCard } from "./hero/reflect-card";
+import { KeptCard } from "./kept/kept-card";
 import { KindlingCard } from "./kindling/kindling-card";
 import { LateModules } from "./late/late-modules";
 import { MomentsSection } from "./moments/moments-section";
@@ -76,7 +77,7 @@ export function TodayScreen({ pill, revealed = true }: Props) {
 					}}
 					contentInsetAdjustmentBehavior="never"
 					onScroll={onScroll}
-					scrollEnabled={!late}
+					scrollEnabled={!late || Boolean(state.kept)}
 					scrollEventThrottle={16}
 					showsVerticalScrollIndicator={false}
 				>
@@ -142,6 +143,9 @@ function TodayBody({ flameClock, pill, revealed, ...frame }: BodyProps) {
 			{/* Until Today's data arrives the modules draw their own placeholders; once Xolace
 			can't be reached, one message stands in for them. */}
 			<Loading loaded={state.ready}>
+				<TodaySlot>
+					<KeptCard />
+				</TodaySlot>
 				{late ? (
 					<LateModules />
 				) : (

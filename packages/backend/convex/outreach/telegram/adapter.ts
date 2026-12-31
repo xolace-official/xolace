@@ -6,7 +6,7 @@ import { onCheckInDay } from "../../followUps/eventCheckIn";
 import type { ActionAdapter } from "../adapters";
 import { ChannelError } from "../channelError";
 import { quietWindowEndsAt } from "../quietWindow";
-import { appLink } from "./appLinks";
+import { appLink, keptQuestionLink } from "./appLinks";
 import { telegramConfigured } from "./bot";
 import {
 	botApi,
@@ -80,7 +80,17 @@ async function prepare(
 		return {
 			...base,
 			reply_markup: {
-				inline_keyboard: [[{ text: OPEN_XOLACE_BUTTON, url: appLink("app") }]],
+				inline_keyboard: [
+					[
+						{
+							text: OPEN_XOLACE_BUTTON,
+							url:
+								outreach.moment?.kind === "kept_question"
+									? keptQuestionLink(outreach.moment.keptId)
+									: appLink("app"),
+						},
+					],
+				],
 			},
 			text: outreach.variants?.telegram?.body ?? outreach.content.body,
 		};

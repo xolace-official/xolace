@@ -116,9 +116,11 @@ vi.mock("@/lib/haptics", () => ({ playSoftPress: vi.fn() }));
 vi.mock("@/lib/tool-use/use-mark-tool-used", () => ({
 	useMarkToolUsed: () => vi.fn(),
 }));
-vi.mock("@/store/store", () => {
+vi.mock("@/store/store", async (original) => {
+	const { pendingPromptOf } = await original<typeof import("@/store/store")>();
 	const useAppStore = (pick: (s: object) => unknown) => pick(app.store);
 	return {
+		pendingPromptOf,
 		useAppStore: Object.assign(useAppStore, { getState: () => app.store }),
 	};
 });
@@ -183,13 +185,13 @@ beforeEach(async () => {
 	app.waiting = undefined;
 	app.waitingFor = null;
 	app.store = {
+		clearPendingPrompt: () => {
+			app.store.pendingEventPrompt = null;
+		},
 		clearReplySeed: vi.fn(),
 		pendingEventPrompt: null,
 		replySeed: null,
 		setHomeComposing: vi.fn(),
-		setPendingEventPrompt: (prompt: unknown) => {
-			app.store.pendingEventPrompt = prompt;
-		},
 		textureSetId: "flat",
 	};
 	await zustandJSONStorage.removeItem(DRAFT);
@@ -876,7 +878,120 @@ describe("ask me something else", () => {
 		expiresAt: Date.now() + 86_400_000,
 		pickedAt: 5,
 		text: "Who do you call?",
+		userId: "user_1",
 		...more,
+	});
+
+	const DEFAULT = "What’s sitting with you right now?";
+
+	it("keeps a chosen question for whoever chose it, through someone else's turn", async () => {
+		app.store.pendingEventPrompt = chosen();
+		app.userId = "user_2";
+		await open();
+		expect(state().prompt).toBe(DEFAULT);
+		write("long day");
+		await send();
+		expect(sentUnder()).toMatchObject({ opening: { source: "default" } });
+		app.userId = "user_1";
+		noteSignedIn("user_1");
+		await open();
+		expect(state().prompt).toBe("Who do you call?");
+	});
+
+	it("asks nobody a question an older app saved with no name on it", async () => {
+		app.store.pendingEventPrompt = chosen({ userId: undefined });
+		await open();
+		expect(state().prompt).toBe(DEFAULT);
+	});
+
+	const KEPT = "keptQuestions/keep:get";
+	const keptOne = () =>
+		chosen({ eventId: undefined, keptId: "k1", text: "What changed?" });
+
+	it("sends a kept question as one, and is done with it", async () => {
+		app.store.pendingEventPrompt = keptOne();
+		await open({ [ACTIVE]: null, [KEPT]: { keptId: "k1" } });
+		expect(state().prompt).toBe("What changed?");
+		write("a lot");
+		await send();
+		expect(sentUnder()).toMatchObject({
+			opening: { ref: "k1", source: "kept", text: "What changed?" },
+		});
+		expect(app.store.pendingEventPrompt).toBeNull();
+	});
+
+	it.each([
+		["let go, or switched off", null],
+		["replaced", { keptId: "k2" }],
+	])("doesn't ask a kept question since %s", async (_, answered) => {
+		app.store.pendingEventPrompt = keptOne();
+		await open({ [ACTIVE]: null, [KEPT]: answered });
+		expect(state().prompt).toBe(DEFAULT);
+	});
+
+	it("replaces a kept question it learns late is gone, but never over their words", async () => {
+		app.store.pendingEventPrompt = keptOne();
+		await open();
+		expect(state().prompt).toBe("What changed?");
+		await answer({ [KEPT]: null });
+		expect(state().prompt).toBe(DEFAULT);
+
+		await open();
+		expect(state().prompt).toBe("What changed?");
+		write("a lot");
+		await answer({ [KEPT]: null });
+		expect(state().prompt).toBe("What changed?");
+		write("");
+		expect(state().prompt).toBe(DEFAULT);
+	});
+
+	it.each(["Reflect still open", "the draft reopened"])(
+		"never puts a kept question back over words written while it was held back, with %s",
+		async (how) => {
+			app.store.pendingEventPrompt = keptOne();
+			await open({ [ACTIVE]: null, [KEPT]: null });
+			write("a lot");
+			if (how === "the draft reopened") {
+				await open({ [ACTIVE]: null, [KEPT]: { keptId: "k1" } });
+			} else {
+				await answer({ [KEPT]: { keptId: "k1" } });
+			}
+			expect(state()).toMatchObject({ prompt: DEFAULT, text: "a lot" });
+			await send();
+			expect(sentUnder()).toMatchObject({ opening: { text: DEFAULT } });
+		}
+	);
+
+	it("leaves a draft's question alone when a pick made since is held back", async () => {
+		app.store.pendingEventPrompt = chosen();
+		await open();
+		write("a lot");
+		app.store.pendingEventPrompt = { ...keptOne(), pickedAt: 6 };
+		await open({ [ACTIVE]: null, [KEPT]: null });
+		const theirs = { prompt: "Who do you call?", text: "a lot" };
+		expect(state()).toMatchObject(theirs);
+		await answer({ [KEPT]: { keptId: "k1" } });
+		expect(state()).toMatchObject(theirs);
+	});
+
+	it("asks what a reminder brought, but never over their words", async () => {
+		const server = { [ACTIVE]: null, [KEPT]: { keptId: "k1" } };
+		const reminded = { ...keptOne(), pickedAt: 6, yieldsToWords: true };
+		await open(server);
+		app.store.pendingEventPrompt = reminded;
+		await answer({});
+		expect(state().prompt).toBe("What changed?");
+
+		app.store.pendingEventPrompt = null;
+		await open(server);
+		write("a lot");
+		app.store.pendingEventPrompt = reminded;
+		await answer({});
+		expect(state()).toMatchObject({ prompt: DEFAULT, text: "a lot" });
+		await open(server);
+		expect(state()).toMatchObject({ prompt: DEFAULT, text: "a lot" });
+		await send();
+		expect(sentUnder()).toMatchObject({ opening: { text: DEFAULT } });
 	});
 
 	/** Leaves the app, and comes back to it four hours later. */

@@ -94,8 +94,8 @@ export function useSession(userId: string | null | undefined) {
 				opening,
 				sessionMode,
 			});
-			if (fromEntryId) {
-				useAppStore.getState().setPendingEventPrompt(null);
+			if (fromEntryId || opening.source === "kept") {
+				useAppStore.getState().clearPendingPrompt(userId);
 			}
 
 			try {

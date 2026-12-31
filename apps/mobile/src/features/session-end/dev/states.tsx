@@ -10,6 +10,7 @@ import {
 	FREE_OFF,
 	FREE_SAME_DAY,
 	FREE_WEEK_OPEN,
+	KEEP,
 	LATE,
 	LISTEN,
 	LISTENER,
@@ -17,6 +18,7 @@ import {
 	NOTHING,
 	STATE,
 } from "./fixtures";
+import { KeepQuestion } from "./keep-screen";
 import { LetterWaiting, LetterWrite } from "./letter-screen";
 
 const OPTIONS = { gestureEnabled: false, headerShown: false };
@@ -138,6 +140,41 @@ export const devStates: readonly DevState[] = [
 			<FixtureScreen scene={{ moment: 2, share: "kept" }} state={STATE} />
 		),
 		title: "14 Not this time",
+	},
+	{
+		id: "keep-question",
+		options: OPTIONS,
+		Screen: () => <KeepQuestion state={KEEP} />,
+		title: "14b A question to keep (tap Keep it)",
+	},
+	{
+		id: "keep-question-replaces",
+		options: OPTIONS,
+		Screen: () => <KeepQuestion replaces state={KEEP} />,
+		title: "14c A question to keep, in place of another",
+	},
+	{
+		id: "keep-question-late",
+		options: OPTIONS,
+		Screen: () => <KeepQuestion state={{ ...LATE, question: KEEP.question }} />,
+		title: "14d A question to keep, late",
+	},
+	{
+		id: "keep-question-unreachable",
+		options: OPTIONS,
+		Screen: () => <KeepQuestion reachable={false} state={KEEP} />,
+		title: "14e A question to keep, notifications off",
+	},
+	{
+		id: "keep-question-unreachable-late",
+		options: OPTIONS,
+		Screen: () => (
+			<KeepQuestion
+				reachable={false}
+				state={{ ...LATE, question: KEEP.question }}
+			/>
+		),
+		title: "14f A question to keep, notifications off, late",
 	},
 	{
 		id: "free-pitch",

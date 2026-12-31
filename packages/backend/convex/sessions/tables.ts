@@ -53,6 +53,10 @@ export const sessionsTables = {
 
 	sessions: defineTable({
 		askPersonName: v.optional(v.boolean()),
+		/** When they saw the question this session offered to keep, so it is counted once. */
+		comeBackOfferedAt: v.optional(v.number()),
+		/** The question the end of this session offers to keep (`keptQuestions/offer.ts`). */
+		comeBackQuestionId: v.optional(v.id("opening_questions")),
 		companionName: v.optional(v.string()),
 		completedAt: v.optional(v.number()),
 
@@ -184,6 +188,9 @@ export const sessionsTables = {
 
 		sessionMode: v.optional(v.union(v.literal("day"), v.literal("night"))),
 
+		/** It answered the question they had kept, and took it (`keptQuestions/keep.ts` `spendKept`). */
+		spentKeptQuestion: v.optional(v.boolean()),
+
 		state: v.union(
 			v.literal("initiated"),
 			v.literal("input_received"),
@@ -275,6 +282,11 @@ export const sessionsTables = {
 			)
 		),
 		updatedAt: v.number(),
+		/**
+		 * The classifier couldn't read what they last added ("Say more"), though it was
+		 * answered. A later reading takes in every turn, so it clears this.
+		 */
+		wordsUnread: v.optional(v.boolean()),
 	})
 		.index("by_profile_time", ["emotionalProfileId", "createdAt"])
 		.index("by_emotionalProfileId_and_updatedAt", [

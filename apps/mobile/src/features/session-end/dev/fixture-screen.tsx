@@ -16,22 +16,31 @@ const ACTIONS: SessionEnd["actions"] = {
 		router.push("/session-follow-up");
 	},
 	done: ignore,
+	keepQuestion: ignore,
 	nextShown: ignore,
 	openNext: ignore,
+	openReminderSettings: ignore,
+	questionShown: ignore,
+	remind: ignore,
 	saveMood: ignore,
 	share: ignore,
 };
 
 export function FixtureScreen({
+	actions,
 	state,
 	scene,
 }: {
+	actions?: Partial<SessionEnd["actions"]>;
 	state: SessionEnd["state"];
 	scene?: Scene;
 }) {
 	return (
 		<SessionEndProvider
-			value={{ actions: ACTIONS, state: { ...state, parts: END_PARTS } }}
+			value={{
+				actions: { ...ACTIONS, ...actions },
+				state: { ...state, parts: END_PARTS },
+			}}
 		>
 			<SessionEndScreen scene={scene} />
 		</SessionEndProvider>

@@ -380,7 +380,10 @@ export function openingFor({
 	line,
 	picked,
 }: {
-	chosen: Pick<PendingEventPrompt, "eventId" | "fromEntryId" | "text"> | null;
+	chosen: Pick<
+		PendingEventPrompt,
+		"eventId" | "fromEntryId" | "keptId" | "text"
+	> | null;
 	late: boolean;
 	line: OpeningLine | null;
 	/** The next of the questions Xolace picks from, once the phone has them. */
@@ -397,11 +400,15 @@ export function openingFor({
 	}
 	const question = chosen?.text.trim();
 	if (chosen && question) {
+		const { eventId, fromEntryId, keptId } = chosen;
+		if (keptId) {
+			return { kind: "question", ref: keptId, source: "kept", text: question };
+		}
 		return {
 			kind: "question",
-			source: chosen.fromEntryId ? "library" : "monthly",
+			source: fromEntryId ? "library" : "monthly",
 			text: question,
-			...optionalRef(chosen.fromEntryId ?? chosen.eventId),
+			...optionalRef(fromEntryId ?? eventId),
 		};
 	}
 	if (late) {

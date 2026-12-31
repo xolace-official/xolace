@@ -5,6 +5,7 @@ import { drainListenProgress } from "../audio/progress";
 import { forgetDailyQuotePushHistory } from "../dailyQuotes/schedule";
 import { purgeReplyEntries } from "../episodicMemory";
 import { drainGiftOffers, drainGiftSignatureChecks } from "../gifts/erasure";
+import { drainKeptQuestions } from "../keptQuestions/keep";
 import { drainKitInstalls, drainUnsharedKits } from "../kits/erasure";
 import { drainBlocksMade } from "../kits/makerBlocks";
 import { drainKitNotices } from "../kits/notices";
@@ -128,6 +129,10 @@ export const wipe = internalMutation({
 		}
 
 		if (await drainQuestionViews(ctx, emotionalProfileId)) {
+			hasMore = true;
+		}
+
+		if (await drainKeptQuestions(ctx, emotionalProfileId)) {
 			hasMore = true;
 		}
 

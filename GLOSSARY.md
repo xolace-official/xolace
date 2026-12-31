@@ -96,7 +96,7 @@ _Avoid_: reflection, voice note, rant
 
 **opening question**:
 The question Reflect shows a user as they start a reflection: the default one, a monthly
-event's, a library read's, or one picked for them. It is Xolace's words, never the user's.
+event's, a library read's, their kept question, or one picked for them. It is Xolace's words, never the user's.
 _Avoid_: prompt (that is what an AI model is given)
 
 **opening line**:
@@ -114,10 +114,11 @@ _Avoid_: handle, label, tag (an emotion Xolace reads in a session is Understandi
 
 **kept question**:
 The one question a user chose, at the end of a reflection, to come back to. It waits for
-them until they answer it, let it go or it lapses, and becomes the opening question of
-the reflection it starts. Not a follow-up, which Xolace opens by itself and which asks
-how something sits now.
-_Avoid_: follow-up, reminder, prompt
+them until they answer it, let it go or it lapses, unseen for a while after a hard
+session, and becomes the opening question of the reflection it starts. Its **reminder**
+is the one message they can ask Xolace to send about it, three days on. Not a follow-up,
+which Xolace opens by itself and which asks how something sits now.
+_Avoid_: follow-up, prompt
 
 ### Memory
 

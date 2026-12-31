@@ -1,3 +1,4 @@
+import { useAuth } from "@clerk/expo";
 import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
 import { useQuery } from "convex/react";
@@ -57,6 +58,7 @@ export function useReader(
 ): Reader {
 	const { from, hub, stepId } = useLocalSearchParams<Params>();
 	const posthog = usePostHog();
+	const { userId } = useAuth();
 	const signals = useReadSignals({
 		entryId: entry._id,
 		from,
@@ -97,6 +99,7 @@ export function useReader(
 					label: entry.title,
 					pickedAt: Date.now(),
 					text: prompt,
+					userId: userId ?? undefined,
 				});
 				trackLibrary(posthog, "library_reflect_started", {
 					curated: !!entry.reflectPrompt,

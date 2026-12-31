@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalMutation } from "../_generated/server";
+import { reminderDueSoon } from "../keptQuestions/remind";
 import { suppressionFor } from "../outreach/router";
 import { onEventCheckInDay } from "./gentleReturnEvent";
 
@@ -39,7 +40,10 @@ export const checkGentleReturn = internalMutation({
 			) {
 				continue;
 			}
-			if (await onEventCheckInDay(ctx, profile._id, now)) {
+			if (
+				(await onEventCheckInDay(ctx, profile._id, now)) ||
+				(await reminderDueSoon(ctx, profile, now))
+			) {
 				continue;
 			}
 
@@ -112,6 +116,9 @@ export const checkPatternNudge = internalMutation({
 					now
 				)
 			) {
+				continue;
+			}
+			if (await reminderDueSoon(ctx, profile, now)) {
 				continue;
 			}
 
