@@ -71,6 +71,7 @@ export const anonymize = internalAction({
 			granularLabel: metadata.granularLabel,
 			intensity: metadata.intensity,
 			primaryEmotion: metadata.primaryEmotion,
+			sessionId: args.sessionId,
 			thematicTags: metadata.thematicTags,
 		});
 	},

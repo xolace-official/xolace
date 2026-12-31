@@ -5,7 +5,7 @@ const KEY_ENV = "REFLECTION_AUTHOR_KEY";
 
 type Reflection = Doc<"reflections">;
 
-export type ClientReflection = Omit<Reflection, "authorTag">;
+export type ClientReflection = Omit<Reflection, "authorTag" | "mayBeLine">;
 
 function authorKey(): string | null {
 	return process.env[KEY_ENV] || null;
@@ -34,6 +34,6 @@ export async function notContributedBy(
 }
 
 export function toClientReflection(r: Reflection): ClientReflection {
-	const { authorTag: _authorTag, ...rest } = r;
+	const { authorTag: _authorTag, mayBeLine: _mayBeLine, ...rest } = r;
 	return rest;
 }

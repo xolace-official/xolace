@@ -10,6 +10,7 @@ import { FREEZE_CAP } from "./lib/streakFreezes";
 import { searchTextOf, trackSearchTextOf } from "./library/searchText";
 import { insertOldSettingsFeedback } from "./productFeedback";
 import { addQuoteThemes } from "./quotes";
+import { allowSessionLine } from "./reflections/lineSource";
 import { localDayKey, shiftDayKey } from "./streaks/activityLog";
 
 export const migrations = new Migrations<DataModel>(components.migrations);
@@ -220,6 +221,15 @@ export const tagReflectionAuthorsAll = migrations.runner([
 	internal.migrations.claimReflectionAuthors,
 	internal.migrations.tagReflectionAuthors,
 ]);
+
+/**
+ * Lets peer reflections pooled before peer lines be one (#1396). Run by hand once, before
+ * `PEER_LINE_ENABLED`: until then only newly shared ones can. `tagReflectionAuthorsAll` first.
+ */
+export const allowPeerLines = migrations.define({
+	migrateOne: allowSessionLine,
+	table: "sessions",
+});
 
 export const BACKFILL_SPREAD_MS = 5 * 60 * 1000;
 const spread = () => Math.random() * BACKFILL_SPREAD_MS;
