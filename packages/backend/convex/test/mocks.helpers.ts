@@ -296,10 +296,16 @@ export const actionCacheMock = (
 	};
 };
 
-export const anthropicMock = (reply: Lazy<string | Error>) => ({
+export const anthropicMock = (
+	reply: Lazy<string | Error>,
+	asked: (system: string) => void = () => undefined
+) => ({
 	getAnthropicClient: () => ({
 		messages: {
-			create: () => {
+			create: (request?: { system: string }) => {
+				if (request) {
+					asked(request.system);
+				}
 				const value = unwrap(reply);
 				if (value instanceof Error) {
 					return Promise.reject(value);

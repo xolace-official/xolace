@@ -34,6 +34,7 @@ const stub = vi.hoisted(() => ({
 	articulator: "" as string | Error,
 	cache: {} as { moderation?: unknown; classification?: unknown },
 	limit: { ok: true } as { ok: boolean; retryAfter?: number },
+	prompts: [] as string[],
 	replies: [] as (string | Error)[],
 }));
 
@@ -55,7 +56,10 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 }));
 vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
-	...anthropicMock(() => stub.replies.shift() ?? stub.articulator),
+	...anthropicMock(
+		() => stub.replies.shift() ?? stub.articulator,
+		(system) => stub.prompts.push(system)
+	),
 }));
 vi.mock("../ai/tts", async (orig) => ({
 	...(await orig<typeof import("../ai/tts")>()),
@@ -76,6 +80,7 @@ beforeEach(() => {
 	};
 	stub.limit = { ok: true };
 	stub.articulator = MIRROR;
+	stub.prompts = [];
 	stub.replies = [];
 });
 
@@ -259,6 +264,97 @@ describe("generateMirror", () => {
 		).toMatchObject({
 			sessionId,
 		});
+	});
+});
+
+describe("what the mirror never rules on (#1391)", () => {
+	const ON_THEM = "Never confirm a harsh judgement they make of themselves";
+	const ORDINARY = [
+		"Being hurt comes before",
+		"never rule on that person",
+		"plainly don't fit together",
+	];
+	const ELEVATED = { "self-harm": 0.4 };
+	const CRISIS = { "self-harm": 0.88, "self-harm/intent": 0.81 };
+
+	const refine = async (
+		user: SeededUser,
+		sessionId: Id<"sessions">,
+		turnNumber: number,
+		userFeedback: "not_quite" | "say_more"
+	) => {
+		await user.root.run(async (ctx) => {
+			await ctx.db.patch("sessions", sessionId, { state: "processing" });
+			await ctx.db.insert("session_turns", {
+				createdAt: Date.now(),
+				modelVersion: "pending",
+				revisedMirrorText: "",
+				sessionId,
+				turnNumber,
+				userFeedback,
+			});
+		});
+		await user.root.action(internal.ai.clarify.handleClarification, {
+			additionalRawText:
+				userFeedback === "say_more" ? "it was a long week" : undefined,
+			sessionId,
+			turnNumber,
+		});
+	};
+
+	it("holds in the first mirror, Say more and Not quite", async () => {
+		const { user, sessionId } = await seedPipeline();
+		await run(user, sessionId);
+		await refine(user, sessionId, 1, "say_more");
+		await refine(user, sessionId, 2, "not_quite");
+
+		expect(stub.prompts).toHaveLength(3);
+		for (const prompt of stub.prompts) {
+			for (const rule of [ON_THEM, ...ORDINARY]) {
+				expect(prompt).toContain(rule);
+			}
+		}
+	});
+
+	it.each([
+		["elevated", ELEVATED],
+		["crisis", CRISIS],
+	])(
+		"keeps only the self-judgement rule once a session was %s, even when it reads as calm later",
+		async (level, categoryScores) => {
+			const { user, sessionId } = await seedPipeline();
+			stub.cache.moderation = moderationResult({ categoryScores });
+			await run(user, sessionId);
+			expect((await readSession(user, sessionId))?.safeguardLevel).toBe(level);
+
+			stub.cache.moderation = moderationResult();
+			await refine(user, sessionId, 1, "say_more");
+			await refine(user, sessionId, 2, "not_quite");
+			expect((await readSession(user, sessionId))?.safeguardLevel).toBe("none");
+
+			expect(stub.prompts).toHaveLength(3);
+			for (const prompt of stub.prompts) {
+				expect(prompt).toContain(ON_THEM);
+				for (const rule of ORDINARY) {
+					expect(prompt).not.toContain(rule);
+				}
+			}
+		}
+	);
+
+	it("keeps only that rule when a session that was at risk is mirrored from the start again", async () => {
+		const { user, sessionId } = await seedPipeline();
+		await user.root.run((ctx) =>
+			ctx.db.patch("sessions", sessionId, { escalationTriggered: true })
+		);
+
+		await run(user, sessionId);
+
+		const [prompt] = stub.prompts;
+		expect(prompt).toContain(ON_THEM);
+		for (const rule of ORDINARY) {
+			expect(prompt).not.toContain(rule);
+		}
 	});
 });
 

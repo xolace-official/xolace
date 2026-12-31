@@ -132,6 +132,7 @@ import type * as ai_prompts_memoryCorrections from "../ai/prompts/memoryCorrecti
 import type * as ai_prompts_memoryItems from "../ai/prompts/memoryItems.js";
 import type * as ai_prompts_memoryProfile from "../ai/prompts/memoryProfile.js";
 import type * as ai_prompts_mirrorAudioTags from "../ai/prompts/mirrorAudioTags.js";
+import type * as ai_prompts_noVerdicts from "../ai/prompts/noVerdicts.js";
 import type * as ai_prompts_notificationTemplates from "../ai/prompts/notificationTemplates.js";
 import type * as ai_prompts_notificationWriter from "../ai/prompts/notificationWriter.js";
 import type * as ai_prompts_opening from "../ai/prompts/opening.js";
@@ -913,6 +914,7 @@ declare const fullApi: ApiFromModules<{
   "ai/prompts/memoryItems": typeof ai_prompts_memoryItems;
   "ai/prompts/memoryProfile": typeof ai_prompts_memoryProfile;
   "ai/prompts/mirrorAudioTags": typeof ai_prompts_mirrorAudioTags;
+  "ai/prompts/noVerdicts": typeof ai_prompts_noVerdicts;
   "ai/prompts/notificationTemplates": typeof ai_prompts_notificationTemplates;
   "ai/prompts/notificationWriter": typeof ai_prompts_notificationWriter;
   "ai/prompts/opening": typeof ai_prompts_opening;
