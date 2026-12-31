@@ -929,6 +929,22 @@ describe("ask me something else", () => {
 		expect(state().prompt).toBe(DEFAULT);
 	});
 
+	it("replaces a kept question it learns late is gone, but never over their words", async () => {
+		app.store.pendingEventPrompt = keptOne();
+		await open();
+		expect(state().prompt).toBe("What changed?");
+		await answer({ [KEPT]: null });
+		expect(state().prompt).toBe(DEFAULT);
+
+		await open();
+		expect(state().prompt).toBe("What changed?");
+		write("a lot");
+		await answer({ [KEPT]: null });
+		expect(state().prompt).toBe("What changed?");
+		write("");
+		expect(state().prompt).toBe(DEFAULT);
+	});
+
 	/** Leaves the app, and comes back to it four hours later. */
 	const comeBackLater = async () => {
 		await act(async () => vi.advanceTimersByTimeAsync(4 * 3_600_000));

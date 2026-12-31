@@ -48,8 +48,8 @@ const NOTHING = { held: null, passed: null, seen: null };
  * The opening their words are written under. It stays with the words, and in the
  * saved draft, until they are sent: only a question they chose to answer since
  * replaces it. With nothing written, or their words cleared, it is what they are
- * looking at, until they bring something else, or come back to the app in another
- * part of the day. `ask` puts another question there, over their words too.
+ * looking at, until they bring something else, a kept question turns out to be gone,
+ * or they come back to the app in another part of the day. `ask` puts another question there, over their words too.
  */
 export function useHeldOpening({
 	asked,
@@ -107,6 +107,10 @@ export function useHeldOpening({
 		passed = sameOpening(passed, current) ? passed : current;
 	} else {
 		held = null;
+		// Let go, replaced or held back since they saw it: it can't be answered any more.
+		if (seen?.source === "kept" && !sameOpening(seen, asked)) {
+			seen = null;
+		}
 		if (!nothingNew && returns !== stored.returns && part !== stored.seenIn) {
 			seen = null;
 		}
