@@ -20,6 +20,9 @@ The app's `opening_answered` with `source: "kept"`
 (`apps/mobile/src/features/reflect/analytics.ts`) counts the same answers, but only while
 Reflect stays open until the mirror arrives. Read `kept_question_answered` here.
 
+Its reminder (#1393) has no event of its own. It is outreach with `intent: "kept_question"`,
+counted by `outreach_routed` and `outreach_delivery` (`docs/plan/outreach-layer.md`).
+
 **Never sent:** which question, its words, a session id, or an onboarding topic. An
 elevated or crisis session is never offered one, and an answer in one isn't counted, even if
 a later reading was calmer or the last words went unread, so it sends none of the backend's
