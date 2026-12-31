@@ -30,7 +30,7 @@ export const COPY = {
 	keep: {
 		keep: "Keep it",
 		kept: "Kept. It’s waiting on Today.",
-		label: "A question for next time, if you want it",
+		label: "A question for next time",
 		notNow: "Not now",
 		replaces: "It takes the place of the one you kept before.",
 	},
