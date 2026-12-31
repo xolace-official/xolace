@@ -41,6 +41,9 @@ export function OpeningQuestionsScreen() {
 				<PageHeaderHeading>
 					<PageHeaderTitle>Opening questions</PageHeaderTitle>
 					<PageHeaderActions>
+						{questions?.length && questions.every((q) => q.comeBack) ? (
+							<LoadFirstSet variant="outline" />
+						) : null}
 						{questions && !questions.some((q) => q.comeBack) ? (
 							<LoadComeBackSet />
 						) : null}
@@ -101,9 +104,15 @@ export function OpeningQuestionsScreen() {
 	);
 }
 
-function LoadFirstSet() {
+function LoadFirstSet({ variant }: { variant?: "outline" }) {
 	const load = useMutation(api.admin.openingQuestions.loadFirstSet);
-	return <LoadSet label="Load the first set" load={() => load({})} />;
+	return (
+		<LoadSet
+			label="Load the first set"
+			load={() => load({})}
+			variant={variant}
+		/>
+	);
 }
 
 function LoadComeBackSet() {

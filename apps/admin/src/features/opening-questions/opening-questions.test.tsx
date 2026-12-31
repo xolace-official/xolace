@@ -110,7 +110,7 @@ it("switches one off without sending its words", async () => {
 	]);
 });
 
-it("offers the first set only while there are no questions", async () => {
+it("offers the first set only while there are no ordinary questions", async () => {
 	const { rerender } = render(<OpeningQuestionsScreen />);
 	expect(screen.queryByText("Load the first set")).toBeNull();
 	server.list = [];
@@ -120,6 +120,10 @@ it("offers the first set only while there are no questions", async () => {
 	expect(server.toast.success).toHaveBeenCalledWith(
 		"32 questions loaded, all switched off"
 	);
+	server.list = [{ ...QUESTION, comeBack: true }];
+	rerender(<OpeningQuestionsScreen key="come back" />);
+	await click("Load the first set");
+	expect(server.run).toHaveBeenLastCalledWith("loadFirstSet", {});
 });
 
 it("marks a question to come back to, and drops the time and topic it can't have", async () => {
