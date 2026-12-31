@@ -57,21 +57,18 @@ export function KeptCard() {
 					</PressScale>
 				</View>
 				{state.kept.reminder ? (
-					<View className="flex-row flex-wrap items-center gap-x-2">
-						<AppText color="muted" variant="footnote">
-							{COPY.kept.reminder}
-						</AppText>
-						<PressScale
-							accessibilityRole="button"
-							className="min-h-11 justify-center"
-							hitSlop={8}
+					<View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-2 border-separator border-t pt-3">
+						<AppText variant="callout">{COPY.kept.reminder}</AppText>
+						<GlassButton
+							className="min-h-11 items-center justify-center px-5 py-2"
+							fill="secondary"
 							onPress={actions.turnOffReminder}
 							testID="kept-question-reminder-off"
 						>
-							<AppText variant="footnote" weight="semibold">
+							<AppText variant="callout" weight="semibold">
 								{COPY.kept.reminderOff}
 							</AppText>
-						</PressScale>
+						</GlassButton>
 					</View>
 				) : null}
 			</Card>
