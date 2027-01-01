@@ -161,6 +161,7 @@ export function useThread(
 		said
 	);
 	useSaid(said, {
+		connection: connectionText(reach),
 		gone: isTaken(left, status),
 		items,
 		sentEdits,

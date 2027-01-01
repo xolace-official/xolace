@@ -10,6 +10,8 @@ type Line = Parameters<typeof announce>;
 
 /** The chat as it stands. */
 export interface Standing {
+	/** What the header says under the name, while Xolace can't be reached. */
+	connection?: string;
 	/** It was taken from them while they had it open. */
 	gone: boolean;
 	/** Nothing is open over it, and the phone is unlocked with the app in front. */
@@ -41,6 +43,8 @@ export function saidTracker() {
 	const refusedEdits = new Set<string>();
 	/** The field, as they last knew it. */
 	let field: string | undefined;
+	/** The header's connection line they last heard, until Xolace is reached again. */
+	let connection: string | undefined;
 	let toldGone = false;
 	let wasCovered = false;
 
@@ -96,6 +100,13 @@ export function saidTracker() {
 		return changed ? [[now, { queue: true }]] : [];
 	};
 
+	/** The header only shows it, and the root banner that would say so is hidden here. */
+	const fromConnection = (now: string | undefined): Line[] => {
+		const changed = now !== undefined && now !== connection;
+		connection = now;
+		return changed ? [[now, { queue: true }]] : [];
+	};
+
 	return {
 		arrived: (now: Omit<Arrivals, "sent">) => {
 			for (const key of now.blocked) {
@@ -116,7 +127,14 @@ export function saidTracker() {
 			refusedEdits.add(itemId);
 		},
 		/** What to say now. Asked again of the same chat, there is nothing. */
-		next: ({ gone, inFront, items, sentEdits, thread }: Standing): Line[] => {
+		next: ({
+			connection: reach,
+			gone,
+			inFront,
+			items,
+			sentEdits,
+			thread,
+		}: Standing): Line[] => {
 			if (!inFront) {
 				wasCovered = true;
 				return [];
@@ -126,6 +144,8 @@ export function saidTracker() {
 				...fromItems(items ?? [], thread),
 				...fromEdits(sentEdits),
 				...(thread ? fromField(thread) : []),
+				// Only the open thread hides the banner (`open-thread.tsx`).
+				...fromConnection(thread && items ? reach : undefined),
 			];
 			if (gone && !toldGone) {
 				toldGone = true;
