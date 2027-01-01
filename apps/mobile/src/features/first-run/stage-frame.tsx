@@ -8,7 +8,7 @@ import type { Stage } from "./first-run-motion";
 
 /**
  * The virtual screen the first run draws on: the real screen on a phone (scale 1,
- * nothing moves), and on a tablet a smaller screen in board points scaled up about
+ * nothing moves), and on a tablet or a short phone a screen in board points scaled about
  * its centre to cover the real one. Touches come back in its own points, and the
  * safe-area insets inside are divided by the scale to match.
  */

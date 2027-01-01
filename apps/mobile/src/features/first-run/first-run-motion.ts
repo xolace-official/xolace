@@ -18,19 +18,10 @@ export function ease(t: number) {
 	"worklet";
 	return 1 - (1 - clamp(t)) ** 3;
 }
-export function ease4(t: number) {
-	"worklet";
-	return 1 - (1 - clamp(t)) ** 4;
-}
 export function easeIO(t: number) {
 	"worklet";
 	const x = clamp(t);
 	return x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2;
-}
-export function smooth(a: number, b: number, x: number) {
-	"worklet";
-	const t = clamp((x - a) / (b - a));
-	return t * t * (3 - 2 * t);
 }
 export function fs(t: number, w: number, z: number) {
 	"worklet";
@@ -43,22 +34,6 @@ export function fs(t: number, w: number, z: number) {
 		Math.exp(-z * w * t) *
 			(Math.cos(wd * t) + ((z * w) / wd) * Math.sin(wd * t))
 	);
-}
-export function mod(a: number, n: number) {
-	"worklet";
-	return ((a % n) + n) % n;
-}
-export function interp(
-	x: number,
-	xs: readonly number[],
-	ys: readonly number[]
-) {
-	"worklet";
-	let i = 0;
-	while (i < xs.length - 2 && x > xs[i + 1]) {
-		i += 1;
-	}
-	return ys[i] + ((x - xs[i]) / (xs[i + 1] - xs[i])) * (ys[i + 1] - ys[i]);
 }
 export function mixRGB(a: RGB, b: RGB, t: number): RGB {
 	"worklet";

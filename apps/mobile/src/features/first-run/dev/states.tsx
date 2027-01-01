@@ -1,113 +1,86 @@
 import type { ComponentProps } from "react";
 import type { DevState } from "@/dev/dev-state";
 import { FixtureFirstRun } from "@/features/first-run/dev/fixture-first-run";
+import type { StoryScene } from "../story/use-story-scene";
 
 const OPTIONS = { headerShown: false };
-const show = (props: ComponentProps<typeof FixtureFirstRun>) => () => (
-	<FixtureFirstRun {...props} />
-);
-const beat = (i: number, at: number) =>
-	show({ scene: { story: { at, beat: i } }, start: "story" });
+const show =
+	(props: ComponentProps<typeof FixtureFirstRun>) =>
+	({ revealed }: { revealed: boolean }) => (
+		<FixtureFirstRun {...props} revealed={revealed} />
+	);
+const still = (scene: StoryScene, start: "landing" | "seat" = "landing") =>
+	show({ scene, start });
 const signing = (auth: "apple" | "google", aa: number) =>
-	show({ scene: { story: { aa, at: 1500, auth } }, start: "seat" });
+	still({ aa, at: 1500, auth }, "seat");
 
 /** @public Found by `src/dev/discovered.ts` (`require.context`), which knip can't follow. */
 export const devStates: readonly DevState[] = [
 	{
-		id: "promise",
+		id: "landing",
 		options: OPTIONS,
 		Screen: show({ outcome: "signed-in" }),
-		title: "Promise, live through to seated",
+		title: "Landing, live through to seated",
 	},
 	{
-		id: "promise-opening",
+		id: "landing-wordmark",
 		options: OPTIONS,
-		Screen: show({ scene: { promise: { at: 1000 } } }),
-		title: "Promise, the words arriving (1 s)",
+		Screen: still({ at: 1300 }),
+		title: "Landing, the dots spelling Xolace (1.3 s)",
 	},
 	{
-		id: "promise-settled",
+		id: "landing-settled",
 		options: OPTIONS,
-		Screen: show({ scene: { promise: { at: 3500 } } }),
-		title: "Promise, settled",
+		Screen: still({ at: 5000 }),
+		title: "Landing, settled",
 	},
 	{
-		id: "promise-day",
-		options: OPTIONS,
-		Screen: show({ day: true, scene: { promise: { at: 3500 } } }),
-		title: "Promise, day",
-	},
-	{
-		id: "promise-dusk",
-		options: OPTIONS,
-		Screen: show({ day: false, scene: { promise: { at: 3500 } } }),
-		title: "Promise, dusk",
-	},
-	{
-		id: "promise-named",
-		options: OPTIONS,
-		Screen: show({ scene: { promise: { at: 3500, namedAt: 900 } } }),
-		title: "Promise, a mood named",
-	},
-	{
-		id: "promise-handoff",
-		options: OPTIONS,
-		Screen: show({ scene: { promise: { at: 3500, handoffAt: 560 } } }),
-		title: "Promise, the button dropping into the fire",
-	},
-	{
-		id: "promise-reduced",
+		id: "landing-reduced",
 		options: OPTIONS,
 		Screen: show({ reduced: true }),
-		title: "Promise, Reduce Motion",
+		title: "Landing, Reduce Motion",
 	},
 	{
 		id: "story",
 		options: OPTIONS,
 		Screen: show({ outcome: "signed-in", start: "story" }),
-		title: "Story, live from the first beat",
+		title: "Story, live from the first card",
 	},
 	{
-		id: "beat-cover",
+		id: "card-mirror-tangle",
 		options: OPTIONS,
-		Screen: beat(0, 3000),
-		title: "Story 1: the cover",
+		Screen: still({ at: 1800, beat: 0 }),
+		title: "Card 1: the Mirror, before the word",
 	},
 	{
-		id: "beat-mirror",
+		id: "card-mirror",
 		options: OPTIONS,
-		Screen: beat(1, 3500),
-		title: "Story 2: the Mirror",
+		Screen: still({ at: 4500, beat: 0 }),
+		title: "Card 1: the Mirror, the word found",
 	},
 	{
-		id: "beat-vent",
+		id: "card-vent",
 		options: OPTIONS,
-		Screen: beat(2, 3000),
-		title: "Story 3: Vent",
+		Screen: still({ at: 2000, beat: 1 }),
+		title: "Card 2: Vent",
 	},
 	{
-		id: "beat-week",
+		id: "card-vent-letting-go",
 		options: OPTIONS,
-		Screen: beat(3, 3600),
-		title: "Story 4: this week",
+		Screen: still({ at: 3500, beat: 1 }),
+		title: "Card 2: Vent, letting go",
 	},
 	{
-		id: "beat-xolacers",
+		id: "card-around-you",
 		options: OPTIONS,
-		Screen: beat(4, 3000),
-		title: "Story 5: Xolacers",
+		Screen: still({ at: 4500, beat: 2 }),
+		title: "Card 3: Around you",
 	},
 	{
-		id: "beat-plus-close",
+		id: "card-xolacers",
 		options: OPTIONS,
-		Screen: beat(5, 2400),
-		title: "Story 6: Xolace+, inside the words",
-	},
-	{
-		id: "beat-plus",
-		options: OPTIONS,
-		Screen: beat(5, 6000),
-		title: "Story 6: Xolace+, stepped back",
+		Screen: still({ at: 3000, beat: 3 }),
+		title: "Card 4: Xolacers",
 	},
 	{
 		id: "story-reduced",
@@ -124,7 +97,7 @@ export const devStates: readonly DevState[] = [
 	{
 		id: "seat-held",
 		options: OPTIONS,
-		Screen: show({ scene: { story: { at: 1500 } }, start: "seat" }),
+		Screen: still({ at: 1500 }, "seat"),
 		title: "Seat, settled",
 	},
 	{
@@ -146,9 +119,15 @@ export const devStates: readonly DevState[] = [
 		title: "Seat, signed in: the coal on its way",
 	},
 	{
+		id: "seat-catching",
+		options: OPTIONS,
+		Screen: signing("apple", 2100),
+		title: "Seat, the light spreading from the coal",
+	},
+	{
 		id: "seated",
 		options: OPTIONS,
-		Screen: signing("apple", 2600),
+		Screen: signing("apple", 2900),
 		title: "Seat, seated",
 	},
 	{

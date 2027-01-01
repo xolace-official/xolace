@@ -1,6 +1,7 @@
 import { Platform, StatusBar, useColorScheme } from "react-native";
 import { useScheme } from "@/design/scheme";
 import { useAppStore } from "@/store/store";
+import { isRevealed } from "./launch-model";
 import { useLaunch } from "./launch-store";
 
 /**
@@ -16,7 +17,7 @@ export function AppStatusBar() {
 	const followsPhone = useAppStore(
 		(s) => s.theme === "system" && s.colorThemeId === "default"
 	);
-	const cover = useLaunch((s) => (s.phase === "cover" ? s.scheme : null));
+	const cover = useLaunch((s) => (isRevealed(s.phase) ? null : s.scheme));
 	const shown = cover ?? theme;
 	// Left to iOS where the two agree: before iOS 26 it also turns its own icons white over the
 	// black above a sheet, and never the ones asked for by name. Only an app that follows the

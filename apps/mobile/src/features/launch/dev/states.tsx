@@ -13,8 +13,9 @@ const FAST: LaunchReplay = { holdMs: 0, reason: "gate", under: TODAY };
 const SLOW: LaunchReplay = { holdMs: SLOW_MS, reason: "gate", under: TODAY };
 const SIGNED_OUT = {
 	holdMs: 600,
+	landing: { kind: "first-run" },
 	reason: "gate",
-	under: { replace: "/dev/first-run/promise" },
+	under: { replace: "/dev/first-run/landing" },
 } as const;
 const INTAKE = {
 	holdMs: 900,
@@ -45,13 +46,13 @@ export const devStates: readonly DevState[] = [
 		id: "slow",
 		options: NO_HEADER,
 		Screen: () => <ReplayScreen replay={SLOW} />,
-		title: "Launch, the gate takes 3 s (the breath) → Today",
+		title: "Launch, the gate takes 3 s (the dots drift) → Today",
 	},
 	{
 		id: "signed-out",
 		options: NO_HEADER,
 		Screen: () => <ReplayScreen replay={SIGNED_OUT} />,
-		title: "Signed out → first run's promise",
+		title: "Signed out → the first run's dots",
 	},
 	{
 		id: "intake",

@@ -4,12 +4,10 @@ import Animated, {
 	useAnimatedStyle,
 } from "react-native-reanimated";
 import { AppText } from "@/components/shared/app-text";
-import { FONTS } from "@/design/type";
 import { cn } from "@/lib/cn";
 import { SEAT } from "../copy";
 import { SEAT_TEXT_MAX, SEAT_TITLE_MAX } from "../first-run-layout";
 import { ease, seg } from "../first-run-motion";
-import { css, ink, STORY_COLORS } from "../first-run-palette";
 import { AUTH, ageAuth, type SEng } from "../story/story-scene";
 import { seatAge } from "./seat-in";
 
@@ -34,26 +32,25 @@ function Words({ eng, after }: { eng: SharedValue<SEng>; after: boolean }) {
 	});
 	return (
 		<Animated.View
-			className={cn("items-center gap-2", after && "absolute inset-x-0 top-0")}
+			className={cn(
+				"items-center gap-2",
+				after && "absolute inset-0 justify-center"
+			)}
 			style={style}
 		>
 			<AppText
-				className="text-center"
+				center
+				color="nightInk"
 				maxFontSizeMultiplier={SEAT_TITLE_MAX}
-				style={{
-					color: css(STORY_COLORS.ink),
-					fontFamily: FONTS.displayBold,
-					fontSize: 28,
-					letterSpacing: -0.7,
-					lineHeight: 34,
-				}}
+				variant="greeting"
 			>
 				{after ? SEAT.seatedTitle : SEAT.title}
 			</AppText>
 			<AppText
-				className="text-center"
+				center
+				color="nightInk2"
 				maxFontSizeMultiplier={SEAT_TEXT_MAX}
-				style={{ color: ink(0.62), fontSize: 15, lineHeight: 22 }}
+				variant="subhead"
 			>
 				{after ? SEAT.seatedSub : SEAT.sub}
 			</AppText>

@@ -3,7 +3,7 @@
 ## The root guard
 
 `src/app/_layout.tsx` shows one of five groups, decided by `rootGate` (`root-gate.ts`, a
-pure function with its tests): `(first-run)` (promise, story, sign-in) while signed out
+pure function with its tests): `(first-run)` (landing, story, sign-in) while signed out
 (never for someone Clerk has signed in only because Xolace can't be reached),
 `(intake)` until onboarding is complete, then `(protected)`, with `(cant-reach)` in place
 of the gate's spinner once Xolace can't be reached, or nobody has said for 10 seconds who is

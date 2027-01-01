@@ -56,7 +56,7 @@ Effort S/M/L. "Checked" means the claim was confirmed in Xolace's code, not on a
 
 | # | What | Why | Effort | Doc |
 |---|---|---|---|---|
-| 1 | **First-run fits short screens.** Scale the 390×844 board down when the window is shorter than it | The board is never scaled on phones. On an iPhone SE (667 pt) the "I'd like that" button's top lands at 668 pt (checked), so it falls off screen. The folded Duo's cover screen (~680 pt) has the same problem | S | [onboarding](onboarding.md#1-first-run-fits-short-screens) |
+| 1 | **First-run fits short screens (done).** Scale the 390×844 board down when the window is shorter than it | The board was never scaled on phones. On an iPhone SE (667 pt) the "I'd like that" button's top lands at 668 pt (checked), so it fell off screen. The folded Duo's cover screen (~680 pt) had the same problem | S | [onboarding](onboarding.md#1-first-run-fits-short-screens) |
 | 2 | **`CtaButton` survives large text.** `minHeight`, allow 2–3 lines, plus one shared large-text threshold | Today it has a fixed 56 pt height and `numberOfLines={1}` (checked), so labels are cut off at accessibility sizes on every screen that uses it | S | [polish](polish.md#a1-ctabutton-and-one-large-text-threshold) |
 | 3 | **Turn on Stream's accessibility layer** | `OverlayProvider` gets only `style` (checked), so peer-chat messages are silent to VoiceOver and TalkBack | S | [polish](polish.md#c1-turn-on-streams-accessibility-layer) |
 | 4 | **Haptics off switch** | No preference exists (checked). Pulsar has `Settings.enableHaptics`. Matters for sensory-sensitive people | S | [polish](polish.md#b1-a-haptics-off-switch) |
