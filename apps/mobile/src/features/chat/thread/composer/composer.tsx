@@ -1,6 +1,8 @@
 import { type Ref, useImperativeHandle, useRef, useState } from "react";
 import { View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
+import { AppText } from "@/components/shared/app-text";
+import { COPY } from "../../copy";
 import type { TimelineItem } from "../../item-text";
 import type { Editable } from "../../outbox/drafts";
 import { useThreadScreen } from "../thread-data";
@@ -37,6 +39,7 @@ export function Composer({
 		change,
 		edit,
 		editing,
+		over,
 		reply,
 		replyingTo,
 		send,
@@ -62,10 +65,20 @@ export function Composer({
 				}}
 				style={{ paddingBottom: rest }}
 			>
-				<Fade underText={editing || replyingTo !== undefined} />
+				<Fade underText={editing || replyingTo !== undefined || over > 0} />
 				{editing ? <EditingBar onCancel={cancelEdit} /> : null}
 				{replyingTo ? (
 					<ReplyingBar onCancel={cancelReply} to={replyingTo} />
+				) : null}
+				{over > 0 ? (
+					<AppText
+						className="pb-2 pl-4"
+						color="dangerInk"
+						testID="chat-too-long"
+						variant="footnote"
+					>
+						{COPY.composer.tooLong(over)}
+					</AppText>
 				) : null}
 				<ComposerRow
 					canSend={canSend}

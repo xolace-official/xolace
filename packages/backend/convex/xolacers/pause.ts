@@ -151,13 +151,32 @@ export async function unpause(
 	return true;
 }
 
-/** Whoever waits for an answer gets a no now, and not after two days. */
+/** Staff took the role from them (`admin/xolacers.ts`). Given back, they can be asked again. */
+const isRevoked = async (ctx: MutationCtx, profileId: ProfileId) =>
+	(
+		await ctx.db
+			.query("users")
+			.withIndex("by_emotional_profile", (q) =>
+				q.eq("emotionalProfileId", profileId)
+			)
+			.unique()
+	)?.isXolacer !== true;
+
+/**
+ * Whoever waits for an answer gets a no now, and not after two days: of a Xolacer who is paused,
+ * or no longer one.
+ */
 export const declineWaitingFor = internalMutation({
 	args: { xolacerProfileId: v.id("emotional_profiles") },
 	handler: async (ctx, { xolacerProfileId }) => {
 		const now = Date.now();
-		// Staff may have lifted it first.
-		if (!isPaused(await getXolacerProfileByProfileId(ctx, xolacerProfileId))) {
+		// Staff may have lifted it, or given the role back, first.
+		if (
+			!(
+				isPaused(await getXolacerProfileByProfileId(ctx, xolacerProfileId)) ||
+				(await isRevoked(ctx, xolacerProfileId))
+			)
+		) {
 			return null;
 		}
 		const waiting = await ctx.db

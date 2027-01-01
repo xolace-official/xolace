@@ -1,4 +1,5 @@
 /** What the field holds, and what is kept of it on the phone: through the composer's hook. */
+import { CHAT_MESSAGE_MAX_CHARS } from "@xolace/backend/shared";
 import { ConvexError } from "convex/values";
 import { act } from "react";
 import { beforeEach, describe, expect, it, onTestFinished } from "vitest";
@@ -85,6 +86,7 @@ async function writing(app: App) {
 		editing: () => composer.result().editing,
 		focused: () => focused,
 		holds: () => holds.text,
+		over: () => composer.result().over,
 		reply: (itemId: string) =>
 			step(() => composer.result().reply(itemId as TimelineItem["itemId"])),
 		/** What the bar over the field says they are replying to. */
@@ -159,6 +161,32 @@ it("is still on the phone when the app dies between Send and the outbox", async 
 	await field.sendWaits();
 	expect([field.holds(), field.canSend()]).toEqual(["", false]);
 	expect((await writing(await launch(ME))).holds()).toBe("Hello");
+});
+
+describe("a message longer than the server takes", () => {
+	const FITS = "a".repeat(CHAT_MESSAGE_MAX_CHARS);
+
+	it("stays in the field with Send off, and is said to be too long once", async () => {
+		const field = await writing(await openedRiver());
+		await field.type(`${FITS}bc`);
+		await field.type(`${FITS}bcd`);
+		expect([field.canSend(), field.over()]).toEqual([false, 3]);
+		await field.send();
+		expect([field.holds(), given()]).toEqual([`${FITS}bcd`, []]);
+		expect(phone.announce.mock.calls).toEqual([
+			["It's 2 characters too long.", { queue: true }],
+		]);
+	});
+
+	it("can be sent once it is cut to fit", async () => {
+		const field = await writing(await openedRiver());
+		await field.type(`${FITS}b`);
+		await field.type(FITS);
+		expect([field.canSend(), field.over()]).toEqual([true, 0]);
+		await field.send();
+		await pass(0);
+		expect(given()).toEqual([FITS]);
+	});
 });
 
 describe("a blocked message being edited", () => {

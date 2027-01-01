@@ -69,6 +69,17 @@ describe("typing", () => {
 		expect((await shownTo(chat.xolacer, chat))?.until).toBe(NOW + 8000);
 	});
 
+	it("writes at most once a second, however often it is told", async () => {
+		const chat = await openChat();
+		await type(chat.seeker, chat);
+		vi.setSystemTime(NOW + 999);
+		await type(chat.seeker, chat);
+		expect((await shownTo(chat.xolacer, chat))?.until).toBe(NOW + 5000);
+		vi.setSystemTime(NOW + 1000);
+		await type(chat.seeker, chat);
+		expect((await shownTo(chat.xolacer, chat))?.until).toBe(NOW + 6000);
+	});
+
 	it("isn't shown when it is told late, or by a phone whose clock is slow, which gets the time", async () => {
 		const chat = await openChat();
 		for (const ago of [3001, 60_000, Number.NaN]) {

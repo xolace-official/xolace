@@ -326,7 +326,7 @@ Errors use stable codes; the client maps codes to copy.
 | `react` | mutation | `{ conversationId, itemId, emoji \| null }`. Any single emoji (the grid allows any). One per person per item; another replaces it; `null` removes. Released items only, and only from someone who can send there now (a block, a rest, an end, a lock or a sanction stops both reacting and taking one back: the owner's decision, #1308). Nobody can send in the announcements, so there only a sanction stops it; `thread` says so with `canReact`. `message_unavailable` alike for every item the caller can't react to |
 | `markRead` | mutation | `{ conversationId, throughItemId }`. Clamped and monotonic. Patches only the caller's state row, never the conversation; clears `markedUnread` unless something from someone else came after. Schedules a badge-only push to the caller's other devices |
 | `markUnread` | mutation | `{ conversationId }`. Sets `markedUnread`; moves no read position and changes no badge |
-| `typing.set` | mutation | Throttled on the device to every 3s. Takes `typedAt` and drops what was typed over 3s ago, which waited for a connection; answers the server's time, so a phone with a slow clock or connection corrects its next one. Does nothing where the caller can't send. `chat_not_found` for the announcements, where nobody types |
+| `typing.set` | mutation | Throttled on the device to every 3s, and on the server to one write a second, which is its rate limit: more often than that it writes nothing. Takes `typedAt` and drops what was typed over 3s ago, which waited for a connection; answers the server's time, so a phone with a slow clock or connection corrects its next one. Does nothing where the caller can't send. `chat_not_found` for the announcements, where nobody types |
 | `typing.get` | query | Whether the other person is typing in one conversation: `{ until }` or `null`. A query of its own, so a keystroke re-runs nothing else |
 | `states.mute` | mutation | `{ conversationId, duration \| null }`: 1 hour, 8 hours, 1 week or until turned back on, by the server's clock; `null` unmutes |
 | `states.archive`, `states.unarchive` | mutations | Per person. `archive` takes `seenItemId`, the last of the other person's messages that the phone showed: with a later one released, the chat stays in the list |
@@ -353,8 +353,9 @@ behaviour in §9.2.
   `until?, requestExpiresAt?, max? }`, by the server's clock and by the same function
   `request` goes by (`xolacers/askable.ts`). A decline is `cooldown`, then `can`. Someone
   blocked or no longer a Xolacer is on no roster and has no page, though who stopped being
-  one keeps it for a seeker they have a request or an open chat with. Age isn't in it: a
-  missing or under-18 date of birth shows at the tap.
+  one keeps it for a seeker they have a request or an open chat with. Staff taking the role
+  away (`admin/xolacers.ts`) declines the asks waiting, as a pause does (§5.4), and leaves the
+  chats open. Age isn't in it: a missing or under-18 date of birth shows at the tap.
 - **Requests:** `requests` (query: incoming for a Xolacer, the caller's outgoing for a
   seeker, with `requestExpiresAt`), `requestNow`, `accept`, `decline`. `accept` is a
   mutation now, with no Stream call. `requestNow` is an action over the internal

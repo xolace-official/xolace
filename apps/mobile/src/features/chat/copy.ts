@@ -282,6 +282,11 @@ export const COPY = {
 			),
 		},
 		send: "Send",
+		/** Over the field, with Send off, while the message is longer than the server takes. */
+		tooLong: (over: number) =>
+			over === 1
+				? "It's 1 character too long."
+				: `It's ${over.toLocaleString()} characters too long.`,
 	},
 	/** In place of the title, or under the name, while Xolace can't be reached. */
 	connecting: "Connecting…",

@@ -161,6 +161,41 @@ describe("a chat with Help open over it", () => {
 	});
 });
 
+describe("a chat that can't reach Xolace", () => {
+	const reach = async (thread: Screen, online: boolean) => {
+		server.online = online;
+		thread.rerender(null);
+		await settle();
+	};
+
+	it("says so once, and again the next time it is lost", async () => {
+		server.chats.river = { ...chat("river", "River"), items: [MINE, THEIRS] };
+		const thread = await (await openedRiver()).open("river");
+		await reach(thread, false);
+		await reach(thread, false);
+		expect(said()).toEqual([queued("Waiting for network…")]);
+		await reach(thread, true);
+		await reach(thread, false);
+		expect(said()).toEqual([
+			queued("Waiting for network…"),
+			queued("Waiting for network…"),
+		]);
+	});
+
+	it("waits until the chat is in front, and says nothing of a loss that is over", async () => {
+		const thread = await underHelp(MINE, THEIRS);
+		await reach(thread, false);
+		await reach(thread, true);
+		await backAndForth(thread);
+		expect(said()).toEqual([]);
+		await covers(thread, true);
+		await reach(thread, false);
+		expect(said()).toEqual([]);
+		await backAndForth(thread);
+		expect(said()).toEqual([queued("Waiting for network…")]);
+	});
+});
+
 describe("an edit the server refuses", () => {
 	const REFUSED = "Edit not sent.";
 	const refuses = async (thread: Screen) => {
