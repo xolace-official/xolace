@@ -9,6 +9,7 @@ import {
 	playSoftPress,
 	useProcessingBreathHaptic,
 } from "@/lib/haptics";
+import { useLive } from "@/lib/motion/clock";
 import { useFirstRunContext } from "../first-run-data";
 import { nextNow } from "../first-run-motion";
 import type { AuthProvider } from "../use-sign-in";
@@ -119,15 +120,19 @@ export function useStoryEngine() {
 		}
 	};
 
-	useFrameCallback((f) => {
-		if (!ready || storySettled(eng.get())) {
+	// Everything drawn here follows the engine, so stopping it stops the dots too: under the
+	// gift code sheet, or while the app isn't in front. It goes on from the same moment.
+	const running = useLive(false) && ready;
+	const frames = useFrameCallback((f) => {
+		if (storySettled(eng.get())) {
 			return;
 		}
 		let ev = 0;
 		let b = 0;
 		// A plain closure: it runs here on the UI thread, so `ev` and `b` come back out.
 		eng.modify((e) => {
-			e.now = nextNow(e.now, f);
+			const was = e.now;
+			e.now = nextNow(was, f);
 			if (e.t0 === 0) {
 				e.ev |= EV.opening;
 				e.t0 = e.now;
@@ -138,7 +143,7 @@ export function useStoryEngine() {
 					e.t0 = e.now - OPEN.over;
 				}
 			}
-			stepStory(e, f.timeSincePreviousFrame ?? 16);
+			stepStory(e, was === 0 ? 16 : e.now - was);
 			const { ev: nextEv } = e;
 			ev = nextEv;
 			e.ev = 0;
@@ -148,7 +153,12 @@ export function useStoryEngine() {
 		if (ev) {
 			scheduleOnRN(onEvents, ev, b);
 		}
-	});
+	}, false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the Reanimated frame callback only while the first run is in front.
+	useEffect(() => {
+		frames.setActive(running);
+		return () => frames.setActive(false);
+	}, [frames, running]);
 
 	const lost = succeeded && !state.sessionHeld;
 	// biome-ignore lint/plugin/no-unreasoned-effect: rewinds the story engine (a UI-thread shared value) to sign-in when a seat is lost before handoff.
