@@ -1,5 +1,7 @@
 import { hasVisibleText } from "@xolace/backend/shared";
 import { type RefObject, useEffect, useRef, useState } from "react";
+import { announce } from "@/lib/announce";
+import { COPY } from "../../copy";
 import type { TimelineItem } from "../../item-text";
 import {
 	type Draft,
@@ -15,6 +17,7 @@ import {
 } from "../../outbox/drafts";
 import type { ThreadScreenData } from "../thread-data";
 import type { FieldHandle } from "./composer-row-props";
+import { overBy } from "./length";
 
 /** Longer than between the taps of a double tap. */
 const SECOND_TAP_MS = 500;
@@ -30,7 +33,8 @@ type Said = [text: string, whose: Whose];
  * The text stays in the field, so typing re-renders nothing here but the moment Send turns on or
  * off, and a send asks the field for it. The phone keeps it as they type (`outbox/drafts.ts`). The
  * field is emptied as the message leaves, not once it has arrived: one the server refuses stays in
- * the timeline, and only one to edit comes back.
+ * the timeline, and only one to edit comes back. One that is too long for the server never leaves:
+ * Send is off, and a line over the field says by how much.
  */
 export function useComposer(
 	// Not `actions` whole, which is new with each message: `change` would be too, and the glass
@@ -43,6 +47,9 @@ export function useComposer(
 ) {
 	const [starts] = useState(() => inField(draft()));
 	const [canSend, setCanSend] = useState(hasVisibleText(starts.text));
+	const [over, setOver] = useState(() => overBy(starts.text));
+	/** A ref, so that `change` stays the same while they type: the glass field can miss a key otherwise. */
+	const wasOver = useRef(over > 0);
 	const returnedAt = useRef(0);
 	/** What was last put in the field, which the field says back as if they had typed it. */
 	const putIn = useRef(starts.text);
@@ -105,7 +112,7 @@ export function useComposer(
 			}
 		},
 		cancelReply: () => changeDraft(dropReply),
-		canSend,
+		canSend: canSend && over === 0,
 		change: (text: string, whose: Whose) => {
 			if (sinceSendRef.current) {
 				sinceSendRef.current.push([text, whose]);
@@ -117,6 +124,13 @@ export function useComposer(
 			}
 			const visible = hasVisibleText(text);
 			setCanSend(visible);
+			const now = overBy(text);
+			setOver(now);
+			// Once as it becomes too long, not with every key after.
+			if (now > 0 && !wasOver.current) {
+				announce(COPY.composer.tooLong(now), { queue: true });
+			}
+			wasOver.current = now > 0;
 			if (visible && text !== putIn.current) {
 				typed();
 			}
@@ -130,6 +144,8 @@ export function useComposer(
 			focusAfterStrip();
 		},
 		editing: editing !== undefined,
+		/** How many characters too long the message in the field is. */
+		over,
 		/** The next message they send is a reply to this one. */
 		reply: (itemId: TimelineItem["itemId"]) => {
 			if (draft().editing) {
@@ -148,7 +164,7 @@ export function useComposer(
 			// All as they are now: they can choose others while the words are on their way.
 			const { editing: edited, replyTo, theyHaveIt } = draft();
 			// A change doesn't wait for a connection as a message does, so its words stay in the field.
-			if (theyHaveIt && !canAsk()) {
+			if ((theyHaveIt && !canAsk()) || over > 0) {
 				return;
 			}
 			const since: Said[] | null = sinceSendRef.current ? null : [];
