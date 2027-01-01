@@ -11,6 +11,12 @@ type Typist = Pick<Doc<"chat_members">, "conversationId" | "profileId">;
 /** How long typing shows after it was last written, which is always this long before `until`. */
 const TYPING_MS = 5000;
 
+/**
+ * The app tells every 3 seconds. One that tells sooner writes nothing, so nothing it sends
+ * can run the other person's query again more than once a second.
+ */
+const WRITE_EVERY_MS = 1000;
+
 const rowOf = (ctx: QueryCtx, { conversationId, profileId }: Typist) =>
 	ctx.db
 		.query("chat_typing")
@@ -26,6 +32,9 @@ export async function startTyping(
 ): Promise<void> {
 	const until = now + TYPING_MS;
 	const row = await rowOf(ctx, { conversationId, profileId });
+	if (row && until - row.until < WRITE_EVERY_MS) {
+		return;
+	}
 	if (row) {
 		await ctx.db.patch("chat_typing", row._id, { until });
 	} else {
