@@ -8,6 +8,7 @@ import {
 	intakeOutcomeOf,
 	trackIntakeCompleted,
 } from "@/features/intake/analytics";
+import { INTAKE_COPY } from "@/features/intake/v2/copy";
 import { completeArgs } from "@/features/intake/v2/heard";
 import type { IntakeV2State } from "@/features/intake/v2/machine";
 
@@ -22,10 +23,7 @@ export function useIntakeV2Complete() {
 			await complete(completeArgs(state.name, state.heard));
 		} catch (error) {
 			captureException(error);
-			toast.show({
-				description: "Check your connection and try again.",
-				label: "Couldn't finish setting up",
-			});
+			toast.show(INTAKE_COPY.errors);
 			return false;
 		}
 		trackIntakeCompleted(posthog, intakeOutcomeOf(state), {});

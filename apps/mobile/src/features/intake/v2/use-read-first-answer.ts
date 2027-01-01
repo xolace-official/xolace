@@ -3,7 +3,6 @@ import { api } from "@xolace/backend/convex/_generated/api";
 import { useAction } from "convex/react";
 import { ConvexError } from "convex/values";
 import type { Reading } from "@/features/intake/v2/heard";
-import type { IntakeV2State } from "@/features/intake/v2/machine";
 
 export const READ_TIMEOUT_MS = 12_000;
 
@@ -46,17 +45,6 @@ export async function settleRead(
 export function useReadFirstAnswer() {
 	const read = useAction(api.ai.intake.read.firstAnswer);
 
-	return (state: IntakeV2State): Promise<ReadOutcome> => {
-		const { answer, followUp, followUpReply } = state;
-		return settleRead(() =>
-			read({
-				answer,
-				...(followUp && followUpReply !== null
-					? {
-							followUp: { question: followUp.question, reply: followUpReply },
-						}
-					: {}),
-			})
-		);
-	};
+	return (answer: string): Promise<ReadOutcome> =>
+		settleRead(() => read({ answer }));
 }

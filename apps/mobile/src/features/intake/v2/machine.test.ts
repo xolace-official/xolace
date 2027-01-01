@@ -44,8 +44,11 @@ describe("done", () => {
 		const done = run(
 			answered(),
 			{ type: "READ_FAILED" },
-			{ field: "weighingOn", type: "TOGGLE_CHIP", value: "work" },
-			{ type: "CONFIRM_HEARD" },
+			NEXT,
+			PICK_WORK,
+			NEXT,
+			NEXT,
+			NEXT,
 			{ entitled: true, type: "KEEP_NAME" }
 		);
 		expect(done.step).toBe("done");
@@ -69,13 +72,6 @@ describe("done", () => {
 	});
 });
 
-const ASKS_TOPIC = {
-	fields: { intent: { confidence: 0.8, value: "understand_feelings" } },
-	followUp: { field: "weighingOn", question: "Is it mostly work, or home?" },
-	route: "heard",
-	safeguardLevel: "none",
-} as const satisfies Reading;
-
 const CRISIS = {
 	resources: [
 		{
@@ -90,6 +86,13 @@ const CRISIS = {
 	safeguardLevel: "crisis",
 } as const satisfies Reading;
 
+const PICK_WORK: IntakeV2Action = {
+	chip: { field: "weighingOn", value: "work" },
+	type: "PICK",
+};
+
+const NEXT: IntakeV2Action = { type: "NEXT_CARD" };
+
 const done = (reading: Reading): IntakeV2Action => ({
 	reading,
 	type: "READ_DONE",
@@ -103,24 +106,60 @@ describe("reading", () => {
 			resources: CRISIS.resources,
 			step: "safety",
 		});
-		expect(
-			run(safety, { field: "weighingOn", type: "TOGGLE_CHIP", value: "work" })
-		).toEqual(safety);
+		expect(run(safety, PICK_WORK)).toEqual(safety);
 	});
 });
 
-describe("followUp", () => {
-	const asked = () => run(answered(), done(ASKS_TOPIC));
+describe("going back", () => {
+	const UNDERSTAND = {
+		fields: { intent: { confidence: 0.8, value: "understand_feelings" } },
+		route: "heard",
+		safeguardLevel: "none",
+	} as const satisfies Reading;
+	const back: IntakeV2Action = { type: "BACK" };
+	const SEND: IntakeV2Action = { type: "SEND" };
+	const atAnswer = () =>
+		run(answered(), done(UNDERSTAND), NEXT, PICK_WORK, back, back);
 
-	it("can still route to safety on the reply", () => {
+	it("gives the answer back to edit, and keeps every pick when it is sent unchanged", () => {
+		expect(atAnswer()).toMatchObject({
+			draft: "I can't name it",
+			step: "type",
+		});
+		expect(run(atAnswer(), SEND)).toMatchObject({
+			card: 0,
+			heard: { intent: "understand_feelings", weighingOn: ["work"] },
+			step: "heard",
+		});
+	});
+
+	it("keeps picks made after a failed read, and tries the read again when there are none", () => {
+		const unread = run(answered(), { type: "READ_FAILED" });
+		expect(run(unread, NEXT, PICK_WORK, back, back, SEND)).toMatchObject({
+			heard: { weighingOn: ["work"] },
+			step: "heard",
+		});
+		expect(run(unread, back, SEND).step).toBe("interpret");
+	});
+
+	it("reads a changed answer afresh, dropping what the old one said", () => {
 		expect(
 			run(
-				asked(),
-				{ text: "I want to die", type: "FOLLOW_UP_DRAFT_CHANGE" },
-				{ type: "FOLLOW_UP_SEND" },
-				done(CRISIS)
+				atAnswer(),
+				{ text: "I miss my dad", type: "DRAFT_CHANGE" },
+				{ type: "SEND" }
 			)
-		).toMatchObject({ heard: { weighingOn: [] }, step: "safety" });
+		).toMatchObject({
+			answer: "I miss my dad",
+			heard: { weighingOn: [] },
+			read: null,
+			step: "interpret",
+		});
+	});
+
+	it("never goes back into the cards once routed to support", () => {
+		const naming = run(answered(), done(CRISIS), { type: "SAFETY_CONTINUE" });
+		expect(run(naming, back)).toEqual(naming);
 	});
 });
 
@@ -181,7 +220,7 @@ describe("a late safety verdict", () => {
 			{ text: "Work's been a lot", type: "QUICK_REPLY" },
 			{ type: "READ_FAILED" }
 		);
-	const naming = () => run(fellBack(), { type: "CONFIRM_HEARD" });
+	const naming = () => run(fellBack(), NEXT, NEXT, NEXT, NEXT);
 	const atPlus = () => run(naming(), { entitled: false, type: "KEEP_NAME" });
 
 	it("takes the person to support from wherever they got to", () => {
@@ -189,7 +228,7 @@ describe("a late safety verdict", () => {
 			fellBack(),
 			naming(),
 			atPlus(),
-			run(fellBack(), { type: "SAY_AGAIN" }),
+			run(fellBack(), { type: "BACK" }),
 		]) {
 			expect(run(state, late)).toMatchObject({
 				heard: { weighingOn: [] },

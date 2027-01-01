@@ -8,20 +8,18 @@ import {
 
 const SAFE: SafetyVerdict = { level: "none", resources: [] };
 
-const said = (body: object) => JSON.stringify(body);
-
 const deps = (overrides: Partial<ReadingDeps> = {}): ReadingDeps => ({
 	checkSafety: async () => SAFE,
-	readFields: async () => said({ fields: {} }),
+	readFields: async () => ({ fields: {} }),
 	...overrides,
 });
 
-const CONFIDENT_WORK = said({
+const CONFIDENT_WORK = {
 	fields: {
 		intent: { confidence: 0.9, value: "get_through_hard_moment" },
 		weighingOn: { confidence: 0.9, value: ["work"] },
 	},
-});
+};
 
 describe("safeguard veto", () => {
 	it("routes a crisis answer to safety with no fields, whatever the reader says", async () => {

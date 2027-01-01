@@ -14,11 +14,11 @@ import {
 	useStablePaginatedQuery,
 	useStableQuery,
 } from "@/lib/convex/use-stable-query";
+import { STILLS } from "@/lib/quote-stills";
 import { quoteVideoAvailable } from "@/modules/quote-video";
 import { useAppStore } from "@/store/store";
 import { useBackgroundMemory } from "./background/background-memory";
 import { useSoundMemory } from "./background/sound-memory";
-import { STILLS } from "./background/stills";
 import { useLoopRest } from "./background/use-loop-rest";
 import { QUOTE_COPY } from "./copy";
 import { useDailyQuoteOffer } from "./offer/use-daily-quote-offer";

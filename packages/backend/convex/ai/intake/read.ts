@@ -31,6 +31,7 @@ import {
 import type { ReaderPrompt } from "./prompt";
 import {
 	type FirstAnswerReading,
+	parseObject,
 	type ReadingDeps,
 	readFirstAnswer,
 	readingValidator,
@@ -205,31 +206,20 @@ export async function checkAnswerSafety(
 	return { level, resources };
 }
 
-async function classify(words: string, signal: AbortSignal) {
-	const prompt = buildClassifierPrompt(words, "", true, "open_prompt");
-	const ask = async (messages: Anthropic.MessageParam[]) =>
-		extractTextFromResponse(
-			await getAnthropicClient().messages.create(
-				{
-					max_tokens: 512,
-					messages,
-					model: CLASSIFIER_MODEL,
-					system: prompt.system,
-					thinking: thinkingOff(CLASSIFIER_MODEL),
-				},
-				{ ...REQUEST_OPTIONS, signal }
-			)
-		);
-	const question: Anthropic.MessageParam = {
-		content: prompt.user,
-		role: "user",
-	};
+type Ask = (messages: Anthropic.MessageParam[]) => Promise<string>;
+
+/** Haiku sometimes answers in prose ("I can't classify…") instead of JSON, so ask once more. */
+async function askForJson<T>(
+	ask: Ask,
+	user: string,
+	parse: (raw: string) => T
+): Promise<T> {
+	const question: Anthropic.MessageParam = { content: user, role: "user" };
 	const raw = await ask([question]);
 	try {
-		return parseClassificationResponse(raw);
+		return parse(raw);
 	} catch {
-		// Haiku sometimes declines in prose ("I can't classify…") instead of JSON.
-		return parseClassificationResponse(
+		return parse(
 			await ask([
 				question,
 				{ content: raw, role: "assistant" },
@@ -243,18 +233,45 @@ async function classify(words: string, signal: AbortSignal) {
 	}
 }
 
-export async function readFields(prompt: ReaderPrompt) {
-	const response = await getAnthropicClient().messages.create(
-		{
-			max_tokens: 400,
-			messages: [{ content: prompt.user, role: "user" }],
-			model: INTAKE_READER_MODEL,
-			system: prompt.system,
-			thinking: thinkingOff(INTAKE_READER_MODEL),
-		},
-		REQUEST_OPTIONS
+async function classify(words: string, signal: AbortSignal) {
+	const prompt = buildClassifierPrompt(words, "", true, "open_prompt");
+	return await askForJson(
+		async (messages) =>
+			extractTextFromResponse(
+				await getAnthropicClient().messages.create(
+					{
+						max_tokens: 512,
+						messages,
+						model: CLASSIFIER_MODEL,
+						system: prompt.system,
+						thinking: thinkingOff(CLASSIFIER_MODEL),
+					},
+					{ ...REQUEST_OPTIONS, signal }
+				)
+			),
+		prompt.user,
+		parseClassificationResponse
 	);
-	return extractTextFromResponse(response);
+}
+
+export async function readFields(prompt: ReaderPrompt) {
+	return await askForJson(
+		async (messages) =>
+			extractTextFromResponse(
+				await getAnthropicClient().messages.create(
+					{
+						max_tokens: 400,
+						messages,
+						model: INTAKE_READER_MODEL,
+						system: prompt.system,
+						thinking: thinkingOff(INTAKE_READER_MODEL),
+					},
+					REQUEST_OPTIONS
+				)
+			),
+		prompt.user,
+		parseObject
+	);
 }
 
 const live = (country: string | null): ReadingDeps => ({

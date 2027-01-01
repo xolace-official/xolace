@@ -8,6 +8,8 @@ const STOP_GRACE_MS = 2000;
 const SECOND_MS = 1000;
 
 interface Handlers {
+	/** Send mic levels too, for `useVoiceLevels`. */
+	levels?: boolean;
 	maxSeconds?: number;
 	onDone: (transcript: string) => void;
 	onUnavailable: (reason: MicFailure) => void;
@@ -16,6 +18,7 @@ interface Handlers {
 export function useListenTake({
 	onDone,
 	onUnavailable,
+	levels = false,
 	maxSeconds = MAX_TAKE_SECONDS,
 }: Handlers) {
 	const voice = useVoiceInput();
@@ -52,7 +55,7 @@ export function useListenTake({
 		voice.stopRecording();
 	};
 
-	const begin = useEffectEvent(() => voice.startRecording());
+	const begin = useEffectEvent(() => voice.startRecording({ levels }));
 	const abort = useEffectEvent(() => voice.abortRecording());
 	const onStartOutcome = useEffectEvent((outcome: VoiceStart) => {
 		startSent.current = outcome === "started";

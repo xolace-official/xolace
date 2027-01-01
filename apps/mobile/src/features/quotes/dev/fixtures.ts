@@ -1,4 +1,3 @@
-import { STILLS } from "@/features/quotes/background/stills";
 import {
 	type CatalogueRow,
 	type KeptCard,
@@ -7,6 +6,7 @@ import {
 	shownBackground,
 } from "@/features/quotes/quotes-model";
 import type { QuotesState } from "@/features/quotes/quotes-screen-data";
+import { STILLS } from "@/lib/quote-stills";
 
 const CATALOGUE: readonly CatalogueRow[] = [
 	{ ink: "dark", key: "poster", kind: "still", name: "Poster", plus: false },
