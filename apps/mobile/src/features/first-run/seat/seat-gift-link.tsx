@@ -3,12 +3,10 @@ import { Pressable } from "react-native";
 import Animated, { type SharedValue } from "react-native-reanimated";
 import { AppText } from "@/components/shared/app-text";
 import { SEAT } from "../copy";
-import { ink } from "../first-run-palette";
 import type { SEng } from "../story/story-scene";
 import { useSeatFootStyle } from "./seat-terms";
 
 const LINK_SLOP = { bottom: 10, left: 12, right: 12, top: 10 };
-const LINK_INK = 0.6;
 
 /**
  * "Have a gift code?" (#1027): someone who installed from a gift page types
@@ -35,8 +33,9 @@ export function SeatGiftLink({
 			>
 				<AppText
 					className="underline"
-					style={{ color: ink(LINK_INK) }}
-					variant="footnote"
+					color="nightInk"
+					variant="callout"
+					weight="medium"
 				>
 					{SEAT.giftCode}
 				</AppText>

@@ -7,8 +7,8 @@ Part of [UI polish from the sample apps](README.md). Paths without a repo tag ar
 
 The pre-sign-in flow (`features/first-run`) is already well past every sample app:
 
-- **The flow.** A promise screen, a Skia story in six beats, and the seat sheet with
-  Apple and Google sign-in.
+- **The flow.** A landing, a Skia story in four cards, and the seat with Apple and Google
+  sign-in.
 - **Skipping.** "Pull up a seat" is reachable during every beat.
 - **Reduced motion.** It has its own dev states (`first-run/dev/states.tsx`).
 - **Screen readers.** The story is an `adjustable` element with polite live updates.
@@ -22,27 +22,12 @@ belongs in intake's port.
 
 ## 1. First-run fits short screens
 
-- **Problem:** `stageFor` (`first-run/first-run-layout.ts`) leaves the board at scale 1
-  on any window whose shortest side is under 600 pt. The board is 390×844. Controls sit at
-  fixed board positions plus `dy`. `CTA.top` is 702 and the "I already have an account"
-  link is at 766 (`promise/promise-button.tsx`).
-- **Effect:**
-  - On an iPhone SE (375×667, top inset 20), `dy` is −34. The CTA's top lands at 668 pt,
-    below the 667 pt screen, and the link at 732.
-  - The iPhone Duo's folded cover screen (~466×680, NV `Tests/NimvoDisplayFit`) has the
-    same problem.
-  - The story chrome and seat sheet share the same coordinates.
-- **Fix:** when `height < BOARD.h`, take the scaled branch with
-  `s = clamp(height / BOARD.h, 0.8, 1)`. `StageFrame` already handles `s ≠ 1`. Add
-  `stageFor` tests at 375×667, 466×680, 669×951 and 951×669.
-- **Check first:** this was worked out from the code, not seen on a device. Run the
-  `promise-*`, `story-*` and `seat-*` dev states on an SE simulator before changing
-  anything.
+**Done** with the one-fire onboarding: `stageFor` (`first-run/first-run-layout.ts`) shrinks
+the board to fit a short window, tested at iPhone SE, mini and folded Duo sizes.
+
 - **Same pattern elsewhere:** `features/reflect/layout.ts` uses absolute tops (`slow.top`
   590, `stageLine` 528). `features/talk/motion/talk-geometry.ts` already spreads spare
   height and is the model to copy.
-
-S, high.
 
 ## 2. Hold image entrances until the images have loaded
 

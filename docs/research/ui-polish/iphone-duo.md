@@ -30,7 +30,7 @@ Sheets and bars behave differently there:
 | `AndroidManifest.xml` | `screenOrientation="portrait"`; target SDK 36 (React Native 0.88 default) | Android 16 ignores the orientation and resizability locks on displays 600 dp and wider. **Unfolded Galaxy and Pixel Folds and tablets already run Xolace in landscape and in resized windows** |
 | Activity `configChanges` | includes `screenSize\|smallestScreenSize` | Good: folding doesn't restart the activity |
 | `lib/wide-layout.ts` | `isWide` (shortest side ≥ 600), `columnPad`, `READING_WIDTH` 640 | Used by about 13 files (Explore, Lantern reader, Moments, Today rail, first-run). Talk, Vent, Reflect, Letters, intake, Connect and the settings kit stretch edge to edge |
-| First-run | Board drawn at a fixed 390×844, never scaled down on phones | Overflows the folded cover screen (and the iPhone SE): [onboarding.md › 1](onboarding.md#1-first-run-fits-short-screens) |
+| First-run | A 390×844 board that shrinks to fit a short window | Fits the folded cover screen and the iPhone SE: [onboarding.md › 1](onboarding.md#1-first-run-fits-short-screens) |
 | Window sizes | About 72 `useWindowDimensions` calls, no `Dimensions.get` | Good: they update when the window changes |
 
 ## Minimum to be "Duo-ready"

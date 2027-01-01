@@ -32,7 +32,6 @@ const KNOWN_BAILOUTS: Record<string, string> = {
 	"src/features/connect/use-stream-snapshot.ts":
 		"this value cannot be modified",
 	"src/features/feedback/use-feedback.ts": "try/finally",
-	"src/features/first-run/skia-words.ts": "this value cannot be modified",
 	"src/features/gifts/give/sign/use-signature.ts": "try/finally",
 	"src/features/gifts/give/use-give.ts": "try without catch",
 	"src/features/intake/founder-message/founder-marquee.tsx":

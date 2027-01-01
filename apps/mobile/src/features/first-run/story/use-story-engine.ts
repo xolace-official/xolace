@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo } from "react-native";
 import { Presets } from "react-native-pulsar";
-import {
-	type SharedValue,
-	useFrameCallback,
-	useSharedValue,
-} from "react-native-reanimated";
+import { useFrameCallback, useSharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { playSoftPress, useProcessingBreathHaptic } from "@/lib/haptics";
+import {
+	playGentlePresence,
+	playOnboardingEntrance,
+	playSoftPress,
+	useProcessingBreathHaptic,
+} from "@/lib/haptics";
 import { useFirstRunContext } from "../first-run-data";
 import { nextNow } from "../first-run-motion";
 import type { AuthProvider } from "../use-sign-in";
@@ -19,7 +20,8 @@ import {
 	EV,
 	freshStory,
 	goBeat,
-	NB,
+	LANDING,
+	OPEN,
 	PROV,
 	type SEng,
 	stepStory,
@@ -27,12 +29,15 @@ import {
 } from "./story-scene";
 import { useStoryScene } from "./use-story-scene";
 
-const MOUNT_STEP_MS = 120;
-
-export function useStoryEngine(seat: boolean, gate: SharedValue<number>) {
+/**
+ * Runs the first run on the UI thread and keeps the few things React needs to know: the
+ * beat, whether the seat is open, and where sign-in has got to.
+ */
+export function useStoryEngine() {
 	const { state, actions } = useFirstRunContext();
-	const scene = state.scene?.story;
-	const start = Math.min(NB - 1, Math.max(0, scene?.beat ?? 0));
+	const { ready, scene } = state;
+	const seat = state.start === "seat";
+	const start = scene?.beat ?? (state.start === "story" ? 0 : LANDING);
 	const eng = useSharedValue(
 		freshStory(state.reduced, start, scene?.at ?? -1, seat)
 	);
@@ -47,15 +52,7 @@ export function useStoryEngine(seat: boolean, gate: SharedValue<number>) {
 	const [succeeded, setSucceeded] = useState(false);
 	const handedOff = useRef(false);
 	const breath = useProcessingBreathHaptic();
-	const [ready, setReady] = useState(0);
-	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that mounts the story's beats one at a time.
-	useEffect(() => {
-		if (ready === 0 || ready >= NB) {
-			return;
-		}
-		const id = setTimeout(() => setReady((r) => r + 1), MOUNT_STEP_MS);
-		return () => clearTimeout(id);
-	}, [ready]);
+	const landing = useRef(state.start === "landing");
 	useStoryScene(eng, scene);
 	// biome-ignore lint/plugin/no-unreasoned-effect: feeds the screen reader setting (AccessibilityInfo) into the story engine.
 	useEffect(() => {
@@ -81,12 +78,25 @@ export function useStoryEngine(seat: boolean, gate: SharedValue<number>) {
 	}, [eng]);
 
 	const onEvents = (ev: number, b: number) => {
+		if (ev & EV.opening && landing.current) {
+			playOnboardingEntrance();
+		}
+		const leaving = landing.current && (ev & (EV.beat | EV.seat)) !== 0;
+		if (leaving) {
+			landing.current = false;
+			playGentlePresence();
+			actions.leaveLanding();
+		}
 		if (ev & EV.beat) {
-			Presets.System.selection();
+			if (!leaving) {
+				Presets.System.selection();
+			}
 			setBeat(b);
 		}
 		if (ev & EV.seat) {
-			playSoftPress();
+			if (!leaving) {
+				playSoftPress();
+			}
 			setOpen(true);
 		}
 		if (ev & EV.closed) {
@@ -101,9 +111,6 @@ export function useStoryEngine(seat: boolean, gate: SharedValue<number>) {
 			handedOff.current = true;
 			actions.seated();
 		}
-		if (ev & EV.flick) {
-			Presets.flick();
-		}
 		if (ev & EV.rumble) {
 			breath();
 		}
@@ -113,24 +120,22 @@ export function useStoryEngine(seat: boolean, gate: SharedValue<number>) {
 	};
 
 	useFrameCallback((f) => {
-		if (gate.get() === 0) {
-			return;
-		}
-		if (storySettled(eng.get())) {
+		if (!ready || storySettled(eng.get())) {
 			return;
 		}
 		let ev = 0;
 		let b = 0;
-		let first = false;
 		// A plain closure: it runs here on the UI thread, so `ev` and `b` come back out.
 		eng.modify((e) => {
 			e.now = nextNow(e.now, f);
 			if (e.t0 === 0) {
-				first = true;
+				e.ev |= EV.opening;
 				e.t0 = e.now;
 				e.tb = e.now;
 				if (e.seatAt === 0) {
+					// Someone back to sign in: behind the seat, the landing has long since opened.
 					e.seatAt = e.now;
+					e.t0 = e.now - OPEN.over;
 				}
 			}
 			stepStory(e, f.timeSincePreviousFrame ?? 16);
@@ -142,9 +147,6 @@ export function useStoryEngine(seat: boolean, gate: SharedValue<number>) {
 		});
 		if (ev) {
 			scheduleOnRN(onEvents, ev, b);
-		}
-		if (first) {
-			scheduleOnRN(setReady, 1);
 		}
 	});
 
@@ -164,14 +166,14 @@ export function useStoryEngine(seat: boolean, gate: SharedValue<number>) {
 		setSigning(null);
 	}, [lost, eng]);
 
-	const shown = (i: number) => ready >= i || start === i || beat >= i;
 	const act = (fn: (e: SEng) => void) =>
 		eng.modify((e) => {
 			"worklet";
 			fn(e);
 			return e;
 		});
-	const signIn = async (provider: AuthProvider) => {
+	/** `coalY`: the height on the board of the button tapped, where the coal comes out. */
+	const signIn = async (provider: AuthProvider, coalY: number) => {
 		if (signing) {
 			return;
 		}
@@ -179,7 +181,7 @@ export function useStoryEngine(seat: boolean, gate: SharedValue<number>) {
 		const prov = provider === "apple" ? PROV.apple : PROV.google;
 		act((e) => {
 			"worklet";
-			beginAuth(e, prov);
+			beginAuth(e, prov, coalY);
 		});
 		const outcome = await actions.signIn(provider);
 		if (outcome === "signed-in") {
@@ -208,7 +210,6 @@ export function useStoryEngine(seat: boolean, gate: SharedValue<number>) {
 		open,
 		reduced: state.reduced,
 		seated,
-		shown,
 		signIn,
 		signing,
 		step,

@@ -3,7 +3,7 @@ import { BREATH, NIGHT_SLOWDOWN } from "./springs";
 
 const loopScale = (isNight: boolean): number => (isNight ? NIGHT_SLOWDOWN : 1);
 
-export const breathPeriod = (isNight: boolean): number =>
+const breathPeriod = (isNight: boolean): number =>
 	isNight ? BREATH.nightMs : BREATH.dayMs;
 
 export function useLoopScale(): number {

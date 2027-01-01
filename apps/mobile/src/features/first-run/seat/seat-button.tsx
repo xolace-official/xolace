@@ -1,4 +1,4 @@
-import { Pressable, View } from "react-native";
+import { type GestureResponderEvent, Pressable, View } from "react-native";
 import Animated, {
 	type SharedValue,
 	useAnimatedStyle,
@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 import { SEAT } from "../copy";
 import { SEAT_TEXT_MAX } from "../first-run-layout";
 import { ease, fs, seg } from "../first-run-motion";
-import { css, ink, STORY_COLORS } from "../first-run-palette";
+import { APPLE_COLORS, css, ink } from "../first-run-palette";
 import { AUTH, ageAuth, ageSpin, PROV, type SEng } from "../story/story-scene";
 import type { AuthProvider } from "../use-sign-in";
 import { AppleIcon } from "./apple-icon";
@@ -30,7 +30,7 @@ export function SeatButton({
 	provider: AuthProvider;
 	busy: boolean;
 	disabled: boolean;
-	onPress: () => void;
+	onPress: (press: GestureResponderEvent) => void;
 }) {
 	const apple = provider === "apple";
 	const prov = apple ? PROV.apple : PROV.google;
@@ -67,7 +67,7 @@ export function SeatButton({
 			],
 		};
 	});
-	const fg = apple ? css(STORY_COLORS.apple.ink) : css(STORY_COLORS.ink);
+	const fg = apple ? css(APPLE_COLORS.ink) : ink();
 	const text = apple ? SEAT.apple : SEAT.google;
 	return (
 		<Animated.View style={style}>
@@ -82,8 +82,8 @@ export function SeatButton({
 				disabled={disabled}
 				onPress={onPress}
 				style={{
-					backgroundColor: apple ? css(STORY_COLORS.apple.fill) : "transparent",
-					borderColor: ink(0.2),
+					backgroundColor: css(APPLE_COLORS.fill, apple ? 1 : 0.05),
+					borderColor: ink(0.24),
 					minHeight: H,
 				}}
 			>
@@ -99,7 +99,8 @@ export function SeatButton({
 					<AppText
 						className="shrink text-center"
 						maxFontSizeMultiplier={SEAT_TEXT_MAX}
-						style={{ color: fg, fontSize: 16, lineHeight: 20 }}
+						style={{ color: fg }}
+						variant="subhead"
 						weight="semibold"
 					>
 						{text}

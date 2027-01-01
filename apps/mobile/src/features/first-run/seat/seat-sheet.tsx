@@ -1,6 +1,6 @@
-import { Image } from "expo-image";
 import { useRef } from "react";
 import {
+	type GestureResponderEvent,
 	Pressable,
 	ScrollView,
 	type ScrollViewInstance,
@@ -13,67 +13,68 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { AppText } from "@/components/shared/app-text";
-import { LinearGradient } from "@/components/shared/styled";
-import { useTokenColors } from "@/lib/use-token-color";
 import { SEAT } from "../copy";
-import { BOARD, type Stage } from "../first-run-motion";
+import { clamp, ease, type Stage, seg } from "../first-run-motion";
 import { ink } from "../first-run-palette";
-import { type SEng, seatOpen } from "../story/story-scene";
+import { onSeat, type SEng } from "../story/story-scene";
 import type { AuthProvider } from "../use-sign-in";
 import { SeatButton } from "./seat-button";
 import { SeatGiftLink } from "./seat-gift-link";
-import { useSeatIn } from "./seat-in";
+import { seatAge, seatedOut } from "./seat-in";
 import { seatProviders } from "./seat-providers";
 import { SeatTerms } from "./seat-terms";
 import { SeatWords } from "./seat-words";
 
-const LOOP = require("@/assets/images/flux/flux-campfire-loop.webp");
-const STILL = require("@/assets/images/flux/flux-campfire-still.webp");
-const FLUX = { height: 288, left: 62, top: 214, width: 216 };
-const LOG = { height: 18, left: 246, top: 478, width: 88 };
+/** Where Flux and the empty seat are, for a screen reader: the dots themselves are silent. */
+const ART = { height: 330, left: 20, top: 120, width: 350 };
+const BACK_LEFT = 10;
 const BACK_TOP = 54;
-const BACK_H = 38;
-const BACK_GAP = 8;
+const BACK_H = 44;
 const BACK_TEXT_MAX = 2;
-const BOTTOM_GAP = 20;
+/** Where the column ends, in board points, so it stays by the picture on a tall phone. */
+const COLUMN_FOOT = 800;
+const BOTTOM_GAP = 12;
+/** The heights on the board a sign-in button can be at. */
+const BUTTONS = { from: 480, to: 790 };
 const PROVIDERS = seatProviders();
 
 interface Props {
 	eng: SharedValue<SEng>;
 	onBack: () => void;
-	onSignIn: (provider: AuthProvider) => void;
+	onSignIn: (provider: AuthProvider, coalY: number) => void;
 	open: boolean;
-	reduced: boolean;
 	seated: boolean;
 	signing: AuthProvider | null;
 	stage: Stage;
 }
 
-const LOG_TOKENS = ["first-run-log-1", "first-run-log-2"] as const;
-
 export function SeatSheet({
 	eng,
 	stage,
 	open,
-	reduced,
 	signing,
 	seated,
 	onBack,
 	onSignIn,
 }: Props) {
-	const logColors = useTokenColors(LOG_TOKENS) as [string, string];
 	const insets = useSafeAreaInsets();
 	const column = useRef<ScrollViewInstance>(null);
-	const layer = useAnimatedStyle(() => ({ opacity: seatOpen(eng.get()) }));
-	const back = useSeatIn(eng, 450, 400, 0);
-	const flux = useSeatIn(eng, 180, 600, 20);
-	const log = useSeatIn(eng, 420, 450, 12);
-	const frame = {
-		height: BOARD.h,
-		left: stage.dx,
-		top: stage.dy,
-		width: BOARD.w,
-	};
+	const layer = useAnimatedStyle(() => ({ opacity: onSeat(eng.get()) }));
+	const back = useAnimatedStyle(() => {
+		const e = eng.get();
+		const arrived = e.rm ? 1 : ease(seg(seatAge(e), 450, 850));
+		return { opacity: arrived * (1 - seatedOut(e)) };
+	});
+	const foot = Math.max(
+		insets.bottom + BOTTOM_GAP,
+		stage.H - stage.dy - COLUMN_FOOT
+	);
+	const tappedAt = (press: GestureResponderEvent) =>
+		clamp(
+			press.nativeEvent.pageY / stage.s - stage.dy,
+			BUTTONS.from,
+			BUTTONS.to
+		);
 	return (
 		<Animated.View
 			accessibilityElementsHidden={!open}
@@ -82,70 +83,23 @@ export function SeatSheet({
 			pointerEvents={open ? "box-none" : "none"}
 			style={layer}
 		>
-			<View className="absolute" pointerEvents="box-none" style={frame}>
-				<Animated.View
-					className="absolute left-3.5"
-					style={[{ minHeight: BACK_H, top: BACK_TOP }, back]}
-				>
-					<Pressable
-						accessibilityRole="button"
-						accessibilityState={{ disabled: signing !== null }}
-						className="flex-1 flex-row items-center gap-1.5 px-3"
-						disabled={signing !== null}
-						onPress={onBack}
-					>
-						<Svg
-							fill="none"
-							height={14}
-							stroke={ink(0.72)}
-							strokeLinecap="round"
-							strokeWidth={2.6}
-							viewBox="0 0 24 24"
-							width={14}
-						>
-							<Path d="M15 6l-6 6 6 6" />
-						</Svg>
-						<AppText
-							maxFontSizeMultiplier={BACK_TEXT_MAX}
-							numberOfLines={1}
-							style={{ color: ink(0.72), fontSize: 13.5, lineHeight: 17 }}
-						>
-							{SEAT.back}
-						</AppText>
-					</Pressable>
-				</Animated.View>
-				<Animated.View
-					className="absolute"
-					pointerEvents="none"
-					style={[FLUX, flux]}
-				>
-					<Image
-						accessibilityLabel={SEAT.fluxLabel}
-						accessible
-						autoplay={!reduced}
-						contentFit="contain"
-						placeholder={STILL}
-						source={reduced ? STILL : LOOP}
-						style={{ height: FLUX.height, width: FLUX.width }}
-					/>
-				</Animated.View>
-				<Animated.View
-					className="absolute"
-					pointerEvents="none"
-					style={[LOG, log]}
-				>
-					<LinearGradient
-						className="flex-1 rounded-[9px] border-first-run-log-edge border-t-2"
-						colors={logColors}
-					/>
-					<View className="absolute top-[3px] right-1 size-3 rounded-full border-[3px] border-first-run-knot-ring bg-first-run-knot-fill" />
-				</Animated.View>
-			</View>
+			<View
+				accessibilityLabel={SEAT.fluxLabel}
+				accessibilityRole="image"
+				accessible
+				className="absolute"
+				pointerEvents="none"
+				style={{
+					...ART,
+					left: ART.left + stage.dx,
+					top: ART.top + stage.dy,
+				}}
+			/>
 			<ScrollView
 				alwaysBounceVertical={false}
 				className="absolute bottom-0"
 				contentContainerClassName="grow justify-end gap-2.5 px-6"
-				contentContainerStyle={{ paddingBottom: insets.bottom + BOTTOM_GAP }}
+				contentContainerStyle={{ paddingBottom: foot }}
 				onContentSizeChange={() =>
 					column.current?.scrollToEnd({ animated: false })
 				}
@@ -154,10 +108,10 @@ export function SeatSheet({
 				style={{
 					left: stage.inset,
 					right: stage.inset,
-					top: stage.dy + BACK_TOP + BACK_H + BACK_GAP,
+					top: stage.dy + BACK_TOP + BACK_H,
 				}}
 			>
-				<View className="mb-3 px-1">
+				<View className="mb-3">
 					<SeatWords eng={eng} seated={seated} />
 				</View>
 				{PROVIDERS.map((provider) => (
@@ -166,15 +120,56 @@ export function SeatSheet({
 						disabled={signing !== null}
 						eng={eng}
 						key={provider}
-						onPress={() => onSignIn(provider)}
+						onPress={(press) => onSignIn(provider, tappedAt(press))}
 						provider={provider}
 					/>
 				))}
-				<View className="mt-1.5 gap-3.5 px-1">
+				<View className="mt-2 gap-3.5">
 					<SeatGiftLink disabled={signing !== null} eng={eng} />
 					<SeatTerms eng={eng} />
 				</View>
 			</ScrollView>
+			<Animated.View
+				className="absolute"
+				style={[
+					{
+						left: stage.inset + BACK_LEFT,
+						minHeight: BACK_H,
+						top: stage.dy + BACK_TOP,
+					},
+					back,
+				]}
+			>
+				<Pressable
+					accessibilityRole="button"
+					accessibilityState={{ disabled: signing !== null }}
+					className="min-h-11 flex-row items-center gap-1.5 px-3.5"
+					disabled={signing !== null}
+					onPress={onBack}
+				>
+					<Svg
+						fill="none"
+						height={15}
+						stroke={ink(0.8)}
+						strokeLinecap="round"
+						strokeLinejoin="round"
+						strokeWidth={2.6}
+						viewBox="0 0 24 24"
+						width={15}
+					>
+						<Path d="M15 6l-6 6 6 6" />
+					</Svg>
+					<AppText
+						color="nightInk"
+						maxFontSizeMultiplier={BACK_TEXT_MAX}
+						numberOfLines={1}
+						variant="callout"
+						weight="medium"
+					>
+						{SEAT.back}
+					</AppText>
+				</Pressable>
+			</Animated.View>
 		</Animated.View>
 	);
 }

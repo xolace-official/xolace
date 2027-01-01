@@ -29,7 +29,7 @@ const NIGHT_START = 22;
 const NIGHT_END = 4;
 const HOURS_IN_DAY = 24;
 
-export function isNightHour(hour: number): boolean {
+function isNightHour(hour: number): boolean {
 	return hour >= NIGHT_START || hour < NIGHT_END;
 }
 

@@ -13,7 +13,6 @@ import {
 } from "@/components/shared/legal-content";
 import { SEAT } from "../copy";
 import { ease, seg } from "../first-run-motion";
-import { ink } from "../first-run-palette";
 import type { SEng } from "../story/story-scene";
 import { seatAge, seatedOut } from "./seat-in";
 
@@ -36,15 +35,14 @@ const LEAD = SEAT.termsBefore.trim().split(" ");
 export function SeatTerms({ eng }: { eng: SharedValue<SEng> }) {
 	const [doc, setDoc] = useState<LegalDocument | null>(null);
 	const style = useSeatFootStyle(eng);
-	const color = ink(0.45);
-	const text = { color, fontSize: 11.5, lineHeight: 15 };
+	const text = { color: "nightInk2", variant: "footnote" } as const;
 	const link = (label: string, document: LegalDocument) => (
 		<Pressable
 			accessibilityRole="link"
 			hitSlop={LINK_SLOP}
 			onPress={() => setDoc(document)}
 		>
-			<AppText className="underline" style={text}>
+			<AppText className="underline" {...text}>
 				{label}
 			</AppText>
 		</Pressable>
@@ -58,16 +56,16 @@ export function SeatTerms({ eng }: { eng: SharedValue<SEng> }) {
 						accessibilityLabel={i === 0 ? SEAT.termsBefore.trim() : undefined}
 						importantForAccessibility={i > 0 ? "no" : "auto"}
 						key={word}
-						style={text}
+						{...text}
 					>
 						{`${word} `}
 					</AppText>
 				))}
 				{link(SEAT.terms, TERMS_OF_SERVICE)}
-				<AppText style={text}>{SEAT.termsAnd}</AppText>
+				<AppText {...text}>{SEAT.termsAnd}</AppText>
 				<View className="flex-row">
 					{link(SEAT.privacy, PRIVACY_POLICY)}
-					<AppText style={text}>{SEAT.termsAfter}</AppText>
+					<AppText {...text}>{SEAT.termsAfter}</AppText>
 				</View>
 			</View>
 			<LegalBottomSheet document={doc} onClose={() => setDoc(null)} />

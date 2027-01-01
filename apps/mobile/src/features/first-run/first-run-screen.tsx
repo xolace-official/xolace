@@ -1,53 +1,94 @@
-import { useState } from "react";
+import { StatusBar } from "expo-status-bar";
 import { View } from "react-native";
-import { useSharedValue } from "react-native-reanimated";
+import { GestureDetector } from "react-native-gesture-handler";
+import { BEATS, STORY } from "./copy";
+import { CoalCanvas } from "./dots/coal-canvas";
+import { FireCanvas } from "./dots/fire-canvas";
+import { useFormations } from "./dots/use-formations";
 import { useFirstRunContext } from "./first-run-data";
-import { PromiseView } from "./promise/promise-view";
-import { useFirstRunFaces } from "./skia-words";
+import { SeatSheet } from "./seat/seat-sheet";
 import { useStage } from "./stage";
 import { StageFrame } from "./stage-frame";
-import { StoryView } from "./story/story-view";
+import { StoryBars } from "./story/story-bars";
+import { StoryControls } from "./story/story-controls";
+import { closeSeat, LANDING, NB, openSeat } from "./story/story-scene";
+import { StoryWords } from "./story/story-words";
+import { useStoryEngine } from "./story/use-story-engine";
+import { useStoryGesture } from "./story/use-story-gesture";
 
-type Phase = "promise" | "handoff" | "story";
-
+/**
+ * The first run, from the launch's dots to your place by the fire: the landing, four cards
+ * and the sign-in seat. It's one scene in one canvas (`FireCanvas`), moved by one engine
+ * (`story-scene.ts`); the words and buttons are ordinary views over it.
+ */
 export function FirstRunScreen() {
-	const { state, actions } = useFirstRunContext();
+	const { state } = useFirstRunContext();
 	const stage = useStage();
-	const faces = useFirstRunFaces();
-	const fromPromise = state.start === "promise";
-	const gate = useSharedValue(fromPromise ? 0 : 1);
-	const [phase, setPhase] = useState<Phase>(fromPromise ? "promise" : "story");
-	const [toSeat, setToSeat] = useState(state.start === "seat");
-	const begin = (seat: boolean) => {
-		actions.acceptPromise();
-		gate.set(0);
-		setToSeat(seat);
-		setPhase("handoff");
-	};
+	const forms = useFormations();
+	const { act, beat, eng, open, seated, signIn, signing, step } =
+		useStoryEngine();
+	const gesture = useStoryGesture(eng, stage.dx, stage.dy);
+	const onCard = beat !== LANDING && !open;
 	return (
 		<View className="flex-1 bg-first-run-ground">
+			{state.ready ? <StatusBar hidden={false} style="light" /> : null}
 			<StageFrame stage={stage}>
-				{phase === "story" ? null : (
-					<PromiseView
-						day={state.day}
-						faces={faces}
-						gate={gate}
-						onBegin={begin}
-						onSwap={() => setPhase("story")}
-						reduced={state.reduced}
-						scene={state.scene?.promise}
-						stage={stage}
-					/>
-				)}
-				{phase === "promise" ? null : (
-					<StoryView
-						faces={faces}
-						gate={gate}
-						seat={toSeat}
-						stage={stage}
-						statusBar={phase === "story"}
-					/>
-				)}
+				<FireCanvas eng={eng} forms={forms} stage={stage} />
+				<GestureDetector gesture={gesture}>
+					<View accessible={false} className="absolute inset-0">
+						{onCard ? (
+							<View
+								accessibilityActions={[
+									{ name: "increment" },
+									{ name: "decrement" },
+								]}
+								accessibilityLabel={STORY.position(
+									beat + 1,
+									NB,
+									BEATS[beat].label
+								)}
+								accessibilityLiveRegion="polite"
+								accessibilityRole="adjustable"
+								accessible
+								className="absolute inset-x-5 h-11"
+								onAccessibilityAction={(a) =>
+									step(a.nativeEvent.actionName === "increment" ? 1 : -1)
+								}
+								style={{ top: stage.dy + 64 }}
+							/>
+						) : null}
+						<StoryWords beat={beat} eng={eng} hidden={open} stage={stage} />
+					</View>
+				</GestureDetector>
+				<StoryBars eng={eng} stage={stage} />
+				<SeatSheet
+					eng={eng}
+					onBack={() =>
+						act((e) => {
+							"worklet";
+							closeSeat(e);
+						})
+					}
+					onSignIn={signIn}
+					open={open}
+					seated={seated}
+					signing={signing}
+					stage={stage}
+				/>
+				{open ? <CoalCanvas eng={eng} stage={stage} /> : null}
+				<StoryControls
+					beat={beat}
+					eng={eng}
+					hidden={open}
+					onNext={() => step(1)}
+					onSeat={() =>
+						act((e) => {
+							"worklet";
+							openSeat(e);
+						})
+					}
+					stage={stage}
+				/>
 			</StageFrame>
 		</View>
 	);
