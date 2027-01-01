@@ -645,3 +645,20 @@
 	--color-rate-note-by: #6b5440;
 	--color-rate-note-shadow: rgba(0, 0, 0, 0.35);
 }
+
+/* The intake's question cards (pastel paper, ink on it), the same in every theme, and the
+   words over its name photos. */
+@theme static {
+	--color-intake-ink: #1b1626;
+	--color-intake-ink-2: #4a4260;
+	--color-intake-on-ink: #ffffff;
+	--color-intake-line: rgba(27, 22, 38, 0.5);
+	--color-intake-shadow: rgba(0, 0, 0, 0.28);
+	--color-intake-pill: rgba(255, 255, 255, 0.62);
+	--color-intake-pill-edge: rgba(255, 255, 255, 0.75);
+	--color-intake-pill-on: #ffffff;
+	--color-intake-photo-ink: #ffffff;
+	--color-intake-photo-ink-2: rgba(255, 255, 255, 0.88);
+	--color-intake-photo-glass: rgba(255, 255, 255, 0.16);
+	--color-intake-photo-veil: #09070e;
+}

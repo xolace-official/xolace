@@ -1,47 +1,14 @@
-import { useToast } from "heroui-native";
-import { usePostHog } from "posthog-react-native";
-import {
-	type ComponentType,
-	useEffect,
-	useEffectEvent,
-	useReducer,
-	useRef,
-} from "react";
-import { SafetyStep } from "@/components/shared/safety-step";
-import {
-	trackAnswerGiven,
-	trackFollowUpShown,
-	trackHeardConfirmed,
-	trackReadFallback,
-	trackSafetyLate,
-	trackSafetyRouted,
-} from "@/features/intake/analytics";
-import { AskStep } from "@/features/intake/v2/ask-step";
-import { FollowUpStep } from "@/features/intake/v2/follow-up-step";
-import {
-	chipChanges,
-	type Reading,
-	suggestionCount,
-	suggestionsTaken,
-} from "@/features/intake/v2/heard";
-import { HeardStep } from "@/features/intake/v2/heard-step";
-import { IntakeScreen } from "@/features/intake/v2/intake-screen";
-import { InterpretStep } from "@/features/intake/v2/interpret-step";
-import { ListenStep } from "@/features/intake/v2/listen-step";
+import type { ComponentType } from "react";
+import { IntakeProvider, useIntake } from "@/features/intake/v2/intake-data";
+import { IntakeStage } from "@/features/intake/v2/intake-stage";
 import {
 	firstAnswerToOffer,
-	initialIntakeV2State,
-	intakeV2Reducer,
-	micOn,
 	type PlusOutcome,
-	voiceAnswer,
 } from "@/features/intake/v2/machine";
-import { NameStep } from "@/features/intake/v2/name-step";
-import { IntakeV2Progress } from "@/features/intake/v2/progress";
-import { TypeStep } from "@/features/intake/v2/type-step";
-import { useIntakeV2Complete } from "@/features/intake/v2/use-intake-v2-complete";
-import { useReadFirstAnswer } from "@/features/intake/v2/use-read-first-answer";
-import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
+import { useIntakeFlow } from "@/features/intake/v2/use-intake-flow";
+import { useBackHandler } from "@/lib/use-back-handler";
+
+const stay = () => undefined;
 
 /** The Xolace+ step, which lives in `plus`; the `(intake)/flux` route passes it in. */
 export interface PlusOfferProps {
@@ -58,223 +25,31 @@ interface Props {
 }
 
 export function IntakeV2Flow({ initialName, PlusOffer }: Props) {
-	const [state, dispatch] = useReducer(
-		intakeV2Reducer,
-		initialName,
-		initialIntakeV2State
+	const intake = useIntakeFlow(initialName);
+	return (
+		<IntakeProvider value={intake}>
+			<Steps PlusOffer={PlusOffer} />
+		</IntakeProvider>
 	);
-	const posthog = usePostHog();
-	const complete = useIntakeV2Complete();
-	const readAnswer = useReadFirstAnswer();
-	const { isPlus } = usePlusEntitlement();
-	const { toast } = useToast();
+}
 
-	const onLateRead = useEffectEvent((reading: Reading | null) => {
-		if (reading?.route !== "safety" || state.safetyRouted) {
-			return;
-		}
-		trackSafetyLate(posthog, reading.safeguardLevel, state.step);
-		dispatch({ resources: reading.resources, type: "LATE_SAFETY" });
-	});
-
-	const startRead = useEffectEvent(() => readAnswer(state));
-	const onRead = useEffectEvent(
-		(outcome: Awaited<ReturnType<typeof readAnswer>>) => {
-			if ("fallback" in outcome) {
-				trackReadFallback(posthog, outcome.fallback);
-				dispatch({ type: "READ_FAILED" });
-				if ("late" in outcome) {
-					outcome.late.then((reading) => onLateRead(reading));
-				}
-				return;
-			}
-			if (outcome.reading.route === "safety") {
-				trackSafetyRouted(posthog, outcome.reading.safeguardLevel);
-			}
-			const action = { reading: outcome.reading, type: "READ_DONE" } as const;
-			// READ_DONE is the only way into `followUp`, so the impression is tracked here.
-			const next = intakeV2Reducer(state, action);
-			if (next.step === "followUp" && next.followUp) {
-				trackFollowUpShown(posthog, next.followUp.field);
-			}
-			dispatch(action);
-		}
-	);
-	// Reads the first answer on arrival at `interpret`, from the state it arrived with.
-	// biome-ignore lint/plugin/no-unreasoned-effect: starts the async first read when the reducer reaches interpret.
-	useEffect(() => {
-		if (state.step !== "interpret") {
-			return;
-		}
-		let live = true;
-		startRead().then((outcome) => {
-			if (live) {
-				onRead(outcome);
-			}
-		});
-		return () => {
-			live = false;
-		};
-	}, [state.step]);
-
-	const writing = useRef(false);
-	const write = useEffectEvent(async () => {
-		const written = await complete(state);
-		writing.current = false;
-		if (!written) {
-			dispatch({ type: "COMPLETE_FAILED" });
-		}
-	});
-	// Saves on arrival at `done`; `writing` keeps a re-render from saving twice.
-	// biome-ignore lint/plugin/no-unreasoned-effect: starts the async save when the reducer reaches done.
-	useEffect(() => {
-		if (state.step !== "done" || writing.current) {
-			return;
-		}
-		writing.current = true;
-		write();
-	}, [state.step]);
-
+function Steps({ PlusOffer }: Pick<Props, "PlusOffer">) {
+	const { actions, state } = useIntake();
+	const busy = state.step === "done";
 	const offering =
-		state.step === "plus" ||
-		(state.step === "done" && state.plusShown && !state.safetyRouted);
-
-	const onStoreCall = (active: boolean) =>
-		dispatch({ active, type: "STORE_CALL" });
-
-	const body = () => {
-		switch (state.step) {
-			case "ask":
-				return (
-					<AskStep
-						onQuickReply={(text) => {
-							trackAnswerGiven(posthog, "quick_reply", text);
-							dispatch({ text, type: "QUICK_REPLY" });
-						}}
-						onSkip={() => {
-							trackAnswerGiven(posthog, "skipped", "");
-							dispatch({ type: "SKIP" });
-						}}
-						onTalk={() => dispatch({ type: "START_LISTENING" })}
-						onType={() => dispatch({ type: "START_TYPING" })}
-					/>
-				);
-			case "listen":
-				return (
-					<ListenStep
-						onDone={(transcript) => {
-							const answer = voiceAnswer(transcript);
-							if (answer) {
-								trackAnswerGiven(posthog, "voice", answer);
-							}
-							dispatch({ transcript, type: "LISTEN_DONE" });
-						}}
-						onUnavailable={(reason) =>
-							dispatch({ reason, type: "MIC_UNAVAILABLE" })
-						}
-					/>
-				);
-			case "type":
-				return (
-					<TypeStep
-						draft={state.draft}
-						listenFailed={state.listenFailed}
-						onChange={(text) => dispatch({ text, type: "DRAFT_CHANGE" })}
-						onSend={() => {
-							trackAnswerGiven(posthog, "typed", state.draft.trim());
-							dispatch({ type: "SEND" });
-						}}
-						onTalk={
-							micOn(state) ? () => dispatch({ type: "START_LISTENING" }) : null
-						}
-					/>
-				);
-			case "interpret":
-				return (
-					<InterpretStep
-						words={
-							state.followUpReply === null ? state.answer : state.followUpReply
-						}
-					/>
-				);
-			case "followUp":
-				return (
-					<FollowUpStep
-						draft={state.followUpDraft}
-						onChange={(text) =>
-							dispatch({ text, type: "FOLLOW_UP_DRAFT_CHANGE" })
-						}
-						onSend={() => dispatch({ type: "FOLLOW_UP_SEND" })}
-						onSkip={() => dispatch({ type: "FOLLOW_UP_SKIP" })}
-						question={state.followUp?.question ?? ""}
-					/>
-				);
-			case "safety":
-				return (
-					<SafetyStep
-						onContinue={() => dispatch({ type: "SAFETY_CONTINUE" })}
-						onOpenFailed={(label) => toast.show({ label, variant: "default" })}
-						resources={state.resources}
-					/>
-				);
-			case "heard":
-				return (
-					<HeardStep
-						answer={state.answer}
-						heard={state.heard}
-						onConfirm={() => {
-							trackHeardConfirmed(
-								posthog,
-								state.read ?? "pick_list",
-								chipChanges(state.readAs, state.heard),
-								{
-									shown: suggestionCount(state.suggested),
-									taken: suggestionsTaken(state.suggested, state.heard),
-								}
-							);
-							dispatch({ type: "CONFIRM_HEARD" });
-						}}
-						onSayAgain={() => dispatch({ type: "SAY_AGAIN" })}
-						onToggle={(chip) => dispatch({ ...chip, type: "TOGGLE_CHIP" })}
-						read={state.read}
-						readAs={state.readAs}
-						suggested={state.suggested}
-					/>
-				);
-			case "name":
-			case "done":
-				return (
-					<NameStep
-						busy={state.step === "done"}
-						name={state.name}
-						onChange={(name) => dispatch({ name, type: "NAME_CHANGE" })}
-						onKeep={() => dispatch({ entitled: isPlus, type: "KEEP_NAME" })}
-						skipped={state.mode === "skipped"}
-					/>
-				);
-			default:
-				return null;
-		}
-	};
-
-	if (offering) {
-		const busy = state.step === "done";
-		return (
-			<PlusOffer
-				answer={firstAnswerToOffer(state)}
-				busy={busy}
-				onExit={(outcome) => busy || dispatch({ outcome, type: "PLUS_EXIT" })}
-				onSafetyExit={(outcome) =>
-					busy || dispatch({ outcome, type: "PLUS_SAFETY_EXIT" })
-				}
-				onStoreCall={onStoreCall}
-			/>
-		);
+		state.step === "plus" || (busy && state.plusShown && !state.safetyRouted);
+	// The offer has its own way out; Android's back must not leave the intake from it.
+	useBackHandler(offering, stay);
+	if (!offering) {
+		return <IntakeStage />;
 	}
 	return (
-		<IntakeScreen>
-			<IntakeV2Progress step={state.step} />
-			{body()}
-		</IntakeScreen>
+		<PlusOffer
+			answer={firstAnswerToOffer(state)}
+			busy={busy}
+			onExit={(outcome) => busy || actions.exitPlus(outcome)}
+			onSafetyExit={(outcome) => busy || actions.exitPlusToSafety(outcome)}
+			onStoreCall={actions.storeCall}
+		/>
 	);
 }

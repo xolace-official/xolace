@@ -2,8 +2,6 @@ import type { api } from "@xolace/backend/convex/_generated/api";
 import { INTAKE_MAX_SELECTIONS } from "@xolace/backend/shared";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 
-const WHITESPACE = /\s+/;
-
 type CompleteArgs = FunctionArgs<typeof api.intake.v2.complete>;
 
 export type Reading = FunctionReturnType<typeof api.ai.intake.read.firstAnswer>;
@@ -26,12 +24,14 @@ export type Chip =
 	| { [F in Single]: { field: F; value: NonNullable<Heard[F]> } }[Single]
 	| { field: "weighingOn"; value: Heard["weighingOn"][number] };
 
-export interface ChipGroup {
+/** One question of the deck, answered with its field's chips. */
+export interface Card {
 	chips: readonly (Chip & { label: string })[];
-	label: string;
+	field: Chip["field"];
+	question: string;
 }
 
-export const CHIP_GROUPS: readonly ChipGroup[] = [
+export const CARDS: readonly Card[] = [
 	{
 		chips: [
 			{
@@ -52,7 +52,8 @@ export const CHIP_GROUPS: readonly ChipGroup[] = [
 			},
 			{ field: "intent", label: "Just looking around", value: "just_looking" },
 		],
-		label: "Why you came",
+		field: "intent",
+		question: "What brings you here?",
 	},
 	{
 		chips: [
@@ -65,25 +66,22 @@ export const CHIP_GROUPS: readonly ChipGroup[] = [
 			{ field: "weighingOn", label: "Purpose", value: "purpose" },
 			{ field: "weighingOn", label: "A loss", value: "a_loss" },
 			{ field: "weighingOn", label: "A big change", value: "big_change" },
-			{ field: "weighingOn", label: "Can't name it", value: "cant_name_yet" },
+			{ field: "weighingOn", label: "I can't name it", value: "cant_name_yet" },
 		],
-		label: "Weighing on you",
+		field: "weighingOn",
+		question: "What's weighing on you?",
 	},
 	{
 		chips: [
+			{ field: "disclosureStyle", label: "All at once", value: "all_at_once" },
 			{
 				field: "disclosureStyle",
-				label: "Let it all out at once",
-				value: "all_at_once",
-			},
-			{
-				field: "disclosureStyle",
-				label: "Share a bit at a time",
+				label: "A bit at a time",
 				value: "bit_at_a_time",
 			},
 			{
 				field: "disclosureStyle",
-				label: "Keep it brief",
+				label: "I keep it brief",
 				value: "keep_it_brief",
 			},
 			{
@@ -91,19 +89,25 @@ export const CHIP_GROUPS: readonly ChipGroup[] = [
 				label: "Depends on the day",
 				value: "depends",
 			},
+		],
+		field: "disclosureStyle",
+		question: "How do you usually open up?",
+	},
+	{
+		chips: [
 			{
 				field: "emotionAwareness",
-				label: "Can say what I feel",
+				label: "Yes, and I can say it",
 				value: "know_and_can_say",
 			},
 			{
 				field: "emotionAwareness",
-				label: "Know it, not the words",
+				label: "Yes, but not in words",
 				value: "know_but_no_words",
 			},
 			{
 				field: "emotionAwareness",
-				label: "Can tell something's off, not what",
+				label: "Something's off, not sure what",
 				value: "something_off_unclear",
 			},
 			{
@@ -112,7 +116,8 @@ export const CHIP_GROUPS: readonly ChipGroup[] = [
 				value: "numb_or_cant_tell",
 			},
 		],
-		label: "How you put it",
+		field: "emotionAwareness",
+		question: "Can you tell what you feel?",
 	},
 ];
 
@@ -122,18 +127,24 @@ export function isOn(heard: Heard, chip: Chip): boolean {
 		: heard[chip.field] === chip.value;
 }
 
-export function toggleChip(heard: Heard, chip: Chip): Heard {
-	if (chip.field === "weighingOn") {
-		const weighingOn = isOn(heard, chip)
-			? heard.weighingOn.filter((v) => v !== chip.value)
-			: [...heard.weighingOn, chip.value].slice(-INTAKE_MAX_SELECTIONS);
-		return { ...heard, weighingOn };
+/** Topics switch on and off, the oldest making room past the limit; any other field holds one. */
+export function pickChip(heard: Heard, chip: Chip): Heard {
+	if (chip.field !== "weighingOn") {
+		return { ...heard, [chip.field]: chip.value };
 	}
-	return {
-		...heard,
-		[chip.field]: heard[chip.field] === chip.value ? undefined : chip.value,
-	};
+	const weighingOn = isOn(heard, chip)
+		? heard.weighingOn.filter((v) => v !== chip.value)
+		: [...heard.weighingOn, chip.value].slice(-INTAKE_MAX_SELECTIONS);
+	return { ...heard, weighingOn };
 }
+
+export const answered = (heard: Heard, { chips }: Card): boolean =>
+	chips.some((chip) => isOn(heard, chip));
+
+export const cleared = (heard: Heard, { field }: Card): Heard =>
+	field === "weighingOn"
+		? { ...heard, weighingOn: [] }
+		: { ...heard, [field]: undefined };
 
 const chipsOf = (heard: Heard): string[] => [
 	...(["intent", "disclosureStyle", "emotionAwareness"] as const).flatMap(
@@ -181,13 +192,4 @@ export function completeArgs(displayName: string, heard: Heard): CompleteArgs {
 		...(disclosureStyle ? { disclosureStyle } : {}),
 		...(emotionAwareness ? { emotionAwareness } : {}),
 	};
-}
-
-const ECHO_WORDS = 7;
-
-export function echoOf(answer: string): string {
-	const words = answer.trim().split(WHITESPACE);
-	return words.length > ECHO_WORDS
-		? `${words.slice(0, ECHO_WORDS).join(" ")}…`
-		: answer.trim();
 }

@@ -1,14 +1,16 @@
 import { DISPLAY_NAME_MAX_CODE_POINTS } from "@xolace/backend/shared";
 import type { SafetyResource } from "@/components/shared/safety-step";
 import {
+	CARDS,
 	type Chip,
+	cleared,
 	type FollowUp,
 	type Heard,
 	heardNothing,
 	heardOf,
 	NOTHING_HEARD,
+	pickChip,
 	type Reading,
-	toggleChip,
 } from "@/features/intake/v2/heard";
 import type { MicFailure } from "@/lib/speech/use-listen-take";
 
@@ -19,7 +21,6 @@ export type IntakeV2Step =
 	| "listen"
 	| "type"
 	| "interpret"
-	| "followUp"
 	| "heard"
 	| "name"
 	| "safety"
@@ -36,10 +37,11 @@ export type ListenFailure = MicFailure | "nothing_heard";
 
 export interface IntakeV2State {
 	answer: string;
+	/** Which of `CARDS` is on top while `step` is "heard"; the last one once past it. */
+	card: number;
 	draft: string;
+	/** Flux's own question, which replaces the heading of the card it is about. */
 	followUp: FollowUp | null;
-	followUpDraft: string;
-	followUpReply: string | null;
 	heard: Heard;
 	heldSafety: SafetyResource[] | null;
 	listenFailed: ListenFailure | null;
@@ -69,13 +71,11 @@ export type IntakeV2Action =
 	| { type: "READ_FAILED" }
 	| { type: "LATE_SAFETY"; resources: SafetyResource[] }
 	| { type: "STORE_CALL"; active: boolean }
-	| { type: "FOLLOW_UP_DRAFT_CHANGE"; text: string }
-	| { type: "FOLLOW_UP_SEND" }
-	| { type: "FOLLOW_UP_SKIP" }
 	| { type: "SAFETY_CONTINUE" }
-	| ({ type: "TOGGLE_CHIP" } & Chip)
-	| { type: "CONFIRM_HEARD" }
-	| { type: "SAY_AGAIN" }
+	| { type: "PICK"; chip: Chip }
+	| { type: "NEXT_CARD" }
+	| { type: "SKIP_CARD" }
+	| { type: "BACK" }
 	| { type: "NAME_CHANGE"; name: string }
 	| { type: "KEEP_NAME"; entitled: boolean }
 	| { type: "PLUS_EXIT"; outcome: PlusOutcome }
@@ -84,10 +84,9 @@ export type IntakeV2Action =
 
 export const initialIntakeV2State = (name: string): IntakeV2State => ({
 	answer: "",
+	card: 0,
 	draft: "",
 	followUp: null,
-	followUpDraft: "",
-	followUpReply: null,
 	heard: NOTHING_HEARD,
 	heldSafety: null,
 	listenFailed: null,
@@ -114,15 +113,55 @@ export const voiceAnswer = (transcript: string): string =>
 	transcript.trim().slice(0, ANSWER_MAX_CHARS).trim();
 
 const FRESH_READ = {
+	card: 0,
 	followUp: null,
-	followUpDraft: "",
-	followUpReply: null,
 	heard: NOTHING_HEARD,
 	read: null,
 	readAs: NOTHING_HEARD,
 	resources: [],
 	suggested: NOTHING_HEARD,
 } as const satisfies Partial<IntakeV2State>;
+
+const toInterpret = (
+	state: IntakeV2State,
+	answer: string,
+	mode: AnswerMode
+): IntakeV2State => ({
+	...state,
+	...FRESH_READ,
+	answer,
+	mode,
+	step: "interpret",
+});
+
+const LAST_CARD = CARDS.length - 1;
+
+const nextCard = (state: IntakeV2State): IntakeV2State =>
+	state.card < LAST_CARD
+		? { ...state, card: state.card + 1 }
+		: { ...state, step: "name" };
+
+function back(state: IntakeV2State): IntakeV2State {
+	switch (state.step) {
+		case "listen":
+		case "type":
+			return { ...state, step: "ask" };
+		case "heard":
+			return state.card > 0
+				? { ...state, card: state.card - 1 }
+				: { ...state, draft: state.answer, step: "type" };
+		case "name":
+			if (state.safetyRouted) {
+				return state;
+			}
+			return { ...state, step: state.mode === "skipped" ? "ask" : "heard" };
+		default:
+			return state;
+	}
+}
+
+export const canGoBack = (state: IntakeV2State): boolean =>
+	back(state) !== state;
 
 function toSafety(
 	state: IntakeV2State,
@@ -176,17 +215,15 @@ function afterReading(state: IntakeV2State, reading: Reading): IntakeV2State {
 	}
 	const heard = heardOf(reading.fields);
 	const suggested = heardOf(reading.suggested ?? {});
-	const next = {
+	return {
 		...state,
+		followUp: reading.followUp ?? null,
 		heard,
 		read: sourceOf(heard, suggested),
 		readAs: heard,
+		step: "heard",
 		suggested,
 	};
-	if (reading.followUp && state.followUp === null) {
-		return { ...next, followUp: reading.followUp, step: "followUp" };
-	}
-	return { ...next, step: "heard" };
 }
 
 export function intakeV2Reducer(
@@ -208,23 +245,18 @@ export function intakeV2Reducer(
 			if (answer.length === 0) {
 				return { ...state, listenFailed: "nothing_heard", step: "type" };
 			}
-			return { ...state, answer, mode: "voice", step: "interpret" };
+			return toInterpret(state, answer, "voice");
 		}
 		case "QUICK_REPLY":
 			return state.step === "ask"
-				? {
-						...state,
-						answer: action.text,
-						mode: "quick_reply",
-						step: "interpret",
-					}
+				? toInterpret(state, action.text, "quick_reply")
 				: state;
 		case "SKIP":
 			return state.step === "ask"
 				? {
 						...state,
+						...FRESH_READ,
 						answer: "",
-						heard: NOTHING_HEARD,
 						mode: "skipped",
 						step: "name",
 					}
@@ -240,58 +272,42 @@ export function intakeV2Reducer(
 			if (state.step !== "type" || answer.length === 0) {
 				return state;
 			}
-			return { ...state, answer, mode: "typed", step: "interpret" };
+			// Back from the cards and sent unchanged: what was read and picked still stands.
+			return answer === state.answer &&
+				(state.read === "model" || state.read === "suggested")
+				? { ...state, step: "heard" }
+				: toInterpret(state, answer, "typed");
 		}
 		case "READ_DONE":
 			return state.step === "interpret"
 				? afterReading(state, action.reading)
 				: state;
 		case "READ_FAILED":
-			if (state.step !== "interpret") {
-				return state;
-			}
-			return state.read === null
-				? { ...state, heard: NOTHING_HEARD, read: "pick_list", step: "heard" }
-				: { ...state, step: "heard" };
+			return state.step === "interpret"
+				? { ...state, read: "pick_list", step: "heard" }
+				: state;
 		case "LATE_SAFETY":
 			return afterLateSafety(state, action.resources);
 		case "STORE_CALL":
 			return afterStoreCall(state, action.active);
-		case "FOLLOW_UP_DRAFT_CHANGE":
-			return state.step === "followUp"
-				? { ...state, followUpDraft: action.text }
-				: state;
-		case "FOLLOW_UP_SEND": {
-			const reply = state.followUpDraft.trim();
-			if (state.step !== "followUp" || reply.length === 0) {
-				return state;
-			}
-			return { ...state, followUpReply: reply, step: "interpret" };
-		}
-		case "FOLLOW_UP_SKIP":
-			return state.step === "followUp" ? { ...state, step: "heard" } : state;
 		case "SAFETY_CONTINUE":
 			return state.step === "safety"
 				? { ...state, step: state.plusShown ? "done" : "name" }
 				: state;
-		case "TOGGLE_CHIP": {
-			if (state.step !== "heard") {
-				return state;
-			}
-			const { type: _, ...chip } = action;
-			return { ...state, heard: toggleChip(state.heard, chip) };
-		}
-		case "CONFIRM_HEARD":
-			return state.step === "heard" ? { ...state, step: "name" } : state;
-		case "SAY_AGAIN":
+		case "PICK":
 			return state.step === "heard"
-				? {
-						...state,
-						...FRESH_READ,
-						draft: "",
-						step: state.mode === "voice" && micOn(state) ? "listen" : "type",
-					}
+				? { ...state, heard: pickChip(state.heard, action.chip) }
 				: state;
+		case "NEXT_CARD":
+			return state.step === "heard" ? nextCard(state) : state;
+		case "SKIP_CARD": {
+			const card = CARDS[state.card];
+			return state.step === "heard" && card
+				? nextCard({ ...state, heard: cleared(state.heard, card) })
+				: state;
+		}
+		case "BACK":
+			return back(state);
 		case "NAME_CHANGE":
 			return state.step === "name"
 				? { ...state, name: action.name.slice(0, DISPLAY_NAME_MAX_CODE_POINTS) }

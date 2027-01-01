@@ -1,5 +1,5 @@
 import type { PostHog } from "posthog-react-native";
-import type { FollowUp, Reading } from "@/features/intake/v2/heard";
+import type { Card, FollowUp, Reading } from "@/features/intake/v2/heard";
 import type {
 	AnswerMode,
 	HeardSource,
@@ -137,6 +137,19 @@ export function trackHeardConfirmed(
 		...intakeArmProps(),
 		read,
 		suggestions_taken: suggestions.taken,
+	});
+}
+
+/** One question of the deck left behind, so a drop-off shows which card it was. */
+export function trackCardDone(
+	posthog: PostHog,
+	field: Card["field"],
+	hasAnswer: boolean
+) {
+	posthog.capture("intake_card_done", {
+		answered: hasAnswer,
+		field,
+		...intakeArmProps(),
 	});
 }
 

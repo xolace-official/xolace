@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { View } from "react-native";
 import Animated, {
 	cancelAnimation,
@@ -45,10 +45,12 @@ const MOOD_ACTS: Record<Mood, Act> = {
 interface Props {
 	mood: Mood;
 	palette?: PaletteName;
+	/** Without the rings and dots around them, where something else shows the listening. */
+	plain?: boolean;
 	size: number;
 }
 
-export function MoodFlux({ mood, palette, size }: Props) {
+export function MoodFlux({ mood, palette, plain = false, size }: Props) {
 	const reduced = useEffectiveReducedMotion();
 	const face = useFace(MOOD_POSES[mood]);
 
@@ -70,7 +72,8 @@ export function MoodFlux({ mood, palette, size }: Props) {
 			importantForAccessibility="no-hide-descendants"
 			style={{ height: size, width: size }}
 		>
-			{mood === "listening" &&
+			{!plain &&
+				mood === "listening" &&
 				(reduced ? [0] : [0, RING_MS / 2]).map((delay) => (
 					<SoundRing
 						delay={delay}
@@ -85,7 +88,8 @@ export function MoodFlux({ mood, palette, size }: Props) {
 				palette={palette}
 				size={size}
 			/>
-			{mood === "thinking" &&
+			{!plain &&
+				mood === "thinking" &&
 				DOTS.map((dot, i) => (
 					<ThoughtDot
 						delay={i * DOT_STAGGER_MS}
@@ -101,25 +105,6 @@ export function MoodFlux({ mood, palette, size }: Props) {
 				))}
 		</View>
 	);
-}
-
-export function useSaying(line: string) {
-	const reduced = useEffectiveReducedMotion();
-	const [saying, setSaying] = useState(true);
-	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that keeps the mouth talking for as long as the line takes to type.
-	useEffect(() => {
-		if (reduced) {
-			setSaying(false);
-			return;
-		}
-		setSaying(true);
-		const timer = setTimeout(
-			() => setSaying(false),
-			line.length * SAY_MS_PER_CHAR
-		);
-		return () => clearTimeout(timer);
-	}, [line, reduced]);
-	return saying;
 }
 
 interface RingProps {
