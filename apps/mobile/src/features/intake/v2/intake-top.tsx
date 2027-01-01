@@ -1,3 +1,4 @@
+import { isLiquidGlassAvailable } from "expo-glass-effect";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
@@ -11,6 +12,7 @@ import { CARDS } from "@/features/intake/v2/heard";
 import { playSoftPress } from "@/lib/haptics";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 
+const GLASS = isLiquidGlassAvailable();
 const TOP_GAP = 5;
 /** The cards, then the name. */
 const STEPS = CARDS.length + 1;
@@ -35,6 +37,8 @@ export function IntakeTop({ at, onBack, onSkip, tint }: Props) {
 			<Side>
 				{onBack ? (
 					<BackButton
+						// Without real glass the button is a pale disc, which hides a white arrow.
+						className={tint && !GLASS ? "bg-intake-photo-glass" : undefined}
 						haptic={playSoftPress}
 						label={INTAKE_COPY.back}
 						onPress={onBack}
