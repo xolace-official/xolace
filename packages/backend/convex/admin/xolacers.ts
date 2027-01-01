@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
 
@@ -37,6 +38,14 @@ export const promoteXolacer = internalMutation({
 
 		const isXolacer = args.isXolacer ?? true;
 		await ctx.db.patch("users", user._id, { isXolacer, updatedAt: Date.now() });
+		if (!isXolacer) {
+			// Nobody can answer what waits for them. Their chats go on, as under a pause.
+			await ctx.scheduler.runAfter(
+				0,
+				internal.xolacers.pause.declineWaitingFor,
+				{ xolacerProfileId: user.emotionalProfileId }
+			);
+		}
 
 		const profile = await ctx.db.get(
 			"emotional_profiles",

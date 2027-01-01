@@ -384,6 +384,44 @@ describe("a Xolacer's pause", () => {
 		});
 	});
 
+	it("declines them too when staff take the role away, but not once it is given back", async () => {
+		const { root, xolacer } = await openChat();
+		const [first, second] = [await newSeeker(root), await newSeeker(root)];
+		await asks(first, xolacer);
+		const clerkUserId = await root.run(
+			async (ctx) =>
+				(await ctx.db.get("users", xolacer.userId))?.authProviderAccountId ?? ""
+		);
+		const revoke = { clerkUserId, isXolacer: false };
+		const decline = () =>
+			root.mutation(internal.xolacers.pause.declineWaitingFor, {
+				xolacerProfileId: xolacer.profileId,
+			});
+		await root.mutation(internal.admin.xolacers.promoteXolacer, revoke);
+		expect(await allScheduledCalls(root)).toContainEqual({
+			args: { xolacerProfileId: xolacer.profileId },
+			name: "xolacers/pause:declineWaitingFor",
+		});
+		await decline();
+		expect(
+			await first.t.query(api.xolacers.requests.requests, {})
+		).toMatchObject({
+			answered: [
+				expect.objectContaining({ answer: "declined", canOpen: false }),
+			],
+			outgoing: [],
+		});
+
+		await root.mutation(internal.admin.xolacers.promoteXolacer, {
+			clerkUserId,
+		});
+		await asks(second, xolacer);
+		await decline();
+		expect(
+			await second.t.query(api.xolacers.requests.requests, {})
+		).toMatchObject({ outgoing: [expect.anything()] });
+	});
+
 	it("declines them 50 at a time until none waits", async () => {
 		const { reports, root, xolacer } = await withThree();
 		const id = await asks(await newSeeker(root), xolacer);

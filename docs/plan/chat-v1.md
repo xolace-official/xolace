@@ -353,8 +353,9 @@ behaviour in §9.2.
   `until?, requestExpiresAt?, max? }`, by the server's clock and by the same function
   `request` goes by (`xolacers/askable.ts`). A decline is `cooldown`, then `can`. Someone
   blocked or no longer a Xolacer is on no roster and has no page, though who stopped being
-  one keeps it for a seeker they have a request or an open chat with. Age isn't in it: a
-  missing or under-18 date of birth shows at the tap.
+  one keeps it for a seeker they have a request or an open chat with. Staff taking the role
+  away (`admin/xolacers.ts`) declines the asks waiting, as a pause does (§5.4), and leaves the
+  chats open. Age isn't in it: a missing or under-18 date of birth shows at the tap.
 - **Requests:** `requests` (query: incoming for a Xolacer, the caller's outgoing for a
   seeker, with `requestExpiresAt`), `requestNow`, `accept`, `decline`. `accept` is a
   mutation now, with no Stream call. `requestNow` is an action over the internal
