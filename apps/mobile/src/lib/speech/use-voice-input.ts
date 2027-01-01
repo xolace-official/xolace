@@ -84,7 +84,12 @@ export function useVoiceInput(onPartial?: (transcript: string) => void) {
 		return () => sub.remove();
 	}, []);
 
-	const startRecording = async (): Promise<VoiceStart> => {
+	const startRecording = async ({
+		levels = false,
+	}: {
+		/** Send mic levels too, for `useVoiceLevels`. */
+		levels?: boolean;
+	} = {}): Promise<VoiceStart> => {
 		setError(null);
 		const result = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
 		if (!result.granted) {
@@ -116,6 +121,7 @@ export function useVoiceInput(onPartial?: (transcript: string) => void) {
 			iosTaskHint: "dictation",
 			lang: "en-US",
 			maxAlternatives: 1,
+			volumeChangeEventOptions: { enabled: levels },
 		});
 		return "started";
 	};
