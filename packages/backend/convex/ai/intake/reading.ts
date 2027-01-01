@@ -18,7 +18,7 @@ export interface FirstAnswerInput {
 
 export interface ReadingDeps {
 	checkSafety: (text: string) => Promise<SafetyVerdict>;
-	readFields: (prompt: ReaderPrompt) => Promise<string>;
+	readFields: (prompt: ReaderPrompt) => Promise<Record<string, unknown>>;
 }
 
 const KEY_FIELDS = ["weighingOn", "intent"] as const;
@@ -69,13 +69,12 @@ type FollowUp = NonNullable<HeardReading["followUp"]>;
 type KeyField = FollowUp["field"];
 
 const FALLBACK_QUESTIONS: Record<KeyField, string> = {
-	intent:
-		"What would help most right now: getting through it, or making sense of it?",
-	weighingOn:
-		"What's it mostly about: work, people, your health, or something else?",
+	intent: "What would help most right now?",
+	weighingOn: "Is it work, people, or something else?",
 };
 
-const MAX_QUESTION_CHARS = 140;
+/** Mobile shows it as a card's heading, over the field's answers. */
+const MAX_QUESTION_CHARS = 80;
 
 const CONFIDENCE_FLOOR = 0.7;
 
@@ -120,7 +119,7 @@ function confidenceIn(raw: Record<string, unknown>, band: Band): number | null {
 	return inBand ? confidence : null;
 }
 
-function parseObject(raw: string): Record<string, unknown> {
+export function parseObject(raw: string): Record<string, unknown> {
 	const start = raw.indexOf("{");
 	const end = raw.lastIndexOf("}");
 	if (start < 0 || end <= start) {
@@ -231,7 +230,7 @@ export async function readFirstAnswer(
 			safeguardLevel: safety.level,
 		};
 	}
-	const raw = parseObject(await reader);
+	const raw = await reader;
 	const fields = fieldsFrom(raw, "confident");
 	const suggested = fieldsFrom(raw, "suggested");
 	const followUp = followUpFor(raw, fields, !!input.followUp);

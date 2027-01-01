@@ -36,7 +36,7 @@ Give each field you include a confidence from 0 to 1: how plainly the words say 
 Leave a field out when the words don't say it. Never guess to fill a field. A one-word or vague answer usually supports only one field, or none.
 
 ## Follow-up
-If "weighingOn" or "intent" is unclear, you may suggest ONE short, warm follow-up question about that one field, in plain words, under 20 words, with no advice and no labels.${
+If "weighingOn" or "intent" is unclear, you may suggest ONE warm follow-up question about that one field. It is shown as a heading above that field's values as buttons, and they answer by tapping one. So ask something those values answer, in plain words, 10 words at most, with no advice and no labels. Good: "Is it work, people, or something else?"${
 		input.followUp
 			? "\nThey have already answered a follow-up. Do not suggest another."
 			: ""
