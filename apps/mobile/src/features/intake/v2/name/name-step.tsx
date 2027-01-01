@@ -16,6 +16,7 @@ import {
 	NameFoot,
 	NAME_SIDE as SIDE,
 } from "@/features/intake/v2/name/name-foot";
+import { selectionColors } from "@/features/intake/v2/selection";
 import { NOON } from "@/lib/day-phase";
 import { useTokenColors } from "@/lib/use-token-color";
 
@@ -67,9 +68,10 @@ export function NameStep({ flux, onShift }: Props) {
 	const { actions, state } = useIntake();
 	const insets = useSafeAreaInsets();
 	const { width } = useWindowDimensions();
-	const [ink, ink2] = useTokenColors([
+	const [ink, ink2, wash] = useTokenColors([
 		"intake-photo-ink",
 		"intake-photo-ink-2",
+		"intake-photo-selection",
 	]);
 	const [greeting] = useState(greetingNow);
 	const typing: boolean = useKeyboardState((keyboard) => keyboard.isVisible);
@@ -132,6 +134,7 @@ export function NameStep({ flux, onShift }: Props) {
 						{hello}
 					</AppText>
 					<TextInput
+						{...selectionColors(ink, wash)}
 						accessibilityLabel={COPY.field}
 						allowFontScaling={false}
 						autoCapitalize="words"
@@ -145,7 +148,6 @@ export function NameStep({ flux, onShift }: Props) {
 						placeholder={COPY.placeholder}
 						placeholderTextColor={ink2}
 						returnKeyType="done"
-						selectionColor={ink}
 						selectTextOnFocus
 						style={{ fontSize: size }}
 						testID="intake-name"

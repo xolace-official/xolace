@@ -9,6 +9,7 @@ import {
 	ANSWER_MAX_CHARS,
 	type ListenFailure,
 } from "@/features/intake/v2/machine";
+import { selectionColors } from "@/features/intake/v2/selection";
 import { cn } from "@/lib/cn";
 import { playSoftPress } from "@/lib/haptics";
 import { useTokenColors } from "@/lib/use-token-color";
@@ -36,7 +37,11 @@ export function TypeCard({
 	onTalk,
 	tight,
 }: Props) {
-	const [ink, ink2] = useTokenColors(["intake-ink", "intake-ink-2"]);
+	const [ink, ink2, wash] = useTokenColors([
+		"intake-ink",
+		"intake-ink-2",
+		"intake-selection",
+	]);
 	const empty = draft.trim().length === 0;
 	return (
 		<View className={cn("flex-1 px-3.5 pb-3.5", tight ? "pt-4" : "pt-6")}>
@@ -59,20 +64,19 @@ export function TypeCard({
 				</AppText>
 			</ScrollView>
 			<TextInput
+				{...selectionColors(ink, wash)}
 				accessibilityLabel={COPY.field}
 				autoFocus
 				className={cn(
 					tight ? "mt-1 mb-2" : "mt-2 mb-3",
 					"min-h-[60px] shrink-0 grow basis-0 px-[14px] font-medium text-[22px] text-intake-ink leading-[30px]"
 				)}
-				cursorColor={ink}
 				maxFontSizeMultiplier={BODY_MAX_SCALE}
 				maxLength={ANSWER_MAX_CHARS}
 				multiline
 				onChangeText={onChange}
 				placeholder={COPY.placeholder}
 				placeholderTextColor={ink2}
-				selectionColor={ink}
 				testID="intake-answer"
 				textAlignVertical="top"
 				value={draft}
