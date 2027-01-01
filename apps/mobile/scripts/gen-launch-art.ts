@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { GROUND } from "../src/features/launch/dots/launch-palette.ts";
 import {
 	BLUE,
 	GREEN,
@@ -14,8 +15,10 @@ import { png } from "./png.ts";
 
 /**
  * Draws the native splash's still picture, one per scheme, in `assets/images/launch/`:
- * the loose dots before they start to drift. Run `bun run launch-art` after changing
- * `src/lib/loose-dots/loose-dots.ts`; the new picture needs a new native build.
+ * the loose dots before they start to drift, on the splash's own ground. No pixel is
+ * clear: Expo's resize darkens half-clear edges, which would rim every dot. Run
+ * `bun run launch-art` after changing `src/lib/loose-dots/loose-dots.ts` or the ground;
+ * the new picture needs a new native build.
  */
 
 /** Three pixels a point: the sharpest an iPhone shows. */
@@ -25,6 +28,9 @@ const BYTE = 255;
 function still(scheme: "light" | "dark"): Buffer {
 	const side = LOOSE_BOX * PIXELS;
 	const pixels = new Uint8Array(side * side * 4);
+	for (let o = 0; o < pixels.length; o += 4) {
+		pixels.set([...GROUND[scheme], BYTE], o);
+	}
 	const dots = looseDots(scheme);
 	const at = new Float32Array((dots.length / LOOSE) * 2);
 	placeLoose(dots, 0, 1, at);
@@ -43,13 +49,10 @@ function still(scheme: "light" | "dark"): Buffer {
 				}
 				// A later dot is drawn over an earlier one, as the cover draws them.
 				const o = (y * side + x) * 4;
-				const under = ((pixels[o + 3] ?? 0) / BYTE) * (1 - cover);
-				const alpha = cover + under;
 				for (const [c, value] of color.entries()) {
 					const was = pixels[o + c] ?? 0;
-					pixels[o + c] = Math.round((value * cover + was * under) / alpha);
+					pixels[o + c] = Math.round(was + (value - was) * cover);
 				}
-				pixels[o + 3] = Math.round(alpha * BYTE);
 			}
 		}
 	}

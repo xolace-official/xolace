@@ -1,6 +1,5 @@
 import { Image } from "expo-image";
 import { useState } from "react";
-import { View } from "react-native";
 import Animated, {
 	useAnimatedStyle,
 	useFrameCallback,
@@ -86,11 +85,11 @@ export function Cover({ onShown }: { onShown: () => void }) {
 			style={fade}
 			testID="launch-cover"
 		>
+			{/* The still has the ground painted in, so the two go together. */}
 			<Animated.View
-				className={`absolute inset-0 ${COVER_CLASS[scheme]}`}
+				className={`absolute inset-0 items-center justify-center ${COVER_CLASS[scheme]}`}
 				style={ground}
-			/>
-			<View className="flex-1 items-center justify-center">
+			>
 				<Animated.View style={still}>
 					<Image
 						contentFit="contain"
@@ -104,7 +103,7 @@ export function Cover({ onShown }: { onShown: () => void }) {
 						transition={0}
 					/>
 				</Animated.View>
-			</View>
+			</Animated.View>
 			{(shown || leaving) && !reduced ? (
 				<CoverCanvas ending={ending} left={left} scheme={scheme} />
 			) : null}
