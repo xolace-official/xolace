@@ -2,8 +2,11 @@ import { useState } from "react";
 import { View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { Image, LinearGradient } from "@/components/shared/styled";
-import { PLAY_AS_CHOSEN } from "@/design/springs";
+import { shortFade } from "@/design/entering";
+import { PLAY_AS_CHOSEN, REDUCED_FADE_MS } from "@/design/springs";
+import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { STILLS } from "@/lib/quote-stills";
+import { useTokenColors } from "@/lib/use-token-color";
 
 const FADE_MS = 700;
 
@@ -22,9 +25,17 @@ const VIEWS = [
 	{ dim: 0.34, still: "rooftops" },
 ] as const;
 
+const fade = (reduced: boolean) =>
+	reduced
+		? shortFade()
+		: FadeIn.duration(FADE_MS).reduceMotion(PLAY_AS_CHOSEN.reduceMotion);
+
 /** The photo behind the name: one per idea, crossfading as the names change. */
 export function NamePhotos({ at }: { at: number }) {
-	const index = at % VIEWS.length;
+	const reduced = useEffectiveReducedMotion();
+	const [top, high, low, foot] = useTokenColors(SHADES);
+	// Swiping back past the first idea counts below zero.
+	const index = ((at % VIEWS.length) + VIEWS.length) % VIEWS.length;
 	const view = VIEWS[index] ?? VIEWS[0];
 	// Kept underneath while the next fades in, so the page never shows between two photos.
 	const [pair, setPair] = useState({ over: view, under: view });
@@ -35,39 +46,35 @@ export function NamePhotos({ at }: { at: number }) {
 		<Animated.View
 			accessibilityElementsHidden
 			className="absolute inset-0 bg-intake-photo-veil"
-			entering={FadeIn.duration(FADE_MS).reduceMotion(
-				PLAY_AS_CHOSEN.reduceMotion
-			)}
-			exiting={FadeOut.duration(FADE_MS / 2).reduceMotion(
-				PLAY_AS_CHOSEN.reduceMotion
-			)}
+			entering={fade(reduced)}
+			exiting={FadeOut.duration(
+				reduced ? REDUCED_FADE_MS : FADE_MS / 2
+			).reduceMotion(PLAY_AS_CHOSEN.reduceMotion)}
 			importantForAccessibility="no-hide-descendants"
 			pointerEvents="none"
 		>
 			<Photo view={pair.under} />
 			<Animated.View
 				className="absolute inset-0"
-				entering={FadeIn.duration(FADE_MS).reduceMotion(
-					PLAY_AS_CHOSEN.reduceMotion
-				)}
+				entering={fade(reduced)}
 				key={view.still}
 			>
 				<Photo view={view} />
 			</Animated.View>
 			<LinearGradient
 				className="absolute inset-0"
-				colors={SHADE}
+				colors={[top, high, low, foot]}
 				locations={SHADE_AT}
 			/>
 		</Animated.View>
 	);
 }
 
-const SHADE = [
-	"rgba(9, 7, 14, 0.5)",
-	"rgba(9, 7, 14, 0.28)",
-	"rgba(9, 7, 14, 0.2)",
-	"rgba(9, 7, 14, 0.72)",
+const SHADES = [
+	"intake-photo-shade-top",
+	"intake-photo-shade-high",
+	"intake-photo-shade-low",
+	"intake-photo-shade-foot",
 ] as const;
 const SHADE_AT = [0, 0.4, 0.65, 1] as const;
 

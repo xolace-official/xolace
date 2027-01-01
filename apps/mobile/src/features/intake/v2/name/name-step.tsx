@@ -46,6 +46,7 @@ function greetingNow() {
 
 const lengthOf = (name: string) => [...name].length;
 
+/** As big as the line has room for, so the field leaves the system text size out of it. */
 const nameSize = (name: string, width: number) =>
 	Math.max(
 		NAME_MIN,
@@ -119,9 +120,12 @@ export function NameStep({ flux, onShift }: Props) {
 						paddingTop: flux.top + flux.size + FLUX_GAP,
 					}}
 				>
+					{/* One line at any text size, or the keyboard's button would cover the name. */}
 					<AppText
+						adjustsFontSizeToFit
 						center
 						className="text-[28px] text-intake-photo-ink leading-9"
+						numberOfLines={1}
 						variant="compose"
 						weight="medium"
 					>
@@ -129,6 +133,7 @@ export function NameStep({ flux, onShift }: Props) {
 					</AppText>
 					<TextInput
 						accessibilityLabel={COPY.field}
+						allowFontScaling={false}
 						autoCapitalize="words"
 						autoCorrect={false}
 						className="h-24 self-stretch p-0 text-center font-display-bold text-intake-photo-ink"

@@ -661,4 +661,8 @@
 	--color-intake-photo-ink-2: rgba(255, 255, 255, 0.88);
 	--color-intake-photo-glass: rgba(255, 255, 255, 0.16);
 	--color-intake-photo-veil: #09070e;
+	--color-intake-photo-shade-top: rgba(9, 7, 14, 0.5);
+	--color-intake-photo-shade-high: rgba(9, 7, 14, 0.28);
+	--color-intake-photo-shade-low: rgba(9, 7, 14, 0.2);
+	--color-intake-photo-shade-foot: rgba(9, 7, 14, 0.72);
 }
