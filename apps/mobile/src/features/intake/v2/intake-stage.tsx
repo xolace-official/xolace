@@ -140,6 +140,7 @@ export function IntakeStage() {
 					onChange={actions.draft}
 					onSend={actions.send}
 					onTalk={micOn(state) ? actions.talk : null}
+					tight={layout.tight}
 				/>
 			);
 		}
@@ -152,7 +153,12 @@ export function IntakeStage() {
 					followUp={state.followUp}
 					heard={state.heard}
 					onChoose={setChosen}
-					onNext={actions.nextCard}
+					onNext={() => {
+						// A pill just tapped is about to move on by itself.
+						if (!chosen) {
+							actions.nextCard();
+						}
+					}}
 					onToggle={actions.pick}
 					onTop={onTop}
 					pill={layout.pill}

@@ -1,6 +1,7 @@
 import { DISPLAY_NAME_MAX_CODE_POINTS } from "@xolace/backend/shared";
 import type { SafetyResource } from "@/components/shared/safety-step";
 import {
+	answered,
 	CARDS,
 	type Chip,
 	cleared,
@@ -272,9 +273,12 @@ export function intakeV2Reducer(
 			if (state.step !== "type" || answer.length === 0) {
 				return state;
 			}
-			// Back from the cards and sent unchanged: what was read and picked still stands.
+			// Back from the cards and sent unchanged: what was read and picked still stands. A read
+			// that gave nothing, with nothing picked since, gets another try.
 			return answer === state.answer &&
-				(state.read === "model" || state.read === "suggested")
+				state.read !== null &&
+				(state.read !== "pick_list" ||
+					CARDS.some((card) => answered(state.heard, card)))
 				? { ...state, step: "heard" }
 				: toInterpret(state, answer, "typed");
 		}

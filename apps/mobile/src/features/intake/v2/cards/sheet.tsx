@@ -35,14 +35,14 @@ const BEHIND = [
 	{ opacity: 0, scale: 0.88, y: 39 },
 ] as const;
 const LIFTED = { opacity: 1, rotate: 13, scale: 1, x: 330, y: -34 };
-const GONE = { opacity: 1, rotate: -14, scale: 1, x: -560, y: -60 };
+const GONE = { opacity: 1, rotate: -14, scale: 1, y: -60 };
 
-function poseOf(depth: number, lifted: boolean) {
+function poseOf(depth: number, lifted: boolean, goneX: number) {
 	if (lifted) {
 		return LIFTED;
 	}
 	if (depth < 0) {
-		return GONE;
+		return { ...GONE, x: goneX };
 	}
 	const behind = BEHIND[Math.min(depth, BEHIND.length - 1)] ?? BEHIND[0];
 	return { ...behind, rotate: 0, x: 0 };
@@ -51,15 +51,24 @@ function poseOf(depth: number, lifted: boolean) {
 interface SheetProps {
 	children: ReactNode;
 	depth: number;
+	/** How far left a dealt card goes to be off the screen. */
+	goneX: number;
 	lifted: boolean;
 	paper: number;
 	reduced: boolean;
 }
 
 /** One card of the deck, lying where `depth` puts it: 0 on top, under 0 dealt away. */
-export function Sheet({ children, depth, lifted, paper, reduced }: SheetProps) {
+export function Sheet({
+	children,
+	depth,
+	goneX,
+	lifted,
+	paper,
+	reduced,
+}: SheetProps) {
 	const shadow = useTokenColor("intake-shadow");
-	const pose = poseOf(depth, lifted);
+	const pose = poseOf(depth, lifted, goneX);
 	const move = depth < 0 ? LEAVE : MOVE;
 	const style = useAnimatedStyle(() => {
 		const to = (value: number) => (reduced ? value : withTiming(value, move));

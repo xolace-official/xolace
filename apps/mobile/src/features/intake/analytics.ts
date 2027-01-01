@@ -16,6 +16,29 @@ import {
 } from "@/lib/intake-analytics";
 import type { IntakeAnswers } from "@/store/intake-slice";
 
+interface CardDone extends ReturnType<typeof intakeArmProps> {
+	answered: boolean;
+	field: Card["field"];
+}
+const CARD_DONE_EVENT_KEYS = {
+	answered: true,
+	field: true,
+	intake_arm: true,
+} as const satisfies Record<keyof CardDone, true>;
+
+/** A capture that fails is logged, and never stops the tap it came from. */
+function send(
+	posthog: PostHog,
+	event: string,
+	properties: Parameters<PostHog["capture"]>[1]
+) {
+	try {
+		posthog.capture(event, properties);
+	} catch (error) {
+		console.error(`[intake] ${event} capture failed`, error);
+	}
+}
+
 type StepType = "founder" | "question" | "interstitial" | "paywall";
 type Section = "you" | "how_you_carry_it" | "finding_us" | null;
 
@@ -73,7 +96,7 @@ export function trackIntakeStarted(posthog: PostHog, sessionCount: number) {
 	setIntakeArm("v2");
 	returningUser = sessionCount > 0;
 	completedFired = false;
-	posthog.capture("intake_started", {
+	send(posthog, "intake_started", {
 		is_returning_user: sessionCount > 0,
 		session_count: sessionCount,
 	});
@@ -81,7 +104,7 @@ export function trackIntakeStarted(posthog: PostHog, sessionCount: number) {
 }
 
 export function trackStepViewed(posthog: PostHog, stepKey: IntakeStepKey) {
-	posthog.capture("intake_step_viewed", stepViewedProps(stepKey));
+	send(posthog, "intake_step_viewed", stepViewedProps(stepKey));
 }
 
 const branchedSeries = (answers: IntakeAnswers) =>
@@ -102,7 +125,7 @@ export function trackIntakeCompleted(
 		return;
 	}
 	completedFired = true;
-	posthog.capture("intake_completed", {
+	send(posthog, "intake_completed", {
 		branched_series: branchedSeries(answers),
 		duration_ms: intakeDurationMs(),
 		...intakeArmProps(),
@@ -116,7 +139,7 @@ export function trackAnswerGiven(
 	mode: AnswerMode,
 	answer: string
 ) {
-	posthog.capture("intake_answer_given", {
+	send(posthog, "intake_answer_given", {
 		answer_length: answer.length,
 		answer_mode: mode,
 		...intakeArmProps(),
@@ -129,7 +152,7 @@ export function trackHeardConfirmed(
 	changes: { added: number; kept: number; removed: number },
 	suggestions: { shown: number; taken: number }
 ) {
-	posthog.capture("intake_heard_confirmed", {
+	send(posthog, "intake_heard_confirmed", {
 		chips_added: changes.added,
 		chips_kept: changes.kept,
 		chips_removed: changes.removed,
@@ -146,15 +169,20 @@ export function trackCardDone(
 	field: Card["field"],
 	hasAnswer: boolean
 ) {
-	posthog.capture("intake_card_done", {
-		answered: hasAnswer,
-		field,
-		...intakeArmProps(),
-	});
+	const done: CardDone = { answered: hasAnswer, field, ...intakeArmProps() };
+	send(
+		posthog,
+		"intake_card_done",
+		Object.fromEntries(
+			Object.entries(done).filter(([key]) =>
+				Object.hasOwn(CARD_DONE_EVENT_KEYS, key)
+			)
+		)
+	);
 }
 
 export function trackFollowUpShown(posthog: PostHog, field: FollowUp["field"]) {
-	posthog.capture("intake_follow_up_shown", {
+	send(posthog, "intake_follow_up_shown", {
 		field,
 		...intakeArmProps(),
 	});
@@ -164,7 +192,7 @@ export function trackSafetyRouted(
 	posthog: PostHog,
 	level: Reading["safeguardLevel"]
 ) {
-	posthog.capture("intake_safety_routed", {
+	send(posthog, "intake_safety_routed", {
 		...intakeArmProps(),
 		safeguard_level: level,
 	});
@@ -175,7 +203,7 @@ export function trackSafetyLate(
 	level: Reading["safeguardLevel"],
 	step: IntakeV2Step
 ) {
-	posthog.capture("intake_safety_late", {
+	send(posthog, "intake_safety_late", {
 		...intakeArmProps(),
 		safeguard_level: level,
 		step,
@@ -188,7 +216,7 @@ export function trackReadFallback(
 	posthog: PostHog,
 	reason: ReadFallbackReason
 ) {
-	posthog.capture("intake_read_fallback", {
+	send(posthog, "intake_read_fallback", {
 		...intakeArmProps(),
 		reason,
 	});

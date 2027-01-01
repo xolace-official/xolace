@@ -7,6 +7,8 @@ import {
 	type IntakeLayout,
 	PEEK,
 	SORTING_SCALE,
+	TYPING_LIFT,
+	TYPING_MIN_HEIGHT,
 } from "@/features/intake/v2/cards/layout";
 import { Sheet } from "@/features/intake/v2/cards/sheet";
 import { useShuffle, wrap } from "@/features/intake/v2/cards/use-shuffle";
@@ -46,13 +48,16 @@ export function Deck({ children, layout, place, top }: Props) {
 
 	const frame = useAnimatedStyle(() => {
 		const room = screen.height + keyboard.height.get() - at.top - PEEK / 2;
+		const lift = typing
+			? Math.min(Math.max(TYPING_MIN_HEIGHT - room, 0), TYPING_LIFT)
+			: 0;
 		return {
 			height: spring(
 				"glide",
-				typing ? Math.min(at.height, room) : at.height,
+				typing ? Math.min(at.height, room + lift) : at.height,
 				reduced
 			),
-			top: spring("glide", at.top, reduced),
+			top: spring("glide", at.top - lift, reduced),
 			transform: [
 				{ translateY: spring("glide", down, reduced) },
 				{ scale: spring("glide", scale, reduced) },
@@ -73,6 +78,7 @@ export function Deck({ children, layout, place, top }: Props) {
 				return (
 					<Sheet
 						depth={index - top}
+						goneX={layout.goneX}
 						key={paper}
 						lifted={lifted === i}
 						paper={paper}

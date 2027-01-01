@@ -117,6 +117,7 @@ describe("going back", () => {
 		safeguardLevel: "none",
 	} as const satisfies Reading;
 	const back: IntakeV2Action = { type: "BACK" };
+	const SEND: IntakeV2Action = { type: "SEND" };
 	const atAnswer = () =>
 		run(answered(), done(UNDERSTAND), NEXT, PICK_WORK, back, back);
 
@@ -125,11 +126,20 @@ describe("going back", () => {
 			draft: "I can't name it",
 			step: "type",
 		});
-		expect(run(atAnswer(), { type: "SEND" })).toMatchObject({
+		expect(run(atAnswer(), SEND)).toMatchObject({
 			card: 0,
 			heard: { intent: "understand_feelings", weighingOn: ["work"] },
 			step: "heard",
 		});
+	});
+
+	it("keeps picks made after a failed read, and tries the read again when there are none", () => {
+		const unread = run(answered(), { type: "READ_FAILED" });
+		expect(run(unread, NEXT, PICK_WORK, back, back, SEND)).toMatchObject({
+			heard: { weighingOn: ["work"] },
+			step: "heard",
+		});
+		expect(run(unread, back, SEND).step).toBe("interpret");
 	});
 
 	it("reads a changed answer afresh, dropping what the old one said", () => {
