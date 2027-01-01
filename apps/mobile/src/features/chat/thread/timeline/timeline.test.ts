@@ -1,5 +1,5 @@
-/** Going down to the newest message, by sending one and by the "new messages" button. */
-import { createElement } from "react";
+/** Going down to the newest message, by sending one and by the button over the composer. */
+import { act, createElement } from "react";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { renderTree } from "@/lib/test/mount-hook";
 import { NewMessages } from "../new-messages";
@@ -20,7 +20,13 @@ const chat = vi.hoisted(() => ({
 	},
 	drawn: undefined as { bottom?: number } | undefined,
 	reduced: false,
+	/** Tells the button that they came to the newest message, or left it. */
+	scrolled: () => {
+		// Set by the button as it listens.
+	},
 	scrollToEnd: vi.fn(),
+	shown: false,
+	unseen: 1,
 }));
 const nothing = vi.hoisted(() => () => null);
 
@@ -42,6 +48,7 @@ vi.mock("@/components/shared/app-text", () => ({ AppText: nothing }));
 vi.mock("@/components/shared/glass-button", () => ({
 	GlassButton: ({ onPress }: { onPress: () => void }) => {
 		chat.down = onPress;
+		chat.shown = true;
 		return null;
 	},
 }));
@@ -58,12 +65,19 @@ vi.mock("../thread-data", () => ({
 			list: {
 				getState: () => ({
 					distanceFromEnd: chat.away,
+					isWithinMaintainScrollAtEndThreshold: chat.away <= SCREEN / 10,
+					listen: (_: string, heard: () => void) => {
+						chat.scrolled = heard;
+						return () => {
+							// Nothing to take off.
+						};
+					},
 					scrollLength: SCREEN,
 				}),
 				scrollToEnd: chat.scrollToEnd,
 			},
 			part: { away: false, id: "newest" },
-			unseen: 1,
+			unseen: chat.unseen,
 		},
 	}),
 }));
@@ -81,6 +95,7 @@ beforeEach(() => {
 	chat.away = 0;
 	chat.reduced = false;
 	chat.scrollToEnd.mockReset();
+	chat.unseen = 1;
 });
 
 const row = (place: number) =>
@@ -128,4 +143,23 @@ it("goes down the same way from the new messages button", () => {
 		[{ animated: true }],
 		[{ animated: false }],
 	]);
+});
+
+/** Whether the button is there, `away` points above the newest message. */
+function shownAt(away: number) {
+	chat.away = away;
+	chat.shown = false;
+	act(() => chat.scrolled());
+	return chat.shown;
+}
+
+it("shows the button once they scroll up, with nothing new, until they are back down", () => {
+	chat.unseen = 0;
+	const button = renderTree(createElement(NewMessages));
+	expect([shownAt(0), shownAt(SCREEN), shownAt(0)]).toEqual([
+		false,
+		true,
+		false,
+	]);
+	button.unmount();
 });

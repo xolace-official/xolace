@@ -1,5 +1,5 @@
 import type { LegendListRef } from "@legendapp/list/react-native";
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 /** The timeline's list, or null while none is on screen. */
 export type MountedList = LegendListRef | null;
@@ -37,4 +37,19 @@ export function useNewestReached(
 		heard(atNewest(list));
 		return list.getState().listen(AT_END, heard);
 	}, [list, onReached, waiting]);
+}
+
+const never = () => () => {
+	// Nothing was listened to.
+};
+
+/**
+ * Whether they have scrolled up from the newest message, as they scroll: when the button that
+ * goes back down shows. With no list on screen they haven't.
+ */
+export function useScrolledUp(list: MountedList): boolean {
+	return useSyncExternalStore(
+		list ? (changed) => list.getState().listen(AT_END, changed) : never,
+		() => (list ? !atNewest(list) : false)
+	);
 }

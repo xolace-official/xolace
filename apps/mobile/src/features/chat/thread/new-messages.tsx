@@ -8,13 +8,15 @@ import { useTokenColor } from "@/lib/use-token-color";
 import { COPY } from "../copy";
 import { useThreadScreen } from "./thread-data";
 import { toEnd } from "./timeline/to-end";
+import { useScrolledUp } from "./use-at-newest";
 
 const DOWN = { android: "arrow_downward", ios: "arrow.down" } as const;
 const FADE = shortFade();
 
 /**
- * Over the composer, when theirs came while you read further up. A tap goes down to them. Only an
- * arrow while the timeline shows an older part of the chat, which scrolling is a long way out of.
+ * Over the composer, once you read further up: a tap goes down to the newest message. It counts
+ * theirs that came meanwhile, and is only an arrow with none. It stays while the timeline shows
+ * an older part of the chat, which scrolling is a long way out of.
  */
 export function NewMessages() {
 	const {
@@ -23,7 +25,8 @@ export function NewMessages() {
 	} = useThreadScreen();
 	const reduced = useEffectiveReducedMotion();
 	const color = useTokenColor("accent-foreground");
-	if (unseen === 0 && !part.away) {
+	const scrolledUp = useScrolledUp(list);
+	if (!(scrolledUp || unseen || part.away)) {
 		return null;
 	}
 	return (

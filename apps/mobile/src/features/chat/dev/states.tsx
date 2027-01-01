@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { View } from "react-native";
 import { CantLoad } from "@/components/shared/loading";
 import type { DevState } from "@/dev/dev-state";
@@ -25,6 +26,7 @@ import { OpenSavedChats } from "../saved/open-saved-chats";
 import type { Outgoing } from "../thread/outgoing";
 import { ThreadProvider, type ThreadScreenState } from "../thread/thread-data";
 import { ThreadScreen } from "../thread/thread-screen";
+import type { MountedList } from "../thread/use-at-newest";
 import { WaitingProvider } from "../waiting/waiting-data";
 import { type FromMe, rowOf, sheetOf, stripOf } from "../waiting/waiting-model";
 import { WaitingScreen } from "../waiting/waiting-screen";
@@ -178,59 +180,63 @@ const thread =
 		} = {},
 		status: Status = LIVE
 	) =>
-	() => (
-		<ThreadProvider
-			value={{
-				actions: {
-					act: noop,
-					canAsk: () => true,
-					changeDraft: noop,
-					copy: noop,
-					deleteMessage: noop,
-					deleteNotSent: noop,
-					discardEdit: noop,
-					draft: () => draft,
-					editMessage: noop,
-					emailSupport: noop,
-					goTo: noop,
-					holdRating: noop,
-					loadNewer: noop,
-					loadOlder: noop,
-					openHelp: noop,
-					openLink: noop,
-					openPolicy: noop,
-					pickUp: noop,
-					reach: noop,
-					react: noop,
-					reportMessage: noop,
-					send: noop,
-					sendAgain: noop,
-					setList: noop,
-					toNewest: noop,
-					typed: noop,
-				},
-				state: {
-					...threadState(status, conversation, items, outgoing, NOW, told),
-					connected: true,
-					list: null,
-					minute: NOW.getTime(),
-					own: {
-						archived: false,
-						canBlock: conversation ? canBlockIn(conversation) : false,
-						muted: false,
-						profile: conversation?.role === "seeker",
+	() => {
+		// The real list, so that scrolling up brings the button that goes back down.
+		const [mounted, setList] = useState<MountedList>(null);
+		return (
+			<ThreadProvider
+				value={{
+					actions: {
+						act: noop,
+						canAsk: () => true,
+						changeDraft: noop,
+						copy: noop,
+						deleteMessage: noop,
+						deleteNotSent: noop,
+						discardEdit: noop,
+						draft: () => draft,
+						editMessage: noop,
+						emailSupport: noop,
+						goTo: noop,
+						holdRating: noop,
+						loadNewer: noop,
+						loadOlder: noop,
+						openHelp: noop,
+						openLink: noop,
+						openPolicy: noop,
+						pickUp: noop,
+						reach: noop,
+						react: noop,
+						reportMessage: noop,
+						send: noop,
+						sendAgain: noop,
+						setList,
+						toNewest: noop,
+						typed: noop,
 					},
-					part: { away: false, id: 0 },
-					pickingUp: false,
-					typing: false,
-					unseen: 0,
-					...around,
-				},
-			}}
-		>
-			<ThreadScreen />
-		</ThreadProvider>
-	);
+					state: {
+						...threadState(status, conversation, items, outgoing, NOW, told),
+						connected: true,
+						list: mounted,
+						minute: NOW.getTime(),
+						own: {
+							archived: false,
+							canBlock: conversation ? canBlockIn(conversation) : false,
+							muted: false,
+							profile: conversation?.role === "seeker",
+						},
+						part: { away: false, id: 0 },
+						pickingUp: false,
+						typing: false,
+						unseen: 0,
+						...around,
+					},
+				}}
+			>
+				<ThreadScreen />
+			</ThreadProvider>
+		);
+	};
 
 const request = (state: RequestScreenData["state"]) => () => (
 	<RequestProvider
