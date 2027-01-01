@@ -15,6 +15,7 @@
     "ios:dev": "APP_VARIANT=development expo run:ios",
     "ios:preview": "APP_VARIANT=preview expo run:ios",
     "knip": "bun run --cwd ../.. knip",
+    "launch-art": "bun scripts/gen-launch-art.ts",
     "lint": "biome check .",
     "prebuild": "expo prebuild",
     "prebuild:dev": "APP_VARIANT=development expo prebuild --clean",

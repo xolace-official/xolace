@@ -241,10 +241,53 @@ export const MOON = {
 	y: 150,
 } as const;
 
+/** How far the moon's glow reaches past it. */
+const MOON_HALO = 10;
+
 export function skyTop(phase: TodayPhase, dark: boolean): string {
 	if (phase === "late") {
 		// biome-ignore lint/suspicious/noUnnecessaryConditions: colors is a string[]; noUncheckedIndexedAccess types [0] as possibly undefined.
 		return LATE_GRADIENT.colors[0] ?? "";
 	}
 	return skyLook(dark).gradients[phase].colors[0] ?? "";
+}
+
+/**
+ * Where the sun or moon rests on the screen for a phase, `width` wide, and how it's drawn
+ * there, so the launch cover's dots can land as it.
+ */
+export function skyBody(phase: TodayPhase, dark: boolean, width: number) {
+	const sx = width / SKY.w;
+	if (phase === "late") {
+		const r = MOON.size / 2;
+		return {
+			cut: MOON.cut,
+			halo: MOON.glow,
+			haloR: r + MOON_HALO,
+			inner: MOON.color,
+			light: { dx: 0, dy: 0, reach: r, stop: 1 },
+			outer: MOON.color,
+			r,
+			x: MOON.x * sx + r,
+			y: MOON.y + r,
+		};
+	}
+	const { halo, inner, outer, scale, x, y } = skyLook(dark).sun[phase];
+	const r = SUN_R * scale;
+	const { cx, cy, stop } = SUN_LIGHT;
+	return {
+		halo,
+		haloR: HALO_R * scale,
+		inner,
+		light: {
+			dx: r * (2 * cx - 1),
+			dy: r * (2 * cy - 1),
+			reach: Math.hypot(2 * r * (1 - cx), 2 * r * (1 - cy)),
+			stop,
+		},
+		outer,
+		r,
+		x: x * sx,
+		y,
+	};
 }

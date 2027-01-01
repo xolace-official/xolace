@@ -3,6 +3,7 @@ import { ScrollView } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { DEV_REGISTRY } from "@/dev/discovered";
 import { findDevState } from "@/dev/registry";
+import { useLaunchRevealed } from "@/features/launch/launch-store";
 
 const UNKNOWN_OPTIONS = { title: "No such state" };
 
@@ -15,6 +16,7 @@ export function DevStateScreen() {
 		feature: string;
 		state: string;
 	}>();
+	const revealed = useLaunchRevealed();
 	const found = findDevState(DEV_REGISTRY.features, feature, state);
 
 	if (!found) {
@@ -38,7 +40,7 @@ export function DevStateScreen() {
 	return (
 		<>
 			<Stack.Screen options={{ title, ...options }} />
-			<Screen />
+			<Screen revealed={revealed} />
 		</>
 	);
 }

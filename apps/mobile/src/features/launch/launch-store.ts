@@ -5,6 +5,7 @@ import {
 	type HoldReason,
 	initialLaunch,
 	isRevealed,
+	type LaunchLanding,
 	type LaunchScheme,
 	type LaunchState,
 	launchStep,
@@ -13,8 +14,11 @@ import {
 interface Actions {
 	done: () => void;
 	hold: (reason: HoldReason) => () => void;
-	leave: () => void;
+	land: (landing: LaunchLanding | null) => void;
+	/** `still`: Reduce Motion, so the cover fades wherever it leaves to. */
+	leave: (still: boolean) => void;
 	replay: (scheme: LaunchScheme) => void;
+	reveal: () => void;
 }
 
 /**
@@ -39,11 +43,13 @@ export const useLaunch = create<LaunchState & Actions>()((set) => ({
 			set((s) => launchStep(s, { reason, type: "release" }));
 		};
 	},
-	leave: () => {
+	land: (landing) => set((s) => launchStep(s, { landing, type: "land" })),
+	leave: (still) => {
 		launchGlobal.__xolaceLaunchLeft = true;
-		set((s) => launchStep(s, { type: "leave" }));
+		set((s) => launchStep(s, { still, type: "leave" }));
 	},
 	replay: (scheme) => set((s) => launchStep(s, { scheme, type: "replay" })),
+	reveal: () => set((s) => launchStep(s, { type: "reveal" })),
 }));
 
 export function useLaunchHold(active: boolean, reason: HoldReason): void {
@@ -54,6 +60,16 @@ export function useLaunchHold(active: boolean, reason: HoldReason): void {
 		}
 		return useLaunch.getState().hold(reason);
 	}, [active, reason]);
+}
+
+/** What the cover's dots become if it leaves while this screen is in view. */
+export function useLaunchLanding(landing: LaunchLanding | null): void {
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells the launch store where the cover's dots can land, before paint.
+	useLayoutEffect(() => {
+		const { land } = useLaunch.getState();
+		land(landing);
+		return () => land(null);
+	}, [landing]);
 }
 
 export function useLaunchRevealed(): boolean {

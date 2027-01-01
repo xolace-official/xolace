@@ -1,11 +1,19 @@
 # The launch cover
 
-This folder draws the native splash again on the first JS frame and keeps it up while
-anything at launch is loading, then fades it over the first screen.
+This folder draws the native splash again on the first JS frame, sets its dots adrift, and
+keeps it up while anything at launch is loading. Then the dots land as Today's sun or moon,
+or hand over to the first run's.
 
 - A step that loads at launch never draws a loader: it calls `useLaunchHold(active,
   reason)`, or renders `<LaunchHold reason />` in place of its content, which holds the
   cover at launch and after it shows a quiet spinner.
+- **Where the dots land** is what the route in view says with `useLaunchLanding(landing)`. A
+  route that says nothing gets a plain fade, and so does Reduce Motion.
+- **The same dots are in three places**: the native picture, the cover and the first run's
+  opening, all from `src/lib/loose-dots/`. After changing them, run `bun run launch-art` and
+  make a new native build: an update can't change the native picture.
+- A screen with its own status bar mounts it only once the cover has left
+  (`useLaunchRevealed`), or its icons show on the cover's ground.
 - Every launch reports how long each step took (`src/lib/launch-steps.ts`): as params on Observe's
   time to interactive, and on `launch_cover_timeout`. A new step that holds the cover calls
   `useLaunchStep(step, done)`.

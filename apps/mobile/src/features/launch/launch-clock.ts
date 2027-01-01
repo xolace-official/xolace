@@ -1,6 +1,7 @@
 import {
 	coverMayLeave,
 	type HoldReason,
+	isRevealed,
 	LAUNCH_TIMING,
 	type LaunchState,
 } from "./launch-model";
@@ -38,7 +39,7 @@ export function runCoverClock(
 		}
 	};
 
-	const leaveNow = () => {
+	function leaveNow() {
 		settle = undefined;
 		const { holds } = store.getState();
 		left = true;
@@ -49,15 +50,14 @@ export function runCoverClock(
 		effects.hideNativeSplash();
 		effects.releaseNativeAppearance();
 		effects.leave();
-		if (!leftWithHolds) {
-			becomeInteractive();
-		}
-	};
+		check();
+	}
 
 	const check = () => {
-		const { holds } = store.getState();
+		const { holds, phase } = store.getState();
 		if (left) {
-			if (holds.length === 0) {
+			// The app takes touches once it shows, not while the dots are still on their way.
+			if (holds.length === 0 && isRevealed(phase)) {
 				becomeInteractive();
 			}
 			return;

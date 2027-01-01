@@ -5,18 +5,7 @@ export const COVER_CLASS: Record<LaunchScheme, string> = {
 	light: "bg-launch-light",
 };
 
-/**
- * The splash's `imageWidth`: the native splash draws the logo aspect-fit in a square this
- * size, centred. iOS draws it at 200 pt; Android 12+ puts it in the icon's 288 dp canvas at 76 dp,
- * centred on the window, so the cover draws it there at that size.
- */
-const LOGO_BOX = { android: 76, ios: 200 } as const;
-
-export const logoBox = (os: string): number =>
-	os === "android" ? LOGO_BOX.android : LOGO_BOX.ios;
-
 export const LAUNCH_TIMING = {
-	breatheAfterMs: 350,
 	exitMs: 420,
 	maxCoverMs: 8000,
 	nativeHideFallbackMs: 800,
@@ -25,9 +14,34 @@ export const LAUNCH_TIMING = {
 	settleMs: 80,
 } as const;
 
-export const EXIT_LIFT = { scale: 1.05, translateY: -6 } as const;
+/**
+ * `cover`: up. `landing`: everything has loaded and the dots are on their way to the sky's
+ * sun, the app still covered. `exiting`: the app shows through and takes touches.
+ */
+export type LaunchPhase = "cover" | "landing" | "exiting" | "gone";
 
-export type LaunchPhase = "cover" | "exiting" | "gone";
+/** The sun or the moon on the first screen, in points from the screen's top left. */
+export interface SkyBody {
+	/** The moon's shadow: how far it sits from the moon's middle. */
+	cut?: { dx: number; dy: number };
+	halo: string;
+	haloR: number;
+	inner: string;
+	/** Where the light falls on it: a radial gradient, from its middle. */
+	light: { dx: number; dy: number; reach: number; stop: number };
+	outer: string;
+	r: number;
+	x: number;
+	y: number;
+}
+
+/**
+ * What the dots become, which the first screen's route says while it's the one in view:
+ * its sun, or the first run's own dots. With neither, the cover fades.
+ */
+export type LaunchLanding =
+	| { kind: "sky"; body: SkyBody }
+	| { kind: "first-run" };
 
 /** Crisis resources inside the root's `(cant-reach)` group: bundled, so they open offline. */
 export const CANT_REACH_HELP_PATH = "/need-help";
@@ -35,7 +49,10 @@ export const CANT_REACH_HELP_PATH = "/need-help";
 export type HoldReason = "fonts" | "gate" | "bootstrap" | "today" | "app-lock";
 
 export interface LaunchState {
+	/** The landing the cover left with: a screen that changes later doesn't move it. */
+	ending: LaunchLanding | null;
 	holds: readonly HoldReason[];
+	landing: LaunchLanding | null;
 	phase: LaunchPhase;
 	run: number;
 	scheme: LaunchScheme;
@@ -44,12 +61,16 @@ export interface LaunchState {
 export type LaunchEvent =
 	| { type: "hold"; reason: HoldReason }
 	| { type: "release"; reason: HoldReason }
-	| { type: "leave" }
+	| { type: "land"; landing: LaunchLanding | null }
+	| { type: "leave"; still: boolean }
+	| { type: "reveal" }
 	| { type: "done" }
 	| { type: "replay"; scheme: LaunchScheme };
 
 export const initialLaunch = (scheme: LaunchScheme): LaunchState => ({
+	ending: null,
 	holds: [],
+	landing: null,
 	phase: "cover",
 	run: 0,
 	scheme,
@@ -76,13 +97,24 @@ export function launchStep(
 			const holds = without(state.holds, event.reason);
 			return holds === state.holds ? state : { ...state, holds };
 		}
-		case "leave":
-			return state.phase === "cover" ? { ...state, phase: "exiting" } : state;
+		case "land":
+			return { ...state, landing: event.landing };
+		case "leave": {
+			if (state.phase !== "cover") {
+				return state;
+			}
+			const ending = event.still ? null : state.landing;
+			const phase = ending?.kind === "sky" ? "landing" : "exiting";
+			return { ...state, ending, phase };
+		}
+		case "reveal":
+			return state.phase === "landing" ? { ...state, phase: "exiting" } : state;
 		case "done":
 			return state.phase === "exiting" ? { ...state, phase: "gone" } : state;
 		case "replay":
 			return {
 				...state,
+				ending: null,
 				phase: "cover",
 				run: state.run + 1,
 				scheme: event.scheme,
@@ -97,4 +129,5 @@ export const coverMayLeave = (
 	timedOut: boolean
 ): boolean => holds.length === 0 || timedOut;
 
-export const isRevealed = (phase: LaunchPhase): boolean => phase !== "cover";
+export const isRevealed = (phase: LaunchPhase): boolean =>
+	phase === "exiting" || phase === "gone";
