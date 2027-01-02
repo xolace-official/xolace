@@ -194,7 +194,7 @@ export const DELETE_COPY = {
 				"Pieces you’ve made, and their music",
 				"What Xolace remembers about you",
 				"Your answers from the start",
-				"The name Ember calls you",
+				"The name Flux calls you",
 			],
 			keep: "Keep my data",
 			lead: "Everything you’ve written goes, now and for good. Your account stays, so you can start again.",

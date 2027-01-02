@@ -321,7 +321,7 @@ export type VoiceSlug = (typeof VOICE_SLUGS)[number];
 export const isVoiceSlug = (slug: string | undefined): slug is VoiceSlug =>
 	(VOICE_SLUGS as readonly (string | undefined)[]).includes(slug);
 export const TALK_FALLBACK_VOICE: VoiceSlug = "vesper";
-export const COMPANION_FALLBACK_NAME = "Ember";
+export const COMPANION_FALLBACK_NAME = "Flux";
 
 export const TALK_DEMO_LINE_MAX_CHARS = 1000;
 /**

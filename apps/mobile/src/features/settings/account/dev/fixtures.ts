@@ -18,7 +18,7 @@ export const ACCOUNT_ACTIONS: Account["actions"] = {
 };
 
 export const ACCOUNT_PLUS: Account["state"] = {
-	companion: "Ember",
+	companion: "Flux",
 	dialog: null,
 	logOutNeeds: undefined,
 	logOutOpen: false,

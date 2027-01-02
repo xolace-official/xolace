@@ -31,10 +31,10 @@ export const devStates: readonly DevState[] = [
 		title: "Wren’s sample playing, Dusk",
 	},
 	{
-		id: "how-ember-talks",
+		id: "how-flux-talks",
 		options: OWN_HEADER,
 		Screen: FixtureStyleSheet,
-		title: "How Ember talks",
+		title: "How Flux talks",
 	},
 	{
 		id: "whats-kept",
@@ -60,7 +60,7 @@ export const devStates: readonly DevState[] = [
 		Screen: () => (
 			<FixtureTalk seed={{ holdMs: 6000, presence: "Speaking", shown: 3 }} />
 		),
-		title: "Companion view, Ember speaking",
+		title: "Companion view, Flux speaking",
 	},
 	{
 		id: "conversation",
