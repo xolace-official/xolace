@@ -8,6 +8,7 @@ import { useProfileSummary } from "@/lib/profile-summary";
 import { renderHook } from "@/lib/test/mount-hook";
 import { EARLY_MS, useEarlyToday } from "./use-early-today";
 import { useLowerModules, useModules } from "./use-today-modules";
+import { useXolacers } from "./xolacers/use-xolacers";
 
 // Test files share loaded modules: these need the mocks below, and later files must not get them.
 vi.hoisted(() => {
@@ -42,6 +43,7 @@ vi.mock("react-native", () => ({
 vi.mock("@/features/purchases/use-plus-entitlement", () => ({
 	usePlusEntitlement: () => ({ status: convex.plus }),
 }));
+vi.mock("@/lib/chat-v1", () => ({ CHAT_V1: true }));
 vi.mock("@/lib/convex/use-full-context", () => ({
 	useFullContext: () => undefined,
 }));
@@ -82,10 +84,11 @@ it("asks early only what Today asks, with the same arguments", () => {
 		useProfileSummary();
 		useModules();
 		useLowerModules();
+		useXolacers(true);
 	}, undefined);
 	// Today asks this one in `useTodayData` itself, without arguments.
 	convex.late.add("sessions:getActive []");
-	expect(convex.early.size).toBe(7);
+	expect(convex.early.size).toBe(9);
 	expect([...convex.early].filter((q) => !convex.late.has(q))).toEqual([]);
 	today.unmount();
 	early.unmount();
@@ -106,7 +109,7 @@ it("asks nothing before the account can be read, and lets go when it no longer c
 	const early = renderHook(useEarlyToday, false as boolean);
 	expect(convex.early.size).toBe(0);
 	early.rerender(true);
-	expect(convex.early.size).toBe(7);
+	expect(convex.early.size).toBe(9);
 	early.rerender(false);
 	expect(convex.early.size).toBe(0);
 	early.unmount();

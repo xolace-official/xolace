@@ -18,6 +18,7 @@ describe("todayHolds", () => {
 			rail: undefined,
 			session: null,
 			summary: { currentStreak: 3, displayName: "Ama" },
+			xolacersSettled: true,
 		});
 		expect(stuck).toBe(false);
 		expect(todayHolds({ ...loading, ready: stuck })).toBe(true);

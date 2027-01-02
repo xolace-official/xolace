@@ -212,4 +212,16 @@ export const COPY = {
 		sub: "Chosen for you · tap to reply",
 		title: "A word for today",
 	},
+	xolacers: {
+		hint: "Shows the Xolacers you can ask",
+		line: (here: number) => {
+			if (here === 0) {
+				return "Xolacers reply within a day";
+			}
+			return here === 1
+				? "1 Xolacer is here now"
+				: `${here} Xolacers are here now`;
+		},
+		title: "Rather talk to a person?",
+	},
 } as const;

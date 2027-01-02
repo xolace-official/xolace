@@ -1,4 +1,8 @@
+import { isLiquidGlassAvailable } from "expo-glass-effect";
 import type { NativeTabsTriggerIconProps } from "expo-router/native-tabs";
+
+/** The filled globe came with iOS 26, as glass did. Before it, an unknown symbol draws nothing. */
+const GLOBE_SELECTED = isLiquidGlassAvailable() ? "globe.fill" : "globe";
 
 export interface TabSpec {
 	readonly avatar?: true;
@@ -22,7 +26,7 @@ export const TABS: readonly TabSpec[] = [
 		name: "today",
 	},
 	{
-		icon: { md: "explore", sf: { default: "safari", selected: "safari.fill" } },
+		icon: { md: "public", sf: { default: "globe", selected: GLOBE_SELECTED } },
 		label: "Explore",
 		name: "explore",
 		// A topic's cover runs under the bar (`contentInsetAdjustmentBehavior="never"`); every

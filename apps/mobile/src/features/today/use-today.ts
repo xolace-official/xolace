@@ -31,6 +31,7 @@ import {
 } from "./today-model";
 import { useTodayActions } from "./use-today-actions";
 import { useLowerModules, useModules } from "./use-today-modules";
+import { useXolacers } from "./xolacers/use-xolacers";
 
 const REFLECT = "/reflect";
 
@@ -131,6 +132,7 @@ export function useTodayData(): Today {
 	const draftWaiting = useDraftWaiting(userId);
 	const active = useQuery(api.sessions.getActive);
 	const lower = useLowerModules();
+	const { settled: xolacersSettled, xolacers } = useXolacers(phase !== "late");
 	const moduleActions = useTodayActions();
 	const { offer: rekindle, rekindle: spendSaver } = useRekindle();
 	const finding = useFinding(now);
@@ -160,6 +162,7 @@ export function useTodayData(): Today {
 			openKindling: () => pressOnce(() => router.push("/kindling")),
 			openPlusLine: () => pressOnce(plusLine.open),
 			openStreak: () => router.navigate("/you"),
+			openXolacers: () => pressOnce(() => router.push("/xolacers")),
 			pressReflect: playSoftPress,
 			rekindle: () => {
 				spendSaver();
@@ -196,9 +199,11 @@ export function useTodayData(): Today {
 				rail: lower.rail,
 				session: active,
 				summary,
+				xolacersSettled,
 			}),
 			rekindle,
 			streak,
+			xolacers,
 		},
 	};
 }

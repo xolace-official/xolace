@@ -123,6 +123,7 @@ export interface TodayFold {
 		| null
 		| undefined;
 	summary: Pick<ProfileSummary, "displayName" | "currentStreak"> | undefined;
+	xolacersSettled: boolean;
 }
 
 export function todayReady(fold: TodayFold): boolean {
@@ -134,7 +135,8 @@ export function todayReady(fold: TodayFold): boolean {
 	}
 	return (
 		kindlingCardMode(fold.kindling, fold.kindlingEmpty) !== undefined &&
-		fold.campfireSettled
+		fold.campfireSettled &&
+		fold.xolacersSettled
 	);
 }
 

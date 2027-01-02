@@ -246,6 +246,21 @@ export const devStates: readonly DevState[] = [
 		...today({ kindling: "loading", phase: "evening" }),
 	},
 	{
+		id: "xolacers-away",
+		title: "A person to talk to: no Xolacer here now",
+		...today({ phase: "day", xolacers: "away" }),
+	},
+	{
+		id: "xolacers-one-dark",
+		title: "A person to talk to: one Xolacer, dark",
+		...today({ phase: "day", theme: "dark", xolacers: "one" }),
+	},
+	{
+		id: "xolacers-none",
+		title: "Nobody they can ask (no line under the card)",
+		...today({ phase: "day", xolacers: "none" }),
+	},
+	{
 		id: "campfire-warming",
 		title: "Campfire with no number yet",
 		...today({ campfire: "warming", phase: "day" }),
