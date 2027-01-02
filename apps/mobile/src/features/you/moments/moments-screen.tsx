@@ -62,9 +62,9 @@ export function MomentsScreen() {
 						<MomentsSkeleton />
 					) : (
 						<EmptyState
+							art="jar"
 							body={L.empty}
-							className="pt-35"
-							face
+							className="pt-20"
 							title={L.emptyTitle}
 						/>
 					)

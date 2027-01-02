@@ -9,6 +9,21 @@ import { useArchivedScreen } from "./archived-data";
 
 const BOTTOM = 40;
 
+/** Under the rows: their bones while they load, or that there are none. */
+function Footer({ shown }: { shown: number | undefined }) {
+	if (shown === undefined) {
+		return <ListSkeleton label={COPY.loading.archived} />;
+	}
+	return shown === 0 ? (
+		<EmptyState
+			art="trunk"
+			body={COPY.archived.emptyBody}
+			className="py-10"
+			title={COPY.archived.emptyTitle}
+		/>
+	) : null;
+}
+
 export function ArchivedScreen() {
 	const { state, actions, deleting } = useArchivedScreen();
 	const { rows } = state;
@@ -18,18 +33,7 @@ export function ArchivedScreen() {
 			<ChatsList
 				actions={actions}
 				bottom={BOTTOM}
-				footer={
-					rows === undefined ? (
-						<ListSkeleton label={COPY.loading.archived} />
-					) : rows.length === 0 ? (
-						<EmptyState
-							body={COPY.archived.emptyBody}
-							className="py-16"
-							face
-							title={COPY.archived.emptyTitle}
-						/>
-					) : null
-				}
+				footer={<Footer shown={rows?.length} />}
 				header={
 					<View className="px-4 pt-2 pb-3">
 						{rows?.length ? (

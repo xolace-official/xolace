@@ -170,9 +170,11 @@ function Nothing({
 	}
 	if (query) {
 		return (
-			<AppText center className="px-8 py-14" color="muted" variant="callout">
-				{COPY.list.noMatch(query)}
-			</AppText>
+			<EmptyState
+				art="lens"
+				className="pt-10 pb-14"
+				title={COPY.list.noMatch(query)}
+			/>
 		);
 	}
 	if (filter === "requests") {
@@ -183,8 +185,9 @@ function Nothing({
 		return (
 			<EmptyState
 				action={onFind ? { label: ASKING.find, onPress: onFind } : undefined}
+				art="seat"
 				body={COPY.empty.body}
-				className="pt-24"
+				className="pt-14"
 				title={COPY.empty.title}
 			/>
 		);

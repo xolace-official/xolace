@@ -6,7 +6,7 @@ export const COPY = {
 		{ id: "support", label: "Support audio" },
 		{ id: "music", label: "Music" },
 	],
-	empty: "Nothing here yet.",
+	empty: "Nothing here yet",
 	episode: (n: number, title: string, min: number) =>
 		`Episode ${n}, ${title}, ${min} ${min === 1 ? "minute" : "minutes"}`,
 	episodeMeta: (series: string, n: number, min: number) =>

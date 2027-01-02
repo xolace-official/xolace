@@ -60,9 +60,9 @@ export function RememberScreen() {
 					list.sections.length === 0 &&
 					list.more === "done" ? (
 						<EmptyState
+							art="keepsake"
 							body={C.empty.body}
-							className="pt-24"
-							face
+							className="pt-16"
 							title={C.empty.title}
 						/>
 					) : null}

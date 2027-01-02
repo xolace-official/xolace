@@ -71,7 +71,11 @@ export function SearchResults() {
 			) : null}
 			{loading ? <RowsSkeleton count={3} /> : null}
 			{empty ? (
-				<NoResults onWayOut={actions.wayOut} query={state.query} />
+				<NoResults
+					onWayOut={actions.wayOut}
+					pictured={fresh.catalogue && !state.needSomeone}
+					query={state.query}
+				/>
 			) : null}
 			{loading || empty ? null : (
 				<>

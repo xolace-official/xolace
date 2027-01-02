@@ -1,7 +1,7 @@
 /** Every string on "Your kits". */
 export const YOUR_KITS = {
 	closed: "Kits aren't available right now",
-	empty: "Kits you add show up here.",
+	empty: { body: "Kits you add show up here.", title: "No kits added yet" },
 	find: "Find a kit",
 	/** Its numbers show for the first time (#1254); a tap opens it. */
 	firstNumbers: (kit: string) => `You can now see how ${kit} is going.`,

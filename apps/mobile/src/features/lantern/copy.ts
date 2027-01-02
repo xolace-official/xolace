@@ -28,11 +28,13 @@ export const COPY = {
 		playing: "Playing",
 	},
 	lists: {
-		empty: "Nothing here yet.",
+		empty: { title: "Nothing here yet" },
 		hubGone: "This hub has been put away.",
 		saved: "Saved",
-		savedEmpty:
-			"Nothing saved yet. Tap the bookmark on anything you want to come back to.",
+		savedEmpty: {
+			body: "Tap the bookmark on anything you want to come back to.",
+			title: "Nothing saved yet",
+		},
 		subjects: "Subjects",
 	},
 	reader: {

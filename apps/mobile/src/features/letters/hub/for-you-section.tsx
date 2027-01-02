@@ -5,6 +5,7 @@ import Animated, {
 	LayoutAnimationConfig,
 } from "react-native-reanimated";
 import { AppText } from "@/components/shared/app-text";
+import { EmptyState } from "@/components/shared/empty-state";
 import { PLAY_AS_CHOSEN } from "@/design/springs";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { LETTERS } from "../copy";
@@ -93,13 +94,12 @@ export function ForYouSection() {
 						<ReceivedRow key={l.id} letter={l} />
 					))}
 					{unopenedId || reread.length > 0 ? null : (
-						<AppText
-							className="mx-8 text-[14px] leading-[20px]"
-							color="muted"
-							variant="detail"
-						>
-							{LETTERS.hub.nothingYet}
-						</AppText>
+						<EmptyState
+							art="mailbox"
+							body={LETTERS.hub.nothingYet.body}
+							className="py-3"
+							title={LETTERS.hub.nothingYet.title}
+						/>
 					)}
 					<HiddenGroup letters={hidden} startOpen={state.opens.hidden} />
 				</Animated.View>

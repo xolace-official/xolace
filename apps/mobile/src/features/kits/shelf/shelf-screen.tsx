@@ -1,6 +1,7 @@
 import { Stack } from "expo-router";
 import { ActivityIndicator, ScrollView, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
+import { EmptyState } from "@/components/shared/empty-state";
 import { Loading } from "@/components/shared/loading";
 import { KitRail } from "@/components/support-kit/kit-rail";
 import type { KitCard } from "@/components/support-kit/support-kit-model";
@@ -26,9 +27,12 @@ function Waiting() {
 
 function Empty() {
 	return (
-		<AppText className="px-gutter" color="muted" variant="callout">
-			{KIT_SHELF.empty}
-		</AppText>
+		<EmptyState
+			art="basket"
+			body={KIT_SHELF.empty.body}
+			className="py-6"
+			title={KIT_SHELF.empty.title}
+		/>
 	);
 }
 

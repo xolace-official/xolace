@@ -1,7 +1,7 @@
 import { Stack } from "expo-router";
-import { Platform, ScrollView, useWindowDimensions, View } from "react-native";
+import { Platform, ScrollView, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { AppText } from "@/components/shared/app-text";
+import { EmptyState } from "@/components/shared/empty-state";
 import { SkeletonBreath } from "@/components/shared/skeleton";
 import { COPY } from "@/features/explore/copy";
 import { EXS, GRID } from "@/features/explore/explore-style";
@@ -56,11 +56,11 @@ export function TopicsScreen() {
 					topics.map((t) => <TopicTile key={t.slug} size={tile} tile={t} />)
 				)}
 				{topics?.length === 0 ? (
-					<View className="w-full px-8 pt-18">
-						<AppText center color="muted" variant="callout">
-							{COPY.empty}
-						</AppText>
-					</View>
+					<EmptyState
+						art="sprout"
+						className="w-full pt-16"
+						title={COPY.empty}
+					/>
 				) : null}
 			</ScrollView>
 			{IOS ? <FoldedEdge barBottom={fold.barBottom} on={fold.folded} /> : null}

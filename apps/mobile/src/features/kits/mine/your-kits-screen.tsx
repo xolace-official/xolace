@@ -6,6 +6,7 @@ import {
 	View,
 } from "react-native";
 import { AppText } from "@/components/shared/app-text";
+import { EmptyState } from "@/components/shared/empty-state";
 import { Icon, type IconName } from "@/components/shared/icon";
 import { Loading } from "@/components/shared/loading";
 import { PressScale } from "@/components/shared/press-scale";
@@ -96,34 +97,38 @@ function Installed() {
 		return null;
 	}
 	const tile = (width - GUTTER * 2 - GAP) / 2;
-	const none = state.installed.length === 0;
+	const find = {
+		icon: SEARCH,
+		label: YOUR_KITS.find,
+		onPress: actions.findAKit,
+		testID: "your-kits-find",
+	};
 	return (
 		<View className="gap-3 px-gutter">
-			<View className="gap-0.5">
-				<AppText variant="headline">{YOUR_KITS.installed}</AppText>
-				{none ? (
-					<AppText color="muted" variant="footnote">
-						{YOUR_KITS.empty}
-					</AppText>
-				) : null}
-			</View>
-			<View className="flex-row flex-wrap gap-3">
-				{state.installed.map((row, i) => (
-					<InstalledKitTile
-						index={i}
-						key={row.installId}
-						row={row}
-						width={tile}
+			<AppText variant="headline">{YOUR_KITS.installed}</AppText>
+			{state.installed.length === 0 ? (
+				<>
+					<EmptyState
+						art="basket"
+						body={YOUR_KITS.empty.body}
+						className="py-3"
+						title={YOUR_KITS.empty.title}
 					/>
-				))}
-				<WayTile
-					icon={SEARCH}
-					label={YOUR_KITS.find}
-					onPress={actions.findAKit}
-					testID="your-kits-find"
-					width={none ? undefined : tile}
-				/>
-			</View>
+					<WayTile {...find} />
+				</>
+			) : (
+				<View className="flex-row flex-wrap gap-3">
+					{state.installed.map((row, i) => (
+						<InstalledKitTile
+							index={i}
+							key={row.installId}
+							row={row}
+							width={tile}
+						/>
+					))}
+					<WayTile {...find} width={tile} />
+				</View>
+			)}
 			<AppText className="mt-2" color="subtle" variant="caption">
 				{KIT_PAGE.disclaimer}
 			</AppText>

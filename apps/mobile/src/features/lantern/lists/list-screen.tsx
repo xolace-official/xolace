@@ -1,7 +1,7 @@
 import { LegendList } from "@legendapp/list/react-native";
 import { Stack } from "expo-router";
-import { ActivityIndicator, View } from "react-native";
-import { AppText } from "@/components/shared/app-text";
+import { ActivityIndicator } from "react-native";
+import { EmptyState } from "@/components/shared/empty-state";
 import { StoryCall } from "@/features/lantern/home/story-call";
 import { LS } from "@/features/lantern/lantern-style";
 import { EntryRow } from "@/features/lantern/lists/entry-row";
@@ -11,6 +11,17 @@ import { useHeaderOptions } from "@/lib/header-options";
 
 const ROW_ESTIMATE = 106;
 const LOAD_AHEAD = 0.5;
+
+/** More on its way, or the call for stories under the Stories. */
+function Footer() {
+	const { state, actions } = useList();
+	if (state.loadingMore) {
+		return <ActivityIndicator className="py-6" />;
+	}
+	return state.storyCall && state.items && state.items.length > 0 ? (
+		<StoryCall onWrite={actions.writeStory} />
+	) : null;
+}
 
 /**
  * The list is the screen's first
@@ -33,25 +44,10 @@ export function ListScreen() {
 					state.items === undefined ? (
 						<RowsSkeleton />
 					) : (
-						<View className="px-8 pt-18">
-							<AppText
-								center
-								className="text-[15px] leading-[21.75px]"
-								color="muted"
-								variant="callout"
-							>
-								{state.empty}
-							</AppText>
-						</View>
+						<EmptyState art="book" className="pt-16" {...state.empty} />
 					)
 				}
-				ListFooterComponent={
-					state.loadingMore ? (
-						<ActivityIndicator className="py-6" />
-					) : state.storyCall && state.items && state.items.length > 0 ? (
-						<StoryCall onWrite={actions.writeStory} />
-					) : null
-				}
+				ListFooterComponent={<Footer />}
 				onEndReached={state.canLoadMore ? actions.loadMore : undefined}
 				onEndReachedThreshold={LOAD_AHEAD}
 				recycleItems

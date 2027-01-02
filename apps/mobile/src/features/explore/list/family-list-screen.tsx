@@ -1,7 +1,7 @@
 import { LegendList } from "@legendapp/list/react-native";
 import { Stack } from "expo-router";
-import { ActivityIndicator, View } from "react-native";
-import { AppText } from "@/components/shared/app-text";
+import { ActivityIndicator } from "react-native";
+import { EmptyState } from "@/components/shared/empty-state";
 import { COPY } from "@/features/explore/copy";
 import { listMeta } from "@/features/explore/explore-model";
 import { EXS } from "@/features/explore/explore-style";
@@ -41,11 +41,7 @@ export function FamilyListScreen() {
 					state.tracks === undefined ? (
 						<RowsSkeleton />
 					) : (
-						<View className="px-8 pt-18">
-							<AppText center color="muted" variant="callout">
-								{COPY.empty}
-							</AppText>
-						</View>
+						<EmptyState art="sprout" className="pt-16" title={COPY.empty} />
 					)
 				}
 				ListFooterComponent={

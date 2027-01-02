@@ -13,7 +13,7 @@ export interface EntryList {
 		title: string;
 		from: ReaderFrom;
 		items: readonly CardItem[] | undefined;
-		empty: string;
+		empty: { body?: string; title: string };
 		canLoadMore: boolean;
 		loadingMore: boolean;
 		/** The Stories list ends with the call for stories. */

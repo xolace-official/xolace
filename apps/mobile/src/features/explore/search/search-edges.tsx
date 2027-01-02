@@ -2,6 +2,7 @@ import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
 import { AppText } from "@/components/shared/app-text";
+import { EmptyArt } from "@/components/shared/empty-art";
 import { SymbolView } from "@/components/shared/symbol-view";
 import { SEARCH } from "@/features/explore/copy";
 import type { WayOut } from "@/features/explore/search/search-data";
@@ -48,12 +49,16 @@ export function NeedSomeoneRow({ onPress }: { onPress: () => void }) {
 export function NoResults({
 	query,
 	onWayOut,
+	pictured,
 }: {
 	query: string;
+	/** Not under the way to someone: Flux stays off anything to do with a crisis. */
+	pictured: boolean;
 	onWayOut: (href: WayOut) => void;
 }) {
 	return (
-		<View className="items-center gap-4 px-8 pt-16">
+		<View className="items-center gap-4 px-8 pt-10">
+			{pictured ? <EmptyArt scene="lens" /> : null}
 			<AppText
 				className="text-center font-semibold text-[17px]"
 				numberOfLines={3}
