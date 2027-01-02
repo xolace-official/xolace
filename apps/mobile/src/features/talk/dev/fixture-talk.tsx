@@ -85,7 +85,7 @@ export function FixtureTalk(p: FixtureTalkProps) {
 			openHelp: () => undefined,
 			openKept: () => router.push("/dev/talk/whats-kept"),
 			openResource: () => undefined,
-			openStyle: () => router.push("/dev/talk/how-ember-talks"),
+			openStyle: () => router.push("/dev/talk/how-flux-talks"),
 			pickVoice(next) {
 				setVoice(next);
 				preview.toggle(next);

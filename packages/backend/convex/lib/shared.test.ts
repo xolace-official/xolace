@@ -144,7 +144,7 @@ describe("lib/shared, the values every client bundles", () => {
 			    "month": 30,
 			    "week": 7,
 			  },
-			  "COMPANION_FALLBACK_NAME": "Ember",
+			  "COMPANION_FALLBACK_NAME": "Flux",
 			  "CREDIT_PACKS": {
 			    "xolace_credits_1200": 1200,
 			    "xolace_credits_240": 240,

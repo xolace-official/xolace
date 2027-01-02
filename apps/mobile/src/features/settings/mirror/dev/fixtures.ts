@@ -15,7 +15,7 @@ export const MIRROR_ACTIONS: MirrorSettings["actions"] = {
 };
 
 export const MIRROR_GENTLE: MirrorSettings["state"] = {
-	companion: "Ember",
+	companion: "Flux",
 	playing: null,
 	plus: "plus",
 	saved: { tone: "gentle", voice: "auto" },

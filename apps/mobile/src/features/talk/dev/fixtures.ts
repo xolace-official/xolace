@@ -2,7 +2,7 @@ import type { Resource } from "@xolace/backend/convex/lib/crisisResources";
 import type { TalkHelp } from "../talk-data";
 import type { Turn } from "../use-thread";
 
-export const FIXTURE_NAME = "Ember";
+export const FIXTURE_NAME = "Flux";
 
 /** Credits (1 = 1 talk second): plenty, under the 2-minute minimum, some. */
 export const CREDITS = { full: 15 * 60, low: 90, some: 12 * 60 } as const;
