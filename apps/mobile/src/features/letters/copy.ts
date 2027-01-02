@@ -71,7 +71,10 @@ export const LETTERS = {
 		letterForYou: "A letter for you",
 		letterForYouSub: "Someone wrote it for whoever needed it",
 		noneSent: "You haven’t written one yet.",
-		nothingYet: "Nothing yet. When a letter fits, it comes here.",
+		nothingYet: {
+			body: "When a letter fits, it comes here.",
+			title: "Nothing yet",
+		},
 		off: "Letters for you are off.",
 		offerTitle: "Receive letters?",
 		open: "Open",

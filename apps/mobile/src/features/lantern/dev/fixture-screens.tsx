@@ -11,7 +11,10 @@ import { HubProvider, type HubView } from "@/features/lantern/hub/hub-data";
 import { HubScreen } from "@/features/lantern/hub/hub-screen";
 import type { ReaderFrom } from "@/features/lantern/lantern-links";
 import type { CardItem } from "@/features/lantern/lantern-model";
-import { ListProvider } from "@/features/lantern/lists/list-data";
+import {
+	type EntryList,
+	ListProvider,
+} from "@/features/lantern/lists/list-data";
 import { ListScreen } from "@/features/lantern/lists/list-screen";
 import { SubjectsProvider } from "@/features/lantern/subjects/subjects-data";
 import { SubjectsScreen } from "@/features/lantern/subjects/subjects-screen";
@@ -94,7 +97,7 @@ export function FixtureList({
 	title: string;
 	items: readonly CardItem[] | undefined;
 	from: ReaderFrom;
-	empty?: string;
+	empty?: EntryList["state"]["empty"];
 	storyCall?: boolean;
 }) {
 	return (

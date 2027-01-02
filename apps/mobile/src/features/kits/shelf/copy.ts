@@ -4,7 +4,7 @@ export const KIT_SHELF = {
 	/** On a Xolacer's profile (#1246). */
 	byXolacer: "Their kits",
 	closed: "Kits aren't available right now",
-	empty: "No kits here yet. Check back soon.",
+	empty: { body: "Check back soon.", title: "No kits here yet" },
 	filter: "Kits for",
 	loading: "Loading kits",
 	/** A card's long-press menu. */

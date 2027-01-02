@@ -124,8 +124,9 @@ function Nobody() {
 						}
 					: undefined
 			}
+			art={filtered ? "lens" : "stools"}
 			body={body}
-			className="pt-16"
+			className="pt-10"
 			title={title}
 		/>
 	);

@@ -72,9 +72,9 @@ function Item({ item }: { item: FollowUpItem }) {
 		default:
 			return (
 				<EmptyState
+					art="sprout"
 					body={COPY.followUps.empty}
-					className="py-10"
-					face
+					className="py-6"
 					title={COPY.followUps.emptyTitle}
 				/>
 			);

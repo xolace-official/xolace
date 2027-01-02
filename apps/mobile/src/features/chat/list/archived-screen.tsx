@@ -40,8 +40,9 @@ export function ArchivedScreen() {
 			ListEmptyComponent={
 				ready ? (
 					<EmptyState
+						art="trunk"
 						body={COPY.archived.body}
-						className="pt-24"
+						className="pt-16"
 						title={COPY.archived.empty}
 					/>
 				) : (

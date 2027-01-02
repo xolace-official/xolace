@@ -5,7 +5,11 @@ import { CHANNEL } from "../copy";
 export function EmptyChannel() {
 	return (
 		<View className="flex-1 justify-center">
-			<EmptyState body={CHANNEL.empty.body} face title={CHANNEL.empty.title} />
+			<EmptyState
+				art="bell"
+				body={CHANNEL.empty.body}
+				title={CHANNEL.empty.title}
+			/>
 		</View>
 	);
 }

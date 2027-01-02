@@ -95,9 +95,9 @@ export function Roster({
 	if (isBare(roster)) {
 		return (
 			<EmptyState
+				art="stools"
 				body={COPY.roster.emptyBody}
-				className="py-16"
-				face
+				className="py-10"
 				title={COPY.roster.emptyTitle}
 			/>
 		);
@@ -142,6 +142,7 @@ export function Roster({
 						label: COPY.roster.noMatchBrowse,
 						onPress: () => onFilter(null),
 					}}
+					art="lens"
 					body={COPY.roster.noMatchBody}
 					className="pt-7.5"
 					title={COPY.roster.noMatchTitle}

@@ -37,6 +37,7 @@ function Paged<T extends { _id: string }>({
 					<RowsSkeleton count={4} />
 				) : (
 					<EmptyState
+						art="lens"
 						body={SEARCH.sectionEmpty.body}
 						className="pt-10"
 						title={SEARCH.sectionEmpty.title}

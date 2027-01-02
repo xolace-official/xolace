@@ -141,11 +141,17 @@ function emptyNote(
 	}
 	if (empty === "archived") {
 		return {
+			art: "trunk",
 			body: COPY.empty.archivedOnlyBody,
 			title: COPY.empty.archivedOnlyTitle,
 		};
 	}
-	return { body: COPY.empty.body, browse, title: COPY.empty.title };
+	return {
+		art: "seat",
+		body: COPY.empty.body,
+		browse,
+		title: COPY.empty.title,
+	};
 }
 
 function ReadyFooter({
