@@ -8,6 +8,7 @@ import { TodayScreen } from "../today-screen";
 import { useFixtureCovers } from "./covers";
 import { FIXTURE_ACTIONS } from "./fixture-actions";
 import { type FixtureKindling, useFixtureKindling } from "./fixture-kindling";
+import { FIXTURE_XOLACERS } from "./fixture-xolacers";
 import {
 	FIXTURE_CAMPFIRE,
 	FIXTURE_DAY,
@@ -69,6 +70,7 @@ export type FixtureProps = FixtureKindling & {
 	longWord?: boolean;
 	finding?: boolean;
 	modules?: FixtureModules;
+	xolacers?: keyof typeof FIXTURE_XOLACERS;
 };
 
 export function FixtureToday({
@@ -92,6 +94,7 @@ export function FixtureToday({
 	free = false,
 	plusLine = false,
 	rekindle = false,
+	xolacers = "here",
 	...kindlingProps
 }: FixtureProps) {
 	// Nothing about the person has loaded: offline drops it the same way.
@@ -164,6 +167,7 @@ export function FixtureToday({
 					count: rekindle ? 0 : FIXTURE_STREAK + (grown ? 1 : 0),
 					igniteKey: grown ? 1 : 0,
 				},
+		xolacers: noData ? null : FIXTURE_XOLACERS[xolacers],
 	};
 	return (
 		<ScopedTheme

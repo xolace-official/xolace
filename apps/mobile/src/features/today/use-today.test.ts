@@ -35,6 +35,7 @@ vi.mock("./finding/use-finding", () => ({ useFinding: () => ({}) }));
 vi.mock("./kept/use-kept-question", () => ({ useKeptQuestion: () => ({}) }));
 vi.mock("./rekindle/use-rekindle", () => ({ useRekindle: () => ({}) }));
 vi.mock("./use-today-actions", () => ({ useTodayActions: () => ({}) }));
+vi.mock("./xolacers/use-xolacers", () => ({ useXolacers: () => ({}) }));
 vi.mock("./use-today-modules", () => ({
 	useLowerModules: () => ({}),
 	useModules: () => ({ plusLine: {} }),

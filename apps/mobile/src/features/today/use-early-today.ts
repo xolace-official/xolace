@@ -2,6 +2,7 @@ import { api } from "@xolace/backend/api";
 import { type ConvexReactClient, useConvex } from "convex/react";
 import { useEffect } from "react";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
+import { CHAT_V1 } from "@/lib/chat-v1";
 import { HOUR_MS, MINUTE_MS, queryNow } from "@/lib/convex/use-query-now";
 import { KINDLING_KINDS, utcClock } from "./use-today-modules";
 
@@ -28,7 +29,8 @@ function ask(questions: Question[]): () => void {
 /**
  * What `todayReady` waits for. The arguments must be the ones Today asks with: any other is a
  * second question to the server, and Today still waits for its own (`use-early-today.test.ts`).
- * Not here: the campfire's stats, a costly read Today makes once, for the few who need it.
+ * Not here: the campfire's stats and the roster, costly reads Today makes once it knows they are
+ * needed.
  */
 function todayQuestions(convex: ConvexReactClient): Question[] {
 	const now = queryNow(HOUR_MS);
@@ -39,6 +41,12 @@ function todayQuestions(convex: ConvexReactClient): Question[] {
 		convex.watchQuery(api.paths.settingUp.get, { withFree: true }),
 		convex.watchQuery(api.cohort.getWeeklyCohortCard, { now }),
 		convex.watchQuery(api.browse.hub.getNewShelf, utcClock()),
+		...(CHAT_V1
+			? [
+					convex.watchQuery(api.chat.reads.status, {}),
+					convex.watchQuery(api.age.declarations.status, { now }),
+				]
+			: []),
 	];
 }
 

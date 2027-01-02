@@ -8,6 +8,7 @@ import type { MomentView } from "./moments/moments-model";
 import type { RailTile } from "./rail/rail-model";
 import type { CardMode, Door, TodayPhase } from "./today-model";
 import { useTodayData } from "./use-today";
+import type { XolacersView } from "./xolacers/xolacers-model";
 
 export interface Today {
 	actions: {
@@ -32,6 +33,7 @@ export interface Today {
 		openMoment: (id: string) => void;
 		openMoments: () => void;
 		openQuotes: () => void;
+		openXolacers: () => void;
 	};
 	state: {
 		phase: TodayPhase;
@@ -65,6 +67,8 @@ export interface Today {
 		listenLocked: boolean;
 		moments: MomentView[] | undefined;
 		word: string | null | undefined;
+		/** Null when there is nobody they can ask. */
+		xolacers: XolacersView | null;
 	};
 }
 

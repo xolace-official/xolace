@@ -23,6 +23,7 @@ export const FIXTURE_ACTIONS: Today["actions"] = {
 	openQuotes: () => undefined,
 	openStreak: () => router.navigate("/you"),
 	openTrack: () => undefined,
+	openXolacers: () => router.push("/dev/chat/roster"),
 	pressReflect: () => undefined,
 	rekindle: () => undefined,
 	seeKindlingPlus: () => undefined,

@@ -31,6 +31,7 @@ import { TodayFrame, type TodayFrameValue } from "./today-frame";
 import { TodaySlot } from "./today-slot";
 import { TodayToolbar } from "./today-toolbar";
 import { WordCard } from "./word/word-card";
+import { XolacersLine } from "./xolacers/xolacers-line";
 
 const BOTTOM_ROOM = 150;
 const PAGE_X = 16;
@@ -143,6 +144,7 @@ function TodayBody({ flameClock, pill, revealed, ...frame }: BodyProps) {
 			{/* Until Today's data arrives the modules draw their own placeholders; once Xolace
 			can't be reached, one message stands in for them. */}
 			<Loading loaded={state.ready}>
+				{late ? null : <XolacersLine />}
 				<TodaySlot>
 					<KeptCard />
 				</TodaySlot>
